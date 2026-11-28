@@ -99,7 +99,7 @@ from misata.sqlutil import quote_ident, quote_literal
 
 if TYPE_CHECKING:  # pragma: no cover
     from misata.rules.render import RenderedRule
-    from misata.schema import RuleBinding, SchemaConfig
+    from misata.schema import Degradation, RuleBinding, SchemaConfig
 
 __all__ = [
     "DSSE_FILE",
@@ -765,6 +765,83 @@ def _sensor_bound_invariants(schema: SchemaConfig) -> list[Invariant]:
     return out
 
 
+def _trajectory_invariants(spec: Degradation) -> list[tuple[Invariant, set[str]]]:
+    """The run-to-failure guarantees of one degradation, each with the columns it reads.
+
+    Every unit's cycles run 1, 2, ..., n with one row each (``cycle_sequence``);
+    the failure label is 1 on the last cycle and 0 on every other
+    (``failure_label``); remaining life is 0 on the failure row and positive
+    before it (``rul_terminal``); and a monotonic response never moves against
+    its direction from one cycle to the next (``sensor_monotonic``). Remaining
+    life falls by exactly one per cycle (``rul_monotonic``) on a fleet without
+    a maintenance policy, where it is the drawn life minus the cycle; under a
+    policy the life emerges from the repairs and that invariant is not
+    claimed.
+    """
+    table = quote_ident(spec.table)
+    unit, cycle = quote_ident(spec.unit_column), quote_ident(spec.cycle_column)
+    rul, failure = quote_ident(spec.rul_column), quote_ident(spec.failure_column)
+    keys = {spec.unit_column, spec.cycle_column}
+
+    def lagged(column: str) -> str:
+        return (f"(SELECT {column} AS v, LAG({column}) OVER (PARTITION BY {unit} "
+                f"ORDER BY {cycle}) AS prev FROM {table})")
+
+    def claim(column: str, kind: str, rows: str, reads: set[str]) -> tuple[Invariant, set[str]]:
+        return (Invariant(id=f"{spec.table}.{column}.{kind}", kind=kind,
+                          sql=f"SELECT COUNT(*) FROM {rows}", expected="0",
+                          value_type="integer", table=spec.table), reads)
+
+    out = [
+        claim(spec.cycle_column, "cycle_sequence",
+              f"(SELECT COUNT(*) AS n, COUNT(DISTINCT {cycle}) AS d, MIN({cycle}) AS lo, "
+              f"MAX({cycle}) AS hi FROM {table} GROUP BY {unit}) "
+              f"WHERE d <> n OR lo <> 1 OR hi <> n", keys),
+        claim(spec.failure_column, "failure_label",
+              f"(SELECT {failure} AS f, {cycle} = MAX({cycle}) OVER (PARTITION BY {unit}) "
+              f"AS last FROM {table}) "
+              f"WHERE f IS DISTINCT FROM CASE WHEN last THEN 1 ELSE 0 END",
+              keys | {spec.failure_column}),
+        claim(spec.rul_column, "rul_terminal",
+              f"{table} WHERE CASE WHEN {failure} = 1 THEN {rul} IS DISTINCT FROM 0 "
+              f"ELSE {rul} IS NULL OR {rul} <= 0 END",
+              {spec.failure_column, spec.rul_column}),
+    ]
+    if spec.maintenance_policy is None:
+        out.append(claim(spec.rul_column, "rul_monotonic",
+                         f"{lagged(rul)} WHERE prev IS NOT NULL AND v IS DISTINCT FROM prev - 1",
+                         keys | {spec.rul_column}))
+    for response in spec.responses:
+        if response.monotonic:
+            against = "<" if response.at_failure >= response.baseline else ">"
+            out.append(claim(response.column, "sensor_monotonic",
+                             f"{lagged(quote_ident(response.column))} WHERE v {against} prev",
+                             keys | {response.column}))
+    return out
+
+
+def _degradation_invariants(schema: SchemaConfig) -> list[Invariant]:
+    """The run-to-failure guarantees every degradation table carries by construction.
+
+    A table that retention or duplicates rewrite after generation is not
+    attested, and neither is an invariant reading a column a declared
+    disturbance is meant to break.
+    """
+    disturbed = disturbed_columns(schema)
+    if disturbed is None:
+        return []
+    rewritten = ({spec.table for spec in schema.retention}
+                 | {spec.table for spec in schema.duplicates})
+    out = []
+    for spec in schema.degradations:
+        if spec.table in rewritten:
+            continue
+        broken = {column for table, column in disturbed if table == spec.table}
+        out += [invariant for invariant, reads in _trajectory_invariants(spec)
+                if not reads & broken]
+    return out
+
+
 def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     """Every invariant the schema's declarations imply, before any data exists.
 
@@ -802,6 +879,7 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     invariants += _temporal_invariants(schema)
     invariants += _interval_invariants(schema)
     invariants += _sensor_bound_invariants(schema)
+    invariants += _degradation_invariants(schema)
 
     seen: Dict[str, int] = {}
     unique_ids = []

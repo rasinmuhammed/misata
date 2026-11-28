@@ -240,3 +240,169 @@ def test_every_response_shape_validates_against_the_json_schema():
             "degradations": [{"table": "readings", "responses": [
                 {"column": "kurtosis", "baseline": 3, "at_failure": 11, "shape": shape}]}]}
         assert list(jsonschema.Draft202012Validator(schema).iter_errors(document)) == [], shape
+
+
+# --------------------------------------------------------------------------- #
+# Certificates: the trajectory guarantees are attested on the written files
+# --------------------------------------------------------------------------- #
+
+#: The published predictive-maintenance shape: monotonic tool wear floored at
+#: zero, process and air temperatures in kelvin, a failure label on each
+#: unit's last cycle and an exact remaining-life label.
+RECIPE = Degradation(
+    table="readings", units=60, life_mean=180, life_std=40, life_min=40, life_max=400,
+    unit_variation=0.1,
+    responses=[
+        SensorResponse(column="tool_wear_min", baseline=0, at_failure=240, noise=2.0,
+                       decimals=0, monotonic=True, floor=0),
+        SensorResponse(column="process_temperature_k", baseline=310.0, at_failure=313.5,
+                       noise=0.4, decimals=1),
+        SensorResponse(column="air_temperature_k", baseline=300.0, at_failure=301.0,
+                       noise=0.3, decimals=1),
+    ],
+)
+
+KELVIN = [{"rule": "physical.kelvin_positive",
+           "roles": {"table": "readings", "temperature": column}}
+          for column in ("process_temperature_k", "air_temperature_k")]
+
+TRAJECTORY_KINDS = {"failure_label", "rul_terminal", "rul_monotonic",
+                    "cycle_sequence", "sensor_monotonic"}
+
+
+def _schema_with(degradation: Degradation, **changes):
+    import misata
+
+    schema = {"name": "fleet", "seed": 2020,
+              "tables": {"readings": {"rows": 10, "columns": {
+                  "quality": {"type": "categorical", "choices": ["L", "M", "H"]}}}},
+              "degradations": [degradation.model_dump()]}
+    schema.update(changes)
+    return misata.from_dict_schema(schema)
+
+
+def _write(tables, directory):
+    for name, frame in tables.items():
+        frame.to_parquet(directory / f"{name}.parquet", index=False)
+    return directory
+
+
+def _attest(tables, config, directory):
+    from misata.attestation import attest
+
+    return attest(_write(tables, directory), config, write=False)
+
+
+def _last_rows(df, unit_column="unit_id"):
+    return df.groupby(unit_column)["cycle"].idxmax()
+
+
+def test_a_degradation_schema_attests(tmp_path):
+    import misata
+
+    config = _schema_with(spec(responses=[spec().responses[0]]))
+    result = _attest(misata.generate_from_schema(config), config, tmp_path)
+    kinds = {i["kind"] for i in result.invariants}
+    assert TRAJECTORY_KINDS | {"sensor_floor"} <= kinds and result.passed
+
+
+def test_the_published_recipe_attests(tmp_path):
+    import misata
+
+    config = _schema_with(RECIPE, rules=KELVIN)
+    result = _attest(misata.generate_from_schema(config), config, tmp_path)
+    ids = {i["id"] for i in result.invariants}
+    assert {"readings.machine_failure.failure_label", "readings.rul_cycles.rul_terminal",
+            "readings.rul_cycles.rul_monotonic", "readings.cycle.cycle_sequence",
+            "readings.tool_wear_min.sensor_monotonic",
+            "readings.tool_wear_min.sensor_floor"} <= ids
+    assert "readings.process_temperature_k.sensor_monotonic" not in ids
+    assert result.passed, result.failures
+
+
+def _label_off_the_last_cycle(df):
+    first = df.index[(df["unit_id"] == "U0001") & (df["cycle"] == 5)][0]
+    df.loc[first, ["machine_failure", "rul_cycles"]] = [1, 0]
+
+
+def _rul_shifted_up(df):
+    df.loc[df["unit_id"] == "U0002", "rul_cycles"] += 1
+
+
+def _rul_rows_swapped(df):
+    rows = df.index[(df["unit_id"] == "U0003") & df["cycle"].isin([10, 11])]
+    df.loc[rows, "rul_cycles"] = df.loc[rows[::-1], "rul_cycles"].to_numpy()
+
+
+def _cycle_repeated(df):
+    df.loc[df.index[(df["unit_id"] == "U0004") & (df["cycle"] == 2)], "cycle"] = 1
+
+
+def _wear_falls(df):
+    df.loc[_last_rows(df)["U0005"], "tool_wear_min"] = 0
+
+
+def _wear_negative(df):
+    df.loc[df.index[df["unit_id"] == "U0006"][0], "tool_wear_min"] = -1
+
+
+@pytest.mark.parametrize("corrupt, failing", [
+    (_label_off_the_last_cycle, "readings.machine_failure.failure_label"),
+    (_rul_shifted_up, "readings.rul_cycles.rul_terminal"),
+    (_rul_rows_swapped, "readings.rul_cycles.rul_monotonic"),
+    (_cycle_repeated, "readings.cycle.cycle_sequence"),
+    (_wear_falls, "readings.tool_wear_min.sensor_monotonic"),
+    (_wear_negative, "readings.tool_wear_min.sensor_floor"),
+])
+def test_a_broken_trajectory_fails_the_invariant_that_names_it(tmp_path, corrupt, failing):
+    import misata
+
+    config = _schema_with(RECIPE, rules=KELVIN)
+    tables = misata.generate_from_schema(config)
+    corrupt(tables["readings"])
+    result = _attest(tables, config, tmp_path)
+    assert not result.passed
+    assert failing in {i["id"] for i in result.failures}
+
+
+def test_maintained_fleet_skips_rul_monotonic(tmp_path):
+    import misata
+
+    maintained = RECIPE.model_copy(update={
+        "maintenance_policy": "condition_based", "maintenance_trigger_damage": 0.55,
+        "maintenance_restoration": 0.65, "maintenance_wear_penalty": 0.10})
+    config = _schema_with(maintained)
+    result = _attest(misata.generate_from_schema(config), config, tmp_path)
+    kinds = {i["kind"] for i in result.invariants}
+    assert "rul_monotonic" not in kinds
+    assert TRAJECTORY_KINDS - {"rul_monotonic"} <= kinds and result.passed
+
+
+def test_disturbed_trajectory_columns_are_not_attested():
+    from misata.attestation import derive_invariants
+
+    config = _schema_with(RECIPE, missingness=[
+        {"table": "readings", "column": "rul_cycles", "rate": 0.1}])
+    kinds = {i.kind for i in derive_invariants(config)}
+    assert {"rul_terminal", "rul_monotonic"}.isdisjoint(kinds)
+    assert {"failure_label", "cycle_sequence", "sensor_monotonic"} <= kinds
+
+
+def test_rewritten_rows_are_not_attested():
+    from misata.attestation import derive_invariants
+
+    config = _schema_with(RECIPE, duplicates=[{"table": "readings", "count": 5}])
+    kinds = {i.kind for i in derive_invariants(config)}
+    assert TRAJECTORY_KINDS.isdisjoint(kinds)
+
+
+def test_predictive_maintenance_example_has_no_negative_wear():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "examples" / "predictive_maintenance_full.py"
+    module_spec = importlib.util.spec_from_file_location("predictive_maintenance_full", path)
+    module = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(module)
+    _spec, df, _events = module.build(units=100, seed=2020)
+    assert (df["ae_energy_mv2s"] < 0).sum() == 0

@@ -76,8 +76,9 @@ fp = misata.fingerprint(tables)            # canonical hash per table and overal
   group shares, ledgers, waterfalls, stock flows, foreign keys,
   `min_children`, `partition_by`, `lte_parent` and `sum_lte_parent`, unique
   columns, row rules, time grids, temporal eligibility and containment,
-  `no_overlap`, `capacity`, graph structure, lifecycles and sensor
-  floors and ceilings; the README's
+  `no_overlap`, `capacity`, graph structure, lifecycles, sensor floors and
+  ceilings, and degradation trajectories (cycles, failure labels, remaining
+  life, monotonic responses); the README's
   declaration table marks which ones are re-checked in process only.
   The MCP tool is `attest_dataset`.
 - `misata audit ./data` checks any CSV folder for reader-visible contradictions.

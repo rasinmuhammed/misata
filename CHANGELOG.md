@@ -77,6 +77,14 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - The MCP `preview_story` tool returns the sentence's `interpretation` as
   parsed, and `generate_dataset` returns it measured against the generated
   rows.
+- Attestation certifies a degradation's run-to-failure structure: each
+  unit's cycles run 1 to n with one row each (`cycle_sequence`), the failure
+  label is 1 on the last cycle and 0 elsewhere (`failure_label`), remaining
+  life is 0 on the failure row and positive before it (`rul_terminal`) and,
+  without a maintenance policy, falls by one per cycle (`rul_monotonic`),
+  and a monotonic response never moves against its direction
+  (`sensor_monotonic`). A degradation schema with no other declaration now
+  attests instead of declaring nothing to check.
 - A degradation's sensor response takes `floor` and `ceiling`, unset by
   default. The bound is applied after the noise and the monotonic pass and
   before rounding, so it holds in every row. A reading the noise carried past

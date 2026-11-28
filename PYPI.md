@@ -233,6 +233,7 @@ the DuckDB certificate.
 | `lte_parent`, `sum_lte_parent` | a child, or a parent's children together, stay under the parent's bound, without moving a declared total | ✓ |
 | `time_grids`, `parent_time`, `parent_end` | a declared clock; a child after its parent existed, and inside its span | ✓ |
 | `no_overlap`, `capacity` | an entity in one place at a time; no resource holding more than it can at any instant | ✓ |
+| `degradations` | each unit's cycles run 1 to n, the failure label on the last cycle only, remaining life 0 there and falling by one a cycle (without a maintenance policy), monotonic responses never reversing | ✓ |
 | `degradations` with `floor`, `ceiling` | no sensor reading below its floor or above its ceiling | ✓ |
 | roll-ups, `scd2`, `bitemporal`, `when_then` | parents equal their children, versions tile a timeline | |
 | `outliers`, `typos`, `duplicates`, `missingness`, `late_arrivals` | dirt at exact counts, with an answer key | |
