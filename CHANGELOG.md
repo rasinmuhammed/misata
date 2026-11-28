@@ -201,6 +201,26 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `sources` as a set. `misata.composition` records the columns a stock flow
   writes and reads, and `misata.conditions.rows_matching` is the row filter
   that relationship conditions and posting `where` share.
+- Rule packs `banking` and `healthcare`. Banking: `sign_matches_side`
+  (direction from category, sign from account side; the signed amount must
+  be a formula column), `reg_e_overdraft_opt_in` (no overdraft fee on a
+  one-time card or ATM transaction of an account that has not opted in;
+  cites Regulation E, 12 CFR 1005.17), `overdraft_fee_only_when_overdrawn`
+  (every overdraft fee follows a posted debit that left the replayed balance
+  below the floor), `eod_includes_fees`, `no_activity_after_close`,
+  `balance_equals_opening_plus_posted` and `statement_totals_include_fees`
+  (statement totals with fees among the debits, for ledgers that post fees).
+  Healthcare: `claim_after_discharge`, `outcome_after_submission` and
+  `admitted_has_no_discharge`. A stock flow enforce entry that names no
+  ledger table is held by the one sourced ledger posting the tables it names
+  (narrowed by the entity and fee values it names), and refused when there
+  is none or more than one; `where` conditions compare a value and a list
+  of it as equal. Rule SQL can name `{unconverted:<table role>}`, the rows
+  holding a typed value that does not convert, so a rule over sums leaves
+  the group such a row falls in unchecked rather than counting it twice:
+  `accounting.journal_balanced`, `trial_balance_zero` and
+  `statement_totals_match` now count a NaN or unparsable amount once and
+  leave its entry, ledger or statement unchecked for the imbalance.
 
 ### Changed
 

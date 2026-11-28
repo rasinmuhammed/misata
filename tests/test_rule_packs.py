@@ -1,5 +1,6 @@
 """Every shipped rule pack: fixtures hold and break by their pinned counts."""
 
+import copy
 import datetime as dt
 import json
 import re
@@ -31,6 +32,12 @@ NEGATIVE_COUNTS = {
     "event_labels.window_label_agrees@1": 3,
     "insurance.paid_le_claimed@1": 2, "insurance.resolved_after_filed@1": 1,
     "insurance.filed_within_policy@1": 2,
+    "banking.sign_matches_side@1": 3, "banking.reg_e_overdraft_opt_in@1": 2,
+    "banking.overdraft_fee_only_when_overdrawn@1": 3, "banking.eod_includes_fees@1": 2,
+    "banking.no_activity_after_close@1": 1, "banking.balance_equals_opening_plus_posted@1": 2,
+    "banking.statement_totals_include_fees@1": 2,
+    "healthcare.claim_after_discharge@1": 2, "healthcare.outcome_after_submission@1": 1,
+    "healthcare.admitted_has_no_discharge@1": 2,
 }
 ALL_RULES = [r for p in builtin_packs().values() for r in p.rules]
 
@@ -601,3 +608,224 @@ def test_claims_bound_to_filed_within_policy_use_the_whole_last_day(tmp_path):
     result = attest(out, config)
     assert result.passed, result.summary()
     assert [r["status"] for r in result.rules] == ["passed"]
+
+
+# --------------------------------------------------------------------------- #
+# Banking: every rule bound to one generated bank holds and certifies by name
+# --------------------------------------------------------------------------- #
+
+POSTINGS = {"posting_entity": "account_id", "posting_time": "transaction_date",
+            "posting_amount": "signed_amount", "posting_status": "status"}
+FEES = {"fee_entity": "account_id", "fee_time": "fee_date", "fee_amount": "amount"}
+BANK_RULES = [
+    {"rule": "banking.sign_matches_side", "params": {"credit_categories": ["salary", "refund"]},
+     "roles": {"transactions": "transactions", "amount": "amount", "signed": "signed_amount",
+               "direction": "direction", "category": "category", "accounts": "accounts",
+               "side": "account_side"}},
+    {"rule": "banking.reg_e_overdraft_opt_in", "params": {"card_channels": ["card", "atm"]},
+     "roles": {"fees": "fees", "fee_type": "fee_type", "transactions": "transactions",
+               "channel": "channel", "recurring": "is_recurring", "accounts": "accounts",
+               "opted_in": "overdraft_opt_in"}},
+    {"rule": "banking.overdraft_fee_only_when_overdrawn",
+     "roles": {"fees": "fees", "fee_reference": "transaction_id", "fee_type": "fee_type", **FEES,
+               "postings": "transactions", "posting_id": "transaction_id", **POSTINGS,
+               "accounts": "accounts", "account_key": "account_id",
+               "opening": "opening_balance"}},
+    {"rule": "banking.eod_includes_fees",
+     "roles": {"balances": "daily_balances", "entity": "account_id", "day": "balance_date",
+               "opening": "opening_balance", "closing": "closing_balance",
+               "postings": "transactions", **POSTINGS, "fees": "fees", **FEES}},
+    {"rule": "banking.balance_equals_opening_plus_posted",
+     "roles": {"accounts": "accounts", "account_key": "account_id", "balance": "balance",
+               "opening": "opening_balance", "postings": "transactions", **POSTINGS,
+               "fees": "fees", **FEES}},
+    {"rule": "banking.statement_totals_include_fees",
+     "roles": {"statements": "statements", "entity": "account_id", "period": "period",
+               "credits": "credits", "debits": "debits", "postings": "transactions",
+               **POSTINGS, "fees": "fees", **FEES}},
+]
+
+
+def _bank_spec() -> dict:
+    from test_sourced_stock_flow import BANK_MINI
+
+    spec = copy.deepcopy(BANK_MINI)
+    tables = spec["tables"]
+    tables["accounts"]["columns"].update({
+        "account_side": {"type": "categorical", "choices": ["deposit"]},
+})
+    tables["transactions"]["columns"].update({
+        "transaction_date": {"type": "datetime", "start": "2024-01-01", "end": "2024-03-31"},
+        "category": {"type": "categorical",
+                     "choices": ["salary", "refund", "groceries", "rent", "cash"]},
+        "direction": {"type": "categorical", "choices": ["credit", "debit"]},
+        "amount": {"type": "float", "min": 1, "max": 260, "decimals": 2},
+        "signed_amount": {"type": "float",
+                          "formula": "where(direction == 'credit', amount, -amount)"},
+        "is_recurring": {"type": "boolean"}})
+    tables["statements"] = {"rows": 1, "columns": {
+        "account_id": {"type": "integer"}, "period": {"type": "string"},
+        "opening_balance": {"type": "float"}, "credits": {"type": "float"},
+        "debits": {"type": "float"}, "closing_balance": {"type": "float"}}}
+    spec["relationships"].append({"parent_table": "accounts", "child_table": "statements",
+                                  "parent_key": "account_id", "child_key": "account_id"})
+    monthly = copy.deepcopy(spec["stock_flows"][0])
+    monthly.update(table="statements", period_column="period", period_unit="month",
+                   fee=None, entity={"table": "accounts", "key": "account_id",
+                                     "opening_column": "opening_balance"})
+    spec["stock_flows"].append(monthly)
+    spec["rules"] = copy.deepcopy(BANK_RULES)
+    return spec
+
+
+@pytest.fixture(scope="module")
+def bank_certificate(tmp_path_factory):
+    import warnings
+
+    import misata
+    from misata.attestation import attest
+
+    config = misata.from_dict_schema(_bank_spec())
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = misata.generate_from_schema(config)
+    out = tmp_path_factory.mktemp("bank")
+    for name, frame in tables.items():
+        frame.to_csv(out / f"{name}.csv", index=False)
+    return tables, attest(out, config)
+
+
+def test_every_banking_rule_holds_on_a_generated_bank(bank_certificate):
+    tables, result = bank_certificate
+    assert result.passed, result.summary()
+    declared = [r for r in result.rules if r["source"] == "declared"]
+    assert sorted(r["rule"] for r in declared) == sorted(b["rule"] for b in BANK_RULES)
+    assert [r["status"] for r in result.rules] == ["passed"] * len(result.rules)
+    implied = {(r["rule"], r["table"]) for r in result.rules if r["source"] == "implied"}
+    assert implied == {("accounting.opening_equals_prior_closing", "daily_balances"),
+                       ("accounting.opening_equals_prior_closing", "statements")}
+    assert len(tables["fees"]) > 0
+    assert tables["transactions"]["direction"].isin(["credit", "debit"]).all()
+
+
+def _attested(spec: dict, tmp_path):
+    import warnings
+
+    import misata
+    from misata.attestation import attest
+
+    config = misata.from_dict_schema(spec)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = misata.generate_from_schema(config)
+    for name, frame in tables.items():
+        frame.to_csv(tmp_path / f"{name}.csv", index=False)
+    return tables, attest(tmp_path, config)
+
+
+CLOSING_BANK = {
+    "name": "closing", "seed": 8,
+    "tables": {
+        "accounts": {"rows": 40, "columns": {
+            "account_id": {"type": "int", "unique": True, "min": 1, "max": 40},
+            "opened_at": {"type": "datetime", "start": "2023-01-01", "end": "2023-12-31"},
+            "closed_at": {"type": "date", "start": "2024-02-01", "end": "2024-03-31"}}},
+        "transactions": {"rows": 900, "columns": {
+            "transaction_id": {"type": "int", "unique": True, "min": 1, "max": 900},
+            "account_id": {"type": "foreign_key"},
+            "transaction_date": {"type": "datetime", "start": "2024-01-01",
+                                 "end": "2024-06-30"}}}},
+    "relationships": [{"parent_table": "accounts", "child_table": "transactions",
+                       "parent_key": "account_id", "child_key": "account_id",
+                       "parent_time": "opened_at"}],
+    "rules": [{"rule": "banking.no_activity_after_close", "roles": {
+        "transactions": "transactions", "time": "transaction_date", "accounts": "accounts",
+        "closed_at": "closed_at"}}],
+}
+
+
+def test_no_transaction_falls_after_its_account_closed(tmp_path):
+    tables, result = _attested(CLOSING_BANK, tmp_path)
+    assert result.passed, result.summary()
+    (entry,) = result.rules
+    assert (entry["status"], entry["exercised"]["observed"]) == ("passed", "900")
+    joined = tables["transactions"].merge(tables["accounts"], on="account_id")
+    closed = pd.to_datetime(joined["closed_at"])
+    assert (pd.to_datetime(joined["transaction_date"]) < closed + pd.Timedelta(days=1)).all()
+
+
+HEALTHCARE_RULES = [
+    {"rule": "healthcare.claim_after_discharge", "roles": {
+        "claims": "claims", "submitted": "submitted_at", "encounters": "encounters",
+        "type": "encounter_type", "discharged": "discharged_at"}},
+    {"rule": "healthcare.outcome_after_submission", "roles": {
+        "claims": "claims", "submitted": "submitted_at", "decided": "decided_at"}},
+    {"rule": "healthcare.admitted_has_no_discharge", "roles": {
+        "encounters": "encounters", "status": "status", "discharged": "discharged_at"}},
+]
+HOSPITAL = {
+    "name": "hospital", "seed": 12,
+    "tables": {
+        "encounters": {"rows": 200, "columns": {
+            "encounter_id": {"type": "int", "unique": True, "min": 1, "max": 200},
+            "encounter_type": {"type": "categorical", "choices": ["inpatient", "outpatient"],
+                               "probabilities": [0.4, 0.6]},
+            "status": {"type": "categorical", "choices": ["admitted", "discharged"],
+                       "probabilities": [0.2, 0.8]},
+            "discharged_at": {"type": "datetime", "start": "2024-01-01", "end": "2024-06-30"}}},
+        "claims": {"rows": 500, "columns": {
+            "claim_id": {"type": "int", "unique": True, "min": 1, "max": 500},
+            "encounter_id": {"type": "foreign_key"},
+            "submitted_at": {"type": "datetime", "start": "2024-01-01", "end": "2024-07-31"},
+            "decided_at": {"type": "datetime", "start": "2024-01-01", "end": "2024-08-31"}}}},
+    "relationships": [{"parent_table": "encounters", "child_table": "claims",
+                       "parent_key": "encounter_id", "child_key": "encounter_id",
+                       "filters": {"status": "discharged"}}],
+    "rules": HEALTHCARE_RULES,
+}
+
+
+def test_every_healthcare_rule_holds_on_a_generated_hospital(tmp_path):
+    tables, result = _attested(HOSPITAL, tmp_path)
+    assert result.passed, result.summary()
+    assert sorted(r["rule"] for r in result.rules) == sorted(b["rule"] for b in HEALTHCARE_RULES)
+    assert [r["status"] for r in result.rules] == ["passed"] * 3
+    encounters = tables["encounters"]
+    assert encounters.loc[encounters["status"] == "admitted", "discharged_at"].isna().all()
+
+
+def test_banking_and_healthcare_rules_are_suggested_from_column_names():
+    from misata.rules.suggest import suggest_bindings
+
+    tables = {
+        "accounts": [("account_id", "integer"), ("opening_balance", "numeric"),
+                     ("balance", "numeric"), ("overdraft_opt_in", "boolean"),
+                     ("account_side", "string"), ("closed_at", "temporal")],
+        "transactions": [("transaction_id", "integer"), ("account_id", "integer"),
+                         ("transaction_date", "temporal"), ("amount", "numeric"),
+                         ("signed_amount", "numeric"), ("direction", "string"),
+                         ("category", "string"), ("channel", "string"),
+                         ("is_recurring", "boolean"), ("status", "string")],
+        "fees": [("fee_id", "integer"), ("account_id", "integer"),
+                 ("transaction_id", "integer"), ("fee_date", "temporal"),
+                 ("amount", "numeric"), ("fee_type", "string")],
+        "daily_balances": [("account_id", "integer"), ("balance_date", "string"),
+                           ("opening_balance", "numeric"), ("closing_balance", "numeric")],
+        "statements": [("account_id", "integer"), ("period", "string"),
+                       ("credits", "numeric"), ("debits", "numeric")],
+        "encounters": [("encounter_id", "integer"), ("encounter_type", "string"),
+                       ("status", "string"), ("discharged_at", "temporal")],
+        "claims": [("claim_id", "integer"), ("encounter_id", "integer"),
+                   ("submitted_at", "temporal"), ("decided_at", "temporal")]}
+    relationships = [("accounts", "account_id", "transactions", "account_id"),
+                     ("transactions", "transaction_id", "fees", "transaction_id"),
+                     ("encounters", "encounter_id", "claims", "encounter_id")]
+    found = {b.rule: b for b in suggest_bindings(tables, relationships)}
+    assert {rule for rule in found if rule.startswith(("banking.", "healthcare."))} == {
+        "banking.reg_e_overdraft_opt_in", "banking.overdraft_fee_only_when_overdrawn",
+        "banking.eod_includes_fees", "banking.no_activity_after_close",
+        "banking.balance_equals_opening_plus_posted", "banking.statement_totals_include_fees",
+        "healthcare.claim_after_discharge", "healthcare.outcome_after_submission",
+        "healthcare.admitted_has_no_discharge"}
+    overdraft = found["banking.overdraft_fee_only_when_overdrawn"].roles
+    assert (overdraft["posting_amount"], overdraft["fee_amount"]) == ("signed_amount", "amount")

@@ -204,7 +204,8 @@ def render_enforce_spec(entry: EnforceEntry, rule: Rule, binding: RuleBinding) -
     label's ``where`` is keyed by a bound column); a whole-string
     ``{$param}`` becomes the param's value, validated as rendering validates
     it. A stock flow ``entity`` that names no ``key`` takes it from the join
-    role linking the ledger to the entity table.
+    role linking the ledger to the entity table; an entry naming no ledger
+    leaves the key to the stock flow it is found on.
 
     Raises:
         RuleError: naming the rule, when a placeholder names an unbound or
@@ -213,7 +214,8 @@ def render_enforce_spec(entry: EnforceEntry, rule: Rule, binding: RuleBinding) -
     """
     spec: dict[str, Any] = _render_value(rule, binding, entry.spec)
     entity = spec.get("entity")
-    if entry.kind == "stock_flow" and isinstance(entity, dict) and "key" not in entity:
+    if (entry.kind == "stock_flow" and "table" in spec and isinstance(entity, dict)
+            and "key" not in entity):
         spec["entity"] = {**entity, "key": _entity_key(rule, binding, spec)}
     return spec
 
@@ -381,9 +383,33 @@ def _merged(existing: BaseModel, spec: dict[str, Any], nested: dict[str, type[Ba
     return merged
 
 
+_CONDITIONS = ("where", "entity_where")
+
+
+def _as_conditions(value: Any) -> Any:
+    """``value`` with every ``where`` mapping's values as lists, so ``x`` reads as ``[x]``.
+
+    A condition value matches the same rows alone or as a list of one, so the
+    two spellings compare equal.
+    """
+    if isinstance(value, list):
+        return [_as_conditions(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    out = {key: _as_conditions(item) for key, item in value.items()}
+    for key in _CONDITIONS:
+        if isinstance(out.get(key), dict):
+            out[key] = {column: item if isinstance(item, list) else [item]
+                        for column, item in out[key].items()}
+    return out
+
+
 def _compared(model: BaseModel, field: str, unordered: tuple[str, ...]) -> Any:
-    """``field`` of ``model`` as compared: a list in ``unordered`` as a sorted multiset."""
-    value = _json(model, field)
+    """``field`` of ``model`` as compared: a list in ``unordered`` as a sorted multiset.
+
+    Conditions compare by the values they accept (see ``_as_conditions``).
+    """
+    value = _as_conditions(_json(model, field))
     if field in unordered and isinstance(value, list):
         return sorted(_text(item) for item in value)
     return value
@@ -431,10 +457,73 @@ def _declaration_compiler(attr: str, model: type[BaseModel], kind: str,
 
 _compile_lifecycle = _declaration_compiler("lifecycles", Lifecycle, "lifecycle",
                                            ("table", "state_column"))
-_compile_stock_flow = _declaration_compiler(
+_compile_ledger = _declaration_compiler(
     "stock_flows", StockFlowIdentity, "stock_flow", ("table",),
     nested={"entity": StockFlowEntity, "fee": StockFlowFee, "sources": StockFlowSource},
     unordered=("sources",))
+
+
+def _named_table(spec: dict[str, Any], field: str) -> Any:
+    value = spec.get(field)
+    return value.get("table") if isinstance(value, dict) else None
+
+
+def _posts(flow: StockFlowIdentity, sources: list[Any], fee: Any, entity: Any) -> bool:
+    """Whether ``flow`` posts every named source, through the named fee and entity tables."""
+    posted = {source.table for source in flow.sources}
+    return (all(table in posted for table in sources)
+            and (fee is None or (flow.fee is not None and flow.fee.table == fee))
+            and (entity is None or (flow.entity is not None and flow.entity.table == entity)))
+
+
+def _declares(flow: StockFlowIdentity, spec: dict[str, Any]) -> bool:
+    """Whether ``flow``'s entity and fee hold every value the entry names for them."""
+    for field in ("entity", "fee"):
+        named, declared = spec.get(field), getattr(flow, field)
+        if isinstance(named, dict) and (declared is None or any(
+                getattr(declared, key, None) != value for key, value in named.items())):
+            return False
+    return True
+
+
+def _posting_ledger(schema: SchemaConfig, spec: dict[str, Any]) -> str:
+    """The ledger table of the one stock flow posting what an entry naming no ledger names.
+
+    A rule about an account and what posts to it (its balance, its fees)
+    holds through the ledger that posts them, whatever the ledger is called,
+    so the entry names the tables it needs and the stock flow is found by
+    them. When several do, the one whose entity and fee already hold the
+    values the entry names is meant. A ledger cannot be added without a
+    table to post into, so none is a refusal, and so is more than one.
+    """
+    sources = [str(source.get("table")) for source in spec.get("sources") or []
+               if isinstance(source, dict)]
+    fee, entity = _named_table(spec, "fee"), _named_table(spec, "entity")
+    named = [*sources, *([f"fee {fee}"] if fee else []),
+             *([f"entity {entity}"] if entity else [])]
+    where = str(fee or entity or (sources[0] if sources else "stock_flows"))
+    posting = [flow for flow in schema.stock_flows
+               if flow.sourced and _posts(flow, sources, fee, entity)]
+    if len(posting) > 1:
+        posting = [flow for flow in posting if _declares(flow, spec)] or posting
+    found = [flow.table for flow in posting]
+    if len(found) == 1:
+        return found[0]
+    wanted = ", ".join(named) or "nothing"
+    if not found:
+        raise _unenforceable(where, f"its stock_flow entry names no ledger, and no stock flow "
+                             f"posts {wanted}", f"declare a stock flow posted from {wanted}, "
+                             "with a ledger table to post into")
+    raise _unenforceable(where, f"its stock_flow entry names no ledger, and {len(found)} stock "
+                         f"flows post {wanted} ({', '.join(found)})",
+                         "bind the rule to tables only one ledger posts")
+
+
+def _compile_stock_flow(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[str, str]:
+    """Compile a stock flow entry; one naming no ledger is held by the ledger posting its tables."""
+    if "table" not in spec:
+        spec = {"table": _posting_ledger(schema, spec), **spec}
+    return _compile_ledger(schema, spec)
 
 _SENSOR_BOUNDS = ("floor", "ceiling")
 

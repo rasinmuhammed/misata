@@ -264,3 +264,51 @@ def test_an_implied_binding_cannot_be_declared_in_yaml(tmp_path):
 
 def test_a_computed_binding_may_still_be_implied():
     assert RuleBinding(rule="insurance.paid_le_claimed", source="implied").source == "implied"
+
+
+SIGN_ROLES = {"transactions": "transactions", "amount": "amount", "signed": "signed_amount",
+              "direction": "direction", "category": "category", "accounts": "accounts",
+              "side": "account_side"}
+SIGN_SPEC = {
+    "name": "sides", "seed": 4,
+    "tables": {
+        "accounts": {"rows": 10, "columns": {
+            "account_id": {"type": "int", "unique": True, "min": 1, "max": 10},
+            "account_side": {"type": "categorical", "choices": ["deposit"]}}},
+        "transactions": {"rows": 80, "columns": {
+            "transaction_id": {"type": "int", "unique": True, "min": 1, "max": 80},
+            "account_id": {"type": "foreign_key"},
+            "category": {"type": "categorical", "choices": ["salary", "groceries"]},
+            "direction": {"type": "categorical", "choices": ["credit", "debit"]},
+            "amount": {"type": "float", "min": 1, "max": 90, "decimals": 2},
+            "signed_amount": {"type": "float", "min": -90, "max": 90}}}},
+    "relationships": [{"parent_table": "accounts", "child_table": "transactions",
+                       "parent_key": "account_id", "child_key": "account_id"}],
+    "rules": [{"rule": "banking.sign_matches_side", "roles": SIGN_ROLES,
+               "params": {"credit_categories": ["salary"]}}],
+}
+
+
+def test_banking_sign_precondition_is_named():
+    conflicts = find_conflicts(misata.from_dict_schema(SIGN_SPEC))
+    assert [c.kind for c in conflicts] == ["rule_role_unbound"]
+    assert "formula" in conflicts[0].remedy
+    assert "transactions.signed_amount" in conflicts[0].remedy
+
+
+def test_a_signed_formula_lets_the_sign_rule_hold(tmp_path):
+    spec = copy.deepcopy(SIGN_SPEC)
+    spec["tables"]["transactions"]["columns"]["signed_amount"] = {
+        "type": "float", "formula": "where(direction == 'credit', amount, -amount)"}
+    config = misata.from_dict_schema(spec)
+    assert find_conflicts(config) == []
+    tables = misata.generate_from_schema(config)
+    salary = tables["transactions"]["category"] == "salary"
+    assert (tables["transactions"].loc[salary, "direction"] == "credit").all()
+    assert (tables["transactions"].loc[~salary, "direction"] == "debit").all()
+    for name, frame in tables.items():
+        frame.to_csv(tmp_path / f"{name}.csv", index=False)
+    from misata.attestation import attest
+    result = attest(tmp_path, config)
+    assert result.passed, result.summary()
+    assert [r["status"] for r in result.rules] == ["passed"]

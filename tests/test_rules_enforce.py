@@ -655,3 +655,81 @@ def test_explain_lists_an_implied_rule_once_when_it_is_also_declared():
     rules = misata.explain(misata.from_dict_schema(spec)).to_dict()["rules"]
     assert [(r["rule"], r["source"]) for r in rules] == [
         ("accounting.opening_equals_prior_closing", "declared")]
+
+
+# --------------------------------------------------------------------------- #
+# Ledgers located by what they post
+# --------------------------------------------------------------------------- #
+
+def _bank(*bindings: dict, **ledger_changes) -> dict:
+    from test_sourced_stock_flow import BANK_MINI
+
+    spec = copy.deepcopy(BANK_MINI)
+    spec["stock_flows"][0].update(ledger_changes)
+    spec["rules"] = list(bindings)
+    return spec
+
+
+BALANCE = {"rule": "banking.balance_equals_opening_plus_posted", "roles": {
+    "accounts": "accounts", "account_key": "account_id", "balance": "balance",
+    "opening": "opening_balance", "postings": "transactions", "posting_entity": "account_id",
+    "posting_time": "transaction_date", "posting_amount": "signed_amount",
+    "posting_status": "status", "fees": "fees", "fee_entity": "account_id",
+    "fee_time": "fee_date", "fee_amount": "amount"}}
+REG_E = {"rule": "banking.reg_e_overdraft_opt_in", "roles": {
+    "fees": "fees", "fee_type": "fee_type", "transactions": "transactions",
+    "channel": "channel", "recurring": "is_recurring", "accounts": "accounts",
+    "opted_in": "overdraft_opt_in"}}
+
+
+def test_an_entry_naming_no_ledger_is_held_by_the_one_posting_its_tables():
+    comp = compile_rules(misata.from_dict_schema(_bank(BALANCE)))
+    assert comp.conflicts == ()
+    (rule,) = comp.rules
+    assert rule.added == () and len(rule.satisfied) == 1
+    assert rule.satisfied[0].startswith("daily_balances: stock_flow ")
+
+
+def test_a_single_where_value_is_the_same_condition_as_a_list_of_it():
+    spec = _bank(BALANCE)
+    spec["stock_flows"][0]["sources"][0]["where"] = {"status": ["completed"]}
+    assert compile_rules(misata.from_dict_schema(spec)).conflicts == ()
+
+
+def test_a_ledger_posting_other_tables_conflicts():
+    spec = _bank(BALANCE)
+    spec["stock_flows"][0]["sources"][0]["where"] = {"status": ["completed", "pending"]}
+    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    assert [c.kind for c in conflicts] == ["rule_enforcement_conflict"]
+    assert "sources" in conflicts[0].arithmetic
+
+
+def test_an_entry_naming_no_ledger_is_refused_without_one():
+    spec = _bank(BALANCE)
+    spec.pop("stock_flows")
+    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    assert [c.kind for c in conflicts] == ["rule_unenforceable"]
+    assert "no stock flow posts" in conflicts[0].arithmetic
+    assert "declare a stock flow" in conflicts[0].remedy
+
+
+def test_an_entry_naming_no_ledger_is_refused_when_two_post_its_tables():
+    spec = _bank(BALANCE)
+    second = copy.deepcopy(spec["stock_flows"][0])
+    second.update(table="monthly", period_unit="month", fee=None)
+    spec["tables"]["monthly"] = copy.deepcopy(spec["tables"]["daily_balances"])
+    spec["stock_flows"].append(second)
+    conflicts = [c for c in find_conflicts(misata.from_dict_schema(spec))
+                 if c.kind.startswith("rule_")]
+    assert [c.kind for c in conflicts] == ["rule_unenforceable"]
+    assert "daily_balances, monthly" in conflicts[0].arithmetic
+
+
+def test_the_overdraft_opt_in_holds_on_a_fee_charged_only_to_opted_in_accounts():
+    spec = _bank(REG_E)
+    spec["tables"]["transactions"]["columns"]["is_recurring"] = {"type": "boolean"}
+    assert compile_rules(misata.from_dict_schema(spec)).conflicts == ()
+    spec["stock_flows"][0]["fee"].pop("entity_where")
+    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    assert [c.kind for c in conflicts] == ["rule_enforcement_conflict"]
+    assert "entity_where" in conflicts[0].arithmetic

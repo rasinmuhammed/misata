@@ -1,0 +1,1364 @@
+pack: banking
+description: >-
+  Deposit accounts and their transactions, fees, balances and statements:
+  signs that agree with the account side, overdraft fees charged only with
+  the account holder's consent and only on a debit that overdraws, balances
+  and statements that include every fee, and no activity after an account
+  closes.
+rules:
+  - id: banking.sign_matches_side
+    version: 1
+    title: A transaction's direction and sign agree with its category and account side
+    statement: >-
+      Every transaction's direction is the credit value when its category is
+      one of the credit categories and the debit value otherwise, a
+      transaction with no category included. Its signed amount is the amount
+      when the account side is the deposit side and the direction is credit,
+      or the side is any other and the direction is debit, and minus the
+      amount in the other two cases, within half a cent; a missing amount
+      requires a missing signed amount. The sign is checked only for a
+      transaction with a direction whose account is found with a side. The
+      signed amount is a derived value: a Misata schema binding this rule
+      must declare it as a formula column.
+    roles:
+      transactions: {kind: table, hints: ["(.+_)?(transactions?|txns?)"]}
+      amount:
+        kind: column
+        table: transactions
+        type: numeric
+        finite: true
+        hints: ["(?!signed_)(.+_)?amount(_[a-z]{3})?"]
+      signed:
+        kind: column
+        table: transactions
+        type: numeric
+        finite: true
+        hints: ["signed_amount(_[a-z]{3})?|signed"]
+        description: The amount with the sign the account side and direction give it.
+      direction:
+        kind: column
+        table: transactions
+        type: string
+        hints: ["direction|debit_credit|credit_debit|dr_cr"]
+      category:
+        kind: column
+        table: transactions
+        type: string
+        hints: ["(transaction_|txn_)?(category|type)"]
+      accounts: {kind: table, hints: ["(.+_)?accounts?"]}
+      side:
+        kind: column
+        table: accounts
+        type: string
+        hints: ["(account_)?side|normal_balance"]
+      account: {kind: join, from: transactions, to: accounts}
+    params:
+      credit_categories:
+        kind: string_list
+        description: The categories that move money into the account.
+      credit_value:
+        kind: string
+        default: credit
+        description: The direction a credit category takes.
+      debit_value:
+        kind: string
+        default: debit
+        description: The direction every other category takes.
+      deposit_side:
+        kind: string
+        default: deposit
+        description: The account side a credit adds to.
+    requires_formula: [signed]
+    violations: >-
+      SELECT COUNT(*) FROM (
+        SELECT {transactions.direction} AS direction_found,
+          CASE WHEN COALESCE({transactions.category} IN ({$credit_categories}), FALSE)
+            THEN {$credit_value} ELSE {$debit_value} END AS direction_expected,
+          {accounts.side} AS side_found, {transactions.signed} AS signed_found,
+          CASE WHEN ({accounts.side} = {$deposit_side}) = ({transactions.direction} = {$credit_value})
+            THEN {transactions.amount} ELSE -{transactions.amount} END AS signed_expected
+        FROM {transactions} LEFT JOIN {accounts} ON {account}
+      ) WHERE direction_found IS DISTINCT FROM direction_expected
+        OR (side_found IS NOT NULL AND direction_found IS NOT NULL
+          AND ((signed_found IS NULL) <> (signed_expected IS NULL)
+            OR ABS(signed_found - signed_expected) > 0.005))
+    examples: >-
+      SELECT * FROM (
+        SELECT {transactions.category} AS category_found,
+          {transactions.direction} AS direction_found,
+          CASE WHEN COALESCE({transactions.category} IN ({$credit_categories}), FALSE)
+            THEN {$credit_value} ELSE {$debit_value} END AS direction_expected,
+          {accounts.side} AS side_found, {transactions.amount} AS amount_found,
+          {transactions.signed} AS signed_found,
+          CASE WHEN ({accounts.side} = {$deposit_side}) = ({transactions.direction} = {$credit_value})
+            THEN {transactions.amount} ELSE -{transactions.amount} END AS signed_expected
+        FROM {transactions} LEFT JOIN {accounts} ON {account}
+      ) WHERE direction_found IS DISTINCT FROM direction_expected
+        OR (side_found IS NOT NULL AND direction_found IS NOT NULL
+          AND ((signed_found IS NULL) <> (signed_expected IS NULL)
+            OR ABS(signed_found - signed_expected) > 0.005))
+    enforce:
+      - constraint:
+          type: when_then
+          table: "{transactions}"
+          when_column: "{category}"
+          when_op: in
+          when_value: "{$credit_categories}"
+          then_column: "{direction}"
+          then: set
+          then_value: "{$credit_value}"
+      - constraint:
+          type: when_then
+          table: "{transactions}"
+          when_column: "{category}"
+          when_op: not_in
+          when_value: "{$credit_categories}"
+          then_column: "{direction}"
+          then: set
+          then_value: "{$debit_value}"
+    fixtures:
+      positive:
+        # A deposit account and a loan: a credit adds to the deposit and
+        # reduces the loan. A transaction with no category is a debit; one
+        # whose account is not found has its direction checked, not its sign.
+        roles: &sign_roles
+          transactions: transactions
+          amount: amount
+          signed: signed_amount
+          direction: direction
+          category: category
+          accounts: accounts
+          side: side
+          account: {keys: [[account_id, account_id]]}
+        params: &sign_params {credit_categories: [salary, refund]}
+        tables:
+          accounts:
+            - {account_id: 1, side: deposit}
+            - {account_id: 2, side: loan}
+          transactions:
+            - {account_id: 1, category: salary, direction: credit, amount: 100.0, signed_amount: 100.0}
+            - {account_id: 1, category: groceries, direction: debit, amount: 40.0, signed_amount: -40.0}
+            - {account_id: 2, category: refund, direction: credit, amount: 30.0, signed_amount: -30.0}
+            - {account_id: 2, category: rent, direction: debit, amount: 12.5, signed_amount: 12.5}
+            - {account_id: 1, category: null, direction: debit, amount: 5.0, signed_amount: -5.0}
+            - {account_id: 9, category: groceries, direction: debit, amount: 5.0, signed_amount: 7.0}
+        violations: 0
+      negative:
+        # A salary booked as a debit, a deposit debit with a positive sign, and
+        # a loan debit with the deposit sign.
+        roles: *sign_roles
+        params: *sign_params
+        tables:
+          accounts:
+            - {account_id: 1, side: deposit}
+            - {account_id: 2, side: loan}
+          transactions:
+            - {account_id: 1, category: salary, direction: credit, amount: 100.0, signed_amount: 100.0}
+            - {account_id: 1, category: salary, direction: debit, amount: 50.0, signed_amount: -50.0}
+            - {account_id: 1, category: groceries, direction: debit, amount: 20.0, signed_amount: 20.0}
+            - {account_id: 2, category: groceries, direction: debit, amount: 10.0, signed_amount: -10.0}
+            - {account_id: 1, category: null, direction: debit, amount: 5.0, signed_amount: -5.0}
+        violations: 3
+
+  - id: banking.reg_e_overdraft_opt_in
+    version: 1
+    title: No overdraft fee on a one-time card or ATM transaction without opt-in
+    statement: >-
+      Regulation E (12 CFR 1005.17) requires a consumer's affirmative consent
+      before a bank charges an overdraft fee on an ATM or one-time debit card
+      transaction. This rule checks one consequence of that in the data: no
+      fee of the overdraft type references a transaction whose channel is one
+      of the card channels and which is not recurring, on an account that has
+      not opted in. A transaction with no recurring flag counts as one-time
+      and an account with no opt-in as not opted in; a fee whose transaction
+      or account is not found is not checked. A passing check says the data
+      holds this property, not that a bank complies with the regulation.
+    citation: Regulation E, 12 CFR 1005.17
+    roles:
+      fees: {kind: table, hints: ["(.+_)?(fees?|charges)"]}
+      fee_type:
+        kind: column
+        table: fees
+        type: string
+        hints: ["(fee_)?(type|kind|code)"]
+      transactions: {kind: table, hints: ["(.+_)?(transactions?|txns?)"]}
+      channel:
+        kind: column
+        table: transactions
+        type: string
+        hints: ["(transaction_|txn_|payment_)?channel|payment_method"]
+      recurring:
+        kind: column
+        table: transactions
+        type: boolean
+        hints: ["(is_)?recurring"]
+      accounts: {kind: table, hints: ["(.+_)?accounts?"]}
+      opted_in:
+        kind: column
+        table: accounts
+        type: boolean
+        hints: ["(is_)?(overdraft_|od_)?opt(ed)?_in"]
+      fee_transaction: {kind: join, from: fees, to: transactions}
+      transaction_account: {kind: join, from: transactions, to: accounts}
+    params:
+      overdraft_value:
+        kind: string
+        default: overdraft
+        description: The fee type of an overdraft fee.
+      card_channels:
+        kind: string_list
+        default: [atm, card_pos, card_online]
+        description: The channels of ATM and one-time debit card transactions.
+    applies_when: "{fees.fee_type} = {$overdraft_value}"
+    exercised: >-
+      SELECT COUNT(*) FROM {fees} JOIN {transactions} ON {fee_transaction}
+      JOIN {accounts} ON {transaction_account} WHERE {applies_when}
+    violations: >-
+      SELECT COUNT(*) FROM {fees} JOIN {transactions} ON {fee_transaction}
+      JOIN {accounts} ON {transaction_account}
+      WHERE {applies_when} AND {transactions.channel} IN ({$card_channels})
+        AND NOT COALESCE({transactions.recurring}, FALSE)
+        AND NOT COALESCE({accounts.opted_in}, FALSE)
+    examples: >-
+      SELECT * FROM {fees} JOIN {transactions} ON {fee_transaction}
+      JOIN {accounts} ON {transaction_account}
+      WHERE {applies_when} AND {transactions.channel} IN ({$card_channels})
+        AND NOT COALESCE({transactions.recurring}, FALSE)
+        AND NOT COALESCE({accounts.opted_in}, FALSE)
+    enforce:
+      # The ledger's fee is charged only to accounts that opted in, which
+      # holds the rule for every channel.
+      - stock_flow:
+          entity: {table: "{accounts}"}
+          fee:
+            table: "{fees}"
+            trigger: "{transactions}"
+            entity_where: {"{opted_in}": true}
+    fixtures:
+      positive:
+        roles: &reg_e_roles
+          fees: fees
+          fee_type: fee_type
+          transactions: transactions
+          channel: channel
+          recurring: is_recurring
+          accounts: accounts
+          opted_in: overdraft_opt_in
+          fee_transaction: {keys: [[transaction_id, transaction_id]]}
+          transaction_account: {keys: [[account_id, account_id]]}
+        tables:
+          accounts:
+            - {account_id: 1, overdraft_opt_in: false}
+            - {account_id: 2, overdraft_opt_in: true}
+          transactions:
+            - {transaction_id: 1, account_id: 1, channel: card_online, is_recurring: true}
+            - {transaction_id: 2, account_id: 1, channel: ach, is_recurring: false}
+            - {transaction_id: 3, account_id: 2, channel: card_pos, is_recurring: false}
+            - {transaction_id: 4, account_id: 1, channel: card_pos, is_recurring: false}
+          fees:
+            - {fee_id: 1, transaction_id: 1, fee_type: overdraft}
+            - {fee_id: 2, transaction_id: 2, fee_type: overdraft}
+            - {fee_id: 3, transaction_id: 3, fee_type: overdraft}
+            - {fee_id: 4, transaction_id: 4, fee_type: monthly}
+        violations: 0
+      negative:
+        # A one-time card purchase on an account that declined, and an ATM
+        # withdrawal with no recurring flag on an account with no opt-in on file.
+        roles: *reg_e_roles
+        tables:
+          accounts:
+            - {account_id: 1, overdraft_opt_in: false}
+            - {account_id: 2, overdraft_opt_in: true}
+            - {account_id: 3, overdraft_opt_in: null}
+          transactions:
+            - {transaction_id: 1, account_id: 1, channel: card_pos, is_recurring: false}
+            - {transaction_id: 2, account_id: 1, channel: card_online, is_recurring: true}
+            - {transaction_id: 3, account_id: 1, channel: ach, is_recurring: false}
+            - {transaction_id: 4, account_id: 2, channel: card_pos, is_recurring: false}
+            - {transaction_id: 5, account_id: 3, channel: atm, is_recurring: null}
+          fees:
+            - {fee_id: 1, transaction_id: 1, fee_type: overdraft}
+            - {fee_id: 2, transaction_id: 2, fee_type: overdraft}
+            - {fee_id: 3, transaction_id: 3, fee_type: overdraft}
+            - {fee_id: 4, transaction_id: 4, fee_type: overdraft}
+            - {fee_id: 5, transaction_id: 5, fee_type: overdraft}
+        violations: 2
+
+  - id: banking.overdraft_fee_only_when_overdrawn
+    version: 1
+    title: An overdraft fee follows a debit that takes the balance below the floor
+    statement: >-
+      Every fee of the overdraft type references a posted debit that left the
+      account's balance below the floor, the balance taken after that debit
+      and before the fee. The balance is replayed per account from its
+      opening balance (zero when missing) over its posted transactions in
+      time order, each fee of any type debiting it right after the
+      transaction it references; a fee whose transaction has not posted does
+      not enter the replay. A transaction has posted when its status is one
+      of the posted values and it has an account and a time; transactions
+      are identified by a unique id. Transactions at the same instant replay
+      credits first, then debits smallest first (low_to_high) or largest
+      first (high_to_low), then by transaction id. Amounts are rounded to the
+      cent and summed exactly, and a missing amount counts as zero. An
+      overdraft fee whose transaction is not a posted debit is a violation.
+      A value that is not a number or a time counts as one violation; when
+      it belongs to a posted transaction, a fee or an opening balance, the
+      fees of its account are not also checked, since its balances are
+      unknown.
+    roles:
+      fees: {kind: table, hints: ["(.+_)?(fees?|charges)"]}
+      fee_reference:
+        kind: column
+        table: fees
+        hints: ["(transaction|txn|posting|trigger)_id"]
+        description: The id of the transaction that triggered the fee.
+      fee_entity:
+        kind: column
+        table: fees
+        hints: ["account_id|account_number|acct_id"]
+        description: The account the fee posts to in the ledger.
+      fee_time:
+        kind: column
+        table: fees
+        hints: ["(fee|charged|assessed|posted)_(at|on|date|ts|time)"]
+        description: The time the fee posts at in the ledger.
+      fee_amount:
+        kind: column
+        table: fees
+        type: numeric
+        finite: true
+        hints: ["(fee_)?amount(_[a-z]{3})?"]
+      fee_type:
+        kind: column
+        table: fees
+        type: string
+        hints: ["(fee_)?(type|kind|code)"]
+      postings: {kind: table, hints: ["(.+_)?(transactions?|txns?|postings)"]}
+      posting_id:
+        kind: column
+        table: postings
+        hints: ["(transaction|txn|posting)_id"]
+        description: The transaction's unique id.
+      posting_entity:
+        kind: column
+        table: postings
+        hints: ["account_id|account_number|acct_id"]
+      posting_time:
+        kind: column
+        table: postings
+        type: temporal
+        hints: ["(transaction|txn|posted|posting|booked|booking|value)_(at|on|date|ts|time|timestamp)"]
+      posting_amount:
+        kind: column
+        table: postings
+        type: numeric
+        finite: true
+        hints: ["signed_amount(_[a-z]{3})?|net_amount"]
+      posting_status:
+        kind: column
+        table: postings
+        type: string
+        hints: ["(transaction_|txn_|posting_)?status"]
+      accounts: {kind: table, hints: ["(.+_)?accounts?"]}
+      account_key:
+        kind: column
+        table: accounts
+        hints: ["account_id|account_number|acct_id"]
+      opening:
+        kind: column
+        table: accounts
+        type: numeric
+        finite: true
+        hints: ["opening_balance(_[a-z]{3})?|initial_balance|starting_balance"]
+    params:
+      overdraft_value:
+        kind: string
+        default: overdraft
+        description: The fee type of an overdraft fee.
+      posted_values:
+        kind: string_list
+        default: [completed]
+        description: The statuses of a transaction that has posted.
+      floor:
+        kind: number
+        default: 0
+        description: The balance below which a debit overdraws the account.
+      order:
+        kind: string
+        default: low_to_high
+        choices: [low_to_high, high_to_low]
+        description: How debits at the same instant replay.
+    applies_when: "{fees.fee_type} = {$overdraft_value}"
+    violations: >-
+      WITH posted AS (
+        SELECT {postings.posting_id} AS ref, {postings.posting_entity} AS entity,
+          {postings.posting_time} AS moment,
+          COALESCE(CAST(ROUND({postings.posting_amount}, 2) AS DECIMAL(38, 2)), 0) AS net
+        FROM {postings}
+        WHERE {postings.posting_entity} IS NOT NULL AND {postings.posting_time} IS NOT NULL
+          AND {postings.posting_status} IN ({$posted_values})
+      ),
+      charged AS (
+        SELECT {fees.fee_reference} AS ref, {applies_when} AS overdraft,
+          COALESCE(CAST(ROUND({fees.fee_amount}, 2) AS DECIMAL(38, 2)), 0) AS fee
+        FROM {fees}
+      ),
+      events AS (
+        SELECT entity, moment, net AS trigger_net, ref, 0 AS step, net AS amount FROM posted
+        UNION ALL
+        SELECT p.entity, p.moment, p.net, p.ref, 1, -c.fee FROM charged c JOIN posted p ON p.ref = c.ref
+      ),
+      replayed AS (
+        SELECT *, SUM(amount) OVER (PARTITION BY entity ORDER BY moment, trigger_net < 0,
+          CASE WHEN {$order} = 'high_to_low' AND trigger_net < 0 THEN trigger_net
+            ELSE -trigger_net END, ref, step) AS running
+        FROM events
+      ),
+      triggers AS (
+        SELECT r.ref, r.entity, r.trigger_net,
+          COALESCE(CAST(ROUND({accounts.opening}, 2) AS DECIMAL(38, 2)), 0) + r.running
+            AS balance_after
+        FROM replayed r LEFT JOIN {accounts} ON {accounts.account_key} = r.entity
+        WHERE r.step = 0
+      ),
+      unchecked AS (
+        SELECT {postings.posting_entity} AS entity FROM {unconverted:postings}
+        WHERE {postings.posting_status} IN ({$posted_values})
+        UNION SELECT p.entity FROM {unconverted:fees} JOIN posted p ON p.ref = {fees.fee_reference}
+        UNION SELECT {accounts.account_key} FROM {unconverted:accounts}
+      )
+      SELECT COUNT(*) FROM charged c LEFT JOIN triggers t ON t.ref = c.ref
+      WHERE c.overdraft AND CASE
+        WHEN t.ref IS NULL THEN c.ref IS NULL OR c.ref NOT IN (
+          SELECT {postings.posting_id} FROM {unconverted:postings}
+          WHERE {postings.posting_id} IS NOT NULL)
+        ELSE t.entity NOT IN (SELECT entity FROM unchecked WHERE entity IS NOT NULL)
+          AND (t.trigger_net >= 0 OR t.balance_after >= {$floor}) END
+    examples: >-
+      WITH posted AS (
+        SELECT {postings.posting_id} AS ref, {postings.posting_entity} AS entity,
+          {postings.posting_time} AS moment,
+          COALESCE(CAST(ROUND({postings.posting_amount}, 2) AS DECIMAL(38, 2)), 0) AS net
+        FROM {postings}
+        WHERE {postings.posting_entity} IS NOT NULL AND {postings.posting_time} IS NOT NULL
+          AND {postings.posting_status} IN ({$posted_values})
+      ),
+      charged AS (
+        SELECT {fees.fee_reference} AS ref, {applies_when} AS overdraft,
+          COALESCE(CAST(ROUND({fees.fee_amount}, 2) AS DECIMAL(38, 2)), 0) AS fee
+        FROM {fees}
+      ),
+      events AS (
+        SELECT entity, moment, net AS trigger_net, ref, 0 AS step, net AS amount FROM posted
+        UNION ALL
+        SELECT p.entity, p.moment, p.net, p.ref, 1, -c.fee FROM charged c JOIN posted p ON p.ref = c.ref
+      ),
+      replayed AS (
+        SELECT *, SUM(amount) OVER (PARTITION BY entity ORDER BY moment, trigger_net < 0,
+          CASE WHEN {$order} = 'high_to_low' AND trigger_net < 0 THEN trigger_net
+            ELSE -trigger_net END, ref, step) AS running
+        FROM events
+      ),
+      triggers AS (
+        SELECT r.ref, r.entity, r.trigger_net,
+          COALESCE(CAST(ROUND({accounts.opening}, 2) AS DECIMAL(38, 2)), 0) + r.running
+            AS balance_after
+        FROM replayed r LEFT JOIN {accounts} ON {accounts.account_key} = r.entity
+        WHERE r.step = 0
+      ),
+      unchecked AS (
+        SELECT {postings.posting_entity} AS entity FROM {unconverted:postings}
+        WHERE {postings.posting_status} IN ({$posted_values})
+        UNION SELECT p.entity FROM {unconverted:fees} JOIN posted p ON p.ref = {fees.fee_reference}
+        UNION SELECT {accounts.account_key} FROM {unconverted:accounts}
+      )
+      SELECT c.ref AS fee_reference, c.fee AS fee_amount, t.entity AS account,
+        t.trigger_net AS transaction_amount, t.balance_after AS balance_before_fee
+      FROM charged c LEFT JOIN triggers t ON t.ref = c.ref
+      WHERE c.overdraft AND CASE
+        WHEN t.ref IS NULL THEN c.ref IS NULL OR c.ref NOT IN (
+          SELECT {postings.posting_id} FROM {unconverted:postings}
+          WHERE {postings.posting_id} IS NOT NULL)
+        ELSE t.entity NOT IN (SELECT entity FROM unchecked WHERE entity IS NOT NULL)
+          AND (t.trigger_net >= 0 OR t.balance_after >= {$floor}) END
+    enforce:
+      - stock_flow:
+          decimals: 2
+          entity: {table: "{accounts}", key: "{account_key}", opening_column: "{opening}"}
+          sources:
+            - table: "{postings}"
+              key: "{posting_entity}"
+              time_column: "{posting_time}"
+              amount_column: "{posting_amount}"
+              direction: signed
+              where: {"{posting_status}": "{$posted_values}"}
+            - table: "{fees}"
+              key: "{fee_entity}"
+              time_column: "{fee_time}"
+              amount_column: "{fee_amount}"
+              direction: out
+          fee:
+            table: "{fees}"
+            trigger: "{postings}"
+            trigger_id: "{posting_id}"
+            reference_column: "{fee_reference}"
+            floor: "{$floor}"
+            floor_column: null
+            order: "{$order}"
+    fixtures:
+      positive:
+        # Account 1 overdraws on its second debit. Account 2's credit and
+        # debit share an instant, so the credit replays first. Account 3's
+        # monthly fee is what takes the later debit below zero. Account 4's
+        # two debits share an instant and replay smallest first.
+        roles: &overdraft_roles
+          fees: fees
+          fee_reference: transaction_id
+          fee_entity: account_id
+          fee_time: fee_date
+          fee_amount: amount
+          fee_type: fee_type
+          postings: transactions
+          posting_id: transaction_id
+          posting_entity: account_id
+          posting_time: posted_at
+          posting_amount: signed_amount
+          posting_status: status
+          accounts: accounts
+          account_key: account_id
+          opening: opening_balance
+        tables:
+          accounts:
+            - {account_id: 1, opening_balance: 50.0}
+            - {account_id: 2, opening_balance: 0.0}
+            - {account_id: 3, opening_balance: 100.0}
+            - {account_id: 4, opening_balance: 50.0}
+          transactions:
+            - {transaction_id: 1, account_id: 1, posted_at: "2024-03-01T09:00:00", signed_amount: -30.0, status: completed}
+            - {transaction_id: 2, account_id: 1, posted_at: "2024-03-01T10:00:00", signed_amount: -40.0, status: completed}
+            - {transaction_id: 3, account_id: 1, posted_at: "2024-03-02T09:00:00", signed_amount: 100.0, status: completed}
+            - {transaction_id: 5, account_id: 2, posted_at: "2024-03-01T12:00:00", signed_amount: -25.0, status: completed}
+            - {transaction_id: 6, account_id: 2, posted_at: "2024-03-01T12:00:00", signed_amount: 20.0, status: completed}
+            - {transaction_id: 7, account_id: 3, posted_at: "2024-03-03T08:00:00", signed_amount: -150.0, status: pending}
+            - {transaction_id: 8, account_id: 3, posted_at: "2024-03-03T09:00:00", signed_amount: -20.0, status: completed}
+            - {transaction_id: 9, account_id: 3, posted_at: "2024-03-03T17:00:00", signed_amount: -75.0, status: completed}
+            - {transaction_id: 10, account_id: 4, posted_at: "2024-03-04T09:00:00", signed_amount: -60.0, status: completed}
+            - {transaction_id: 11, account_id: 4, posted_at: "2024-03-04T09:00:00", signed_amount: -10.0, status: completed}
+          fees:
+            - {transaction_id: 2, account_id: 1, fee_date: "2024-03-01T10:00:00", amount: 35.0, fee_type: overdraft}
+            - {transaction_id: 5, account_id: 2, fee_date: "2024-03-01T12:00:00", amount: 35.0, fee_type: overdraft}
+            - {transaction_id: 8, account_id: 3, fee_date: "2024-03-03T09:00:00", amount: 10.0, fee_type: monthly}
+            - {transaction_id: 9, account_id: 3, fee_date: "2024-03-03T17:00:00", amount: 35.0, fee_type: overdraft}
+            - {transaction_id: 10, account_id: 4, fee_date: "2024-03-04T09:00:00", amount: 35.0, fee_type: overdraft}
+        violations: 0
+      negative:
+        # A fee on a debit that left 35.00 in the account, a fee on a credit,
+        # and a fee on a debit that has not posted.
+        roles: *overdraft_roles
+        tables:
+          accounts:
+            - {account_id: 1, opening_balance: 50.0}
+            - {account_id: 2, opening_balance: 0.0}
+            - {account_id: 3, opening_balance: 100.0}
+          transactions:
+            - {transaction_id: 1, account_id: 1, posted_at: "2024-03-01T09:00:00", signed_amount: -30.0, status: completed}
+            - {transaction_id: 2, account_id: 1, posted_at: "2024-03-01T10:00:00", signed_amount: -40.0, status: completed}
+            - {transaction_id: 3, account_id: 1, posted_at: "2024-03-02T09:00:00", signed_amount: 100.0, status: completed}
+            - {transaction_id: 4, account_id: 1, posted_at: "2024-03-02T10:00:00", signed_amount: -10.0, status: completed}
+            - {transaction_id: 5, account_id: 2, posted_at: "2024-03-01T12:00:00", signed_amount: 20.0, status: completed}
+            - {transaction_id: 7, account_id: 3, posted_at: "2024-03-03T08:00:00", signed_amount: -150.0, status: pending}
+          fees:
+            - {transaction_id: 2, account_id: 1, fee_date: "2024-03-01T10:00:00", amount: 35.0, fee_type: overdraft}
+            - {transaction_id: 4, account_id: 1, fee_date: "2024-03-02T10:00:00", amount: 35.0, fee_type: overdraft}
+            - {transaction_id: 5, account_id: 2, fee_date: "2024-03-01T12:00:00", amount: 35.0, fee_type: overdraft}
+            - {transaction_id: 7, account_id: 3, fee_date: "2024-03-03T08:00:00", amount: 35.0, fee_type: overdraft}
+        violations: 3
+
+  - id: banking.eod_includes_fees
+    version: 1
+    title: An end-of-day balance includes the day's fees
+    statement: >-
+      For every end-of-day balance row, the closing balance equals the
+      opening balance plus the account's posted transactions (status one of
+      the posted values) dated that UTC day, minus the fees dated that day, each amount rounded to the cent and
+      the sums taken exactly. The day is a date, a timestamp or YYYY-MM-DD
+      text. A transaction or fee needs an account and a time to post, a
+      missing amount counts as zero, and a missing opening or closing balance
+      counts as a difference. A stored amount or time that is not a number or
+      a time counts as one violation, and the balance row of the day it
+      falls on is not also checked, since its sums are unknown.
+    roles:
+      balances: {kind: table, hints: ["(.+_)?(daily_|eod_|end_of_day_)?balances"]}
+      entity:
+        kind: column
+        table: balances
+        hints: ["account_id|account_number|acct_id"]
+      day:
+        kind: column
+        table: balances
+        hints: ["(balance_|business_|statement_)?(date|day)"]
+      opening:
+        kind: column
+        table: balances
+        type: numeric
+        finite: true
+        hints: ["opening(_balance)?(_[a-z]{3})?"]
+      closing:
+        kind: column
+        table: balances
+        type: numeric
+        finite: true
+        hints: ["closing(_balance)?(_[a-z]{3})?"]
+      postings: {kind: table, hints: ["(.+_)?(transactions?|txns?|postings)"]}
+      posting_entity:
+        kind: column
+        table: postings
+        hints: ["account_id|account_number|acct_id"]
+      posting_time:
+        kind: column
+        table: postings
+        type: temporal
+        hints: ["(transaction|txn|posted|posting|booked|booking|value)_(at|on|date|ts|time|timestamp)"]
+      posting_amount:
+        kind: column
+        table: postings
+        type: numeric
+        finite: true
+        hints: ["signed_amount(_[a-z]{3})?|net_amount"]
+      posting_status:
+        kind: column
+        table: postings
+        type: string
+        hints: ["(transaction_|txn_|posting_)?status"]
+      fees: {kind: table, hints: ["(.+_)?(fees?|charges)"]}
+      fee_entity:
+        kind: column
+        table: fees
+        hints: ["account_id|account_number|acct_id"]
+      fee_time:
+        kind: column
+        table: fees
+        type: temporal
+        hints: ["(fee|charged|assessed|posted)_(at|on|date|ts|time)"]
+      fee_amount:
+        kind: column
+        table: fees
+        type: numeric
+        finite: true
+        hints: ["(fee_)?amount(_[a-z]{3})?"]
+    params:
+      posted_values:
+        kind: string_list
+        default: [completed]
+        description: The statuses of a transaction that has posted.
+    applies_when: "{balances.entity} IS NOT NULL AND {balances.day} IS NOT NULL"
+    violations: >-
+      WITH flows AS (
+        SELECT flow_entity, flow_day, SUM(flow_amount) AS flow_net FROM (
+          SELECT {postings.posting_entity} AS flow_entity,
+            strftime({postings.posting_time}, '%Y-%m-%d') AS flow_day,
+            COALESCE(CAST(ROUND({postings.posting_amount}, 2) AS DECIMAL(38, 2)), 0) AS flow_amount
+          FROM {postings}
+          WHERE {postings.posting_entity} IS NOT NULL AND {postings.posting_time} IS NOT NULL
+            AND {postings.posting_status} IN ({$posted_values})
+          UNION ALL
+          SELECT {fees.fee_entity}, strftime({fees.fee_time}, '%Y-%m-%d'),
+            -COALESCE(CAST(ROUND({fees.fee_amount}, 2) AS DECIMAL(38, 2)), 0)
+          FROM {fees}
+          WHERE {fees.fee_entity} IS NOT NULL AND {fees.fee_time} IS NOT NULL
+        ) GROUP BY flow_entity, flow_day
+      ),
+      unchecked AS (
+        SELECT {postings.posting_entity} AS unchecked_entity,
+          strftime({postings.posting_time}, '%Y-%m-%d') AS unchecked_day
+        FROM {unconverted:postings}
+        WHERE {postings.posting_status} IN ({$posted_values})
+        UNION
+        SELECT {fees.fee_entity}, strftime({fees.fee_time}, '%Y-%m-%d') FROM {unconverted:fees}
+      ),
+      checked AS (
+        SELECT {balances.opening} AS opening_found, {balances.closing} AS closing_found,
+          {balances.entity} AS entity_found,
+          COALESCE(strftime(TRY_CAST({balances.day} AS TIMESTAMP), '%Y-%m-%d'),
+            CAST({balances.day} AS VARCHAR)) AS day_found
+        FROM {balances} WHERE {applies_when}
+      )
+      SELECT COUNT(*) FROM checked LEFT JOIN flows
+        ON flows.flow_entity = checked.entity_found AND flows.flow_day = checked.day_found
+      WHERE NOT EXISTS (SELECT 1 FROM unchecked
+          WHERE unchecked.unchecked_entity = checked.entity_found
+          AND unchecked.unchecked_day = checked.day_found)
+        AND (checked.opening_found IS NULL OR checked.closing_found IS NULL
+          OR CAST(ROUND(checked.closing_found, 2) AS DECIMAL(38, 2))
+            <> CAST(ROUND(checked.opening_found, 2) AS DECIMAL(38, 2)) + COALESCE(flows.flow_net, 0))
+    examples: >-
+      WITH flows AS (
+        SELECT flow_entity, flow_day, SUM(flow_amount) AS flow_net FROM (
+          SELECT {postings.posting_entity} AS flow_entity,
+            strftime({postings.posting_time}, '%Y-%m-%d') AS flow_day,
+            COALESCE(CAST(ROUND({postings.posting_amount}, 2) AS DECIMAL(38, 2)), 0) AS flow_amount
+          FROM {postings}
+          WHERE {postings.posting_entity} IS NOT NULL AND {postings.posting_time} IS NOT NULL
+            AND {postings.posting_status} IN ({$posted_values})
+          UNION ALL
+          SELECT {fees.fee_entity}, strftime({fees.fee_time}, '%Y-%m-%d'),
+            -COALESCE(CAST(ROUND({fees.fee_amount}, 2) AS DECIMAL(38, 2)), 0)
+          FROM {fees}
+          WHERE {fees.fee_entity} IS NOT NULL AND {fees.fee_time} IS NOT NULL
+        ) GROUP BY flow_entity, flow_day
+      ),
+      unchecked AS (
+        SELECT {postings.posting_entity} AS unchecked_entity,
+          strftime({postings.posting_time}, '%Y-%m-%d') AS unchecked_day
+        FROM {unconverted:postings}
+        WHERE {postings.posting_status} IN ({$posted_values})
+        UNION
+        SELECT {fees.fee_entity}, strftime({fees.fee_time}, '%Y-%m-%d') FROM {unconverted:fees}
+      ),
+      checked AS (
+        SELECT {balances.opening} AS opening_found, {balances.closing} AS closing_found,
+          {balances.entity} AS entity_found,
+          COALESCE(strftime(TRY_CAST({balances.day} AS TIMESTAMP), '%Y-%m-%d'),
+            CAST({balances.day} AS VARCHAR)) AS day_found
+        FROM {balances} WHERE {applies_when}
+      )
+      SELECT checked.*, COALESCE(flows.flow_net, 0) AS posted_net FROM checked LEFT JOIN flows
+        ON flows.flow_entity = checked.entity_found AND flows.flow_day = checked.day_found
+      WHERE NOT EXISTS (SELECT 1 FROM unchecked
+          WHERE unchecked.unchecked_entity = checked.entity_found
+          AND unchecked.unchecked_day = checked.day_found)
+        AND (checked.opening_found IS NULL OR checked.closing_found IS NULL
+          OR CAST(ROUND(checked.closing_found, 2) AS DECIMAL(38, 2))
+            <> CAST(ROUND(checked.opening_found, 2) AS DECIMAL(38, 2)) + COALESCE(flows.flow_net, 0))
+    enforce:
+      - stock_flow:
+          table: "{balances}"
+          sku_column: "{entity}"
+          period_column: "{day}"
+          open_column: "{opening}"
+          close_column: "{closing}"
+          period_unit: day
+          decimals: 2
+          sources:
+            - table: "{postings}"
+              key: "{posting_entity}"
+              time_column: "{posting_time}"
+              amount_column: "{posting_amount}"
+              direction: signed
+              where: {"{posting_status}": "{$posted_values}"}
+            - table: "{fees}"
+              key: "{fee_entity}"
+              time_column: "{fee_time}"
+              amount_column: "{fee_amount}"
+              direction: out
+    fixtures:
+      positive:
+        roles: &eod_roles
+          balances: daily_balances
+          entity: account_id
+          day: balance_date
+          opening: opening_balance
+          closing: closing_balance
+          postings: transactions
+          posting_entity: account_id
+          posting_time: posted_at
+          posting_amount: signed_amount
+          posting_status: status
+          fees: fees
+          fee_entity: account_id
+          fee_time: fee_date
+          fee_amount: amount
+        tables:
+          daily_balances:
+            - {account_id: 1, balance_date: "2024-03-01", opening_balance: 100.0, closing_balance: 95.0}
+            - {account_id: 1, balance_date: "2024-03-02", opening_balance: 95.0, closing_balance: 50.0}
+            - {account_id: 2, balance_date: "2024-03-01", opening_balance: 0.0, closing_balance: 0.3}
+            - {account_id: 2, balance_date: "2024-03-02", opening_balance: 0.3, closing_balance: 0.3}
+          transactions:
+            - {account_id: 1, posted_at: "2024-03-01T09:00:00", signed_amount: 50.0, status: completed}
+            - {account_id: 1, posted_at: "2024-03-01T23:59:59", signed_amount: -20.0, status: completed}
+            - {account_id: 1, posted_at: "2024-03-02T08:00:00", signed_amount: -10.0, status: completed}
+            - {account_id: 2, posted_at: "2024-03-01T08:00:00", signed_amount: 0.1, status: completed}
+            - {account_id: 2, posted_at: "2024-03-01T09:00:00", signed_amount: 0.2, status: completed}
+            - {account_id: 2, posted_at: "2024-03-02T09:00:00", signed_amount: 500.0, status: pending}
+          fees:
+            - {account_id: 1, fee_date: "2024-03-01T23:59:59", amount: 35.0}
+            - {account_id: 1, fee_date: "2024-03-02T08:00:00", amount: 35.0}
+        violations: 0
+      negative:
+        # Account 1's second day leaves out its fee; account 2's first day
+        # counts a pending transaction.
+        roles: *eod_roles
+        tables:
+          daily_balances:
+            - {account_id: 1, balance_date: "2024-03-01", opening_balance: 100.0, closing_balance: 95.0}
+            - {account_id: 1, balance_date: "2024-03-02", opening_balance: 95.0, closing_balance: 85.0}
+            - {account_id: 2, balance_date: "2024-03-01", opening_balance: 0.0, closing_balance: 15.0}
+            - {account_id: 2, balance_date: "2024-03-02", opening_balance: 15.0, closing_balance: 15.0}
+          transactions:
+            - {account_id: 1, posted_at: "2024-03-01T09:00:00", signed_amount: 50.0, status: completed}
+            - {account_id: 1, posted_at: "2024-03-01T10:00:00", signed_amount: -20.0, status: completed}
+            - {account_id: 1, posted_at: "2024-03-02T08:00:00", signed_amount: -10.0, status: completed}
+            - {account_id: 2, posted_at: "2024-03-01T08:00:00", signed_amount: 10.0, status: completed}
+            - {account_id: 2, posted_at: "2024-03-01T09:00:00", signed_amount: 5.0, status: pending}
+          fees:
+            - {account_id: 1, fee_date: "2024-03-01T10:00:00", amount: 35.0}
+            - {account_id: 1, fee_date: "2024-03-02T08:00:00", amount: 35.0}
+        violations: 2
+
+  - id: banking.no_activity_after_close
+    version: 1
+    title: No transaction falls after its account closed
+    statement: >-
+      Every transaction of an account that has closed is dated no later than
+      the account's closing time. A closing time that is a date, or a
+      timestamp at midnight, closes the account at the end of that day, so a
+      transaction at 15:00 on the closing date is within it; a closing time
+      with a time of day is the last instant. A transaction with no time, an
+      account with no closing time, and a transaction whose account is not
+      found are not checked.
+    roles:
+      transactions: {kind: table, hints: ["(.+_)?(transactions?|txns?)"]}
+      time:
+        kind: column
+        table: transactions
+        type: temporal
+        hints: ["(transaction|txn|posted|posting|booked|booking|value)_(at|on|date|ts|time|timestamp)"]
+      accounts: {kind: table, hints: ["(.+_)?accounts?"]}
+      closed_at:
+        kind: column
+        table: accounts
+        type: temporal
+        hints: ["closed_(at|on|date)|close_date|closure_date"]
+      account: {kind: join, from: transactions, to: accounts}
+    exercised: >-
+      SELECT COUNT(*) FROM {transactions} JOIN {accounts} ON {account}
+      WHERE {transactions.time} IS NOT NULL AND {accounts.closed_at} IS NOT NULL
+    violations: >-
+      SELECT COUNT(*) FROM {transactions} JOIN {accounts} ON {account}
+      WHERE {transactions.time} IS NOT NULL AND {accounts.closed_at} IS NOT NULL
+      AND CASE WHEN {accounts.closed_at} = date_trunc('day', {accounts.closed_at})
+        THEN CAST({transactions.time} AS DATE) > CAST({accounts.closed_at} AS DATE)
+        ELSE {transactions.time} > {accounts.closed_at} END
+    examples: >-
+      SELECT * FROM {transactions} JOIN {accounts} ON {account}
+      WHERE {transactions.time} IS NOT NULL AND {accounts.closed_at} IS NOT NULL
+      AND CASE WHEN {accounts.closed_at} = date_trunc('day', {accounts.closed_at})
+        THEN CAST({transactions.time} AS DATE) > CAST({accounts.closed_at} AS DATE)
+        ELSE {transactions.time} > {accounts.closed_at} END
+    enforce:
+      - relationship:
+          parent_table: "{accounts}"
+          child_table: "{transactions}"
+          set: {parent_end: "{closed_at}", child_time: "{time}"}
+    fixtures:
+      positive:
+        # On the closing date, before a closing instant, on an account still
+        # open, and with no time.
+        roles: &close_roles
+          transactions: transactions
+          time: posted_at
+          accounts: accounts
+          closed_at: closed_at
+          account: {keys: [[account_id, account_id]]}
+        tables:
+          accounts:
+            - {account_id: 1, closed_at: "2024-06-30"}
+            - {account_id: 2, closed_at: "2024-06-30T12:00:00"}
+            - {account_id: 3, closed_at: null}
+          transactions:
+            - {account_id: 1, posted_at: "2024-06-30T15:00:00"}
+            - {account_id: 2, posted_at: "2024-06-30T11:59:59"}
+            - {account_id: 3, posted_at: "2031-01-01T00:00:00"}
+            - {account_id: 1, posted_at: null}
+        violations: 0
+      negative:
+        # A card payment a minute after the account closed at noon.
+        roles: *close_roles
+        tables:
+          accounts:
+            - {account_id: 1, closed_at: "2024-06-30"}
+            - {account_id: 2, closed_at: "2024-06-30T12:00:00"}
+          transactions:
+            - {account_id: 1, posted_at: "2024-06-30T23:59:59"}
+            - {account_id: 2, posted_at: "2024-06-30T12:01:00"}
+        violations: 1
+
+  - id: banking.balance_equals_opening_plus_posted
+    version: 1
+    title: An account's balance is its opening balance plus everything posted
+    statement: >-
+      Every account's balance equals its opening balance (zero when missing)
+      plus all of its posted transactions (status one of the posted values),
+      minus all of its fees, each amount
+      rounded to the cent and the sums taken exactly. A transaction or fee
+      needs an account and a time to post, a missing amount counts as zero,
+      and a missing balance counts as a difference. A stored amount or time
+      that is not a number or a time counts as one violation, and its
+      account is not also checked, since its sums are unknown.
+    roles:
+      accounts: {kind: table, hints: ["(.+_)?accounts?"]}
+      account_key:
+        kind: column
+        table: accounts
+        hints: ["account_id|account_number|acct_id"]
+      balance:
+        kind: column
+        table: accounts
+        type: numeric
+        finite: true
+        hints: ["(current_|account_|ledger_|available_)?balance(_[a-z]{3})?"]
+      opening:
+        kind: column
+        table: accounts
+        type: numeric
+        finite: true
+        hints: ["opening_balance(_[a-z]{3})?|initial_balance|starting_balance"]
+      postings: {kind: table, hints: ["(.+_)?(transactions?|txns?|postings)"]}
+      posting_entity:
+        kind: column
+        table: postings
+        hints: ["account_id|account_number|acct_id"]
+      posting_time:
+        kind: column
+        table: postings
+        type: temporal
+        hints: ["(transaction|txn|posted|posting|booked|booking|value)_(at|on|date|ts|time|timestamp)"]
+      posting_amount:
+        kind: column
+        table: postings
+        type: numeric
+        finite: true
+        hints: ["signed_amount(_[a-z]{3})?|net_amount"]
+      posting_status:
+        kind: column
+        table: postings
+        type: string
+        hints: ["(transaction_|txn_|posting_)?status"]
+      fees: {kind: table, hints: ["(.+_)?(fees?|charges)"]}
+      fee_entity:
+        kind: column
+        table: fees
+        hints: ["account_id|account_number|acct_id"]
+      fee_time:
+        kind: column
+        table: fees
+        type: temporal
+        hints: ["(fee|charged|assessed|posted)_(at|on|date|ts|time)"]
+      fee_amount:
+        kind: column
+        table: fees
+        type: numeric
+        finite: true
+        hints: ["(fee_)?amount(_[a-z]{3})?"]
+    params:
+      posted_values:
+        kind: string_list
+        default: [completed]
+        description: The statuses of a transaction that has posted.
+    applies_when: "{accounts.account_key} IS NOT NULL"
+    violations: >-
+      WITH flows AS (
+        SELECT flow_entity, SUM(flow_amount) AS flow_net FROM (
+          SELECT {postings.posting_entity} AS flow_entity,
+            COALESCE(CAST(ROUND({postings.posting_amount}, 2) AS DECIMAL(38, 2)), 0) AS flow_amount
+          FROM {postings}
+          WHERE {postings.posting_entity} IS NOT NULL AND {postings.posting_time} IS NOT NULL
+            AND {postings.posting_status} IN ({$posted_values})
+          UNION ALL
+          SELECT {fees.fee_entity}, -COALESCE(CAST(ROUND({fees.fee_amount}, 2) AS DECIMAL(38, 2)), 0)
+          FROM {fees}
+          WHERE {fees.fee_entity} IS NOT NULL AND {fees.fee_time} IS NOT NULL
+        ) GROUP BY flow_entity
+      ),
+      unchecked AS (
+        SELECT {postings.posting_entity} AS unchecked_entity FROM {unconverted:postings}
+        WHERE {postings.posting_status} IN ({$posted_values})
+        UNION SELECT {fees.fee_entity} FROM {unconverted:fees}
+      ),
+      checked AS (
+        SELECT {accounts.account_key} AS entity_found, {accounts.balance} AS balance_found,
+          {accounts.opening} AS opening_found
+        FROM {accounts} WHERE {applies_when}
+      )
+      SELECT COUNT(*) FROM checked LEFT JOIN flows ON flows.flow_entity = checked.entity_found
+      WHERE checked.entity_found NOT IN (
+          SELECT unchecked_entity FROM unchecked WHERE unchecked_entity IS NOT NULL)
+        AND (checked.balance_found IS NULL
+          OR CAST(ROUND(checked.balance_found, 2) AS DECIMAL(38, 2))
+            <> COALESCE(CAST(ROUND(checked.opening_found, 2) AS DECIMAL(38, 2)), 0)
+              + COALESCE(flows.flow_net, 0))
+    examples: >-
+      WITH flows AS (
+        SELECT flow_entity, SUM(flow_amount) AS flow_net FROM (
+          SELECT {postings.posting_entity} AS flow_entity,
+            COALESCE(CAST(ROUND({postings.posting_amount}, 2) AS DECIMAL(38, 2)), 0) AS flow_amount
+          FROM {postings}
+          WHERE {postings.posting_entity} IS NOT NULL AND {postings.posting_time} IS NOT NULL
+            AND {postings.posting_status} IN ({$posted_values})
+          UNION ALL
+          SELECT {fees.fee_entity}, -COALESCE(CAST(ROUND({fees.fee_amount}, 2) AS DECIMAL(38, 2)), 0)
+          FROM {fees}
+          WHERE {fees.fee_entity} IS NOT NULL AND {fees.fee_time} IS NOT NULL
+        ) GROUP BY flow_entity
+      ),
+      unchecked AS (
+        SELECT {postings.posting_entity} AS unchecked_entity FROM {unconverted:postings}
+        WHERE {postings.posting_status} IN ({$posted_values})
+        UNION SELECT {fees.fee_entity} FROM {unconverted:fees}
+      ),
+      checked AS (
+        SELECT {accounts.account_key} AS entity_found, {accounts.balance} AS balance_found,
+          {accounts.opening} AS opening_found
+        FROM {accounts} WHERE {applies_when}
+      )
+      SELECT checked.*, COALESCE(flows.flow_net, 0) AS posted_net FROM checked LEFT JOIN flows ON flows.flow_entity = checked.entity_found
+      WHERE checked.entity_found NOT IN (
+          SELECT unchecked_entity FROM unchecked WHERE unchecked_entity IS NOT NULL)
+        AND (checked.balance_found IS NULL
+          OR CAST(ROUND(checked.balance_found, 2) AS DECIMAL(38, 2))
+            <> COALESCE(CAST(ROUND(checked.opening_found, 2) AS DECIMAL(38, 2)), 0)
+              + COALESCE(flows.flow_net, 0))
+    enforce:
+      - stock_flow:
+          decimals: 2
+          entity:
+            table: "{accounts}"
+            key: "{account_key}"
+            opening_column: "{opening}"
+            balance_column: "{balance}"
+          sources:
+            - table: "{postings}"
+              key: "{posting_entity}"
+              time_column: "{posting_time}"
+              amount_column: "{posting_amount}"
+              direction: signed
+              where: {"{posting_status}": "{$posted_values}"}
+            - table: "{fees}"
+              key: "{fee_entity}"
+              time_column: "{fee_time}"
+              amount_column: "{fee_amount}"
+              direction: out
+    fixtures:
+      positive:
+        roles: &balance_roles
+          accounts: accounts
+          account_key: account_id
+          balance: balance
+          opening: opening_balance
+          postings: transactions
+          posting_entity: account_id
+          posting_time: posted_at
+          posting_amount: signed_amount
+          posting_status: status
+          fees: fees
+          fee_entity: account_id
+          fee_time: fee_date
+          fee_amount: amount
+        tables:
+          accounts:
+            - {account_id: 1, opening_balance: 100.0, balance: 60.0}
+            - {account_id: 2, opening_balance: null, balance: 0.3}
+            - {account_id: 3, opening_balance: 250.0, balance: 250.0}
+          transactions:
+            - {account_id: 1, posted_at: "2024-03-01T09:00:00", signed_amount: 50.0, status: completed}
+            - {account_id: 1, posted_at: "2024-03-02T09:00:00", signed_amount: -55.0, status: completed}
+            - {account_id: 2, posted_at: "2024-03-01T09:00:00", signed_amount: 0.1, status: completed}
+            - {account_id: 2, posted_at: "2024-03-02T09:00:00", signed_amount: 0.2, status: completed}
+            - {account_id: 3, posted_at: "2024-03-02T09:00:00", signed_amount: -900.0, status: pending}
+          fees:
+            - {account_id: 1, fee_date: "2024-03-02T09:00:00", amount: 35.0}
+        violations: 0
+      negative:
+        # Account 2's balance counts a pending transaction; account 3's
+        # leaves out its fee.
+        roles: *balance_roles
+        tables:
+          accounts:
+            - {account_id: 1, opening_balance: 100.0, balance: 60.0}
+            - {account_id: 2, opening_balance: 0.0, balance: 30.0}
+            - {account_id: 3, opening_balance: 200.0, balance: 150.0}
+          transactions:
+            - {account_id: 1, posted_at: "2024-03-01T09:00:00", signed_amount: 50.0, status: completed}
+            - {account_id: 1, posted_at: "2024-03-02T09:00:00", signed_amount: -55.0, status: completed}
+            - {account_id: 2, posted_at: "2024-03-01T09:00:00", signed_amount: 10.0, status: completed}
+            - {account_id: 2, posted_at: "2024-03-02T09:00:00", signed_amount: 20.0, status: pending}
+            - {account_id: 3, posted_at: "2024-03-02T09:00:00", signed_amount: -50.0, status: completed}
+          fees:
+            - {account_id: 1, fee_date: "2024-03-02T09:00:00", amount: 35.0}
+            - {account_id: 3, fee_date: "2024-03-02T09:00:00", amount: 35.0}
+        violations: 2
+
+  - id: banking.statement_totals_include_fees
+    version: 1
+    title: A statement's totals equal its period's postings and fees
+    statement: >-
+      For every statement, its credits equal the sum of the account's posted
+      transactions (status one of the posted values) with a positive amount dated in the statement's period,
+      and its debits equal the sum of the absolute values of its posted
+      transactions with a negative amount in that period plus the fees dated
+      in it, each amount rounded to the cent and the sums taken exactly.
+      Periods are calendar months labelled YYYY-MM or days labelled
+      YYYY-MM-DD, as period_unit sets; a period held as a date or timestamp
+      stands for the month or day containing it, and transactions and fees
+      are placed in periods by their UTC time. A transaction or fee needs an
+      account and a time to post, a missing amount counts as zero, and a
+      missing statement total counts as a difference. A stored amount or time
+      that is not a number or a time counts as one violation, and the
+      statements of the period it falls in are not also checked, since their
+      totals are unknown. Unlike accounting.statement_totals_match, this rule
+      reads a ledger that posts fees.
+    roles:
+      statements: {kind: table, hints: ["(.+_)?statements?"]}
+      entity:
+        kind: column
+        table: statements
+        hints: ["account_id|account_number|acct_id"]
+      period:
+        kind: column
+        table: statements
+        hints: ["period|month|statement_(month|period|date)"]
+      credits:
+        kind: column
+        table: statements
+        type: numeric
+        finite: true
+        hints: ["(total_)?credits|deposits|money_in"]
+      debits:
+        kind: column
+        table: statements
+        type: numeric
+        finite: true
+        hints: ["(total_)?debits|withdrawals|money_out"]
+      postings: {kind: table, hints: ["(.+_)?(transactions?|txns?|postings)"]}
+      posting_entity:
+        kind: column
+        table: postings
+        hints: ["account_id|account_number|acct_id"]
+      posting_time:
+        kind: column
+        table: postings
+        type: temporal
+        hints: ["(transaction|txn|posted|posting|booked|booking|value)_(at|on|date|ts|time|timestamp)"]
+      posting_amount:
+        kind: column
+        table: postings
+        type: numeric
+        finite: true
+        hints: ["signed_amount(_[a-z]{3})?|net_amount"]
+      posting_status:
+        kind: column
+        table: postings
+        type: string
+        hints: ["(transaction_|txn_|posting_)?status"]
+      fees: {kind: table, hints: ["(.+_)?(fees?|charges)"]}
+      fee_entity:
+        kind: column
+        table: fees
+        hints: ["account_id|account_number|acct_id"]
+      fee_time:
+        kind: column
+        table: fees
+        type: temporal
+        hints: ["(fee|charged|assessed|posted)_(at|on|date|ts|time)"]
+      fee_amount:
+        kind: column
+        table: fees
+        type: numeric
+        finite: true
+        hints: ["(fee_)?amount(_[a-z]{3})?"]
+    params:
+      period_unit:
+        kind: string
+        default: month
+        choices: [day, month]
+        description: The length of a statement period, day or month.
+      posted_values:
+        kind: string_list
+        default: [completed]
+        description: The statuses of a transaction that has posted.
+    applies_when: "{statements.entity} IS NOT NULL AND {statements.period} IS NOT NULL"
+    violations: >-
+      WITH flows AS (
+        SELECT flow_entity, flow_period, SUM(flow_credit) AS flow_credits,
+          SUM(flow_debit) AS flow_debits
+        FROM (
+          SELECT {postings.posting_entity} AS flow_entity,
+            strftime({postings.posting_time},
+              CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END) AS flow_period,
+            GREATEST(COALESCE(CAST(ROUND({postings.posting_amount}, 2) AS DECIMAL(38, 2)), 0), 0)
+              AS flow_credit,
+            GREATEST(-COALESCE(CAST(ROUND({postings.posting_amount}, 2) AS DECIMAL(38, 2)), 0), 0)
+              AS flow_debit
+          FROM {postings}
+          WHERE {postings.posting_entity} IS NOT NULL AND {postings.posting_time} IS NOT NULL
+            AND {postings.posting_status} IN ({$posted_values})
+          UNION ALL
+          SELECT {fees.fee_entity},
+            strftime({fees.fee_time},
+              CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END),
+            CAST(0 AS DECIMAL(38, 2)),
+            COALESCE(CAST(ROUND({fees.fee_amount}, 2) AS DECIMAL(38, 2)), 0)
+          FROM {fees}
+          WHERE {fees.fee_entity} IS NOT NULL AND {fees.fee_time} IS NOT NULL
+        ) GROUP BY flow_entity, flow_period
+      ),
+      unchecked AS (
+        SELECT {postings.posting_entity} AS unchecked_entity,
+          strftime({postings.posting_time},
+            CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END) AS unchecked_period
+        FROM {unconverted:postings}
+        WHERE {postings.posting_status} IN ({$posted_values})
+        UNION
+        SELECT {fees.fee_entity}, strftime({fees.fee_time},
+          CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END)
+        FROM {unconverted:fees}
+      ),
+      checked AS (
+        SELECT {statements.entity} AS entity_found,
+          COALESCE(strftime(TRY_CAST({statements.period} AS TIMESTAMP),
+              CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END),
+            CAST({statements.period} AS VARCHAR)) AS period_found,
+          {statements.credits} AS credits_found, {statements.debits} AS debits_found
+        FROM {statements} WHERE {applies_when}
+      )
+      SELECT COUNT(*) FROM checked LEFT JOIN flows
+        ON flows.flow_entity = checked.entity_found AND flows.flow_period = checked.period_found
+      WHERE NOT EXISTS (SELECT 1 FROM unchecked
+          WHERE unchecked.unchecked_entity = checked.entity_found
+          AND unchecked.unchecked_period = checked.period_found)
+        AND (checked.credits_found IS NULL OR checked.debits_found IS NULL
+          OR CAST(ROUND(checked.credits_found, 2) AS DECIMAL(38, 2))
+            <> COALESCE(flows.flow_credits, 0)
+          OR CAST(ROUND(checked.debits_found, 2) AS DECIMAL(38, 2))
+            <> COALESCE(flows.flow_debits, 0))
+    examples: >-
+      WITH flows AS (
+        SELECT flow_entity, flow_period, SUM(flow_credit) AS flow_credits,
+          SUM(flow_debit) AS flow_debits
+        FROM (
+          SELECT {postings.posting_entity} AS flow_entity,
+            strftime({postings.posting_time},
+              CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END) AS flow_period,
+            GREATEST(COALESCE(CAST(ROUND({postings.posting_amount}, 2) AS DECIMAL(38, 2)), 0), 0)
+              AS flow_credit,
+            GREATEST(-COALESCE(CAST(ROUND({postings.posting_amount}, 2) AS DECIMAL(38, 2)), 0), 0)
+              AS flow_debit
+          FROM {postings}
+          WHERE {postings.posting_entity} IS NOT NULL AND {postings.posting_time} IS NOT NULL
+            AND {postings.posting_status} IN ({$posted_values})
+          UNION ALL
+          SELECT {fees.fee_entity},
+            strftime({fees.fee_time},
+              CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END),
+            CAST(0 AS DECIMAL(38, 2)),
+            COALESCE(CAST(ROUND({fees.fee_amount}, 2) AS DECIMAL(38, 2)), 0)
+          FROM {fees}
+          WHERE {fees.fee_entity} IS NOT NULL AND {fees.fee_time} IS NOT NULL
+        ) GROUP BY flow_entity, flow_period
+      ),
+      unchecked AS (
+        SELECT {postings.posting_entity} AS unchecked_entity,
+          strftime({postings.posting_time},
+            CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END) AS unchecked_period
+        FROM {unconverted:postings}
+        WHERE {postings.posting_status} IN ({$posted_values})
+        UNION
+        SELECT {fees.fee_entity}, strftime({fees.fee_time},
+          CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END)
+        FROM {unconverted:fees}
+      ),
+      checked AS (
+        SELECT {statements.entity} AS entity_found,
+          COALESCE(strftime(TRY_CAST({statements.period} AS TIMESTAMP),
+              CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END),
+            CAST({statements.period} AS VARCHAR)) AS period_found,
+          {statements.credits} AS credits_found, {statements.debits} AS debits_found
+        FROM {statements} WHERE {applies_when}
+      )
+      SELECT checked.*, COALESCE(flows.flow_credits, 0) AS posted_credits,
+        COALESCE(flows.flow_debits, 0) AS posted_debits
+      FROM checked LEFT JOIN flows
+        ON flows.flow_entity = checked.entity_found AND flows.flow_period = checked.period_found
+      WHERE NOT EXISTS (SELECT 1 FROM unchecked
+          WHERE unchecked.unchecked_entity = checked.entity_found
+          AND unchecked.unchecked_period = checked.period_found)
+        AND (checked.credits_found IS NULL OR checked.debits_found IS NULL
+          OR CAST(ROUND(checked.credits_found, 2) AS DECIMAL(38, 2))
+            <> COALESCE(flows.flow_credits, 0)
+          OR CAST(ROUND(checked.debits_found, 2) AS DECIMAL(38, 2))
+            <> COALESCE(flows.flow_debits, 0))
+    enforce:
+      - stock_flow:
+          table: "{statements}"
+          sku_column: "{entity}"
+          period_column: "{period}"
+          received_column: "{credits}"
+          shipped_column: "{debits}"
+          period_unit: "{$period_unit}"
+          decimals: 2
+          sources:
+            - table: "{postings}"
+              key: "{posting_entity}"
+              time_column: "{posting_time}"
+              amount_column: "{posting_amount}"
+              direction: signed
+              where: {"{posting_status}": "{$posted_values}"}
+            - table: "{fees}"
+              key: "{fee_entity}"
+              time_column: "{fee_time}"
+              amount_column: "{fee_amount}"
+              direction: out
+    fixtures:
+      positive:
+        roles: &statement_fee_roles
+          statements: statements
+          entity: account_id
+          period: period
+          credits: credits
+          debits: debits
+          postings: transactions
+          posting_entity: account_id
+          posting_time: posted_at
+          posting_amount: signed_amount
+          posting_status: status
+          fees: fees
+          fee_entity: account_id
+          fee_time: fee_date
+          fee_amount: amount
+        params: {period_unit: month}
+        tables:
+          statements:
+            - {account_id: 1, period: "2024-01", credits: 150.5, debits: 65.0}
+            - {account_id: 1, period: "2024-02", credits: 0.0, debits: 20.0}
+            - {account_id: 2, period: "2024-01", credits: 0.3, debits: 0.0}
+          transactions:
+            - {account_id: 1, posted_at: "2024-01-03T10:00:00", signed_amount: 100.0, status: completed}
+            - {account_id: 1, posted_at: "2024-01-15T12:30:00", signed_amount: -30.0, status: completed}
+            - {account_id: 1, posted_at: "2024-01-31T23:59:59", signed_amount: 50.5, status: completed}
+            - {account_id: 1, posted_at: "2024-02-01T00:00:00", signed_amount: -20.0, status: completed}
+            - {account_id: 2, posted_at: "2024-01-09T08:00:00", signed_amount: 0.1, status: completed}
+            - {account_id: 2, posted_at: "2024-01-20T08:00:00", signed_amount: 0.2, status: completed}
+            - {account_id: 2, posted_at: "2024-01-21T08:00:00", signed_amount: -80.0, status: pending}
+          fees:
+            - {account_id: 1, fee_date: "2024-01-15T12:30:00", amount: 35.0}
+        violations: 0
+      negative:
+        # Account 1's statement leaves out the fee; account 2's counts a
+        # pending debit.
+        roles: *statement_fee_roles
+        params: {period_unit: month}
+        tables:
+          statements:
+            - {account_id: 1, period: "2024-01", credits: 100.0, debits: 30.0}
+            - {account_id: 2, period: "2024-01", credits: 10.0, debits: 80.0}
+            - {account_id: 2, period: "2024-02", credits: 0.0, debits: 35.0}
+          transactions:
+            - {account_id: 1, posted_at: "2024-01-03T10:00:00", signed_amount: 100.0, status: completed}
+            - {account_id: 1, posted_at: "2024-01-15T12:30:00", signed_amount: -30.0, status: completed}
+            - {account_id: 2, posted_at: "2024-01-09T08:00:00", signed_amount: 10.0, status: completed}
+            - {account_id: 2, posted_at: "2024-01-21T08:00:00", signed_amount: -80.0, status: pending}
+          fees:
+            - {account_id: 1, fee_date: "2024-01-15T12:30:00", amount: 35.0}
+            - {account_id: 2, fee_date: "2024-02-02T08:00:00", amount: 35.0}
+        violations: 2
