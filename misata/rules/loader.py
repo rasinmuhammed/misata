@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import functools
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import yaml
 from pydantic import ValidationError
@@ -61,16 +61,15 @@ def builtin_packs() -> Dict[str, RulePack]:
 
     Loaded once per process; two files declaring the same pack are refused.
     """
-    packs: Dict[str, RulePack] = {}
-    files: Dict[str, Path] = {}
+    found: Dict[str, Tuple[RulePack, Path]] = {}
     paths = sorted(PACKS_DIR.glob("*.yaml")) if PACKS_DIR.is_dir() else []
     for path in paths:
         pack = load_pack(path)
-        if pack.pack in packs:
-            raise RuleError(f"pack {pack.pack!r} is declared by both {files[pack.pack]} and {path}")
-        packs[pack.pack] = pack
-        files[pack.pack] = path
-    return {name: packs[name] for name in sorted(packs)}
+        if pack.pack in found:
+            raise RuleError(f"pack {pack.pack!r} is declared by both {found[pack.pack][1]} "
+                            f"and {path}")
+        found[pack.pack] = (pack, path)
+    return {name: found[name][0] for name in sorted(found)}
 
 
 def get_rule(rule_id: str, version: Optional[int] = None) -> Rule:

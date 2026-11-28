@@ -26,6 +26,9 @@ EnforceKind = Literal["constraint", "relationship", "lifecycle", "stock_flow", "
 ENFORCE_KINDS = get_args(EnforceKind)
 RULE_ID_PATTERN = r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$"
 PACK_NAME_PATTERN = r"^[a-z][a-z0-9_]*$"
+# Role and parameter names appear as ``{name}`` placeholders in rule SQL.
+NAME_PATTERN = r"^[a-z_][a-z0-9_]*$"
+_NAME = re.compile(NAME_PATTERN)
 
 
 class RuleError(MisataError):
@@ -145,6 +148,14 @@ class Rule(_Strict):
     citation: Optional[str] = None
     fixtures: Dict[Literal["positive", "negative"], RuleFixture]
 
+    @field_validator("roles", "params")
+    @classmethod
+    def _names_are_placeholders(cls, value: Dict[str, Any]) -> Dict[str, Any]:
+        bad = [name for name in value if not _NAME.match(name)]
+        if bad:
+            raise ValueError(f"names {bad} do not match {NAME_PATTERN}")
+        return value
+
     @property
     def key(self) -> str:
         """``id@version``, the name a certificate records the rule under."""
@@ -179,6 +190,16 @@ def _role_problems(rule: Rule) -> List[str]:
 def _fixture_problems(rule: Rule) -> List[str]:
     problems = [f"has no {which} fixture" for which in ("positive", "negative")
                 if which not in rule.fixtures]
+    for which, fixture in rule.fixtures.items():
+        missing = sorted(set(rule.roles) - set(fixture.roles))
+        unknown = sorted(set(fixture.roles) - set(rule.roles))
+        unknown_params = sorted(set(fixture.params) - set(rule.params))
+        if missing:
+            problems.append(f"{which} fixture does not bind roles {missing}")
+        if unknown:
+            problems.append(f"{which} fixture binds undeclared roles {unknown}")
+        if unknown_params:
+            problems.append(f"{which} fixture sets undeclared params {unknown_params}")
     negative = rule.fixtures.get("negative")
     if negative is not None and negative.violations == 0:
         problems.append("negative fixture must report at least one violation")

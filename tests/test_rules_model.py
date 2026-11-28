@@ -194,3 +194,59 @@ def test_json_schema_refuses_malformed_packs(mutate):
     data = yaml.safe_load(PACK)
     mutate(data)
     assert list(jsonschema.Draft202012Validator(_pack_schema()).iter_errors(data))
+
+
+MALFORMED = {
+    "role-name": lambda d: d["rules"][0]["roles"].update({'bad"; DROP': {"kind": "table"}}),
+    "param-name": lambda d: d["rules"][0].update(params={"Bad-Param": {"kind": "number"}}),
+    "pack-name": lambda d: d.update(pack="Demo"),
+    "rule-id": lambda d: d["rules"][0].update(id="demo.Paid"),
+    "enforce-kind": lambda d: d["rules"][0]["enforce"].append({"teleport": {}}),
+}
+
+
+@pytest.mark.parametrize("name", sorted(MALFORMED))
+def test_model_and_json_schema_refuse_the_same_packs(name, tmp_path):
+    jsonschema = pytest.importorskip("jsonschema")
+    data = yaml.safe_load(PACK)
+    MALFORMED[name](data)
+    assert list(jsonschema.Draft202012Validator(_pack_schema()).iter_errors(data))
+    with pytest.raises(RuleError):
+        load_pack(_write(tmp_path, yaml.safe_dump(data)))
+
+
+def test_json_schema_patterns_are_the_model_patterns():
+    from misata.rules.model import NAME_PATTERN, PACK_NAME_PATTERN, RULE_ID_PATTERN
+
+    schema = _pack_schema()
+    rule = schema["$defs"]["rule"]["properties"]
+    assert schema["properties"]["pack"]["pattern"] == PACK_NAME_PATTERN
+    assert rule["id"]["pattern"] == RULE_ID_PATTERN
+    assert rule["roles"]["propertyNames"]["pattern"] == NAME_PATTERN
+    assert rule["params"]["propertyNames"]["pattern"] == NAME_PATTERN
+    assert rule["requires_formula"]["items"]["pattern"] == NAME_PATTERN
+
+
+def test_invalid_role_name_is_named(tmp_path):
+    data = yaml.safe_load(PACK)
+    MALFORMED["role-name"](data)
+    with pytest.raises(RuleError, match="DROP"):
+        load_pack(_write(tmp_path, yaml.safe_dump(data)))
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda roles: roles.pop("claimed"), "negative fixture.*claimed"),
+    (lambda roles: roles.update(ghost="g"), "negative fixture.*ghost"),
+], ids=["missing", "unknown"])
+def test_fixture_roles_match_the_rule_roles(change, message, tmp_path):
+    data = yaml.safe_load(PACK)
+    change(data["rules"][0]["fixtures"]["negative"]["roles"])
+    with pytest.raises(RuleError, match=f"demo.paid_le_claimed.*{message}"):
+        load_pack(_write(tmp_path, yaml.safe_dump(data)))
+
+
+def test_fixture_params_must_be_declared(tmp_path):
+    data = yaml.safe_load(PACK)
+    data["rules"][0]["fixtures"]["positive"]["params"] = {"window": 3}
+    with pytest.raises(RuleError, match="positive fixture.*window"):
+        load_pack(_write(tmp_path, yaml.safe_dump(data)))
