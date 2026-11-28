@@ -1543,6 +1543,83 @@
         "additionalProperties": false
       }
     },
+    "window_labels": {
+      "type": "array",
+      "description": "Labels set exactly from when an entity's next event falls: label_column is 1 when an event of the same entity falls in the closed interval [t, t + window] after the row's time t, else 0, so the event row itself is labelled. Computed from the final timestamps after every other pass and certified by recomputing it in SQL.",
+      "items": {
+        "type": "object",
+        "required": [
+          "table",
+          "time_column",
+          "entity_key",
+          "event",
+          "window",
+          "label_column"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "table": {
+            "type": "string",
+            "description": "Table receiving the label."
+          },
+          "time_column": {
+            "type": "string",
+            "description": "The row's time: a number (a cycle, a step) or a date or datetime."
+          },
+          "entity_key": {
+            "type": "string",
+            "description": "Column naming the row's entity."
+          },
+          "event": {
+            "type": "object",
+            "required": [
+              "table",
+              "time_column",
+              "entity_key"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "table": {
+                "type": "string",
+                "description": "Table holding the events; may be the labelled table itself."
+              },
+              "time_column": {
+                "type": "string",
+                "description": "The event's time, of the same kind as the row's."
+              },
+              "entity_key": {
+                "type": "string",
+                "description": "Column naming the event's entity."
+              },
+              "where": {
+                "type": "object",
+                "description": "Which rows are events: equality for a value, membership for a list. Every row when omitted."
+              }
+            }
+          },
+          "window": {
+            "description": "How far ahead to look: a positive number in the time column's units, or a duration of whole minutes, hours or days (30m, 24h, 7d) for a date or datetime column.",
+            "oneOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(m|h|d)(?!\\n)$"
+              }
+            ]
+          },
+          "label_column": {
+            "type": "string",
+            "description": "Column written with 1 or 0."
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "rules": {
       "type": "array",
       "description": "Named domain rules from Misata's rule packs, bound to this schema's tables and columns by role. A binding that does not fit the schema is refused before generation; each bound rule is audited on the rows and certified by name by `misata attest`.",
@@ -1713,6 +1790,9 @@
         },
         "joint_distributions": {
           "$ref": "#/properties/joint_distributions"
+        },
+        "window_labels": {
+          "$ref": "#/properties/window_labels"
         },
         "closures": {
           "$ref": "#/properties/closures"

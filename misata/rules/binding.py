@@ -4,7 +4,8 @@ A schema binds rules three ways. Declared and template bindings are written in
 its ``rules`` list; a join role they leave unbound is completed from the one
 relationship between the two tables it joins. Implied bindings are computed
 from declarations that already make a rule hold by construction, such as a
-stock flow chaining each period's opening to the previous closing. Implied
+stock flow chaining each period's opening to the previous closing, or a
+window label computing its label from the events it names. Implied
 bindings only add what attestation certifies: they never feed generation and
 never refuse a schema.
 
@@ -28,6 +29,7 @@ from misata.schema import (
     SchemaConfig,
     SensorResponse,
     StockFlowIdentity,
+    WindowLabel,
 )
 
 __all__ = ["ImpliedRule", "bindings_document", "bound_rules", "complete_joins", "covers",
@@ -35,6 +37,7 @@ __all__ = ["ImpliedRule", "bindings_document", "bound_rules", "complete_joins", 
 
 OPENING_EQUALS_PRIOR_CLOSING = "accounting.opening_equals_prior_closing"
 NON_NEGATIVE = "physical.non_negative"
+WINDOW_LABEL_AGREES = "event_labels.window_label_agrees"
 
 
 # --------------------------------------------------------------------------- #
@@ -192,9 +195,46 @@ def _floor_rules(schema: SchemaConfig) -> list[ImpliedRule]:
     return out
 
 
+def _event_value(value: Any) -> str | None:
+    """An event value as the text the rule compares, or None for a missing value."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def _window_label_rule(spec: WindowLabel) -> ImpliedRule:
+    """A window label states the event-label rule, its one ``where`` column the event kind.
+
+    A label whose event values include a missing value is omitted: the rule
+    compares event values as text and cannot match a missing one.
+    """
+    from misata.windowlabels import where_values
+
+    ((kind, values),) = where_values(spec.event.where).items()
+    texts = [_event_value(value) for value in values]
+    binding = RuleBinding(rule=WINDOW_LABEL_AGREES, source="implied", roles={
+        "rows": spec.table, "rows_time": spec.time_column, "rows_entity": spec.entity_key,
+        "label": spec.label_column, "events": spec.event.table,
+        "events_time": spec.event.time_column, "events_entity": spec.event.entity_key,
+        "events_kind": kind,
+    }, params={"event_values": texts, "window": spec.window})
+    basis = (f"{spec.table}: window_label {spec.label_column} = an event of "
+             f"{spec.event.table} where {kind} in {texts} within {spec.window}")
+    omitted = ("an event value is missing" if None in texts or not texts else None)
+    return ImpliedRule(binding, basis, omitted)
+
+
+def _window_label_rules(schema: SchemaConfig) -> list[ImpliedRule]:
+    return [_window_label_rule(spec) for spec in schema.window_labels
+            if len(spec.event.where or {}) == 1]
+
+
 _IMPLIED_SOURCES: tuple[Callable[[SchemaConfig], list[ImpliedRule]], ...] = (
     _stock_flow_rules,
     _floor_rules,
+    _window_label_rules,
 )
 
 

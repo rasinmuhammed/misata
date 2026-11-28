@@ -552,7 +552,8 @@ def load_yaml_schema(
                                Duplicates, EventLog, GraphMotifs,
                                JointDistribution, LateArrival, Lifecycle,
                                Missingness, NoOverlap, Capacity, Outliers,
-                               Process, TimeGrid, TransitiveClosure, Typos)
+                               Process, TimeGrid, TransitiveClosure, Typos,
+                               WindowLabel)
     _declared: Dict[str, List[Any]] = {}
     for key, model in (("lifecycles", Lifecycle),
                        ("retention", CohortRetention),
@@ -570,7 +571,8 @@ def load_yaml_schema(
                        ("closures", TransitiveClosure),
                        ("processes", Process),
                        ("graph_motifs", GraphMotifs),
-                       ("joint_distributions", JointDistribution)):
+                       ("joint_distributions", JointDistribution),
+                       ("window_labels", WindowLabel)):
         parsed: List[Any] = []
         for i, item in enumerate(raw.get(key) or []):
             try:
@@ -633,6 +635,7 @@ def load_yaml_schema(
         processes=_declared["processes"],
         graph_motifs=_declared["graph_motifs"],
         joint_distributions=_declared["joint_distributions"],
+        window_labels=_declared["window_labels"],
         rules=rules,
         preset=raw.get("preset"),
         noise_config=noise_config,
@@ -793,7 +796,7 @@ _DECLARATION_KEYS = (
     "stock_flows", "degradations", "lifecycles", "retention", "missingness",
     "late_arrivals", "time_grids", "no_overlap", "capacity", "duplicates", "event_logs", "outliers", "typos",
     "bitemporal", "dag_edges", "closures", "processes", "graph_motifs",
-    "joint_distributions", "rules",
+    "joint_distributions", "window_labels", "rules",
 )
 
 #: The four fields the ``parent.key -> child.key`` shorthand carries.

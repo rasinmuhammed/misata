@@ -747,6 +747,54 @@ def _interval_invariants(schema: "SchemaConfig") -> List[Invariant]:
     return out
 
 
+def _where_sql(alias: str, where: Optional[Dict[str, Any]]) -> str:
+    """``where`` as SQL over ``alias``: equality for a value, membership for a list."""
+    from misata.windowlabels import where_values
+
+    terms = []
+    for column, values in where_values(where).items():
+        target = f"{alias}.{quote_ident(column)}"
+        if not values:
+            terms.append("FALSE")
+        elif len(values) == 1:
+            terms.append(f"{target} = {quote_literal(values[0])}")
+        else:
+            terms.append(f"{target} IN ({', '.join(quote_literal(v) for v in values)})")
+    return "".join(f" AND {term}" for term in terms)
+
+
+def _window_label_invariants(schema: "SchemaConfig") -> List[Invariant]:
+    """Each window label is 1 exactly when an event falls in ``[t, t + window]``.
+
+    The label is recomputed from the written rows: a row breaks it when its
+    label is not the 1 or 0 that the existence of a qualifying event of the
+    same entity in the closed window implies. A duration window compares
+    times as timestamps in the verifier's UTC session; a numeric one as
+    numbers. A missing label is a violation.
+    """
+    from misata.windowlabels import is_duration, window_sql
+
+    def at(alias: str, column: str, temporal: bool) -> str:
+        ref = f"{alias}.{quote_ident(column)}"
+        return f"CAST({ref} AS TIMESTAMP)" if temporal else ref
+
+    out = []
+    for spec in schema.window_labels:
+        event, temporal = spec.event, is_duration(spec.window)
+        start = at("r", spec.time_column, temporal)
+        exists = (f"SELECT 1 FROM {quote_ident(event.table)} e "
+                  f"WHERE e.{quote_ident(event.entity_key)} = r.{quote_ident(spec.entity_key)} "
+                  f"AND {at('e', event.time_column, temporal)} BETWEEN {start} "
+                  f"AND {start} + {window_sql(spec.window)}{_where_sql('e', event.where)}")
+        out.append(Invariant(
+            id=f"{spec.table}.{spec.label_column}.window_label", kind="window_label",
+            sql=(f"SELECT COUNT(*) FROM {quote_ident(spec.table)} r "
+                 f"WHERE r.{quote_ident(spec.label_column)} IS DISTINCT FROM "
+                 f"CASE WHEN EXISTS ({exists}) THEN 1 ELSE 0 END"),
+            expected="0", value_type="integer", table=spec.table))
+    return out
+
+
 #: An invariant with the columns it reads, so a column another declaration
 #: rewrites drops exactly the claims that depend on it.
 _Claim = Tuple[Invariant, Set[str]]
@@ -939,6 +987,7 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     invariants += _temporal_invariants(schema)
     invariants += _interval_invariants(schema)
     invariants += _degradation_claims(schema)[0]
+    invariants += _window_label_invariants(schema)
 
     seen: Dict[str, int] = {}
     unique_ids = []

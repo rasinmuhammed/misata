@@ -86,6 +86,7 @@ _ENVELOPE_KEYS: Tuple[Tuple[str, str], ...] = (
     ("joint_distributions", "__joint_distributions__"),
     ("closures", "__closures__"),
     ("processes", "__processes__"),
+    ("window_labels", "__window_labels__"),
     ("rules", "__rules__"),
     ("preset", "__preset__"),
     ("noise", "__noise__"),
@@ -812,7 +813,8 @@ def _declared_directives(schemas: Dict[str, Any]) -> Dict[str, List[Any]]:
                                JointDistribution, LateArrival, Lifecycle,
                                Missingness, NoOverlap, Capacity, Outliers,
                                Process, ScenarioEvent, TimeGrid,
-                               TransitiveClosure, Typos, authored_rule_binding)
+                               TransitiveClosure, Typos, WindowLabel,
+                               authored_rule_binding)
 
     builders: Tuple[Tuple[str, Callable[[Any], Any]], ...] = (
         ("outcome_curves", lambda raw: OutcomeCurve(**raw)),
@@ -841,6 +843,7 @@ def _declared_directives(schemas: Dict[str, Any]) -> Dict[str, List[Any]]:
         ("joint_distributions", lambda raw: JointDistribution(**raw)),
         ("closures", lambda raw: TransitiveClosure(**raw)),
         ("processes", lambda raw: Process(**raw)),
+        ("window_labels", WindowLabel.model_validate),
         ("rules", authored_rule_binding),
     )
     return {key: _build_entries(key, schemas.get(f"__{key}__"), build)

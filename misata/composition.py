@@ -33,6 +33,7 @@ from typing import Any, Dict, Iterator, List, Tuple
 #
 #   per batch      (simulator.py ~3035-3129)
 #   identity phase (simulator.py ~5343-5613)
+#   window labels  (generate_all, after every structure and dynamics pass)
 PASS_ORDER = [
     # per batch, in pipeline order
     "columns", "formula", "causality", "constraints", "null_rate",
@@ -43,6 +44,8 @@ PASS_ORDER = [
     "retention", "late_arrival", "time_grid", "no_overlap", "capacity",
     "containment", "missingness", "outliers",
     "typos", "duplicates",
+    # derived labels, from the final timestamps
+    "window_label",
 ]
 _RANK = {name: i for i, name in enumerate(PASS_ORDER)}
 
@@ -99,6 +102,7 @@ _FIELD_WRITERS: Tuple[Tuple[str, str, bool, str, Tuple[str, ...]], ...] = (
     ("missingness", "missingness", False, "missingness", ("column",)),
     ("outliers", "outliers", False, "outliers", ("column",)),
     ("typos", "typos", False, "typos", ("column",)),
+    ("window_labels", "window_labels", False, "window_label", ("label_column",)),
 )
 
 _Raw = Tuple[Any, Any, str, str, bool]

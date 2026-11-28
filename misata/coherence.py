@@ -1676,6 +1676,70 @@ def _detect_wear_violation(tables, schema) -> List[CoherenceFinding]:
     return out
 
 
+def _window_times(values: pd.Series, temporal: bool) -> List[Any]:
+    """Times as values that order correctly: UTC instants, or numbers."""
+    if temporal:
+        return list(pd.to_datetime(values, utc=True, errors="coerce"))
+    return list(pd.to_numeric(values, errors="coerce"))
+
+
+def _expected_window_labels(rows: pd.DataFrame, events: pd.DataFrame, spec: Any) -> np.ndarray:
+    """Each row's label recomputed by binary search over its entity's sorted event times."""
+    from bisect import bisect_left
+
+    from misata.windowlabels import event_mask, window_delta
+
+    delta = window_delta(spec.window)
+    temporal = isinstance(delta, pd.Timedelta)
+    chosen = events.loc[event_mask(events, spec.event.where)]
+    by_entity: Dict[Any, List[Any]] = {}
+    for key, moment in zip(chosen[spec.event.entity_key],
+                           _window_times(chosen[spec.event.time_column], temporal),
+                           strict=True):
+        if not (pd.isna(key) or pd.isna(moment)):
+            by_entity.setdefault(key, []).append(moment)
+    for moments in by_entity.values():
+        moments.sort()
+    expected = np.zeros(len(rows), dtype=np.int64)
+    pairs = zip(rows[spec.entity_key], _window_times(rows[spec.time_column], temporal),
+                strict=True)
+    for i, (key, moment) in enumerate(pairs):
+        if pd.isna(key) or pd.isna(moment):
+            continue
+        ahead = by_entity.get(key, [])
+        j = bisect_left(ahead, moment)
+        expected[i] = int(j < len(ahead) and ahead[j] <= moment + delta)
+    return expected
+
+
+def _detect_window_label_mismatch(tables, schema) -> List[CoherenceFinding]:
+    """A window label is 1 exactly when its entity has an event in ``[t, t + window]``.
+
+    window_labels declares the label from the event times. It is recomputed
+    here row by row, by searching each entity's sorted event times, and every
+    row whose emitted label differs, or is missing, is counted.
+    """
+    out: List[CoherenceFinding] = []
+    for spec in (getattr(schema, "window_labels", None) or []):
+        rows, events = tables.get(spec.table), tables.get(spec.event.table)
+        needed = {spec.time_column, spec.entity_key, spec.label_column}
+        if rows is None or events is None or not needed <= set(rows.columns):
+            continue
+        if not {spec.event.time_column, spec.event.entity_key} <= set(events.columns):
+            continue
+        labels = _numeric(rows[spec.label_column]).to_numpy(dtype=float)
+        wrong = int((labels != _expected_window_labels(rows, events, spec)).sum())
+        if wrong:
+            out.append(CoherenceFinding(
+                kind="window_label_mismatch", severity="high",
+                table=spec.table, column=spec.label_column,
+                message=(f"{wrong:,} row(s) whose label disagrees with whether an event of "
+                         f"the entity falls within {spec.window} of the row's time"),
+                rows_affected=wrong,
+            ))
+    return out
+
+
 def _detect_vocabulary_leak(tables, schema) -> List[CoherenceFinding]:
     """A column given a vocabulary contains only that vocabulary.
 
@@ -2604,6 +2668,7 @@ def coherence_audit(
         report.findings.extend(_detect_declared_window_violation(tables, schema))
         report.findings.extend(_detect_empty_rollups(tables, schema))
         report.findings.extend(_detect_wear_violation(tables, schema))
+        report.findings.extend(_detect_window_label_mismatch(tables, schema))
         report.findings.extend(_detect_vocabulary_leak(tables, schema))
         report.findings.extend(_detect_noise_rate_mismatch(tables, schema))
         report.findings.extend(_detect_group_share_mismatch(tables, schema))

@@ -1,8 +1,9 @@
 """Shared rule-pack data and fixtures for the rules test suites.
 
 ``SUPPORT_PACK`` holds the insurance rules the binding, enforcement and
-certificate tests exercise. The ``support_packs`` fixture installs it beside
-the packs Misata ships, in a temporary packs directory, so those tests resolve
+certificate tests exercise, and ``EVENT_LABELS_PACK`` the windowed-label rule
+window labels imply. The ``support_packs`` fixture installs both beside the
+packs Misata ships, in a temporary packs directory, so those tests resolve
 rule ids through the same loader production code uses.
 """
 
@@ -132,10 +133,113 @@ rules:
         violations: 2
 """
 
+EVENT_LABELS_PACK = """\
+pack: event_labels
+description: Labels that say whether an event happens within a window ahead of each row.
+rules:
+  - id: event_labels.window_label_agrees
+    version: 1
+    title: A windowed label is 1 exactly when the event falls within the window
+    statement: >-
+      For every row with a time, the label is 1 when an event of the same
+      entity falls in the closed interval from the row's time to the row's
+      time plus the window, and 0 otherwise; the event row itself is
+      labelled. A missing label counts as a violation.
+    roles:
+      rows: {kind: table, hints: [".*"]}
+      rows_time:
+        kind: column
+        table: rows
+        hints: ["(^|_)(time|timestamp|ts|at|date|cycle|step)$"]
+      rows_entity:
+        kind: column
+        table: rows
+        hints: ["(^|_)(id|key)$"]
+      label:
+        kind: column
+        table: rows
+        type: integer
+        hints: ["within|next|soon|label"]
+      events: {kind: table, hints: ["events?|failures?|incidents?"]}
+      events_time:
+        kind: column
+        table: events
+        hints: ["(^|_)(time|timestamp|ts|at|date|cycle|step)$"]
+      events_entity:
+        kind: column
+        table: events
+        hints: ["(^|_)(id|key)$"]
+      events_kind:
+        kind: column
+        table: events
+        hints: ["type|kind|status|failure|event"]
+    params:
+      event_values: {kind: string_list}
+      window: {kind: window}
+    applies_when: "{rows_time} IS NOT NULL"
+    violations: >-
+      SELECT COUNT(*) FROM {rows} WHERE {applies_when}
+      AND {rows.label} IS DISTINCT FROM CASE WHEN EXISTS (
+        SELECT 1 FROM {events}
+        WHERE {events.events_entity} = {rows.rows_entity}
+        AND {events.events_time} BETWEEN {rows.rows_time} AND {rows.rows_time} + {$window}
+        AND {events.events_kind} IN ({$event_values})) THEN 1 ELSE 0 END
+    examples: >-
+      SELECT * FROM {rows} WHERE {applies_when}
+      AND {rows.label} IS DISTINCT FROM CASE WHEN EXISTS (
+        SELECT 1 FROM {events}
+        WHERE {events.events_entity} = {rows.rows_entity}
+        AND {events.events_time} BETWEEN {rows.rows_time} AND {rows.rows_time} + {$window}
+        AND {events.events_kind} IN ({$event_values})) THEN 1 ELSE 0 END
+    enforce:
+      - window_label:
+          table: "{rows}"
+          time_column: "{rows_time}"
+          entity_key: "{rows_entity}"
+          label_column: "{label}"
+          window: "{$window}"
+          event:
+            table: "{events}"
+            time_column: "{events_time}"
+            entity_key: "{events_entity}"
+            where: {"{events_kind}": "{$event_values}"}
+    fixtures:
+      positive:
+        roles: &failure_roles
+          rows: r
+          rows_time: cycle
+          rows_entity: unit
+          label: soon
+          events: r
+          events_time: cycle
+          events_entity: unit
+          events_kind: failed
+        params: {event_values: ["1"], window: 2}
+        tables:
+          r:
+            - {unit: 1, cycle: 1, failed: 0, soon: 0}
+            - {unit: 1, cycle: 2, failed: 0, soon: 1}
+            - {unit: 1, cycle: 3, failed: 0, soon: 1}
+            - {unit: 1, cycle: 4, failed: 1, soon: 1}
+            - {unit: 2, cycle: 1, failed: 0, soon: 0}
+        violations: 0
+      negative:
+        roles: *failure_roles
+        params: {event_values: ["1"], window: 2}
+        tables:
+          r:
+            - {unit: 1, cycle: 1, failed: 0, soon: 1}
+            - {unit: 1, cycle: 2, failed: 0, soon: 0}
+            - {unit: 1, cycle: 3, failed: 0, soon: 1}
+            - {unit: 1, cycle: 4, failed: 1, soon: 0}
+            - {unit: 2, cycle: 1, failed: 0, soon: 0}
+        violations: 3
+"""
+
 
 @pytest.fixture
 def support_packs(tmp_path, monkeypatch):
-    """Point the rule loader at the shipped packs plus ``SUPPORT_PACK``."""
+    """Point the rule loader at the shipped packs plus ``SUPPORT_PACK`` and ``EVENT_LABELS_PACK``."""
     from misata.rules import loader
 
     packs = tmp_path / "packs"
@@ -144,6 +248,7 @@ def support_packs(tmp_path, monkeypatch):
         for path in loader.PACKS_DIR.glob("*.yaml"):
             shutil.copy(path, packs / path.name)
     (packs / "insurance.yaml").write_text(SUPPORT_PACK)
+    (packs / "event_labels.yaml").write_text(EVENT_LABELS_PACK)
     monkeypatch.setattr(loader, "PACKS_DIR", packs)
     loader.builtin_packs.cache_clear()
     yield packs

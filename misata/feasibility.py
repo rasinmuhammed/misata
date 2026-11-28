@@ -1344,6 +1344,144 @@ def _check_intervals(config: Any) -> List[Conflict]:
 
 
 # --------------------------------------------------------------------------- #
+# window labels
+# --------------------------------------------------------------------------- #
+
+_NUMERIC_TYPES = ("int", "float")
+
+
+def _time_kind(config: Any, table: str, column: str) -> str:
+    """``temporal``, ``numeric`` or the declared type of a column a window reads as a time.
+
+    A column a degradation writes is numeric, except its failure mode.
+    """
+    declared = _columns_of(config, table).get(column)
+    if declared is not None:
+        if declared.type in _TIME_TYPES:
+            return "temporal"
+        return "numeric" if declared.type in _NUMERIC_TYPES else str(declared.type)
+    modes = {spec.failure_mode_column for spec in getattr(config, "degradations", None) or []
+             if spec.table == table}
+    return "text" if column in modes else "numeric"
+
+
+def _window_label_refs(spec: Any) -> List[Tuple[str, str, str]]:
+    """Every ``(table, column, field)`` a window label reads."""
+    event = spec.event
+    refs = [(spec.table, spec.time_column, "time_column"),
+            (spec.table, spec.entity_key, "entity_key"),
+            (event.table, event.time_column, "event.time_column"),
+            (event.table, event.entity_key, "event.entity_key")]
+    return refs + [(event.table, column, "event.where") for column in (event.where or {})]
+
+
+def _window_label_unknowns(config: Any, spec: Any, decl: str) -> List[Conflict]:
+    """A table or column the label reads that the schema does not declare."""
+    tables = {t.name for t in config.tables}
+    out: List[Conflict] = []
+    for table, column, field in _window_label_refs(spec):
+        if table not in tables:
+            out.append(Conflict("window_label_unknown_column", table, [decl],
+                                f"{field} names table {table!r}, which the schema does not "
+                                f"declare", f"declare {table}, or point {field} at a "
+                                f"declared table"))
+        elif column not in _columns_of(config, table) and \
+                column not in _degradation_columns(config, table):
+            out.append(Conflict("window_label_unknown_column", f"{table}.{column}", [decl],
+                                f"{field} {column!r} is not a column of {table}",
+                                f"declare {column} on {table}, or name one of its columns"))
+    return out
+
+
+def _window_unit_conflict(config: Any, spec: Any, decl: str) -> List[Conflict]:
+    """Both times are numbers or both timestamps, and the window is in their units."""
+    row_kind = _time_kind(config, spec.table, spec.time_column)
+    event_kind = _time_kind(config, spec.event.table, spec.event.time_column)
+    where = f"{spec.table}.{spec.time_column}"
+    times = (f"{where} is {row_kind} and {spec.event.table}.{spec.event.time_column} "
+             f"is {event_kind}")
+    if {row_kind, event_kind} - {"numeric", "temporal"}:
+        return [Conflict("window_unit_mismatch", where, [decl],
+                         f"{times}; a window needs times that are numbers or dates and "
+                         f"datetimes", "label over a numeric or date/datetime time column")]
+    if row_kind != event_kind:
+        return [Conflict("window_unit_mismatch", where, [decl],
+                         f"{times}; a row's time and its events' must be of one kind",
+                         "use time columns of the same kind on both tables")]
+    duration = isinstance(spec.window, str)
+    if duration == (row_kind == "temporal"):
+        return []
+    if duration:
+        return [Conflict("window_unit_mismatch", where, [decl],
+                         f"window {spec.window!r} is a duration and {times}",
+                         f"give the window as a number of {spec.time_column} units")]
+    return [Conflict("window_unit_mismatch", where, [decl],
+                     f"window {spec.window!r} is a number and {times}",
+                     "give the window as a duration such as 30m, 24h or 7d")]
+
+
+def _window_extent_conflict(spec: Any, decl: str) -> List[Conflict]:
+    """A window reaches forward: a positive number or a duration longer than zero."""
+    from misata.schema import WINDOW_DURATION
+
+    duration = WINDOW_DURATION.fullmatch(spec.window) if isinstance(spec.window, str) else None
+    extent = int(duration.group(1)) if duration else spec.window
+    if isinstance(extent, (int, float)) and extent > 0:
+        return []
+    return [Conflict("window_not_positive", f"{spec.table}.{spec.label_column}", [decl],
+                     f"window {spec.window!r} reaches no time after the row's own",
+                     "declare a positive window")]
+
+
+def _window_label_overwrite(config: Any, spec: Any, decl: str) -> List[Conflict]:
+    """The label column is the label's alone: no column it reads, and no other writer."""
+    from misata.composition import column_writers
+
+    own = {spec.time_column, spec.entity_key}
+    if spec.event.table == spec.table:
+        own |= {spec.event.time_column, spec.event.entity_key, *(spec.event.where or {})}
+    declared = _columns_of(config, spec.table).get(spec.label_column)
+    writers = [w for w in column_writers(config, spec.table).get(spec.label_column, [])
+               if w != "window_labels"]
+    labels = [s for s in config.window_labels
+              if (s.table, s.label_column) == (spec.table, spec.label_column)]
+    if spec.label_column in _degradation_columns(config, spec.table):
+        writers.append("degradations")
+    if len(labels) > 1:
+        writers.append(f"{len(labels)} window labels")
+    if spec.label_column in own:
+        reason = "is a column the label reads"
+    elif declared is not None and declared.unique:
+        reason = "is declared unique"
+    elif writers:
+        reason = f"is also written by {' and '.join(dict.fromkeys(writers))}"
+    else:
+        return []
+    return [Conflict("window_label_overwrites", f"{spec.table}.{spec.label_column}", [decl],
+                     f"label_column {spec.label_column!r} {reason}",
+                     "write the label to a column of its own")]
+
+
+def _check_window_labels(config: Any) -> List[Conflict]:
+    """A window label reads declared columns, in matching units, and writes a column of its own.
+
+    The label is computed after every other pass, so a column another
+    declaration also writes would be overwritten by it, and one the label
+    reads would change the events it was computed from.
+    """
+    out: List[Conflict] = []
+    for index, spec in enumerate(getattr(config, "window_labels", None) or []):
+        decl = f"window_labels[{index}] on {spec.table}.{spec.label_column}"
+        unknown = _window_label_unknowns(config, spec, decl)
+        out += unknown
+        if not unknown:
+            out += _window_unit_conflict(config, spec, decl)
+        out += _window_extent_conflict(spec, decl)
+        out += _window_label_overwrite(config, spec, decl)
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # domain rule bindings
 # --------------------------------------------------------------------------- #
 
@@ -1369,13 +1507,23 @@ def _degradation_columns(config: Any, table: str) -> set[str]:
             if spec.table == table for name in spec.written_columns()}
 
 
+def _derived_columns(config: Any, table: str) -> set[str]:
+    """Columns declarations write on ``table`` though no column entry declares them.
+
+    A degradation's labels and responses, and each window label's column.
+    """
+    labels = {spec.label_column for spec in getattr(config, "window_labels", None) or []
+              if spec.table == table}
+    return _degradation_columns(config, table) | labels
+
+
 def _column_role_problems(config: Any, rule: Any, role: str, table: Any,
                           column: str) -> List[_Problem]:
     """A column role binds a column of the table its table role is bound to."""
     tables = {t.name for t in config.tables}
     if not isinstance(table, str) or table not in tables:
         return []                       # the table role's own problem says why
-    if column in _columns_of(config, table) or column in _degradation_columns(config, table):
+    if column in _columns_of(config, table) or column in _derived_columns(config, table):
         return []
     return [(f"role {role!r} of {rule.key} is bound to {table}.{column}, and {table} has "
              f"no column {column!r}",
@@ -1538,6 +1686,7 @@ _CHECKS = _CHECKS + (
     _check_history_depth,
     _check_closure_source,
     _check_wear_envelope,
+    _check_window_labels,
     _check_rule_bindings,
 )
 

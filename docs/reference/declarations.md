@@ -1,6 +1,6 @@
 ---
 title: "Declaration reference: every property Misata can guarantee"
-description: "Complete reference for all 29 Misata schema declarations, from exact revenue curves and balancing ledgers to state machines, graph motifs and conditional missingness. Every example runs."
+description: "Complete reference for all 30 Misata schema declarations, from exact revenue curves and balancing ledgers to state machines, graph motifs and conditional missingness. Every example runs."
 ---
 
 # Declaration reference
@@ -423,6 +423,58 @@ time, which is what breaks naive incremental pipelines.
     "late_fraction": 0.05, "max_delay_days": 3,
 }]
 ```
+
+### `window_labels`, a label exact from when the next event falls
+
+A window label marks each row with 1 when an event of the same entity falls in
+the closed interval `[t, t + window]` after the row's time `t`, and 0
+otherwise. The event row itself is labelled, since its event falls at `t`.
+Churn within 30 days, fraud within a week and failure within 24 cycles are all
+this shape.
+
+```python
+"__window_labels__": [{
+    "table": "sessions", "time_column": "started_at", "entity_key": "user_id",
+    "label_column": "buys_within_7d", "window": "7d",
+    "event": {"table": "purchases", "time_column": "purchased_at",
+              "entity_key": "user_id", "where": {"status": "paid"}},
+}]
+```
+
+The events may live in the labelled table itself. A degradation's failure
+rows are one event source, so a remaining-life dataset gets its classification
+label from the same failures:
+
+```yaml
+window_labels:
+  - table: readings
+    time_column: cycle
+    entity_key: unit_id
+    label_column: failure_within_24
+    window: 24
+    event: {table: readings, time_column: cycle, entity_key: unit_id,
+            where: {machine_failure: 1}}
+```
+
+- `window` is a positive number in the time column's units, or a duration of
+  whole minutes, hours or days (`30m`, `24h`, `7d`) for a date or datetime
+  column. Datetimes compare as UTC instants, time of day included.
+- `where` selects the events: equality for a value, membership for a list,
+  as in a relationship's `filters`. Leave it out and every row is an event.
+- The label is computed after every other pass, from the timestamps that are
+  written out, so it is exact whatever else rewrites those timestamps, and
+  the same seed gives the same labels when streamed.
+- Refused before generation: a table or column that does not exist
+  (`window_label_unknown_column`), a number window on a date or datetime
+  column, a duration on a numeric one, or times that are neither
+  (`window_unit_mismatch`), a window that is not positive
+  (`window_not_positive`), and a label column that is a column the label
+  reads, declared unique, or written by another declaration
+  (`window_label_overwrites`).
+- Certified by `misata attest` as a `window_label` invariant that recomputes
+  every label in SQL, and audited as `window_label_mismatch`. A label whose
+  `where` names one column also implies the
+  `event_labels.window_label_agrees` rule.
 
 ### `events`, `degradations`
 

@@ -145,6 +145,8 @@ DECLARATIONS: Tuple[Declaration, ...] = (
                 "_check_declared_fractions", "late_arrival_mismatch", linear=False),
     Declaration("degradations", "Units wearing out, and when.",
                 "_check_wear_envelope", "wear_reversed", linear=False),
+    Declaration("window_labels", "A label set exactly from when an entity's next event falls.",
+                "_check_window_labels", "window_label_mismatch", linear=False),
     Declaration("rules", "Named domain rules, held by construction and certified by name.",
                 "_check_rule_bindings", "domain_rule_violation", linear=False),
 

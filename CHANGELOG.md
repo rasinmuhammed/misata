@@ -111,6 +111,25 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   sets its floor when none is declared. A declared floor at or above the
   rule's, compared on the rounding grid, already holds the rule and is kept;
   only a lower one is refused as `rule_enforcement_conflict`.
+- `window_labels` declares a label that is 1 exactly when an event of the
+  row's entity falls in the closed interval `[t, t + window]` after the
+  row's time, the event row included: `table`, `time_column`, `entity_key`,
+  `event` (`table`, `time_column`, `entity_key`, optional `where`),
+  `window` (a positive number, or a duration such as `30m`, `24h` or `7d`
+  for a date or datetime column) and `label_column`. The events may be the
+  labelled table's own rows, such as a degradation's failures. The label is
+  written after every other pass, from the final timestamps, compared as
+  UTC instants. Feasibility refuses unknown tables and columns
+  (`window_label_unknown_column`), windows in the wrong units or times that
+  are neither numbers nor timestamps (`window_unit_mismatch`), windows that
+  are not positive (`window_not_positive`) and label columns another
+  declaration writes or the label reads (`window_label_overwrites`).
+  Attestation certifies each label as a `window_label` invariant that
+  recomputes it in SQL, the audit reports `window_label_mismatch`, a label
+  whose `where` names one column implies
+  `event_labels.window_label_agrees`, and a rule's `window_label` enforce
+  entry compiles into the declaration. Accepted in the dict, YAML and
+  published JSON Schema forms.
 
 ### Changed
 

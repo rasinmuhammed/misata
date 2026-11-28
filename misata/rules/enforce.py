@@ -2,9 +2,9 @@
 
 A rule's ``enforce`` entries say how a Misata schema makes the rule true by
 construction: a constraint, fields on a relationship, a lifecycle, a stock
-flow, or the floor and ceiling of a sensor response. Before generation each
-declared or template binding renders its entries with the bound names and
-compiles each into the schema, either adding the declaration or finding it
+flow, the floor and ceiling of a sensor response, or a window label. Before
+generation each declared or template binding renders its entries with the
+bound names and compiles each into the schema, either adding the declaration or finding it
 already declared. A rule that no declaration can make hold, or whose
 declaration contradicts one the schema already has, is refused with the rule
 named: a declaration is honoured or refused, never quietly replaced.
@@ -35,6 +35,7 @@ from misata.schema import (
     SensorResponse,
     StockFlowIdentity,
     Table,
+    WindowLabel,
 )
 
 __all__ = [
@@ -139,11 +140,23 @@ def _render_text(rule: Rule, binding: RuleBinding, text: str) -> Any:
     return PLACEHOLDER.sub(resolve, text)
 
 
+def _render_key(rule: Rule, binding: RuleBinding, key: Any) -> Any:
+    """A mapping key with its placeholders replaced; it must stay a single name."""
+    if not isinstance(key, str):
+        return key
+    rendered = _render_text(rule, binding, key)
+    if not isinstance(rendered, str):
+        raise RuleError(f"rule {rule.key}: enforce key {key!r} renders to a list, and a "
+                        f"key must be a single name")
+    return rendered
+
+
 def _render_value(rule: Rule, binding: RuleBinding, value: Any) -> Any:
     if isinstance(value, str):
         return _render_text(rule, binding, value)
     if isinstance(value, dict):
-        return {key: _render_value(rule, binding, item) for key, item in value.items()}
+        return {_render_key(rule, binding, key): _render_value(rule, binding, item)
+                for key, item in value.items()}
     if isinstance(value, list):
         return [_render_value(rule, binding, item) for item in value]
     return value
@@ -184,10 +197,11 @@ def render_enforce_spec(entry: EnforceEntry, rule: Rule, binding: RuleBinding) -
     """``entry``'s spec with every placeholder resolved under ``binding``.
 
     ``{role}`` becomes the bound table or column name as written, since these
-    are declaration fields, not SQL; a whole-string ``{$param}`` becomes the
-    param's value, validated as rendering validates it. A stock flow
-    ``entity`` that names no ``key`` takes it from the join role linking the
-    ledger to the entity table.
+    are declaration fields, not SQL, in mapping keys as in values (a window
+    label's ``where`` is keyed by a bound column); a whole-string
+    ``{$param}`` becomes the param's value, validated as rendering validates
+    it. A stock flow ``entity`` that names no ``key`` takes it from the join
+    role linking the ledger to the entity table.
 
     Raises:
         RuleError: naming the rule, when a placeholder names an unbound or
@@ -463,6 +477,38 @@ def _compile_sensor_bound(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[s
     return ADDED, text
 
 
+def _compile_window_label(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[str, str]:
+    """Add the window label, or find it declared, keyed by its table and label column.
+
+    A declared label equal to the entry's but for how values are spelled (a
+    window of 24 or 24.0, an event value 1 or ``"1"``) already holds the
+    rule; one that differs in anything else is a conflict.
+    """
+    from misata.windowlabels import same_window_label
+
+    where = str(spec.get("table"))
+    _table(schema, where, "window_label")
+    _known_fields(WindowLabel.model_fields, spec, "window_label", where)
+    wanted: WindowLabel = _validated(WindowLabel, spec, "window_label", where)
+    text = _describe("window_label", spec)
+    existing = next((label for label in schema.window_labels
+                     if (label.table, label.label_column) == (wanted.table, wanted.label_column)),
+                    None)
+    if existing is None:
+        schema.window_labels.append(wanted)
+        return ADDED, text
+    if same_window_label(existing, wanted):
+        return SATISFIED, text
+    declared = _json(existing, "window"), _text(_json(existing, "event"))
+    raise EnforcementConflict(
+        ENFORCEMENT_CONFLICT, where,
+        f"the window label {wanted.label_column} on {where} declares window={declared[0]} "
+        f"and event={declared[1]} (the rule needs window={_json(wanted, 'window')} and "
+        f"event={_text(_json(wanted, 'event'))})",
+        "bind the rule's roles and params to the declared window label, or change the "
+        "window label to what the rule needs")
+
+
 #: Enforce kinds and the compilers that declare them; a kind with no entry
 #: here is refused as unenforceable.
 COMPILERS: dict[str, Compiler] = {
@@ -471,6 +517,7 @@ COMPILERS: dict[str, Compiler] = {
     "lifecycle": _compile_lifecycle,
     "stock_flow": _compile_stock_flow,
     "sensor_bound": _compile_sensor_bound,
+    "window_label": _compile_window_label,
 }
 
 #: Kinds whose declarations carry a ``name``; compiled ones are named after the rule.

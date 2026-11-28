@@ -5,6 +5,7 @@ These models define the blueprint for synthetic data generation,
 including tables, columns, relationships, and scenario events.
 """
 
+import math
 import re
 from collections import deque
 from typing import Any, Dict, Iterable, List, Literal, Optional, Tuple, Union
@@ -1842,6 +1843,75 @@ class Process(BaseModel):
         return self
 
 
+#: A window written as a duration: whole minutes, hours or days, in ASCII digits.
+WINDOW_DURATION = re.compile(r"([0-9]+)(m|h|d)")
+
+
+class WindowEvent(BaseModel):
+    """The events a window label looks ahead to.
+
+    Rows of ``table`` whose columns match ``where`` (equality for a scalar,
+    membership for a list, as in a relationship's ``filters``) are events of
+    the entity named in ``entity_key`` at the time in ``time_column``. With
+    no ``where`` every row is an event.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    table: str
+    time_column: str
+    entity_key: str
+    where: Optional[Dict[str, Any]] = None
+
+
+class WindowLabel(BaseModel):
+    """A label that is 1 exactly when an event for the row's entity falls in a window ahead.
+
+    For each row of ``table`` at time ``t``, ``label_column`` is 1 when some
+    event of the same entity (``entity_key`` on the row, ``event.entity_key``
+    on the event) falls in the closed interval ``[t, t + window]``, and 0
+    otherwise; the event row itself is labelled. Churn within 30 days, fraud
+    within a week and failure within 24 cycles are all this shape.
+
+    The label is computed from the final timestamps, after every other pass,
+    so it is exact by construction and certified by recomputing it in SQL.
+
+    Attributes:
+        table: Table receiving the label.
+        time_column: The row's time: a number (a cycle, a step) or a date or
+            datetime.
+        entity_key: Column naming the row's entity.
+        event: Where the events are and which rows count as one.
+        window: How far ahead to look: a number in the time column's units,
+            or a duration such as ``30m``, ``24h`` or ``7d`` for a date or
+            datetime column.
+        label_column: Column written with 1 or 0.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    table: str
+    time_column: str
+    entity_key: str
+    event: WindowEvent
+    window: Union[int, float, str]
+    label_column: str
+    description: Optional[str] = None
+
+    @field_validator("window", mode="before")
+    @classmethod
+    def validate_window(cls, v: Any) -> Any:
+        """A window is a finite number or a duration of whole minutes, hours or days."""
+        if isinstance(v, bool):
+            raise ValueError("window is a number or a duration such as 24h, not a boolean")
+        if isinstance(v, str) and not WINDOW_DURATION.fullmatch(v):
+            raise ValueError(f"window {v!r} is neither a number nor a duration such as "
+                             f"30m, 24h or 7d")
+        if isinstance(v, float) and not math.isfinite(v):
+            raise ValueError(f"window {v!r} is not a finite number")
+        return v
+
+
 class JoinBinding(BaseModel):
     """The column pairs that join two tables bound to a rule's join role.
 
@@ -1943,6 +2013,7 @@ class SchemaConfig(BaseModel):
     closures: List[TransitiveClosure] = Field(default_factory=list)
     graph_motifs: List[GraphMotifs] = Field(default_factory=list)
     joint_distributions: List[JointDistribution] = Field(default_factory=list)
+    window_labels: List[WindowLabel] = Field(default_factory=list)
     rules: List[RuleBinding] = Field(
         default_factory=list,
         description=(
@@ -2049,10 +2120,11 @@ class SchemaConfig(BaseModel):
     def spec_json(self) -> str:
         """The schema as JSON, the text its spec digests are computed over.
 
-        ``rules`` is left out while no rule is bound, so a schema that binds
-        none digests exactly as it did before rule bindings existed.
+        ``rules`` and ``window_labels`` are left out while empty, so a schema
+        that declares neither digests exactly as it did before they existed.
         """
-        text: str = self.model_dump_json(exclude=None if self.rules else {"rules"})
+        empty = {name for name in ("rules", "window_labels") if not getattr(self, name)}
+        text: str = self.model_dump_json(exclude=empty or None)
         return text
 
     def get_table(self, name: str) -> Optional[Table]:

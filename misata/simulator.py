@@ -23,7 +23,7 @@ import pandas as pd
 from misata.assets import AssetStore
 from misata.curve_inheritance import TemporalDensityMap, resolve_inherits_curve_from
 from misata.engines import FactEngine
-from misata.exceptions import ConformanceWarning, warn
+from misata.exceptions import ConformanceWarning, MisataError, warn
 # Use the original generators.py TextGenerator which supports seed
 from misata.generators_legacy import TextGenerator
 from misata.noise import NoiseInjector
@@ -6730,6 +6730,7 @@ class DataSimulator:
         from misata.eventlog import event_log_tables
         from misata.graphs import graph_tables
         from misata.rollups import RollupAccumulator, is_streamable
+        from misata.windowlabels import window_label_tables
 
         config = self.config
         present = set(sorted_tables)
@@ -6814,7 +6815,9 @@ class DataSimulator:
             if any(c.type in ("unique_combination", "inequality", "balanced_ledger")
                    for c in (t.constraints or []))
         }
-        tables = (cascade_tables | rollup_tables
+        # A window label reads every event of an entity, wherever it falls in
+        # generation, so its table and its events' table are held whole.
+        tables = (window_label_tables(config, present) | cascade_tables | rollup_tables
                   | {s.table for s in group_share_specs}
                   | {s.table for s in waterfall_specs}
                   | scd2_tables
@@ -7042,6 +7045,26 @@ class DataSimulator:
                 apply_dynamics(buffered, config, self.rng)
         return process_tables
 
+    def _apply_window_labels(self, buffered: Dict[str, pd.DataFrame]) -> None:
+        """Write each declared window label from the final rows of its two tables.
+
+        Every other pass has run, so the timestamps the label reads are the
+        ones written out and the label is exact. A label whose events come
+        from a table preloaded in the target is refused: those rows are not
+        in this run, so the label could not see them.
+        """
+        specs = getattr(self.config, "window_labels", None) or []
+        if not specs:
+            return
+        preloaded = sorted({s.event.table for s in specs
+                            if s.event.table in self._skip_tables and s.table in buffered})
+        if preloaded:
+            raise MisataError(f"window labels read events from {', '.join(preloaded)}, which "
+                              f"the target already holds and this run does not generate; "
+                              f"generate those tables in this run to label from them")
+        from misata.windowlabels import apply_all_window_labels
+        apply_all_window_labels(buffered, self.config)
+
     @staticmethod
     def _normalise_float_zeros(df: pd.DataFrame) -> pd.DataFrame:
         """``df`` with every negative zero in a float column written as zero.
@@ -7135,6 +7158,7 @@ class DataSimulator:
         self._apply_table_identities(buffered, plan)
         self._apply_rollups_and_clamps(buffered, plan)
         process_tables = self._apply_structure_passes(buffered, plan.dyn_tables)
+        self._apply_window_labels(buffered)
 
         # Phase 3: yield buffered tables in original dependency order.
         for table_name in sorted_tables:
