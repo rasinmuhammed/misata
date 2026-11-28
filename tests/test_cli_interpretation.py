@@ -112,3 +112,25 @@ def test_strict_refuses_before_writing_when_measurement_contradicts_a_claim(tmp_
     assert payload["exit_code"] == EXIT_REFUSED
     assert payload["conflicts"][0]["kind"] == "interpretation"
     assert not out.exists()
+
+
+def test_strict_is_a_usage_error_for_config_and_llm_sources(tmp_path, monkeypatch):
+    from misata.cli_output import EXIT_USAGE
+
+    def no_llm(*_args, **_kwargs):
+        raise AssertionError("the LLM must not be reached")
+
+    monkeypatch.setattr("misata.llm_parser.LLMSchemaGenerator.generate_from_story", no_llm,
+                        raising=False)
+    schema = tmp_path / "schema.yaml"
+    schema.write_text("name: s\nseed: 1\ntables:\n  a:\n    rows: 5\n    columns:\n"
+                      "      n: {type: int, min: 1, max: 9}\n", encoding="utf-8")
+    runner = CliRunner()
+    for args in (["--config", str(schema)], ["--story", HONORED, "--use-llm"],
+                 ["--db-url", "sqlite:///x.db"]):
+        result = runner.invoke(main, ["generate", "--strict", "--json", *args,
+                                      "--output-dir", str(tmp_path / "o")])
+        payload = _envelope(result)
+        assert payload["exit_code"] == EXIT_USAGE, args
+        assert "--strict checks a --story sentence" in payload["message"]
+    assert not (tmp_path / "o").exists()

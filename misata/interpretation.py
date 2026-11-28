@@ -65,6 +65,7 @@ class Interpretation:
     sentence: str
     claims: tuple[Claim, ...]
     defaults: tuple[Default, ...]
+    measured: bool = False
 
     @property
     def declared(self) -> tuple[Claim, ...]:
@@ -97,7 +98,8 @@ class Interpretation:
 
         applied = [*self.declared, *self.interpreted]
         if applied:
-            lines = ["Declared from the sentence:"]
+            suffix = "" if self.measured else " (not measured against rows)"
+            lines = [f"Declared from the sentence{suffix}:"]
             for c in applied:
                 line = f"  {c.text!r}"
                 if c.declaration:
@@ -135,6 +137,7 @@ class Interpretation:
             "sentence": self.sentence,
             "claims": claims,
             "defaults": [asdict(d) for d in self.defaults],
+            "measured": self.measured,
         }
 
     def with_claims(self, claims: Iterable[Claim]) -> Interpretation:
@@ -195,7 +198,9 @@ def measure(interpretation: Interpretation, tables: Tables,
     unchanged. Neither the rows nor any random state is touched.
     """
     shaped = _shaped_months(interpretation.claims)
-    return interpretation.with_claims(_measured(c, tables, schema, shaped) for c in interpretation.claims)
+    report = interpretation.with_claims(
+        _measured(c, tables, schema, shaped) for c in interpretation.claims)
+    return replace(report, measured=True)
 
 
 def _measured(claim: Claim, tables: Tables, schema: SchemaConfig | None,

@@ -504,3 +504,19 @@ def test_measure_reads_a_flat_reading_against_the_trend():
     claim = _curve_claim("flat Q2", "qualitative", "orders.amount Q2 × 1 of trend (curve months 4-6)", 1.0)
     measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims[0]
     assert measured.status == "interpreted" and measured.actual == pytest.approx(300.0)
+
+
+def test_unmeasured_summary_is_marked_and_measured_summary_is_not():
+    from misata.interpretation import measure
+    from misata.story_parser import StoryParser
+
+    parser = StoryParser()
+    schema = parser.parse("A SaaS company with 200 users", default_rows=200)
+    parsed = parser.interpretation()
+    assert "(not measured against rows)" in parsed.summary()
+    assert parsed.to_dict()["measured"] is False
+    import misata
+    tables = misata.generate_from_schema(schema)
+    measured = measure(parsed, tables, schema)
+    assert "not measured" not in measured.summary()
+    assert measured.to_dict()["measured"] is True

@@ -537,6 +537,8 @@ def generate(
             fail("Provide --story, --config, --sqlalchemy or --db-url, or run "
                  "`misata init` to scaffold a misata.yaml file.", EXIT_USAGE)
 
+    _require_sentence_for_strict(strict, story, config, sqlalchemy, use_llm)
+
     if sum(1 for x in [story, config, sqlalchemy] if x) > 1:
         console.print("[yellow]Warning: Multiple schema sources provided. Using priority: config > sqlalchemy > story.[/yellow]")
 
@@ -712,7 +714,7 @@ def generate(
     # Generate data
     batch_size = db_batch_size if db_batch_size is not None else 10_000
     start_time = time.time()
-    check = SentenceCheck(story_report, schema_config, strict) if story_report else None
+    check = SentenceCheck(story_report, schema_config, strict) if story_report is not None else None
     sink = _generate_tables(
         schema_config,
         output_dir,
@@ -768,6 +770,14 @@ def generate(
 
     console.print("\n[bold green]✓ Done![/bold green]")
     _studio_hint(console)
+
+
+def _require_sentence_for_strict(strict: bool, story: Optional[str], config: Optional[str],
+                                 sqlalchemy: Optional[str], use_llm: bool) -> None:
+    """Refuse ``--strict`` when no sentence read by the rule parser will be generated from."""
+    if strict and (not story or config or sqlalchemy or use_llm):
+        fail("--strict checks a --story sentence read by the rule parser; it does not apply "
+             "to --config, --sqlalchemy, --db-url without --story, or --use-llm.", EXIT_USAGE)
 
 
 def _show_interpretation(report: Any) -> None:
