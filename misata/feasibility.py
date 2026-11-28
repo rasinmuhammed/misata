@@ -1433,6 +1433,13 @@ def _stock_flow_posted_ranges(config: Any, spec: Any) -> list[Conflict]:
     return out
 
 
+def _same_number(value: float, choice: Any) -> bool:
+    try:
+        return float(choice) == value
+    except (TypeError, ValueError):
+        return False
+
+
 def _stock_flow_fee_amount(config: Any, spec: Any) -> list[Conflict]:
     """A declared fee the fee table's amount column cannot hold."""
     fee, posting = spec.fee, spec.fee_source
@@ -1448,16 +1455,25 @@ def _stock_flow_fee_amount(config: Any, spec: Any) -> list[Conflict]:
     decimals = params.get("decimals")
     if decimals is not None and round(fee.amount, int(decimals)) != fee.amount:
         problems.append(f"finer than its {int(decimals)} decimal(s)")
+    choices = params.get("choices")
+    if choices is not None and not any(_same_number(fee.amount, c) for c in choices):
+        problems.append(f"not one of its choices {choices}")
+    if "distribution" in params and not params.get("_distribution_is_default"):
+        problems.append(f"a constant where it declares distribution {params['distribution']}")
     if not problems:
         return []
     where = f"{fee.table}.{posting.amount_column}"
     return [Conflict(
         kind="stock_flow_fee_amount_out_of_range", where=where,
         declarations=[f"stock_flows {spec.table} fee.amount = {fee.amount:g}",
-                      f"{where} " + ", ".join(f"{k}={params[k]}" for k in ("min", "max", "decimals")
-                                              if k in params)],
+                      f"{where} " + ", ".join(
+                          f"{k}={params[k]}" for k in ("min", "max", "decimals", "choices",
+                                                       "distribution")
+                          if k in params and not (k == "distribution"
+                                                  and params.get("_distribution_is_default")))],
         arithmetic=f"every fee posts {fee.amount:g}, which is {' and '.join(problems)}",
-        remedy=f"widen {where} to hold {fee.amount:g}, or declare a fee it can hold")]
+        remedy=f"let {where} hold {fee.amount:g} (drop a declared distribution; the fee "
+               f"decides the value), or declare a fee it can hold")]
 
 
 def _stock_flow_posted_parents(config: Any, spec: Any) -> list[Conflict]:

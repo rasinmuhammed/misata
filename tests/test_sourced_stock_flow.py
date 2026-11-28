@@ -546,7 +546,8 @@ def test_posted_columns_declaring_their_own_values_are_refused():
     assert "remove min, max" in conflicts[0].remedy or "remove min, max" in conflicts[1].remedy
 
 
-@pytest.mark.parametrize("amount", [{"max": 30}, {"min": 40, "max": 90}, {"decimals": 0}])
+@pytest.mark.parametrize("amount", [{"max": 30}, {"min": 40, "max": 90}, {"decimals": 0},
+                                    {"choices": [10, 20]}, {"distribution": "lognormal"}])
 def test_a_fee_the_amount_column_cannot_hold_is_refused(amount):
     spec = copy.deepcopy(BANK_MINI)
     spec["tables"]["fees"]["columns"]["amount"] = {"type": "float", **amount}
@@ -567,3 +568,19 @@ def test_explain_and_lint_say_posted_tables_have_no_fixed_count():
     notes = [f.message for f in lint_schema(misata.from_dict_schema(BANK_MINI))
              if f.severity == "info" and "not used" in f.message]
     assert len(notes) == 2
+
+
+def test_a_fee_amount_column_listing_the_fee_is_accepted():
+    spec = copy.deepcopy(BANK_MINI)
+    spec["tables"]["fees"]["columns"]["amount"] = {"type": "float", "choices": [35.0, 50.0]}
+    assert "stock_flow_fee_amount_out_of_range" not in _kinds(spec)
+
+
+def test_lint_notes_only_row_counts_a_posted_table_declares():
+    from misata.lint import lint_schema
+
+    spec = copy.deepcopy(BANK_MINI)
+    del spec["tables"]["fees"]["rows"]
+    notes = [f.message for f in lint_schema(misata.from_dict_schema(spec))
+             if f.severity == "info" and "not used" in f.message]
+    assert len(notes) == 1 and notes[0].startswith("daily_balances declares 1 rows")

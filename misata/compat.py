@@ -892,6 +892,11 @@ def _table_row_count(table_def: Dict[str, Any], default: int) -> int:
     return default
 
 
+def _declares_row_count(table_def: dict[str, Any]) -> bool:
+    """Whether ``table_def`` gives its own row count, valid or not."""
+    return any(key in table_def for key in ("__rows__", "__row_count__", "rows", "row_count"))
+
+
 def _table_constraints(table_name: str, table_def: Dict[str, Any]) -> List[Constraint]:
     """Per-table constraints, e.g. inequality (end_date > start_date) or col_range.
 
@@ -1075,6 +1080,10 @@ def _table_from_def(
         is_reference=bool(inline_rows),
         inline_data=inline_rows,
     )
+    if not inline_rows and not _declares_row_count(table_def):
+        # The count is the schema-wide default, not the table's own, so it is
+        # not recorded as declared (lint notes only counts a table declares).
+        table.model_fields_set.discard("row_count")
     return table, table_cols
 
 

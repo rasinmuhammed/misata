@@ -473,8 +473,11 @@ def load_yaml_schema(
         t_rows = int(tdef.get("rows", default_rows))
         t_desc = tdef.get("description")
         t_scd2 = SCD2Config(**tdef["scd2"]) if isinstance(tdef.get("scd2"), dict) else None
-        tables.append(Table(name=table_name, row_count=t_rows,
-                            description=t_desc, scd2=t_scd2))
+        table = Table(name=table_name, row_count=t_rows, description=t_desc, scd2=t_scd2)
+        if "rows" not in tdef:
+            # The schema-wide default, not a count this table declares.
+            table.model_fields_set.discard("row_count")
+        tables.append(table)
 
         col_defs: Dict[str, Any] = tdef.get("columns", {})
         columns_map[table_name] = [
