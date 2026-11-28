@@ -5,6 +5,19 @@ All notable changes to Misata will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and versions follow [STABILITY.md](STABILITY.md): batched releases with Output changes and Breaking notes now, [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from 1.0.
 
+## Unreleased
+
+### Output changes
+
+- Flat rates are exact over the whole table. A rate curve whose only anchor is
+  `period: all`, and an `exact_incidence` column with `mode: exact`, now yield
+  exactly `round_half_up(rows * rate)` true rows (per group for `rates`),
+  whatever the batch size; ties round up, so 0.5 becomes 1. The total is split
+  over batches, and over months within a batch, by largest remainder, so each
+  part is within one of `rate * part_rows`. Before, each month or batch was
+  rounded on its own and the error accumulated. Affected: any schema declaring
+  either; the true-row count (and which rows are true) can change by a few rows.
+
 ## [0.9.8.1] - 2026-11-01
 
 ### Intervals
