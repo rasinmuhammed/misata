@@ -9,7 +9,7 @@ import re
 from collections import deque
 from typing import Any, Dict, Iterable, List, Literal, Optional, Tuple, Union
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from misata.exceptions import warn
 
@@ -1772,6 +1772,48 @@ class Process(BaseModel):
         if self.event_table is None:
             self.event_table = f"{self.name}_events"
         return self
+
+
+class JoinBinding(BaseModel):
+    """The column pairs that join two tables bound to a rule's join role.
+
+    Each pair is ``(from column, to column)``: a column of the table bound to
+    the role's ``from`` table role and the matching column of the table bound
+    to its ``to`` table role. Several pairs join on a composite key.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    on: List[Tuple[str, str]] = Field(min_length=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _yaml_on_key(cls, data: Any) -> Any:
+        """Accept ``on:`` written in YAML, which YAML 1.1 loaders read as the key ``True``."""
+        if isinstance(data, dict) and True in data and "on" not in data:
+            data = {("on" if key is True else key): value for key, value in data.items()}
+        return data
+
+
+class RuleBinding(BaseModel):
+    """A domain rule bound to a dataset by role.
+
+    ``roles`` maps each of the rule's roles to a table name, a column name or,
+    for a join role, a ``JoinBinding``. ``params`` overrides the rule's
+    parameter defaults. ``version``, when set, pins the rule version the
+    binding was written against, so a rule whose meaning has since changed is
+    refused rather than silently certified under its new meaning. ``source``
+    records how the binding arose: written in the schema, contributed by a
+    template, or implied by a declaration that already enforces the rule.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    rule: str
+    version: Optional[int] = None
+    roles: Dict[str, Union[str, JoinBinding]] = Field(default_factory=dict)
+    params: Dict[str, Any] = Field(default_factory=dict)
+    source: Literal["declared", "template", "implied"] = "declared"
 
 
 class SchemaConfig(BaseModel):

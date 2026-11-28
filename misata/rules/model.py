@@ -5,7 +5,8 @@ the roles a binding must supply (tables, columns and the joins between
 tables), the SQL that counts the rows breaking it, how a Misata schema makes
 it hold, and two fixtures that prove the SQL: one the rule holds on and one
 that breaks it a known number of times. The models below validate that shape
-and the references inside it; rendering and evaluation live elsewhere.
+and the references inside it, placeholders in the SQL included; rendering and
+evaluation live elsewhere.
 """
 
 from __future__ import annotations
@@ -224,9 +225,64 @@ def _fixture_problems(rule: Rule) -> List[str]:
     return problems
 
 
+# ``{role}``, ``{$param}``, ``{applies_when}`` or ``{table_role.column_role}``.
+PLACEHOLDER = re.compile(r"\{(\$?[a-z_][a-z0-9_]*)(?:\.([a-z_][a-z0-9_]*))?\}")
+APPLIES_WHEN = "applies_when"
+SQL_FIELDS = ("violations", "exercised", "examples", APPLIES_WHEN)
+
+
+def _placeholder_problem(rule: Rule, field: str, name: str,
+                         column: Optional[str]) -> Optional[str]:
+    if column is not None:
+        table_spec, column_spec = rule.roles.get(name), rule.roles.get(column)
+        if (table_spec is not None and table_spec.kind == "table" and column_spec is not None
+                and column_spec.kind == "column" and column_spec.table == name):
+            return None
+        reason = "needs a table role and a column role of that table"
+    elif name.startswith("$"):
+        if name[1:] in rule.params:
+            return None
+        reason = "names no declared param"
+    elif name == APPLIES_WHEN:
+        if field != APPLIES_WHEN:
+            return None
+        reason = "cannot appear inside applies_when itself"
+    else:
+        if name in rule.roles:
+            return None
+        reason = "names no declared role"
+    text = f"{{{name}.{column}}}" if column is not None else f"{{{name}}}"
+    return f"{field}: placeholder {text} {reason}"
+
+
+def placeholder_problems(rule: Rule) -> List[str]:
+    """Every placeholder in the rule's SQL that does not resolve, one line each.
+
+    A placeholder names a declared role, a declared ``$param`` or
+    ``applies_when`` (outside ``applies_when`` itself); the qualified form
+    ``{a.b}`` names a table role ``a`` and a column role ``b`` of that table.
+    A role cannot be called ``applies_when``, which would make the placeholder
+    ambiguous.
+    """
+    problems = [f"role name {APPLIES_WHEN!r} is reserved" for name in rule.roles
+                if name == APPLIES_WHEN]
+    for field in SQL_FIELDS:
+        sql = getattr(rule, field)
+        for match in PLACEHOLDER.finditer(sql or ""):
+            problem = _placeholder_problem(rule, field, match.group(1), match.group(2))
+            if problem is not None:
+                problems.append(problem)
+    return problems
+
+
+def reference_problems(rule: Rule) -> List[str]:
+    """Every role or placeholder reference that does not resolve: what rendering relies on."""
+    return _role_problems(rule) + placeholder_problems(rule)
+
+
 def rule_problems(rule: Rule) -> List[str]:
-    """Every reference inside ``rule`` that does not resolve, one line each."""
-    return _role_problems(rule) + _fixture_problems(rule)
+    """Every reference inside ``rule`` that does not resolve, fixtures included, one line each."""
+    return reference_problems(rule) + _fixture_problems(rule)
 
 
 class RulePack(_Strict):

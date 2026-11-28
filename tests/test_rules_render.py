@@ -1,0 +1,289 @@
+"""Rendering a bound rule to SQL: quoted identifiers, literal params, checked placeholders."""
+
+import duckdb
+import pandas as pd
+import pytest
+import yaml
+from rules_support import support_packs  # noqa: F401
+
+from misata.rules import Rule, RuleError, get_rule, load_pack
+from misata.rules.render import RenderedRule, placeholder_problems, render
+from misata.schema import JoinBinding, RuleBinding
+
+
+def _rule(rule_id, roles, violations, **extra):
+    return Rule.model_validate({
+        "id": rule_id, "version": 1, "title": "t", "statement": "s",
+        "roles": roles, "violations": violations, "fixtures": {}, **extra,
+    })
+
+
+CLAIM_ROLES = {
+    "claims": {"kind": "table"},
+    "paid": {"kind": "column", "table": "claims"},
+    "claimed": {"kind": "column", "table": "claims"},
+}
+
+RULE = _rule("demo.paid_le_claimed", CLAIM_ROLES,
+             "SELECT COUNT(*) FROM {claims} WHERE {paid} > {claimed}")
+
+LIST_RULE = _rule(
+    "demo.status_in",
+    {"orders": {"kind": "table"}, "status": {"kind": "column", "table": "orders"}},
+    "SELECT COUNT(*) FROM {orders} WHERE {status} IN ({$values})",
+    params={"values": {"kind": "string_list"}},
+)
+
+WINDOW_RULE = _rule(
+    "demo.resolved_within",
+    {"tickets": {"kind": "table"},
+     "opened": {"kind": "column", "table": "tickets"},
+     "closed": {"kind": "column", "table": "tickets"}},
+    "SELECT COUNT(*) FROM {tickets} WHERE {closed} > {opened} + {$window}",
+    params={"window": {"kind": "window"}},
+)
+
+JOIN_RULE = _rule(
+    "demo.within",
+    {"claims": {"kind": "table"},
+     "filed": {"kind": "column", "table": "claims"},
+     "policies": {"kind": "table"},
+     "start": {"kind": "column", "table": "policies"},
+     "policy": {"kind": "join", "from": "claims", "to": "policies"}},
+    "SELECT COUNT(*) FROM {claims} JOIN {policies} ON {policy} "
+    "WHERE {claims.filed} < {policies.start}",
+)
+
+CLAIM_BINDING = {"claims": "claims", "paid": "amount_paid", "claimed": "amount_claimed"}
+
+
+def binding(rule=None, **params):
+    rule = rule or (WINDOW_RULE if "window" in params else LIST_RULE)
+    roles = {name: name for name in rule.roles}
+    return RuleBinding(rule=rule.id, roles=roles, params=params)
+
+
+def test_roles_render_as_quoted_identifiers():
+    out = render(RULE, RuleBinding(rule="demo.paid_le_claimed", roles=CLAIM_BINDING))
+    assert isinstance(out, RenderedRule)
+    assert out.violations_sql == ('SELECT COUNT(*) FROM "claims" '
+                                  'WHERE "amount_paid" > "amount_claimed"')
+    assert out.exercised_sql == 'SELECT COUNT(*) FROM "claims" WHERE TRUE'
+    assert out.examples_sql is None
+    assert out.invariant_id == "rule.demo.paid_le_claimed@1[claims]"
+    assert out.table == "claims"
+    assert out.tables == ("claims",)
+    assert out.columns == (("claims", "amount_paid"), ("claims", "amount_claimed"))
+
+
+def test_hostile_identifiers_render_quoted():
+    out = render(RULE, RuleBinding(rule="demo.paid_le_claimed", roles={
+        "claims": 'x"; DROP TABLE y; --', "paid": "a}b", "claimed": "it's"}))
+    assert '"x""; DROP TABLE y; --"' in out.violations_sql
+    assert '"a}b"' in out.violations_sql and '"it\'s"' in out.violations_sql
+    con = duckdb.connect()
+    con.execute('CREATE TABLE "x""; DROP TABLE y; --" ("a}b" INT, "it\'s" INT)')
+    assert con.execute(out.violations_sql).fetchone()[0] == 0
+
+
+def test_bound_names_that_look_like_placeholders_are_not_expanded():
+    out = render(RULE, RuleBinding(rule="demo.paid_le_claimed",
+                                   roles={"claims": "{paid}", "paid": "p", "claimed": "q"}))
+    assert out.violations_sql == 'SELECT COUNT(*) FROM "{paid}" WHERE "p" > "q"'
+
+
+def test_string_params_are_literals():
+    sql = render(LIST_RULE, binding(values=["O'Brien", "x"])).violations_sql
+    assert "IN ('O''Brien', 'x')" in sql
+    one = _rule("demo.one", LIST_RULE.model_dump()["roles"],
+                "SELECT COUNT(*) FROM {orders} WHERE {status} = {$value}",
+                params={"value": {"kind": "string"}})
+    sql = render(one, binding(one, value="'; DROP TABLE t; --")).violations_sql
+    assert sql.endswith("= '''; DROP TABLE t; --'")
+
+
+@pytest.mark.parametrize("values", [[], "running", [1, 2], ["ok", None]],
+                         ids=["empty", "bare-string", "numbers", "null"])
+def test_string_list_params_must_be_non_empty_lists_of_strings(values):
+    with pytest.raises(RuleError, match="demo.status_in@1.*values"):
+        render(LIST_RULE, binding(values=values))
+
+
+def test_window_param_rejects_text():
+    assert "INTERVAL 24 HOUR" in render(WINDOW_RULE, binding(window="24h")).violations_sql
+    assert "INTERVAL 30 MINUTE" in render(WINDOW_RULE, binding(window="30m")).violations_sql
+    assert "INTERVAL 7 DAY" in render(WINDOW_RULE, binding(window="7d")).violations_sql
+    assert "+ 24" in render(WINDOW_RULE, binding(window=24)).violations_sql
+    assert "+ 1.5" in render(WINDOW_RULE, binding(window=1.5)).violations_sql
+    with pytest.raises(RuleError, match="window"):
+        render(WINDOW_RULE, binding(window="1 day; DROP TABLE t"))
+
+
+@pytest.mark.parametrize("window", ["24h\n", "٢٤h", "24H", "h", "", True,
+                                    float("nan"), float("inf"), None],
+                         ids=["newline", "arabic-digits", "upper", "no-number", "empty", "bool",
+                              "nan", "inf", "null"])
+def test_window_param_refuses_anything_but_a_number_or_duration(window):
+    with pytest.raises(RuleError, match="demo.resolved_within@1.*window"):
+        render(WINDOW_RULE, binding(window=window))
+
+
+NUMBER_RULE = _rule("demo.at_most", {"t": {"kind": "table"}, "c": {"kind": "column", "table": "t"}},
+                    "SELECT COUNT(*) FROM {t} WHERE {c} > {$limit}",
+                    params={"limit": {"kind": "number", "default": 10}})
+
+
+def test_number_params_render_with_repr_and_fall_back_to_default():
+    assert render(NUMBER_RULE, binding(NUMBER_RULE)).violations_sql.endswith("> 10")
+    assert render(NUMBER_RULE, binding(NUMBER_RULE, limit=0.1)).violations_sql.endswith("> 0.1")
+
+
+@pytest.mark.parametrize("limit", [True, "10", float("nan"), float("-inf"), [1]],
+                         ids=["bool", "text", "nan", "inf", "list"])
+def test_number_params_refuse_non_numbers(limit):
+    with pytest.raises(RuleError, match="demo.at_most@1.*limit"):
+        render(NUMBER_RULE, binding(NUMBER_RULE, limit=limit))
+
+
+def test_a_param_without_value_or_default_is_refused():
+    with pytest.raises(RuleError, match="demo.status_in@1.*values"):
+        render(LIST_RULE, binding())
+
+
+def test_an_undeclared_param_is_refused():
+    with pytest.raises(RuleError, match="demo.at_most@1.*colour"):
+        render(NUMBER_RULE, binding(NUMBER_RULE, colour="red"))
+
+
+JOIN_ROLES = {"claims": "claims", "policies": "policies", "filed": "filed_at",
+              "start": "start_date", "policy": {"on": [["policy_id", "policy_id"]]}}
+
+
+def test_join_roles_render_qualified():
+    out = render(JOIN_RULE, RuleBinding(rule="demo.within", roles=JOIN_ROLES))
+    sql = out.violations_sql
+    assert '"claims"."policy_id" = "policies"."policy_id"' in sql
+    assert '"claims"."filed_at" < "policies"."start_date"' in sql
+    assert out.tables == ("claims", "policies")
+    assert out.columns == (("claims", "filed_at"), ("policies", "start_date"),
+                           ("claims", "policy_id"), ("policies", "policy_id"))
+
+
+def test_composite_joins_are_conjunctions():
+    roles = dict(JOIN_ROLES, policy=JoinBinding(on=[("a", "x"), ("b", "y")]))
+    sql = render(JOIN_RULE, RuleBinding(rule="demo.within", roles=roles)).violations_sql
+    assert '"claims"."a" = "policies"."x" AND "claims"."b" = "policies"."y"' in sql
+
+
+def test_join_bindings_read_from_yaml_keep_their_on_key():
+    raw = yaml.safe_load("rule: demo.within\nroles: {policy: {on: [[policy_id, policy_id]]}}")
+    assert True in raw["roles"]["policy"]
+    join = RuleBinding.model_validate(raw).roles["policy"]
+    assert join == JoinBinding(on=[("policy_id", "policy_id")])
+
+
+def test_a_join_needs_at_least_one_column_pair():
+    with pytest.raises(ValueError):
+        JoinBinding(on=[])
+
+
+@pytest.mark.parametrize("role, value, message", [
+    ("policy", "policy_id", "join role 'policy'"),
+    ("claims", {"on": [["a", "b"]]}, "table role 'claims'"),
+    ("filed", "", "filed"),
+], ids=["join-as-name", "table-as-join", "empty-name"])
+def test_role_bindings_must_fit_the_role_kind(role, value, message):
+    roles = dict(JOIN_ROLES, **{role: value})
+    with pytest.raises(RuleError, match=f"demo.within@1.*{message}"):
+        render(JOIN_RULE, RuleBinding(rule="demo.within", roles=roles))
+
+
+def test_unbound_role_and_version_mismatch_are_named():
+    roles = {k: v for k, v in CLAIM_BINDING.items() if k != "claimed"}
+    with pytest.raises(RuleError, match="demo.paid_le_claimed@1.*claimed"):
+        render(RULE, RuleBinding(rule="demo.paid_le_claimed", roles=roles))
+    with pytest.raises(RuleError, match="demo.paid_le_claimed@1.*version 2"):
+        render(RULE, RuleBinding(rule="demo.paid_le_claimed", version=2, roles=CLAIM_BINDING))
+    assert render(RULE, RuleBinding(rule="demo.paid_le_claimed", version=1, roles=CLAIM_BINDING))
+
+
+def test_unknown_role_and_other_rule_are_named():
+    with pytest.raises(RuleError, match="demo.paid_le_claimed@1.*ghost"):
+        render(RULE, RuleBinding(rule="demo.paid_le_claimed", roles=dict(CLAIM_BINDING, ghost="g")))
+    with pytest.raises(RuleError, match="demo.other.*demo.paid_le_claimed"):
+        render(RULE, RuleBinding(rule="demo.other", roles=CLAIM_BINDING))
+
+
+def test_applies_when_filters_exercised_and_is_parenthesised():
+    rule = _rule("demo.guarded", CLAIM_ROLES,
+                 "SELECT COUNT(*) FROM {claims} WHERE {applies_when} AND {paid} > {claimed}",
+                 applies_when="{paid} IS NULL OR {claimed} > 0",
+                 examples="SELECT * FROM {claims} WHERE {applies_when}")
+    out = render(rule, RuleBinding(rule="demo.guarded", roles=CLAIM_BINDING))
+    guard = '("amount_paid" IS NULL OR "amount_claimed" > 0)'
+    assert out.violations_sql == (f'SELECT COUNT(*) FROM "claims" WHERE {guard} '
+                                  'AND "amount_paid" > "amount_claimed"')
+    assert out.exercised_sql == f'SELECT COUNT(*) FROM "claims" WHERE {guard}'
+    assert out.examples_sql == f'SELECT * FROM "claims" WHERE {guard}'
+
+
+def test_default_exercised_counts_the_subject_table():
+    rule = _rule("demo.subject", JOIN_RULE.model_dump(by_alias=True)["roles"],
+                 JOIN_RULE.violations, subject="policies")
+    out = render(rule, RuleBinding(rule="demo.subject", roles=JOIN_ROLES))
+    assert out.exercised_sql == 'SELECT COUNT(*) FROM "policies" WHERE TRUE'
+    assert out.invariant_id == "rule.demo.subject@1[policies]"
+
+
+@pytest.mark.parametrize("sql, placeholder", [
+    ("SELECT COUNT(*) FROM {claims} WHERE {nope}", "{nope}"),
+    ("SELECT COUNT(*) FROM {claims} WHERE {$missing} > 0", "{$missing}"),
+    ("SELECT COUNT(*) FROM {claims} WHERE {paid.claimed} > 0", "{paid.claimed}"),
+    ("SELECT COUNT(*) FROM {claims} WHERE {claims.nope} > 0", "{claims.nope}"),
+    ("SELECT COUNT(*) FROM {claims} WHERE {claims.claims} > 0", "{claims.claims}"),
+], ids=["unknown-role", "unknown-param", "column-as-table", "unknown-column", "table-as-column"])
+def test_unknown_placeholder_is_a_pack_error(sql, placeholder):
+    problems = placeholder_problems(_rule("demo.bad", CLAIM_ROLES, sql))
+    assert len(problems) == 1 and placeholder in problems[0] and "violations" in problems[0]
+    with pytest.raises(RuleError, match="placeholder"):
+        render(_rule("demo.bad", CLAIM_ROLES, sql),
+               RuleBinding(rule="demo.bad", roles=CLAIM_BINDING))
+
+
+def test_qualified_column_must_belong_to_its_table():
+    sql = "SELECT COUNT(*) FROM {claims} JOIN {policies} ON {policy} WHERE {claims.start} > 0"
+    problems = placeholder_problems(_rule("demo.bad", JOIN_RULE.model_dump(by_alias=True)["roles"],
+                                          sql))
+    assert problems and "{claims.start}" in problems[0]
+
+
+def test_applies_when_cannot_refer_to_itself():
+    rule = _rule("demo.loop", CLAIM_ROLES, "SELECT COUNT(*) FROM {claims} WHERE {applies_when}",
+                 applies_when="{applies_when} AND {paid} > 0")
+    problems = placeholder_problems(rule)
+    assert len(problems) == 1 and "applies_when" in problems[0]
+    assert placeholder_problems(RULE) == []
+
+
+def test_packs_refuse_unknown_placeholders(tmp_path):
+    from test_rules_model import PACK
+
+    path = tmp_path / "demo.yaml"
+    path.write_text(PACK.replace("WHERE {paid} > {claimed}", "WHERE {paid} > {nope}"))
+    with pytest.raises(RuleError, match=r"demo.paid_le_claimed.*\{nope\}"):
+        load_pack(path)
+
+
+@pytest.mark.parametrize("rule_id", ["insurance.paid_le_claimed", "insurance.filed_within_policy"])
+@pytest.mark.parametrize("which", ["positive", "negative"])
+def test_support_rules_count_their_fixture_violations(support_packs, rule_id, which):  # noqa: F811
+    rule = get_rule(rule_id)
+    fixture = rule.fixtures[which]
+    out = render(rule, RuleBinding(rule=rule_id, roles=fixture.roles, params=fixture.params))
+    con = duckdb.connect()
+    for name, rows in fixture.tables.items():
+        frame = pd.DataFrame(rows)  # noqa: F841
+        con.execute(f"CREATE TABLE {name} AS SELECT * FROM frame")
+    assert con.execute(out.violations_sql).fetchone()[0] == fixture.violations
+    assert con.execute(out.exercised_sql).fetchone()[0] > 0
+    assert len(con.execute(out.examples_sql).fetchall()) == fixture.violations
