@@ -1338,7 +1338,8 @@
                   "enum": [
                     "linear",
                     "exponential",
-                    "sqrt"
+                    "sqrt",
+                    "kurtosis"
                   ]
                 },
                 "noise": {

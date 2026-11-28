@@ -219,3 +219,24 @@ degradations:
         table = misata.generate_from_schema(cfg)["readings"]
         assert table.unit_id.nunique() == 6
         assert "rul_cycles" in table.columns
+
+
+def test_every_response_shape_validates_against_the_json_schema():
+    """The published JSON Schema accepts every shape the model does."""
+    import json
+    from pathlib import Path
+    from typing import get_args
+
+    import misata
+
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads((Path(misata.__file__).parent / "_schemas" /
+                         "misata.schema.json").read_text())
+    shapes = get_args(SensorResponse.model_fields["shape"].annotation)
+    assert "kurtosis" in shapes
+    for shape in shapes:
+        document = {"name": "fleet", "tables": {"readings": {"rows": 10, "columns": {
+            "quality": {"type": "categorical", "choices": ["L", "H"]}}}},
+            "degradations": [{"table": "readings", "responses": [
+                {"column": "kurtosis", "baseline": 3, "at_failure": 11, "shape": shape}]}]}
+        assert list(jsonschema.Draft202012Validator(schema).iter_errors(document)) == [], shape
