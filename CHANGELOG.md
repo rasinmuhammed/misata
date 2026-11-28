@@ -7,6 +7,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ## Unreleased
 
+### Added
+
+- `MisataInterpretationWarning` (a sentence claim that was not honoured)
+  subclasses `MisataWarning`; it is a sibling of `ConformanceWarning`, so a
+  filter on `ConformanceWarning` does not catch it.
+
 ### Output changes
 
 - Flat rates are exact over the whole table. A rate curve whose only anchor is

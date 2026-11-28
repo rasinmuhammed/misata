@@ -53,12 +53,14 @@ class ConformanceWarning(MisataWarning):
     """
 
 
-class MisataInterpretationWarning(ConformanceWarning):
-    """Part of a plain-English sentence was not applied to the generated data.
+class MisataInterpretationWarning(MisataWarning):
+    """A claim in a plain-English sentence was not honoured.
 
-    Raised for phrases the sentence parser recognised but could not honour, or
-    could not map to any table or column. The message locates each phrase in
-    the sentence; the full report is on ``GenerationResult.report``.
+    Emitted for phrases the sentence parser recognised but could not apply, or
+    could not map to any table or column. It is a sibling of
+    ``ConformanceWarning`` rather than a subclass, so a filter on either one
+    leaves the other alone. The message locates each phrase in the sentence;
+    the full report is on ``GenerationResult.report``.
     """
 
 

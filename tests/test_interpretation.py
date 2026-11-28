@@ -10,6 +10,7 @@ from misata.exceptions import (
     ConformanceWarning,
     MisataInterpretationError,
     MisataInterpretationWarning,
+    MisataWarning,
 )
 from misata.interpretation import Claim, Default, GenerationResult, Interpretation
 
@@ -60,8 +61,9 @@ def test_error_carries_interpretation_and_locates_claims():
     assert "^" * 14 in str(err)
 
 
-def test_warning_is_a_conformance_warning():
-    assert issubclass(MisataInterpretationWarning, ConformanceWarning)
+def test_warning_is_a_sibling_of_conformance_warning():
+    assert issubclass(MisataInterpretationWarning, MisataWarning)
+    assert not issubclass(MisataInterpretationWarning, ConformanceWarning)
 
 
 def test_to_dict_round_trips_through_json():
