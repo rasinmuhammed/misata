@@ -6991,7 +6991,7 @@ class DataSimulator:
 
     def _apply_table_identities(self, buffered: Dict[str, pd.DataFrame],
                                 plan: "_BufferPlan") -> None:
-        """Group shares, waterfalls, stock flows and SCD2 histories, in that order.
+        """Group shares, waterfalls, posted containment, stock flows and SCD2 histories, in order.
 
         Each is applied per table; one that cannot be applied warns and
         leaves its table as generated.
@@ -7031,7 +7031,13 @@ class DataSimulator:
                             ConformanceWarning,
                         )
         if plan.stock_flow_specs:
+            from misata.intervals import apply_containment, posted_contained_relationships
             from misata.stockflow import apply_stock_flow
+            if posted_contained_relationships(self.config):
+                # A posted ledger reads its sources' times, so a contained
+                # moment is settled before the ledger is posted from it.
+                with self._anchor("identity", "posted_containment"):
+                    apply_containment(buffered, self.config, self.rng, posted=True)
             for spec in plan.stock_flow_specs:
                 if spec.sourced:
                     self._post_stock_flow(buffered, spec)

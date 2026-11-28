@@ -1335,6 +1335,34 @@ def _check_stock_flow_sources(config: Any) -> list[Conflict]:
         out += _stock_flow_fee_amount(config, spec)
         out += _stock_flow_posted_parents(config, spec)
         out += _stock_flow_rewritten(config, spec)
+    return out + _posted_span_rewritten(config)
+
+
+def _posted_span_rewritten(config: Any) -> list[Conflict]:
+    """A parent span that a later pass rewrites after it contained a posted moment.
+
+    A child moment a posted ledger reads is contained before the ledger is
+    posted; rewriting the parent's start or end afterwards would leave the
+    posted moment outside the span the data then shows.
+    """
+    from misata.composition import writers_after
+    from misata.intervals import posted_contained_relationships
+
+    out: list[Conflict] = []
+    for rel in posted_contained_relationships(config):
+        link = f"{rel.parent_table}->{rel.child_table}"
+        spans = [column for column in (rel.parent_time, rel.parent_end) if column]
+        for column in spans:
+            for later in writers_after(config, rel.parent_table, column, "posted_containment"):
+                out.append(Conflict(
+                    kind="stock_flow_source_rewritten", where=f"{rel.parent_table}.{column}",
+                    declarations=[f"containment {link} of a posted {rel.child_time}", later],
+                    arithmetic=(f"{rel.child_table}.{rel.child_time} is contained in "
+                                f"{rel.parent_table}'s span before a ledger posts it, and "
+                                f"{later} rewrites {rel.parent_table}.{column} afterwards, so "
+                                f"the posted moments would no longer lie in the span"),
+                    remedy=f"drop {later} on {rel.parent_table}.{column}, or post the "
+                           f"ledger from another column"))
     return out
 
 

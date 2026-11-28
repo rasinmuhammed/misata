@@ -584,3 +584,56 @@ def test_lint_notes_only_row_counts_a_posted_table_declares():
     notes = [f.message for f in lint_schema(misata.from_dict_schema(spec))
              if f.severity == "info" and "not used" in f.message]
     assert len(notes) == 1 and notes[0].startswith("daily_balances declares 1 rows")
+
+
+# --------------------------------------------------------------------------- #
+# Containment of posted moments
+# --------------------------------------------------------------------------- #
+
+def _contained_spec() -> dict:
+    spec = copy.deepcopy(BANK_MINI)
+    spec["tables"]["accounts"]["columns"].update({
+        "opened_at": {"type": "datetime", "start": "2023-01-01", "end": "2023-12-31"},
+        "closed_at": {"type": "date", "start": "2024-02-01", "end": "2024-12-31"}})
+    spec["tables"]["transactions"]["columns"]["transaction_date"] = {
+        "type": "datetime", "start": "2024-01-01", "end": "2024-03-31"}
+    spec["relationships"][0].update(parent_time="opened_at", parent_end="closed_at",
+                                    child_time="transaction_date")
+    return spec
+
+
+def test_a_posted_moment_is_contained_before_the_ledger_posts_it(tmp_path):
+    tables = _generate(_contained_spec())
+    joined = tables["transactions"].merge(tables["accounts"], on="account_id")
+    closed = pd.to_datetime(joined["closed_at"]) + pd.Timedelta(days=1)
+    assert (pd.to_datetime(joined["transaction_date"]) < closed).all()
+    assert (pd.to_datetime(tables["transactions"]["transaction_date"])
+            >= pd.Timestamp("2024-02-01")).any()
+    for name, frame in tables.items():
+        frame.to_csv(tmp_path / f"{name}.csv", index=False)
+    result = attest(tmp_path, misata.from_dict_schema(_contained_spec()))
+    assert result.passed, result.summary()
+
+
+def test_posted_containment_streams_as_it_generates():
+    """Streamed and whole generation agree; small batches draw other rows, still contained."""
+    whole = _generate(_contained_spec())
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        streamed = _collect(misata.generate_stream(misata.from_dict_schema(_contained_spec())))
+    assert misata.fingerprint(streamed)["__all__"] == misata.fingerprint(whole)["__all__"]
+    small = _generate(_contained_spec(), batch_size=997)
+    joined = small["transactions"].merge(small["accounts"], on="account_id")
+    closed = pd.to_datetime(joined["closed_at"]) + pd.Timedelta(days=1)
+    assert (pd.to_datetime(joined["transaction_date"]) < closed).all()
+
+
+def test_a_span_rewritten_after_a_posted_moment_is_contained_is_refused():
+    spec = _contained_spec()
+    spec["tables"]["accounts"]["columns"]["closed_at"] = {
+        "type": "datetime", "start": "2024-02-01", "end": "2024-12-31"}
+    spec["time_grids"] = [{"table": "accounts", "column": "closed_at", "minute_grid": 15}]
+    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    assert [(c.kind, c.where) for c in conflicts
+            if c.kind == "stock_flow_source_rewritten"] == [
+        ("stock_flow_source_rewritten", "accounts.closed_at")]

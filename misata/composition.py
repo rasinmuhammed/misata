@@ -32,13 +32,15 @@ from typing import Any, Dict, Iterator, List, Tuple
 # order is worse than not having one.
 #
 #   per batch      (simulator.py ~3035-3129)
-#   identity phase (simulator.py ~5343-5613)
+#   identity phase (simulator.py ~5343-5613); containment of a moment a
+#                  posted ledger reads runs here, just before the ledger
 #   window labels  (generate_all, after every structure and dynamics pass)
 PASS_ORDER = [
     # per batch, in pipeline order
     "columns", "formula", "causality", "constraints", "null_rate",
     # identity phase, in pipeline order
-    "lifecycle", "cascade", "group_shares", "waterfall", "stock_flow", "scd2", "rollup",
+    "lifecycle", "cascade", "group_shares", "waterfall", "posted_containment", "stock_flow",
+    "scd2", "rollup",
     "curve", "graphs", "joint", "bitemporal", "event_log", "process",
     # dynamics, last, in apply_dynamics order
     "retention", "late_arrival", "time_grid", "no_overlap", "capacity",
@@ -167,11 +169,26 @@ def _identity_claims(config: Any) -> Iterator[_Raw]:
 
 
 def _dynamics_claims(config: Any) -> Iterator[_Raw]:
-    """Containment moves and duplicated subsets."""
+    """Containment moves and duplicated subsets.
+
+    Containment of a moment a posted ledger reads runs before the ledger is
+    posted (``posted_containment``) and reads its parent's span there.
+    """
+    from misata.intervals import posted_times
+
+    posted = posted_times(config)
     for rel in _specs(config, "relationships"):
-        if rel.parent_end and rel.parent_time and rel.child_time and not rel.child_time_table:
-            yield (rel.child_table, rel.child_time,
-                   f"parent_end {rel.parent_table}->{rel.child_table}", "containment", True)
+        if not (rel.parent_time and rel.child_time) or rel.child_time_table:
+            continue
+        link = f"{rel.parent_table}->{rel.child_table}"
+        if (rel.child_table, rel.child_time) in posted:
+            decl = f"{'parent_end' if rel.parent_end else 'parent_time'} {link}"
+            yield rel.child_table, rel.child_time, decl, "posted_containment", True
+            for column in (rel.parent_time, rel.parent_end):
+                if column:
+                    yield rel.parent_table, column, decl, "posted_containment", False
+        elif rel.parent_end:
+            yield rel.child_table, rel.child_time, f"parent_end {link}", "containment", True
     for spec in _specs(config, "duplicates"):
         for column in spec.subset or []:
             yield spec.table, column, "duplicates", "duplicates", True

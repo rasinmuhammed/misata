@@ -360,16 +360,39 @@ def contained_relationships(config: Any) -> List[Any]:
             if r.parent_time and r.child_time and not r.child_time_table]
 
 
+def posted_times(config: Any) -> set[tuple[str, str]]:
+    """The ``(table, column)`` times a ledger posted from sources reads."""
+    return {(source.table, source.time_column)
+            for spec in getattr(config, "stock_flows", None) or []
+            if getattr(spec, "sourced", False) for source in spec.sources}
+
+
+def posted_contained_relationships(config: Any) -> list[Any]:
+    """Contained relationships whose child moment a posted ledger reads.
+
+    Their containment runs before the ledger is posted, so the postings land
+    in the periods of the final, contained times.
+    """
+    posted = posted_times(config)
+    return [rel for rel in contained_relationships(config)
+            if (rel.child_table, rel.child_time) in posted]
+
+
 def apply_containment(tables: Dict[str, pd.DataFrame], config: Any,
-                      rng: np.random.Generator) -> None:
+                      rng: np.random.Generator, *, posted: bool = False) -> None:
     """Keep every child's moment inside its parent's declared span.
 
     Parents are settled before their children, so a chain of contained
     relationships resolves top-down in one pass. A date ``parent_end``
-    admits any moment of its day.
+    admits any moment of its day. With ``posted`` only the relationships a
+    posted ledger reads are applied (see ``posted_contained_relationships``);
+    without it, every other one.
     """
     depth = _relationship_depth(config)
-    rels = sorted(contained_relationships(config),
+    early = posted_contained_relationships(config)
+    chosen = early if posted else [rel for rel in contained_relationships(config)
+                                   if rel not in early]
+    rels = sorted(chosen,
                   key=lambda r: (depth.get(r.parent_table, 0), r.child_table, r.child_key))
     for rel in rels:
         child, parent = tables.get(rel.child_table), tables.get(rel.parent_table)
@@ -451,8 +474,10 @@ def interval_tables(config: Any) -> Set[str]:
         if rel is not None:
             out.add(rel.parent_table)
     rewritten = _rewritten_times(config)
+    posted = posted_times(config)
     for rel in contained_relationships(config):
-        if rel.parent_end or (rel.parent_table, rel.parent_time) in rewritten:
+        if (rel.parent_end or (rel.parent_table, rel.parent_time) in rewritten
+                or (rel.child_table, rel.child_time) in posted):
             out |= {rel.parent_table, rel.child_table}
     return out
 
