@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass, replace
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import asdict, dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 import pandas as pd
@@ -27,6 +27,71 @@ ClaimKind = Literal["count", "rate", "target", "attribute", "qualitative", "peri
 ClaimStatus = Literal["honored", "interpreted", "not_honored"]
 
 
+def _frozen(value: Any) -> Any:
+    """``value`` with every list, tuple, set and mapping made immutable and hashable."""
+    if isinstance(value, Mapping):
+        return Params(value)
+    if isinstance(value, (list, tuple)):
+        return tuple(_frozen(v) for v in value)
+    if isinstance(value, (set, frozenset)):
+        return frozenset(_frozen(v) for v in value)
+    return value
+
+
+def _jsonable(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_jsonable(v) for v in value]
+    if isinstance(value, frozenset):
+        return sorted((_jsonable(v) for v in value), key=repr)
+    return value
+
+
+class Params(Mapping[str, Any]):
+    """An immutable, hashable and picklable mapping of a claim's declaration.
+
+    Nested lists become tuples and nested mappings become ``Params``, so
+    the whole value can be hashed and compared like the claim that holds it.
+    """
+
+    __slots__ = ("_data",)
+
+    def __init__(self, items: Mapping[str, Any] | Iterable[tuple[str, Any]] = ()) -> None:
+        pairs = items.items() if isinstance(items, Mapping) else items
+        self._data: dict[str, Any] = {str(k): _frozen(v) for k, v in pairs}
+
+    def __getitem__(self, key: str) -> Any:
+        return self._data[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._data)
+
+    def __len__(self) -> int:
+        return len(self._data)
+
+    def __hash__(self) -> int:
+        return hash(tuple(sorted(self._data.items())))
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, Mapping):
+            return self._data == dict(other.items())
+        return NotImplemented
+
+    def __repr__(self) -> str:
+        return f"Params({self._data!r})"
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        return (Params, (tuple(self._data.items()),))
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> Params:
+        return self
+
+    def to_dict(self) -> dict[str, Any]:
+        """A JSON-serialisable copy: tuples become lists."""
+        return {k: _jsonable(v) for k, v in self._data.items()}
+
+
 @dataclass(frozen=True)
 class Claim:
     """One phrase of the sentence and what became of it.
@@ -35,6 +100,23 @@ class Claim:
     ``declaration`` names the schema declaration the phrase produced, ``stated``
     is the value the sentence asked for and ``actual`` the value the data
     carries. ``reason`` explains a claim that was not honoured.
+
+    ``params`` carries the declaration in structured form, which is what
+    :func:`measure` reads; ``declaration`` is its rendering for people. The
+    keys a producer may set are:
+
+    ``exact_rate``
+        a flat share of true rows over a boolean column's whole table;
+    ``rate_points`` and ``true_value``
+        a rate curve's ``(period, rate)`` anchors and the value counted;
+    ``labels``
+        the choice labels a categorical column is restricted to;
+    ``months`` and ``value``
+        an outcome curve's months (counted from its first) and the value each realises;
+    ``end_month``, ``start_month`` and ``ratio``
+        an end-to-start multiplier on an outcome curve;
+    ``months`` and ``factor``
+        a qualitative reading: the factor applied to those curve months.
     """
 
     text: str
@@ -47,6 +129,11 @@ class Claim:
     stated: float | str | None = None
     actual: float | str | None = None
     reason: str | None = None
+    params: Mapping[str, Any] = field(default_factory=Params)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.params, Params):
+            object.__setattr__(self, "params", Params(self.params))
 
 
 @dataclass(frozen=True)
@@ -86,11 +173,14 @@ class Interpretation:
         """The sentence with carets underneath the claim's span.
 
         Newlines and tabs are shown as single spaces so each character keeps
-        one column and the carets stay aligned.
+        one column and the carets stay aligned. A claim with an empty span
+        names no position in the sentence, so it is shown without carets.
         """
         start, end = claim.span
         text = self.sentence.translate({ord("\n"): " ", ord("\t"): " ", ord("\r"): " "})
-        return f"{text}\n{' ' * start}{'^' * max(end - start, 1)}"
+        if end <= start:
+            return text
+        return f"{text}\n{' ' * start}{'^' * (end - start)}"
 
     def summary(self) -> str:
         """A readable account of what was declared, assumed and not honoured."""
@@ -132,6 +222,7 @@ class Interpretation:
         for c in self.claims:
             entry = asdict(c)
             entry["span"] = list(c.span)
+            entry["params"] = Params(c.params).to_dict()
             claims.append(entry)
         return {
             "sentence": self.sentence,
@@ -175,12 +266,6 @@ class SentenceResult(dict[str, pd.DataFrame]):
 # ---------------------------------------------------------------------------
 
 Tables = Mapping[str, pd.DataFrame]
-
-_EXACT_RATE_RE = re.compile(r"\bexact_incidence rate=(\S+)")
-_RATE_CURVE_RE = re.compile(r"^\S+ rate_curve ")
-_ONE_LABEL_RE = re.compile(r"^\S+ = (.+)$")
-_LABEL_SET_RE = re.compile(r"^\S+ in \{(.*)\}$")
-
 
 def measure(interpretation: Interpretation, tables: Tables,
             schema: SchemaConfig | None = None) -> Interpretation:
@@ -270,27 +355,15 @@ def _measure_rate(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | None) -
 def _measure_exact_rate(claim: Claim, df: pd.DataFrame,
                         schema: SchemaConfig | None) -> Claim | None:
     """A flat rate on a boolean column: the share of true rows over the whole table."""
-    rate = _exact_rate(claim, schema)
-    if rate is None:
+    if "exact_rate" not in claim.params:
         return None
+    rate = float(claim.params["exact_rate"])
     check = _RateCheck("all", rate, int(df[claim.column].eq(True).sum()), len(df))
     share = check.hits / check.rows if check.rows else None
     # "20% inactive" declares 80% true rows; report the share the sentence named.
     if share is not None and _states_complement(claim, rate):
         share = 1.0 - share
     return _judged(claim, [check], share)
-
-
-def _exact_rate(claim: Claim, schema: SchemaConfig | None) -> float | None:
-    match = _EXACT_RATE_RE.search(claim.declaration or "")
-    if match is None:
-        return None
-    if schema is not None:
-        for col in schema.get_columns(claim.table or ""):
-            spec = (col.distribution_params or {}).get("exact_incidence") if col.name == claim.column else None
-            if isinstance(spec, dict) and "rate" in spec:
-                return float(spec["rate"])
-    return float(match.group(1))
 
 
 def _states_complement(claim: Claim, rate: float) -> bool:
@@ -306,7 +379,7 @@ def _measure_rate_curve(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | N
     in the period) nothing was measured, so the claim is returned unchanged.
     """
     curve = _curve_for(claim, schema)
-    if curve is None or not _RATE_CURVE_RE.match(claim.declaration or ""):
+    if curve is None:
         return claim
     hit = df[claim.column] == curve.true_value
     periods = _period_labels(df, curve)
@@ -314,18 +387,21 @@ def _measure_rate_curve(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | N
     if not checks:
         return claim
     share: float | None = float(hit.mean()) if len(df) else None
-    if len(checks) == 1:
-        share = checks[0].hits / checks[0].rows
+    # One rate stated over several periods ("20% in Q3") is reported over all of them.
+    if len({c.rate for c in checks}) == 1:
+        share = sum(c.hits for c in checks) / sum(c.rows for c in checks)
     return _judged(claim, checks, share)
 
 
 def _curve_for(claim: Claim, schema: SchemaConfig | None) -> RateCurve | None:
-    """The schema's rate curve whose declaration the claim names."""
-    curves: list[RateCurve] = list(schema.rate_curves or []) if schema is not None else []
-    for curve in curves:
-        rendered = f"{curve.table}.{curve.column} rate_curve " + ", ".join(
-            f"{p['period']}={p['rate']:g}" for p in curve.rate_points or [])
-        if (claim.declaration or "").startswith(rendered):
+    """The schema's rate curve the claim declares: same column, value and anchors."""
+    points = claim.params.get("rate_points")
+    if points is None or schema is None:
+        return None
+    for curve in schema.rate_curves or []:
+        anchors = tuple((str(p["period"]), float(p["rate"])) for p in curve.rate_points or [])
+        if ((curve.table, curve.column) == (claim.table, claim.column) and anchors == tuple(points)
+                and curve.true_value == claim.params.get("true_value")):
             return curve
     return None
 
@@ -370,7 +446,7 @@ def _measure_attribute(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | No
     A null carries no label, so it neither confirms nor contradicts the claim;
     a column with no value at all cannot carry the label and is refuted.
     """
-    labels = _declared_labels(claim.declaration or "")
+    labels = claim.params.get("labels")
     if labels is None:
         return claim
     if claim.column not in df.columns:
@@ -409,28 +485,15 @@ def _label_key(value: Any) -> str:
     return normalise(_label_text(number)) if math.isfinite(number) else normalise(text)
 
 
-def _declared_labels(declaration: str) -> list[str] | None:
-    one = _ONE_LABEL_RE.match(declaration)
-    if one is not None:
-        return [one.group(1)]
-    several = _LABEL_SET_RE.match(declaration)
-    return several.group(1).split(", ") if several is not None else None
-
-
 # ---------------------------------------------------------------------------
 # Outcome curves
 # ---------------------------------------------------------------------------
 #
 # Curve claims name the curve's months, counted from the curve's first month,
-# in their declaration. The calendar window of each month is the one the
+# in their params. The calendar window of each month is the one the
 # generator filled, resolved from the schema's curve, and a month's realised
 # value is its rows' sum of the curve's column (its row count for a curve of
 # counts), the same aggregate the generator targets.
-
-_MONTHS = r"curve months? (?P<first>\d+)(?:-(?P<last>\d+))?"
-_CURVE_TARGET_RE = re.compile(rf"^\S+ {_MONTHS} = \S+(?: each)?$")
-_CURVE_RATIO_RE = re.compile(r"^\S+ curve month (?P<end>\d+) / month (?P<start>\d+) = \S+$")
-_QUALITATIVE_RE = re.compile(rf" × (?P<factor>\S+) of (?:baseline|trend) \({_MONTHS}\)$")
 
 #: How far a month's realised total may sit from its stated value: one cent.
 TARGET_TOLERANCE = 0.01
@@ -449,11 +512,6 @@ def months_label(months: Sequence[int]) -> str:
     if len(months) == 1:
         return f"month {months[0]}"
     return f"months {months[0]}-{months[-1]}"
-
-
-def _declared_months(match: re.Match[str]) -> list[int]:
-    first = int(match.group("first"))
-    return list(range(first, int(match.group("last") or first) + 1))
 
 
 def _outcome_curve(claim: Claim, schema: SchemaConfig | None) -> OutcomeCurve | None:
@@ -505,17 +563,16 @@ def _measure_target(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | None)
     if measured is None or claim.stated is None or isinstance(claim.stated, str):
         return claim
     curve, totals = measured
-    ratio = _CURVE_RATIO_RE.match(claim.declaration or "")
-    if ratio is not None:
-        return _measure_ratio(claim, curve, totals, int(ratio.group("end")), int(ratio.group("start")))
-    target = _CURVE_TARGET_RE.match(claim.declaration or "")
-    if target is None:
+    params = claim.params
+    if "ratio" in params:
+        return _measure_ratio(claim, curve, totals, int(params["end_month"]), int(params["start_month"]))
+    if "months" not in params or "value" not in params:
         return claim
-    months = _declared_months(target)
+    months = [int(m) for m in params["months"]]
     missing = _missing_month(claim, months, totals)
     if missing is not None:
         return missing
-    stated = float(claim.stated)
+    stated = float(params["value"])
     realised = [round(totals[m], 2) for m in months]
     actual: float | str = realised[0] if len(set(realised)) == 1 else ", ".join(map(plain_number, realised))
     off = [m for m in months if abs(totals[m] - stated) > TARGET_TOLERANCE]
@@ -538,7 +595,7 @@ def _measure_ratio(claim: Claim, curve: OutcomeCurve, totals: Mapping[int, float
     exact = totals[end] / totals[start]
     # Reported to nine decimals, so float noise does not show; judged unrounded.
     ratio = round(exact, 9)
-    stated = float(claim.stated or 0.0)
+    stated = float(claim.params["ratio"])
     if not FactEngine.curve_has_exact_targets(curve):
         if claim.status == "not_honored":
             return replace(claim, actual=ratio)
@@ -554,9 +611,9 @@ def _shaped_months(claims: Iterable[Claim]) -> dict[tuple[str, str], frozenset[i
     """The curve months each curve's qualitative readings move away from its baseline."""
     shaped: dict[tuple[str, str], set[int]] = {}
     for claim in claims:
-        match = _QUALITATIVE_RE.search(claim.declaration or "") if claim.kind == "qualitative" else None
-        if match is not None and float(match.group("factor")) != 1.0:
-            shaped.setdefault((claim.table or "", claim.column or ""), set()).update(_declared_months(match))
+        factor, months = claim.params.get("factor"), claim.params.get("months")
+        if claim.kind == "qualitative" and factor is not None and months and float(factor) != 1.0:
+            shaped.setdefault((claim.table or "", claim.column or ""), set()).update(int(m) for m in months)
     return {key: frozenset(months) for key, months in shaped.items()}
 
 
@@ -585,20 +642,21 @@ def _measure_qualitative(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | 
     sentence with a factor other than 1 shapes. A factor above 1 claims the
     run's total exceeds the comparison period's by more than
     ``TARGET_TOLERANCE``, a factor below 1 that it falls short of it by more
-    than that, and a factor of exactly 1 ("flat") claims no direction. A reading the comparison contradicts is ``not_honored``; with
-    no comparison period available the direction is not judged.
+    than that, and a factor of exactly 1 ("flat") claims no direction. A
+    reading the comparison contradicts is ``not_honored``; with no comparison
+    period available the direction is not judged.
     """
-    match = _QUALITATIVE_RE.search(claim.declaration or "")
-    measured = _curve_totals(claim, df, schema) if match is not None else None
-    if match is None or measured is None:
+    factor_param, months_param = claim.params.get("factor"), claim.params.get("months")
+    measured = _curve_totals(claim, df, schema) if factor_param is not None and months_param else None
+    if factor_param is None or not months_param or measured is None:
         return claim
     _, totals = measured
-    months = _declared_months(match)
+    months = [int(m) for m in months_param]
     missing = _missing_month(claim, months, totals)
     if missing is not None:
         return missing
     total = sum(totals[m] for m in months)
-    factor = float(match.group("factor"))
+    factor = float(factor_param)
     comparison = _comparison_months(months, totals, shaped) if factor != 1.0 else None
     if comparison is None:
         return _confirmed(claim, round(total, 2))

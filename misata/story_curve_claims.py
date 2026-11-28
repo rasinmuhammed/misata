@@ -15,7 +15,7 @@ claim is refused with the curve's start in its reason.
 from __future__ import annotations
 
 import calendar
-from typing import TYPE_CHECKING, Dict, List, NamedTuple, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from misata.interpretation import Claim, ClaimKind, ClaimStatus, months_label, plain_number
 
@@ -95,9 +95,11 @@ def curve_claims(story: str, where: Tuple[str, str], shape: CurveShape) -> List[
     prefix = f"{table}.{column}"
 
     def claim(span: Span, kind: ClaimKind, status: ClaimStatus, declaration: Optional[str],
-              stated: Optional[float], reason: Optional[str] = None) -> Claim:
+              stated: Optional[float], reason: Optional[str] = None,
+              params: dict[str, Any] | None = None) -> Claim:
         return Claim(text=story[span[0]:span[1]], span=span, kind=kind, status=status,
-                     declaration=declaration, table=table, column=column, stated=stated, reason=reason)
+                     declaration=declaration, table=table, column=column, stated=stated, reason=reason,
+                     params=params or {})
 
     claims = []
     by_span: Dict[Span, List[int]] = {}
@@ -107,21 +109,27 @@ def curve_claims(story: str, where: Tuple[str, str], shape: CurveShape) -> List[
         value = shape.anchors[months[0]].value
         each = " each" if len(months) > 1 else ""
         declaration = f"{prefix} curve {months_label(months)} = {plain_number(value)}{each}"
-        claims.append(claim(span, "target", "honored", declaration, value))
+        claims.append(claim(span, "target", "honored", declaration, value,
+                            params={"months": tuple(months), "value": value}))
     for reading in shape.readings:
         of = "trend" if reading.factor == 1.0 else "baseline"
         declaration = f"{prefix} {reading.label} × {reading.factor:g} of {of} (curve {months_label(reading.months)})"
+        params = {"months": tuple(reading.months), "factor": reading.factor}
         replaced = _replacement(story, reading, shape)
         if replaced is not None:
-            claims.append(claim(reading.span, "qualitative", "not_honored", declaration, reading.factor, replaced))
+            claims.append(claim(reading.span, "qualitative", "not_honored", declaration, reading.factor, replaced,
+                                params))
         else:
             reason = FLAT_REASON if reading.factor == 1.0 else None
-            claims.append(claim(reading.span, "qualitative", "interpreted", declaration, reading.factor, reason))
+            claims.append(claim(reading.span, "qualitative", "interpreted", declaration, reading.factor, reason,
+                                params))
     multiplier = shape.multiplier
     if multiplier is not None:
         if shape.multiplier_applied:
             declaration = f"{prefix} curve month {multiplier.end} / month {multiplier.start} = {multiplier.factor:g}"
-            claims.append(claim(multiplier.span, "target", "honored", declaration, multiplier.factor))
+            claims.append(claim(multiplier.span, "target", "honored", declaration, multiplier.factor,
+                                params={"end_month": multiplier.end, "start_month": multiplier.start,
+                                        "ratio": multiplier.factor}))
         else:
             claims.append(claim(multiplier.span, "target", "not_honored", None, multiplier.factor,
                                 "two or more stated values already fix the curve, so the multiplier "

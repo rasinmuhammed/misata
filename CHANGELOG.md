@@ -52,6 +52,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   one. The error carries the report as `interpretation`, and `str(error)`
   points at each unhonoured phrase and gives its reason. `strict` defaults to
   `False`, and becomes `True` at 1.0 ([STABILITY.md](STABILITY.md)).
+- Each `Claim` carries `params`, an immutable mapping of the declaration it
+  produced in structured form (`exact_rate`; `rate_points` and `true_value`;
+  `labels`; curve `months` with `value` or `factor`; `end_month`,
+  `start_month` and `ratio`). `measure()` reads it, so a label containing a
+  comma is measured correctly, and `to_dict()` includes it as JSON. A claim
+  with no position in the sentence is shown without carets by `located()`.
 - `MisataInterpretationWarning`, emitted once per claim that was not honoured,
   naming its words and the reason.
 - `misata generate --story` prints the interpretation before the write

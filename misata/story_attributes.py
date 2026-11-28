@@ -589,7 +589,8 @@ def _claim(story: str, occurrence: _Occurrence, choice: Choice | None, reason: s
                      status="not_honored", reason=reason)
     return Claim(text=story[start:end], span=occurrence.span, kind="attribute", status="honored",
                  declaration=_declaration(choice.target, restricted[choice.target]),
-                 table=choice.table, column=choice.column, stated=str(choice.value))
+                 table=choice.table, column=choice.column, stated=str(choice.value),
+                 params={"labels": tuple(restricted[choice.target])})
 
 
 def _column(schema: SchemaConfig, target: Target) -> Column:

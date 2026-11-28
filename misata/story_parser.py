@@ -1411,20 +1411,24 @@ class StoryParser:
             return
         resolution.declared[key] = story[members[0][1][0]:members[0][1][1]]
         kind, rate = values[0][0], values[0][1]
+        params: dict[str, Any]
         if kind == "exact":
             resolution.exact[key] = rate
             declaration = f"{first.table}.{first.column} exact_incidence rate={rate:g}"
+            params = {"exact_rate": rate}
         else:
             resolution.curves.append(first)
             declaration = f"{first.table}.{first.column} rate_curve " + ", ".join(
                 f"{p['period']}={p['rate']:g}" for p in first.rate_points or [])
+            params = {"rate_points": [(str(p["period"]), float(p["rate"])) for p in first.rate_points or []],
+                      "true_value": first.true_value}
         stated_directly = any(span not in self._cascaded_rates for _, span in members)
         for curve, span in members:
             how = declaration
             if not stated_directly:
                 how = f"{declaration}; {self._cascaded_rates[span]}"
             resolution.claims.append(self._rate_claim(story, span, curve, "honored",
-                                                      declaration=how))
+                                                      declaration=how, params=params))
 
     def _inside_larger_figure(self, story: str, position: int) -> bool:
         """Whether the figure read at ``position`` is the tail of a larger one ("1,500%")."""
@@ -1474,11 +1478,12 @@ class StoryParser:
 
     @staticmethod
     def _rate_claim(story: str, span: Span, curve: RateCurve, status: ClaimStatus,
-                    declaration: str | None = None, reason: str | None = None) -> Claim:
-        points = curve.rate_points or []
+                    declaration: str | None = None, reason: str | None = None,
+                    params: dict[str, Any] | None = None) -> Claim:
+        rates = {float(p["rate"]) for p in curve.rate_points or []}
         return Claim(text=story[span[0]:span[1]], span=span, kind="rate", status=status,
                      declaration=declaration, table=curve.table, column=curve.column,
-                     stated=points[0]["rate"] if len(points) == 1 else None, reason=reason)
+                     stated=rates.pop() if len(rates) == 1 else None, reason=reason, params=params or {})
 
     @staticmethod
     def _apply_exact_rates(schema: SchemaConfig, exact: dict[tuple[str, str], float]) -> None:
