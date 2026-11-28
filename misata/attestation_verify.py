@@ -128,6 +128,9 @@ def connect(directory: Path, subjects: List[Dict[str, Any]]) -> Any:
     import duckdb
 
     con = duckdb.connect()
+    # Date bucketing of zoned timestamps must not depend on the machine
+    # running the check, so every session evaluates in UTC.
+    con.execute("SET TimeZone = 'UTC'")
     parts: Dict[str, List[Path]] = {}
     for index, subject in enumerate(subjects):
         path = subject_path(directory, subject["name"])
@@ -173,7 +176,17 @@ def evaluate(con: Any, invariant: Dict[str, Any]) -> Tuple[str, bool]:
     observed = format_value(rows[0][0] if rows else None, invariant["valueType"], invariant["expected"])
     if invariant.get("comparator") == "within_tolerance":
         return observed, within_tolerance(observed, invariant["expected"], invariant["tolerance"])
+    if invariant.get("comparator") == "gt":
+        return observed, greater_than(observed, invariant["expected"])
     return observed, observed == invariant["expected"]
+
+
+def greater_than(observed: str, expected: str) -> bool:
+    """``observed > expected`` in exact decimals; a non-numeric observation is False."""
+    try:
+        return Decimal(observed) > Decimal(expected)
+    except InvalidOperation:
+        return False
 
 
 def within_tolerance(observed: str, expected: str, tolerance: str) -> bool:
@@ -201,7 +214,8 @@ def verify(directory: Path) -> Tuple[bool, List[str]]:
     except Exception as exc:  # noqa: BLE001 - unreadable files are a failed check
         lines.append(f"FAIL  the attested files cannot be read: {str(exc).splitlines()[0]}")
         return False, lines
-    invariants = statement["predicate"]["invariants"]
+    predicate = statement["predicate"]
+    invariants = predicate["invariants"]
     broken = 0
     for invariant in invariants:
         observed, held = evaluate(con, invariant)
@@ -209,10 +223,36 @@ def verify(directory: Path) -> Tuple[bool, List[str]]:
             broken += 1
             lines.append(f"FAIL  {invariant['id']}: expected {invariant['expected']}, "
                          f"observed {observed}")
+    rule_failures, rule_lines = _verify_rules(con, predicate)
     con.close()
+    lines.extend(rule_lines)
     verdict = "ok  " if broken == 0 else "FAIL"
-    lines.append(f"{verdict}  {len(invariants) - broken} of {len(invariants)} invariant(s) hold")
-    return not problems and broken == 0, lines
+    closing = f"{verdict}  {len(invariants) - broken} of {len(invariants)} invariant(s) hold"
+    if "rules" in predicate:
+        unexercised = sum(1 for e in predicate["rules"] if e.get("status") == "not_exercised")
+        closing += f"; {len(predicate['rules'])} rule(s), {unexercised} not exercised"
+    lines.append(closing)
+    return not problems and broken == 0 and rule_failures == 0, lines
+
+
+def _verify_rules(con: Any, predicate: Dict[str, Any]) -> Tuple[int, List[str]]:
+    """Check the ``rules`` section; return how many entries fail the run and the report lines.
+
+    An entry that was not exercised when the certificate was written is a
+    warning, and a failure only when the certificate requires every rule to be
+    exercised. Any other entry re-runs its ``exercised`` query, which must
+    still hold: a rule that stopped selecting rows no longer proves anything.
+    """
+    failures = 0
+    lines: List[str] = []
+    for entry in predicate.get("rules", []):
+        if entry.get("status") == "not_exercised":
+            lines.append(f"warn  {entry['id']}: not exercised ({entry.get('reason', 'no reason given')})")
+            failures += bool(predicate.get("requireExercised"))
+        elif not evaluate(con, entry["exercised"])[1]:
+            lines.append(f"FAIL  {entry['id']}: no longer exercised")
+            failures += 1
+    return failures, lines
 
 
 def main(argv: Optional[List[str]] = None) -> int:
