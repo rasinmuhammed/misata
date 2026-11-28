@@ -138,6 +138,36 @@ bug worth reporting.
   declared, a SKU that opens at 0 receives and ships a unit or two per period;
   the ledger still chains exactly.
 
+## Sentences
+
+- **A rate per period is refused, not approximated.** "20% monthly churn" or
+  "churn of 5% a week" is a hazard, and no declaration on the sentence path
+  models one, so it is reported as not honoured and the column keeps its
+  template distribution. It is never read as an overall rate. State an overall
+  rate ("12% churn"), or declare `rate_curves` in a dict or YAML schema.
+- **A count per label is refused.** "300 monthly and 200 annual subscriptions"
+  needs an exact category split, which a sentence cannot express. A count
+  before one label ("300 monthly subscriptions") and a count before a list
+  ("500 free and premium users") size the table; the split itself belongs in a
+  schema.
+- **A label list that mixes values with other words binds nothing.** "motor
+  and home policies" on a column whose values are auto, home and life leaves
+  the column on its template distribution, and each member is reported. The
+  same holds for a list with an ambiguous member. Labels bind only within four
+  words before a table's noun; a label elsewhere is reported as unbound.
+- **A trend phrase needs a curve to act on.** "Churn spikes in Q3", "summer
+  slump" or "doubled by December" is applied only where the template builds an
+  outcome curve and a reading covers the phrase; otherwise it is reported as
+  not honoured with the reason. A trend about a rate ("churn spikes") is never
+  applied to the revenue curve. Qualitative phrases that are applied are
+  `interpreted`: the report checks the direction (Q4 above Q3), not a value.
+- **Rounding is to the nearest row.** A rate whose product with the row count
+  is not whole is honoured at the nearest whole row, ties rounding up, and the
+  report gives the realised rate.
+- **Only choices the template has columns for are recognised.** A figure or
+  phrase with no matching column ("7% refund rate" on SaaS) is reported as not
+  honoured; Misata does not invent a column for it.
+
 ## Realism report
 
 - **The realism report detects tells, it does not prove realism.** Each

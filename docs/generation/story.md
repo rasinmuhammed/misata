@@ -18,6 +18,8 @@ tables = misata.generate(
 # Returns: {"customers": DataFrame, "accounts": DataFrame, "transactions": DataFrame}
 ```
 
+The result also carries `tables.report`, which lists what each phrase of the sentence did and what was assumed; see [Reading a sentence](interpretation.md).
+
 ---
 
 ## What the parser extracts

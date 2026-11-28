@@ -9,97 +9,78 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Added
 
+- `misata.generate()` returns a `SentenceResult`: still a `dict` of table name
+  to DataFrame, with `SentenceResult.report` holding how the sentence was
+  read. `print(result)` shows the report. Every count, rate and attribute
+  claim in it is measured from the generated rows (`actual`); a claim the rows
+  contradict is `not_honored`, with the measurement as its reason. The new
+  types are imported from `misata.interpretation` and `misata.exceptions`,
+  not from the top-level `misata`. `misata.interpretation.measure()` measures
+  any report against a set of tables.
+- The report (`misata.interpretation.Interpretation`) has three parts. Its
+  `claims` are each phrase the sentence made, with its character span, a
+  `kind` (`count`, `rate`, `target`, `attribute`, `qualitative`, `period`,
+  `unrecognized`) and a status: `honored` (measured against the rows),
+  `interpreted` (a qualitative phrase, with the direction checked) or
+  `not_honored` (with the reason). Any figure in the sentence that no
+  extractor consumed is an `unrecognized` claim that was not honoured. Its
+  `defaults` list what the template chose because the sentence did not say:
+  each table's row count unless a stated count was honoured, each categorical,
+  boolean and numeric distribution (as `monthly 35% / annual 65%`,
+  `true 15%`, `lognormal mu=4.6 sigma=0.9, min 0`), each date window
+  (`2022-01-01 to 2024-12-31`), a numeric column's domain prior, and a column
+  rewritten by its derivation (`derived: quantity * products.price`).
+  Identifier, key and structural text columns are not listed. `summary()`
+  renders the report with the words underlined, and `to_dict()` is its JSON
+  form. `StoryParser.interpretation()` returns the same report as parsed.
+- Curve phrases are reported with what they declare: stated month values and
+  multipliers as `target` claims measured against each month's total, and
+  qualitative words ("Q4 spike") as `qualitative` claims with their factor,
+  refused when a later phrase replaced that factor. A trend phrase ("summer
+  slump", "churn spikes", "high churn") is reported as not honoured when no
+  outcome curve was built, and when no reading covers it ("winter slump",
+  "autumn dip"), with the reason. A named event and the trend word completing
+  it are one claim ("Black Friday GMV spike"), a multiplier's claim covers the
+  period it names ("doubled by December"), and a word that names a thing
+  ("surge pricing", "peak hours") is not a trend; "peak season" is.
+- A choice label of a categorical column anywhere in a sentence is an
+  `attribute` claim. Labels outside the words directly before a table's noun
+  are reported as unbound, and a label naming several columns as ambiguous.
+- `misata.generate(..., strict=True)` raises `MisataInterpretationError` when
+  the sentence is not honoured exactly: before generating when the parse
+  already shows an unhonoured claim, after generating when the rows contradict
+  one. The error carries the report as `interpretation`, and `str(error)`
+  points at each unhonoured phrase and gives its reason. `strict` defaults to
+  `False`, and becomes `True` at 1.0 ([STABILITY.md](STABILITY.md)).
+- `MisataInterpretationWarning`, emitted once per claim that was not honoured,
+  naming its words and the reason.
 - `misata generate --story` prints the interpretation before the write
   summary and carries it as `data.interpretation` in the `--json` envelope,
-  measured against the rows it wrote. A claim that is not honoured is shown
-  and does not change the exit code. `--strict` refuses instead, exiting 3
-  (`infeasible`) with one `interpretation` conflict per claim, when the parse
-  leaves a claim unhonoured or the rows contradict one; nothing is written.
-  Strict mode holds the rows in memory until they are measured.
+  measured against the rows it wrote. `--strict` refuses instead, exiting 3
+  (`infeasible`) with one `interpretation` conflict per claim and writing
+  nothing, and exits 2 (`usage`) when the source is not a sentence read by the
+  rule parser (`--config`, `--sqlalchemy`, `--db-url` without `--story`,
+  `--use-llm`). Strict mode holds the rows in memory until they are measured.
 - The MCP `preview_story` tool returns the sentence's `interpretation` as
   parsed, and `generate_dataset` returns it measured against the generated
   rows.
-- A sentence's curve phrases are reported with what they declare: stated
-  month values and multipliers as `target` claims measured against each
-  month's total, qualitative words as `qualitative` claims with their factor,
-  refused when a later phrase replaced that factor.
-- `MisataInterpretationWarning` (a sentence claim that was not honoured)
-  subclasses `MisataWarning`; it is a sibling of `ConformanceWarning`, so a
-  filter on `ConformanceWarning` does not catch it.
-- `StoryParser.interpretation()` returns the claims the last `parse()` read:
-  each counted, rate, curve and year phrase with its character span and what
-  became of it. Any figure in the sentence that no extractor consumed is
-  recorded as an `unrecognized` claim that was not honoured.
-- `Interpretation.defaults` lists what the template chose because the
-  sentence did not say: each table's row count unless a stated count was
-  honoured, each categorical, boolean and numeric distribution (as
-  `monthly 35% / annual 65%`, `true 15%`, `lognormal mu=4.6 sigma=0.9, min 0`)
-  and each date window (`2022-01-01 to 2024-12-31`). A numeric column with
-  no declared shape is described by the domain prior the generator draws it
-  from, and a column a later pass rewrites by its derivation (`derived:
-  quantity * products.price`, `derived: count of posts per user_id`).
-  Identifier, key and
-  structural text columns are not listed.
-- A trend phrase ("summer slump", "Q4 spike", "doubled by December", "high
-  churn") is a `qualitative` claim reported as not honoured when no outcome
-  curve was built, with the reason that a trend needs one, and when a curve
-  was built but no reading covers the phrase ("winter slump", "end-of-year
-  rush", "autumn dip"), with the reason "no reading for '<phrase>'". A named
-  event and the trend word completing it are one claim ("Black Friday GMV
-  spike": only measure nouns may stand between, never a connector), and a
-  multiplier's claim covers the period it names ("doubled by December"). A
-  trend word naming a thing ("surge pricing", "peak hours", "drop-off") is
-  not a trend; "peak season" is one. A trend claim no reading covers takes
-  in the measure nouns just before it ("sales spike").
-- A choice label of a categorical column anywhere in a sentence is an
-  `attribute` claim. Labels outside the words directly before a table's
-  noun are reported as unbound, and a label naming several columns as
-  ambiguous, each with a `MisataInterpretationWarning`.
-- `misata.generate()` returns a `SentenceResult`: still a `dict` of table
-  name to DataFrame, with `SentenceResult.report` holding the sentence's
-  interpretation. Every count, rate and attribute claim in it is measured
-  from the generated rows (`actual`); a claim the rows contradict is
-  `not_honored`, with the measurement as its reason and one
-  `MisataInterpretationWarning`. `misata.interpretation.measure()` does the
-  same for any report and set of tables.
-- `misata.generate(..., strict=True)` raises `MisataInterpretationError`
-  when the sentence is not honoured exactly: before generating when the
-  parse already shows an unhonoured claim, after generating when the rows
-  contradict one.
-- `MisataInterpretationError` carries the full report as `interpretation`;
-  `str(error)` points at each unhonoured phrase in the sentence and gives
-  its reason.
 
 ### Changed
 
-- Unrecognised sentence claims now warn with `MisataInterpretationWarning`
-  instead of `ConformanceWarning`: one warning per claim, naming its words and
-  the reason. This covers figures no extractor used, counts and entities with
-  no table, and declaration types a sentence cannot express.
-- A structured spec's untranslated rules, and a stated row count that was not
-  met, each warn once with `MisataInterpretationWarning` instead of the single
-  `ConformanceWarning` summary from `SpecReport.emit()`. `emit()` still warns
-  as before for other callers; `emit(warn_untranslated=False)` only logs.
+- `MisataInterpretationWarning` subclasses `MisataWarning`, as
+  `ConformanceWarning` does, and is its sibling: a filter on
+  `ConformanceWarning` does not catch it.
+- Unrecognised sentence claims warn with `MisataInterpretationWarning` instead
+  of `ConformanceWarning`, one warning per claim naming its words and the
+  reason. This covers figures no extractor used, counts and entities with no
+  table, and declaration types a sentence cannot express. A structured spec's
+  untranslated rules, and a stated row count that was not met, each warn the
+  same way instead of the single `ConformanceWarning` summary from
+  `SpecReport.emit()`; `emit()` still warns as before for other callers, and
+  `emit(warn_untranslated=False)` only logs.
 
 ### Output changes
 
-- A real-estate sentence's `transactions.close_date` window starts in January
-  2022 instead of February, so a revenue curve's month 1 is January and "$5M in
-  January" or "strong Q4" land in the calendar month they name. Affected:
-  real-estate-template sentences (close dates, and with a curve every month's
-  rows, move by one month); no shipped spec changes
-  (`python tools/output_diff.py --base origin/main`).
-- A SaaS sentence's subscriptions are `cancelled` exactly when their user
-  churned: `subscriptions.status` no longer draws "cancelled" on its own (the
-  rest is active 83% / paused 10% / trialing 7%), and the churn cascade runs
-  whether or not a churn rate was stated. A SaaS "cancellation rate" is now
-  the churn rate: "15% cancellation rate" declares `users.churned` exact at 15%
-  (cancelled subscriptions follow their user) instead of a rate curve on
-  `subscriptions.status`, which cancelled other users' subscriptions as well;
-  stated together with a different churn rate it is reported as not honoured.
-  Affected: SaaS-template sentences (status values, the cancelled share and
-  the churn count under a cancellation rate change); the golden case
-  `story_saas_seed3` changed and its fingerprints are updated in the same commit.
 - Flat rates are exact over the whole table. A rate curve whose only anchor is
   `period: all`, and an `exact_incidence` column with `mode: exact`, now yield
   exactly `round_half_up(rows * rate)` true rows (per group for `rates`),
@@ -111,11 +92,6 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   None of the shipped specs changes: the golden cases, the Gauntlet, Warren,
   Ledger and Borough suites and every YAML spec under `examples/` fingerprint
   the same as before (`python tools/output_diff.py --base <ref>` lists them).
-- A decimal SaaS growth or churn rate in a sentence is read whole: "2.5%
-  growth" declares 2.5% growth (`MRR_Growth` multiplies by 1.025) and "2.5%
-  churn" declares a churn rate of 0.025, where both were read as 5%.
-  Affected: sentences with a decimal percentage before "growth" or "churn" on
-  the SaaS template; whole-number percentages are unchanged.
 - A flat rate in a sentence on a boolean column ("12% churn", "a 2% fraud
   rate") is an exact count: it declares `exact_incidence` (`mode: exact`) on
   the column, so the table holds `round_half_up(rows * rate)` true rows (ties
@@ -127,6 +103,22 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   refused with a `MisataInterpretationWarning`, and the column keeps its
   template distribution; before, the first was read as overall churn and the
   first value of the second won. Affected: sentences that state a rate.
+- A decimal SaaS growth or churn rate in a sentence is read whole: "2.5%
+  growth" declares 2.5% growth (`MRR_Growth` multiplies by 1.025) and "2.5%
+  churn" declares a churn rate of 0.025, where both were read as 5%.
+  Affected: sentences with a decimal percentage before "growth" or "churn" on
+  the SaaS template; whole-number percentages are unchanged.
+- A SaaS sentence's subscriptions are `cancelled` exactly when their user
+  churned: `subscriptions.status` no longer draws "cancelled" on its own (the
+  rest is active 83% / paused 10% / trialing 7%), and the churn cascade runs
+  whether or not a churn rate was stated. A SaaS "cancellation rate" is now
+  the churn rate: "15% cancellation rate" declares `users.churned` exact at 15%
+  (cancelled subscriptions follow their user) instead of a rate curve on
+  `subscriptions.status`, which cancelled other users' subscriptions as well;
+  stated together with a different churn rate it is reported as not honoured.
+  Affected: SaaS-template sentences (status values, the cancelled share and
+  the churn count under a cancellation rate change); the golden case
+  `story_saas_seed3` changed and its fingerprints are updated in the same commit.
 - Choice labels written before a table's noun bind: "monthly subscriptions"
   makes every `subscriptions.billing_cycle` monthly, and "auto and home
   policies" restricts `policy_type` to those two, keeping their template
@@ -140,12 +132,6 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   churn"). A column a stated rate declares is not restricted. Affected:
   sentences that put a choice label before a table noun; the golden story
   cases are unchanged.
-- A trend phrase about a rate noun is kept off the outcome curve: "churn
-  spikes in Q3" on a SaaS MRR curve, or "delays spike in December" on a
-  logistics cost curve, no longer multiplies those months of the curve; the
-  phrase is reported as not honoured, naming the noun and the curve's
-  column. Affected: curve sentences that put a churn, fraud, delay, default,
-  cancellation or return word directly before a trend phrase.
 - A list before a table's noun that mixes choice labels with words that are
   not values of their column ("motor and home policies", "US, UK, India and
   Germany users") binds nothing: the column keeps its template distribution,
@@ -168,15 +154,27 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   opening with a label ("500 free and premium users") sizes the table too,
   and the list's words are read by the list rules. Affected: sentences with
   a count before a single label or a label list.
-- A month written before a curve word ("January dip") shapes that month as
-  "dip in January" does; before, it had no effect. "May" is not read this
-  way, since "sales may peak" uses the verb. Affected: curve sentences with
-  such phrases.
 - A four-digit number from 1900 to 2100 before a table's noun is a count:
   "2000 students", "2000 companies", "2000 restaurants" and "2000 wallets"
   size their tables, where before they were read as years (dating curves to
   that year) and the count was dropped. Affected: sentences stating a count
   in that range; the golden story cases are unchanged.
+- A trend phrase about a rate noun is kept off the outcome curve: "churn
+  spikes in Q3" on a SaaS MRR curve, or "delays spike in December" on a
+  logistics cost curve, no longer multiplies those months of the curve; the
+  phrase is reported as not honoured, naming the noun and the curve's
+  column. Affected: curve sentences that put a churn, fraud, delay, default,
+  cancellation or return word directly before a trend phrase.
+- A month written before a curve word ("January dip") shapes that month as
+  "dip in January" does; before, it had no effect. "May" is not read this
+  way, since "sales may peak" uses the verb. Affected: curve sentences with
+  such phrases.
+- A real-estate sentence's `transactions.close_date` window starts in January
+  2022 instead of February, so a revenue curve's month 1 is January and "$5M in
+  January" or "strong Q4" land in the calendar month they name. Affected:
+  real-estate-template sentences (close dates, and with a curve every month's
+  rows, move by one month); no shipped spec changes
+  (`python tools/output_diff.py --base origin/main`).
 
 ## [0.9.8.1] - 2026-11-01
 

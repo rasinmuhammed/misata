@@ -17,13 +17,13 @@ tables = misata.generate(
     rows=2000,
     seed=42,
 )
-print(list(tables.keys()))   # ['restaurants', 'customers', 'couriers', 'orders', 'order_items']
+print(list(tables.keys()))   # ['customers', 'couriers', 'restaurants']
 print(tables["orders"][["total_amount", "delivery_fee", "status"]].describe())
 ```
 
 ## What Misata generates
 
-Five tables: `restaurants`, `customers`, `couriers`, `orders` (linking all three), and `order_items` (line items per order). Complete referential integrity throughout.
+A sentence that states only restaurants, customers and couriers builds those three tables. A sentence that also states orders ("300 restaurants and 1k orders") builds five: `restaurants`, `customers`, `couriers`, `orders` (linking all three) and `order_items` (line items per order). Complete referential integrity throughout; check `list(tables)` for the sentence you use.
 
 ### Tables and columns
 

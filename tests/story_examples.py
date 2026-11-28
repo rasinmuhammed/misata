@@ -179,6 +179,11 @@ class Expect:
 
 
 EXAMPLES: dict[str, Expect] = {
+    'SaaS startup with 500 users, monthly subscriptions, and 12% churn':
+        Expect(counts={'users': 500}, rates={('users', 'churned'): 0.12},
+               attributes={('subscriptions', 'billing_cycle'): {'monthly'}}),
+    'SaaS startup with 500 users and 7% refund rate':
+        Expect(counts={'users': 500}, not_honored=('7% refund rate',)),
     'A SaaS company with 1,000 customers':
         Expect(counts={'users': 1000}),
     'A SaaS company with 1000 users and monthly subscriptions':

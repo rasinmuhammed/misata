@@ -264,18 +264,37 @@ Parses a story and returns domain detection, scale, locale, and table layout, no
   "domain": "fintech",
   "domain_confidence": "high",
   "matched_keywords": ["fintech", "fraud"],
-  "scale_params": {"users": 10000},
+  "near_misses": {},
   "locale": null,
-  "table_preview": [
-    {"name": "customers",     "rows": 10000, "columns": 9},
-    {"name": "accounts",      "rows": 10000, "columns": 6},
-    {"name": "transactions",  "rows": 80000, "columns": 8}
+  "scale": {"users": 10000},
+  "events": [],
+  "tables": [
+    {"name": "customers",    "rows": 10000,  "columns": 7},
+    {"name": "accounts",     "rows": 13000,  "columns": 6},
+    {"name": "transactions", "rows": 100000, "columns": 7}
   ],
-  "total_rows": 100000,
-  "temporal_events": [],
-  "warnings": []
+  "total_rows": 123000,
+  "warnings": [],
+  "summary": "...",
+  "interpretation": {
+    "sentence": "A fintech startup with 10k customers, 3% fraud rate",
+    "claims": [
+      {"text": "10k customers", "span": [23, 36], "kind": "count", "status": "honored",
+       "declaration": "customers.row_count = 10000", "stated": 10000, "actual": null, "reason": null},
+      {"text": "3% fraud", "span": [38, 46], "kind": "rate", "status": "honored",
+       "declaration": "transactions.is_fraud exact_incidence rate=0.03", "stated": 0.03, "actual": null, "reason": null}
+    ],
+    "defaults": [{"table": "customers", "column": "created_at", "value": "2020-01-01 to 2024-12-31"}, "..."],
+    "measured": false
+  }
 }
 ```
+
+`interpretation` lists every claim the sentence makes. Nothing is generated, so
+`actual` is `null` and `measured` is `false`: a claim reads `honored` when the
+parse turned it into a declaration. Check it for `not_honored` claims, each
+with its `reason`, before generating. See
+[Reading a sentence](../generation/interpretation.md).
 
 ---
 
@@ -404,6 +423,55 @@ Generates a full dataset and writes one CSV per table to `output_dir` (defaults 
   "ok": true,
   "output_dir": "/tmp/misata_out",
   "files": [
+    {"table": "customers", "path": "/tmp/misata_out/customers.csv", "rows": 5000,
+     "columns": ["customer_id", "email", "name", "signup_date", "country"],
+     "sample": [{"customer_id": 1, "email": "alice@example.com", "country": "US"}, "..."]},
+    {"table": "products",  "path": "/tmp/misata_out/products.csv",  "rows": 1000, "...": "..."},
+    {"table": "orders",    "path": "/tmp/misata_out/orders.csv",    "rows": 4882, "...": "..."}
+  ],
+  "total_rows": 10882,
+  "table_count": 3,
+  "seed": 42,
+  "coherence": {"available": true, "score": 100.0, "...": "..."},
+  "interpretation": {"sentence": "...", "claims": ["..."], "defaults": ["..."], "measured": true}
+}
+```
+
+`interpretation` is the sentence's report measured against the rows written:
+each count, rate and attribute claim carries its `actual` value, and a claim
+the rows contradict is `not_honored`. Check it before reporting success.
+
+The agent can tell you: *"Generated and verified: 0 orphaned foreign keys, every
+customer's `lifetime_value` reconciles exactly with their orders, and the data
+scores 96/100 for coherence with no reader-visible contradictions."*
+
+If the coherence score is low, the `findings` array names what a reader would
+catch: a column that is 98% one value, a `total` that does not equal
+`quantity * unit_price`, a `shipped_at` before its `ordered_at`. Fix those in
+the schema and regenerate.
+
+---
+
+### `generate_dataset`
+
+Generates a full dataset and writes one CSV per table to `output_dir` (defaults to a temp directory).
+
+**Input:**
+```json
+{
+  "story": "Ecommerce store: 5k customers, Black Friday spike, Q1 slump",
+  "rows": 5000,
+  "seed": 42,
+  "output_dir": "/tmp/misata_out"
+}
+```
+
+**Output:**
+```json
+{
+  "ok": true,
+  "output_dir": "/tmp/misata_out",
+  "files": [
     {"table": "customers",   "path": "/tmp/misata_out/customers.csv",   "rows": 5000},
     {"table": "products",    "path": "/tmp/misata_out/products.csv",    "rows": 200},
     {"table": "orders",      "path": "/tmp/misata_out/orders.csv",      "rows": 15000},
@@ -418,11 +486,9 @@ Generates a full dataset and writes one CSV per table to `output_dir` (defaults 
 }
 ```
 
-The agent can tell you: *"Generated 65,200 rows across 4 tables. Files are at `/tmp/misata_out/`. Here's a preview of the customers table…"*
+The agent can tell you: *"Generated 10,882 rows across 3 tables. Files are at `/tmp/misata_out/`. Here's a preview of the customers table…"*
 
-Every `files` entry also carries a `sample` of the first few rows, and the
-response carries a `coherence` block identical in shape to
-`generate_from_schema`'s.
+The `coherence` block is identical in shape to `generate_from_schema`'s.
 
 ---
 
