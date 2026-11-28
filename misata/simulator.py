@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from misata.assets import AssetStore
+from misata.conditions import coerce_column, coerce_condition
 from misata.curve_inheritance import TemporalDensityMap, resolve_inherits_curve_from
 from misata.engines import FactEngine
 from misata.exceptions import ConformanceWarning, MisataError, warn
@@ -224,19 +225,32 @@ class _BufferPlan:
 _MISSING = object()
 
 
-def _parent_match(df: pd.DataFrame, conditions: dict[str, Any]) -> np.ndarray:
+def _parent_match(df: pd.DataFrame, conditions: dict[str, Any],
+                  declared: Optional[dict[str, Any]] = None) -> np.ndarray:
     """Which rows of ``df`` hold every value ``conditions`` names.
 
     A list, tuple or set means membership, so ``{"status": ["shipped",
     "completed"]}`` keeps rows in any of those states; a scalar means equality.
-    A column ``df`` does not hold matches no row, so a condition that cannot be
-    read never widens the set it restricts.
+    Both sides are read as the column's declared type in ``declared``
+    (:mod:`misata.conditions`), so ``"1"`` matches an integer column's 1 and a
+    date read back from a database as text matches the date it spells, the
+    same way the certificate compares them. A value the type cannot hold is
+    compared as written. A column ``df`` does not hold matches no row, so a
+    condition that cannot be read never widens the set it restricts.
     """
+    declared = declared or {}
     mask = np.ones(len(df), dtype=bool)
     for column, value in conditions.items():
         if column not in df.columns:
             return np.zeros(len(df), dtype=bool)
-        if isinstance(value, (list, tuple, set)):
+        spec = declared.get(column)
+        try:
+            values = coerce_condition(spec, value)
+        except ValueError:
+            values = None
+        if values is not None:
+            mask &= coerce_column(spec, df[column]).isin(values).to_numpy()
+        elif isinstance(value, (list, tuple, set)):
             mask &= df[column].isin(list(value)).to_numpy()
         else:
             mask &= (df[column] == value).to_numpy()
@@ -989,7 +1003,8 @@ class DataSimulator:
              return np.array([])
 
         if relationship.filters:
-            mask = _parent_match(parent_df, relationship.filters)
+            mask = _parent_match(parent_df, relationship.filters,
+                                 self._declared_columns(relationship.parent_table))
             return parent_df.loc[mask, relationship.parent_key].values
         return parent_df[relationship.parent_key].values
 
@@ -1061,29 +1076,17 @@ class DataSimulator:
             if (rel.parent_table != table_name or rel.child_table == table_name
                     or not rel.min_children_when or rel.parent_key not in df.columns):
                 continue
-            mask = (_parent_match(df, self._typed_conditions(table_name, rel.filters or {}))
-                    & _parent_match(df, self._typed_conditions(table_name, rel.min_children_when)))
+            declared = self._declared_columns(table_name)
+            mask = (_parent_match(df, rel.filters or {}, declared)
+                    & _parent_match(df, rel.min_children_when, declared))
             ids = df.loc[mask, rel.parent_key].dropna().to_numpy()
             key = self._relationship_key(rel)
             kept = self._coverage_store.get(key) if append else None
             self._coverage_store[key] = ids if kept is None else np.concatenate([kept, ids])
 
-    def _typed_conditions(self, table_name: str, conditions: dict[str, Any]) -> dict[str, Any]:
-        """``conditions`` with each value read as its column's declared type.
-
-        A value the type cannot hold is refused by feasibility; when the
-        schema is generated without that check it is kept as written.
-        """
-        from misata.conditions import coerce_condition
-
-        columns = {c.name: c for c in self.config.get_columns(table_name)}
-        typed: dict[str, Any] = {}
-        for column, value in conditions.items():
-            try:
-                typed[column] = coerce_condition(columns.get(column), value)
-            except ValueError:
-                typed[column] = value
-        return typed
+    def _declared_columns(self, table_name: str) -> dict[str, Any]:
+        """``table_name``'s declared columns by name, the types its conditions are read as."""
+        return {c.name: c for c in self.config.get_columns(table_name)}
 
     # ----------------------------------------------------------------- #
     # temporal eligibility

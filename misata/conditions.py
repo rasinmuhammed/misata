@@ -13,6 +13,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+import pandas as pd
+
 _INT_TEXT_SIGNS = ("+", "-")
 
 
@@ -67,8 +69,6 @@ def _as_bool(value: Any) -> bool:
 
 
 def _as_timestamp(value: Any, *, date_only: bool) -> Any:
-    import pandas as pd
-
     if isinstance(value, (bool, int, float)):
         raise TypeError
     stamp = pd.Timestamp(value)
@@ -122,3 +122,33 @@ def coerce_condition(column: Any, value: Any) -> list[Any]:
         except (TypeError, ValueError, OverflowError):
             raise ValueError(f"{v!r} cannot be read as {column.type}") from None
     return out
+
+
+def _bool_or_none(value: Any) -> Any:
+    try:
+        return _as_bool(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def coerce_column(column: Any, series: pd.Series) -> pd.Series:
+    """``series`` read as ``column``'s declared type, the column side of a condition.
+
+    Rows generated in this run already hold the declared type and come back
+    unchanged. Rows read back from a database or a file may hold text, such
+    as a date stored as ``'2025-01-02'``; they are converted so they compare
+    with the condition's values as one type. A value that does not convert
+    reads as missing and matches nothing. Types without a conversion in
+    :func:`coerce_condition` are returned as they are.
+    """
+    kind = getattr(column, "type", None)
+    if kind in ("date", "datetime"):
+        stamps = (series if pd.api.types.is_datetime64_any_dtype(series)
+                  else pd.to_datetime(series, errors="coerce"))
+        return stamps.dt.normalize() if kind == "date" else stamps
+    if kind in ("int", "float"):
+        numeric = pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series)
+        return series if numeric else pd.to_numeric(series, errors="coerce")
+    if kind == "boolean" and not pd.api.types.is_bool_dtype(series):
+        return series.map(_bool_or_none)
+    return series

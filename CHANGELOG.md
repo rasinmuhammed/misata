@@ -144,7 +144,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   and parents already stored when seeding with `append=True`, and holds in
   any batch size. Condition values are read as the column's declared type
   (`misata.conditions.coerce_condition`) in generation, feasibility and the
-  certificate alike. Feasibility counts only the matching share of parents
+  certificate alike, and so are the parent's values
+  (`misata.conditions.coerce_column`), so dates read back from a database
+  when seeding with `append=True` match as dates. Feasibility counts only the matching share of parents
   in `min_children_exceeds_capacity` when it is declared (categorical
   probabilities, a boolean's probability, lifecycle weights) and skips the
   check when it is not; generation then counts the realised matching
@@ -163,6 +165,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   inline `foreign_key`), YAML and published JSON Schema forms.
 
 ### Changed
+
+- A relationship's `filters` compare values as the parent column's declared
+  type when keys are drawn: `{region: "1"}` on an integer column now keeps
+  the parents in region 1 instead of matching none and leaving every child
+  key null. Filters whose values already had the column's type draw the
+  same rows as before.
 
 - Two degradations on one table are refused as `degradation_table_shared`;
   generation used to keep only the last one, silently dropping the others.

@@ -544,3 +544,77 @@ def test_noise_on_a_condition_column_names_the_claim_as_skipped(tmp_path):
     skipped = [s for s in result.skipped if s["id"] == INVARIANT]
     assert skipped and skipped[0]["kind"] == "min_children"
     assert "encounter_type" in skipped[0]["reason"]
+
+
+def test_a_text_filter_value_on_an_integer_column_restricts_the_draw(tmp_path):
+    spec = _spec()
+    spec["encounters"]["region"] = {"type": "integer", "min": 1, "max": 3}
+    spec["__relationships__"][0]["filters"] = {"region": "1"}
+    schema = misata.from_dict_schema(spec)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = misata.generate_from_schema(schema)
+    enc, claims = tables["encounters"], tables["claims"]
+    assert claims["encounter_id"].notna().all()
+    region = enc.set_index("encounter_id")["region"]
+    assert (region.loc[claims["encounter_id"]] == 1).all()
+    owed = ((enc["region"] == 1) & (enc["encounter_type"] == "inpatient")).to_numpy()
+    assert owed.any() and _per_parent(tables)[owed].min() >= 1
+    assert attest(_write(tables, tmp_path), schema, write=False).passed
+
+
+def test_a_matching_filter_value_draws_the_same_rows_as_before():
+    from misata.simulator import _parent_match
+
+    frame = pd.DataFrame({"status": ["open", "closed", "closed"], "n": [1, 2, 3]})
+    for conditions in ({"status": "closed"}, {"status": ["open", "closed"]}, {"n": 2},
+                       {"missing": 1}):
+        raw = _parent_match(frame, conditions)
+        assert (raw == _parent_match(frame, conditions, {})).all()
+    assert _parent_match(frame, {"status": "closed"}).tolist() == [False, True, True]
+
+
+def test_appending_children_reads_stored_dates_as_dates(tmp_path):
+    import sqlite3
+
+    from misata.db import seed_database
+
+    spec = _spec(min_children_when={"seen_on": "2025-01-02"})
+    spec["encounters"]["seen_on"] = {"type": "date", "start": "2025-01-01",
+                                     "end": "2025-01-04"}
+    schema = misata.from_dict_schema(spec)
+    path = tmp_path / "care.db"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        seed_database(schema, f"sqlite:///{path}", create=True)
+        with sqlite3.connect(path) as conn:
+            conn.execute("DELETE FROM claims")
+        seed_database(schema, f"sqlite:///{path}", append=True)
+    with sqlite3.connect(path) as conn:
+        owed, uncovered = conn.execute(
+            "SELECT COUNT(*), SUM(NOT EXISTS (SELECT 1 FROM claims c "
+            "WHERE c.encounter_id = e.encounter_id)) FROM encounters e "
+            "WHERE date(e.seen_on) = '2025-01-02'").fetchone()
+    assert owed > 0 and uncovered == 0
+
+
+def test_noise_on_other_columns_keeps_the_claim(tmp_path):
+    spec = _spec()
+    spec["encounters"]["note"] = {"type": "categorical", "choices": ["a", "b"]}
+    spec["__noise__"] = {"typo_rate": 0.05, "typo_columns": ["note"]}
+    schema = misata.from_dict_schema(spec)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = misata.generate_from_schema(schema)
+    result = attest(_write(tables, tmp_path), schema, write=False)
+    assert INVARIANT in {i["id"] for i in result.invariants}
+    assert not [s for s in result.skipped if s["id"] == INVARIANT]
+
+
+def test_noise_naming_the_condition_column_is_named_in_the_reason():
+    from misata.attestation import skipped_claims
+
+    spec = _spec()
+    spec["__noise__"] = {"typo_rate": 0.05, "typo_columns": ["encounter_type"]}
+    skipped = [s for s in skipped_claims(misata.from_dict_schema(spec)) if s["id"] == INVARIANT]
+    assert skipped and "typo_columns ['encounter_type']" in skipped[0]["reason"]

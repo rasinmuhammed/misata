@@ -316,12 +316,19 @@ def disturbed_columns(schema: "SchemaConfig") -> Optional[set]:
     if noise is not None and noise.mode != "off" and (
             noise.null_rate or noise.outlier_rate or noise.typo_rate):
         return None
-    disturbed = set()
+    return _declared_dirt(schema)
+
+
+def _declared_dirt(schema: SchemaConfig) -> set[tuple[str, str]]:
+    """``(table, column)`` pairs a typo, outlier, missingness or late-arrival declaration breaks."""
+    disturbed: set[tuple[str, str]] = set()
     declarations: List[BaseModel] = [*schema.typos, *schema.outliers, *schema.missingness,
                                      *schema.late_arrivals]
     for declaration in declarations:
         table = getattr(declaration, "table", None)
-        names = _written_columns(schema, table) if table else set()
+        if not table:
+            continue
+        names = _written_columns(schema, table)
         for value in declaration.model_dump().values():
             for name in value if isinstance(value, list) else [value]:
                 if isinstance(name, str) and name in names:
@@ -429,19 +436,41 @@ def _parent_condition(schema: SchemaConfig, table: str, column: str, value: Any)
     return f"TRY_CAST(p.{quote_ident(column)} AS {sql_type}) IN ({literals})"
 
 
+def _noise_reaches(schema: SchemaConfig, table: str, columns: list[str]) -> list[str]:
+    """How ``noise_config`` reaches ``columns`` of ``table``, one sentence per kind of noise.
+
+    A kind with a column list reaches only the columns it names; one without
+    reaches every column ``protected_columns`` does not exclude.
+    """
+    noise = schema.noise_config
+    if noise is None or noise.mode == "off":
+        return []
+    out = []
+    for kind in ("null", "outlier", "typo"):
+        named = getattr(noise, f"{kind}_columns")
+        hit = [c for c in columns if getattr(noise, f"{kind}_rate")
+               and c not in noise.protected_columns and (named is None or c in named)]
+        if hit:
+            scope = (f"{kind}_columns {named}" if named is not None
+                     else "every column outside protected_columns")
+            out.append(f"noise_config {kind}_rate applies to {scope}, including "
+                       f"{', '.join(f'{table}.{c}' for c in hit)}")
+    return out
+
+
 def _disturbed_conditions(schema: SchemaConfig, rel: Relationship) -> str | None:
     """Why the parents ``rel`` owes children can no longer be read off its columns, or None."""
     columns = [*(rel.filters or {}), *(rel.min_children_when or {})]
-    disturbed = disturbed_columns(schema)
-    if disturbed is None:
-        return (f"noise_config plants nulls, outliers or typos in every column, including "
-                f"{rel.parent_table}.{', '.join(columns)}, which decide the parents owed children")
-    hit = [c for c in columns if (rel.parent_table, c) in disturbed]
+    reasons = _noise_reaches(schema, rel.parent_table, columns)
+    dirt = _declared_dirt(schema)
+    hit = [c for c in columns if (rel.parent_table, c) in dirt]
     if hit:
-        return (f"{', '.join(f'{rel.parent_table}.{c}' for c in hit)} is disturbed by a dirt "
-                f"declaration after the children were drawn, so it no longer says which "
-                f"parents were owed children")
-    return None
+        reasons.append(f"{', '.join(f'{rel.parent_table}.{c}' for c in hit)} is disturbed "
+                       f"by a dirt declaration")
+    if not reasons:
+        return None
+    return ("; ".join(reasons) + ", after the children were drawn, so the condition no "
+            "longer says which parents were owed children")
 
 
 def _min_children_invariant(rel: Relationship, owed: str) -> Invariant:
