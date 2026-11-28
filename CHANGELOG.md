@@ -20,7 +20,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   sentence did not say: each table's row count unless a stated count was
   honoured, each categorical, boolean and numeric distribution (as
   `monthly 35% / annual 65%`, `true 15%`, `lognormal mu=4.6 sigma=0.9, min 0`)
-  and each date window (`2022-01-01 to 2024-12-31`). Identifier, key and
+  and each date window (`2022-01-01 to 2024-12-31`). A numeric column with
+  no declared shape is described by the domain prior the generator draws it
+  from. Identifier, key and
   structural text columns are not listed.
 - A choice label of a categorical column anywhere in a sentence is an
   `attribute` claim. Labels outside the words directly before a table's
@@ -70,8 +72,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - Choice labels written before a table's noun bind: "monthly subscriptions"
   makes every `subscriptions.billing_cycle` monthly, and "auto and home
   policies" restricts `policy_type` to those two, keeping their template
-  weights renormalised. The window is up to four words of labels joined by
-  "and", "or" and commas, ending directly before the noun. Before, the label
+  weights renormalised. The window is up to four words directly before the
+  noun: labels, other modifiers ("monthly paid subscriptions") and "and",
+  "or" or commas joining labels; a preposition, determiner, verb, figure or
+  another table noun ends it. A label after its own count ("300 monthly and
+  200 annual subscriptions") is refused rather than bound. Before, the label
   was ignored and the template split applied (382 of 600 subscriptions were
   annual for "SaaS startup with 500 users, monthly subscriptions, and 12%
   churn"). A column a stated rate declares is not restricted. Affected:

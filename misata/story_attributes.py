@@ -20,13 +20,34 @@ from typing import Any
 
 from misata.interpretation import Claim, Default
 from misata.schema import Column, SchemaConfig
-from misata.story_claims import lowered
+from misata.story_claims import NUMBER_TOKEN, lowered
 
 Span = tuple[int, int]
 Target = tuple[str, str]
 
-#: How many words, labels and connectors together, may modify a noun.
+#: How many words, labels, adjectives and connectors together, may modify a noun.
 WINDOW_WORDS = 4
+
+#: Words that end the run modifying a noun: determiners, prepositions,
+#: relative words and the verbs a sentence uses to attach a phrase to a noun.
+#: A label before one of them modifies something else ("monthly revenue from
+#: subscriptions").
+BREAKERS = frozenset({
+    "a", "an", "the", "this", "that", "these", "those", "each", "every", "some", "any", "all",
+    "no", "our", "their", "its", "his", "her", "my", "your", "from", "of", "with", "by", "for",
+    "to", "in", "on", "at", "per", "over", "under", "into", "about", "across", "after", "before",
+    "between", "during", "within", "without", "via", "than", "as", "like", "which", "who",
+    "whose", "where", "when", "while", "but", "nor", "if", "because", "is", "are", "was", "were",
+    "be", "been", "being", "has", "have", "had", "billed", "bill", "bills", "renew", "renews",
+    "renewed", "renewing", "pay", "pays", "paying", "charge", "charges", "charged", "cost",
+    "costs", "generate", "generates", "generated", "produce", "produces", "get", "gets", "got",
+    "buy", "buys", "bought", "sell", "sells", "sold", "make", "makes", "made", "use", "uses",
+    "used", "include", "includes", "including", "grow", "grows", "grew",
+})
+
+#: Why a label carrying its own count ("300 monthly and 200 annual") is refused.
+COUNT_PER_LABEL_REASON = ("a count per label needs an exact category split, which the sentence "
+                          "path cannot express; declare the counts in a schema")
 
 #: Labels that are also everyday function words ("a", "in", "us", "other").
 #: As words in a sentence they almost never name a choice, so they are not
@@ -52,6 +73,13 @@ _NON_PARAMETERS = frozenset({
 # A column whose values follow from other columns, not from a template choice.
 _DERIVED = ("formula", "rollup", "date_diff_to")
 _STRUCTURAL_TYPES = frozenset({"foreign_key", "text", "json", "array"})
+# The parameters each common family reads; a prior laid under a declaration
+# can leave another family's parameters behind, which the draw ignores.
+_FAMILY_PARAMETERS: dict[str, tuple[str, ...]] = {
+    "normal": ("mean", "std"), "lognormal": ("mu", "sigma"), "beta": ("a", "b"), "uniform": (),
+}
+# Parameters that give a numeric column a shape of its own.
+_SHAPE_PARAMETERS = ("mean", "std", "mu", "sigma", "choices")
 
 
 @dataclass(frozen=True)
@@ -73,8 +101,11 @@ class Choice:
 
 @dataclass(frozen=True)
 class _Occurrence:
+    """A label in the sentence; ``counted_from`` is where a count written before it starts."""
+
     label: str
     span: Span
+    counted_from: int | None = None
 
 
 @dataclass
@@ -154,37 +185,58 @@ def _nouns(text: str, noun_table: Callable[[str], str | None]) -> list[tuple[str
     return nouns
 
 
-def _step_back(text: str, pos: int, allow_comma: bool) -> int:
+def _step_back(text: str, pos: int) -> tuple[int, bool]:
+    """Where the word before ``pos`` ends, and whether a comma lies between.
+
+    A hyphen joining a modifier to the next word ("monthly-subscriptions")
+    counts as a space.
+    """
     end = len(text[:pos].rstrip())
-    if allow_comma and end and text[end - 1] == ",":
-        end = len(text[:end - 1].rstrip())
-    return end
+    if end and text[end - 1] == "-":
+        return len(text[:end - 1].rstrip()), False
+    if end and text[end - 1] == ",":
+        return len(text[:end - 1].rstrip()), True
+    return end, False
 
 
-def _modifiers(text: str, noun_start: int, by_end: dict[int, _Occurrence]) -> list[_Occurrence]:
-    """The labels directly before a noun, joined by "and", "or" and commas.
+def _ends_run(word: str, noun_table: Callable[[str], str | None]) -> bool:
+    return word in BREAKERS or word[0].isdigit() or noun_table(word) is not None
 
-    The run starts with the word right before the noun and holds at most
-    ``WINDOW_WORDS`` words; any other word ends it.
+
+def _modifiers(text: str, noun_start: int, by_end: dict[int, _Occurrence],
+               noun_table: Callable[[str], str | None]) -> list[_Occurrence]:
+    """The labels among the words directly modifying a noun.
+
+    Walking back from the noun, the run takes at most ``WINDOW_WORDS`` words:
+    labels, other modifiers ("monthly paid subscriptions") and the
+    connectors "and", "or" and commas, after each of which the next word must
+    be a label ("monthly and annual subscriptions"). A determiner,
+    preposition, relative word or verb, a figure or another table's noun ends
+    the run.
     """
     members: list[_Occurrence] = []
-    words, pos = 0, noun_start
-    while True:
-        end = _step_back(text, pos, allow_comma=bool(members))
+    words, pos, joined = 0, noun_start, False
+    while words < WINDOW_WORDS:
+        end, comma = _step_back(text, pos)
+        if comma and not words:
+            break
+        joined = joined or comma
         occurrence = by_end.get(end)
         if occurrence is not None:
             words += len(occurrence.label.split())
             if words > WINDOW_WORDS:
                 break
             members.append(occurrence)
-            pos = occurrence.span[0]
+            pos, joined = occurrence.span[0], False
             continue
         word = _LAST_WORD.search(text, 0, end)
-        if not members or word is None or word.group(1) not in _CONNECTORS:
+        if word is None or joined or _ends_run(word.group(1), noun_table):
             break
+        if word.group(1) in _CONNECTORS:
+            if not words:
+                break
+            joined = True
         words += 1
-        if words >= WINDOW_WORDS:
-            break
         pos = word.start(1)
     return members
 
@@ -196,9 +248,26 @@ def _windows(text: str, occurrences: list[_Occurrence],
     windows: dict[Span, tuple[str, str]] = {}
     for table, start in _nouns(text, noun_table):
         noun = _TOKEN.match(text, start)
-        for occurrence in _modifiers(text, start, by_end):
+        for occurrence in _modifiers(text, start, by_end, noun_table):
             windows.setdefault(occurrence.span, (table, noun.group(0) if noun else table))
     return windows
+
+
+def _with_counts(text: str, occurrences: list[_Occurrence]) -> list[_Occurrence]:
+    """Mark each occurrence written right after a count ("300 monthly").
+
+    A percentage, a money amount, a multiplier or a bare year is not a count.
+    """
+    figures = {m.end(): m for m in NUMBER_TOKEN.finditer(text)}
+    marked = []
+    for occurrence in occurrences:
+        figure = figures.get(len(text[:occurrence.span[0]].rstrip()))
+        token = figure.group(0) if figure is not None else ""
+        is_count = (figure is not None and not any(ch in token for ch in "%$x-/")
+                    and not (len(token) == 4 and token.isdigit() and 1900 <= int(token) <= 2100))
+        marked.append(_Occurrence(occurrence.label, occurrence.span, figure.start())
+                      if is_count and figure is not None else occurrence)
+    return marked
 
 
 def _names(choices: Iterable[Choice]) -> str:
@@ -245,20 +314,24 @@ def bind_attributes(story: str, schema: SchemaConfig, noun_table: Callable[[str]
     not read again. ``locked`` maps each column a rate declares to the rate's
     words; a label cannot restrict such a column. A label among
     ``domain_words`` that modifies no noun was read as naming the domain
-    ("an HR dataset"), so it is not reported.
+    ("an HR dataset"), so it is not reported. A label written after its own
+    count ("300 monthly") asks for an exact split by category and restricts
+    nothing. Labels of one column named in separate places ("monthly
+    subscriptions and annual subscriptions") restrict it to all of them.
     """
     domain = {normalise(w) for w in domain_words}
     labels = choice_labels(schema)
     text = lowered(story)
-    occurrences = _occurrences(text, labels, excluded)
+    occurrences = _with_counts(text, _occurrences(text, labels, excluded))
     windows = _windows(text, occurrences, noun_table)
     binding = AttributeBinding()
     decided: list[tuple[_Occurrence, Choice | None, str | None]] = []
     for occurrence in occurrences:
         window = windows.get(occurrence.span)
-        if window is None and occurrence.label in domain:
+        if window is None and occurrence.label in domain and occurrence.counted_from is None:
             continue
-        choice, reason = _decide(occurrence.label, labels[occurrence.label], window, locked)
+        choice, reason = (None, COUNT_PER_LABEL_REASON) if occurrence.counted_from is not None \
+            else _decide(occurrence.label, labels[occurrence.label], window, locked)
         decided.append((occurrence, choice, reason))
         if choice is not None:
             named = binding.restricted.setdefault(choice.target, [])
@@ -274,8 +347,10 @@ def bind_attributes(story: str, schema: SchemaConfig, noun_table: Callable[[str]
 def _claim(story: str, occurrence: _Occurrence, choice: Choice | None, reason: str | None,
            restricted: dict[Target, list[Any]]) -> Claim:
     start, end = occurrence.span
+    if occurrence.counted_from is not None:
+        start = occurrence.counted_from
     if choice is None:
-        return Claim(text=story[start:end], span=occurrence.span, kind="attribute",
+        return Claim(text=story[start:end], span=(start, end), kind="attribute",
                      status="not_honored", reason=reason)
     return Claim(text=story[start:end], span=occurrence.span, kind="attribute", status="honored",
                  declaration=_declaration(choice.target, restricted[choice.target]),
@@ -334,9 +409,10 @@ def _describe_distribution(params: dict[str, Any]) -> str | None:
     name = params.get("distribution")
     if not name:
         return None
+    named = _FAMILY_PARAMETERS.get(str(name))
     shape = " ".join(f"{k}={_number(v)}" for k, v in params.items()
-                     if k not in _NON_PARAMETERS and isinstance(v, (int, float))
-                     and not isinstance(v, bool))
+                     if (k in named if named is not None else k not in _NON_PARAMETERS)
+                     and isinstance(v, (int, float)) and not isinstance(v, bool))
     text = f"{name} {shape}".rstrip()
     bounds = [f"{k} {_number(params[k])}" for k in ("min", "max") if k in params]
     return ", ".join([text, *bounds])
@@ -366,8 +442,41 @@ def _structural(col: Column) -> bool:
             or any(k in (col.distribution_params or {}) for k in _DERIVED))
 
 
-def describe_default(col: Column) -> str | None:
-    """How the template fills ``col``, or ``None`` for a structural column."""
+def _describe_numeric(col: Column, params: dict[str, Any], domain: str | None,
+                      locale: str | None) -> str | None:
+    """The distribution the generator draws a numeric column from.
+
+    The generator lays the domain's prior for the column's name under the
+    declared parameters, and a column declaring no shape of its own takes
+    that prior's shape. Without a domain prior, such a column draws from the
+    semantic profile its name matches.
+    """
+    from misata.domain_priors import apply_domain_priors, apply_locale_priors, get_column_prior
+
+    resolved = apply_domain_priors(domain, col.name, params) if domain else params
+    if locale and locale != "en_US":
+        resolved = apply_locale_priors(col.name, resolved, locale)
+    if not params.get("_distribution_is_default"):
+        return _describe_distribution(resolved)
+    if domain and get_column_prior(domain, col.name) is not None:
+        return f"domain prior for {col.name!r}: {_describe_distribution(resolved)}"
+    if any(k in params for k in _SHAPE_PARAMETERS):
+        return _describe_distribution(params)
+    from misata.profiles import match_profile
+
+    profile = match_profile(col.name)
+    source = f"domain prior for {col.name!r} ({profile})" if profile else \
+        f"generator default for {col.name!r}"
+    bounds = [f"{k} {_number(params[k])}" for k in ("min", "max") if k in params]
+    return ", ".join([source, *bounds])
+
+
+def describe_default(col: Column, domain: str | None = None, locale: str | None = None) -> str | None:
+    """How the generator fills ``col``, or ``None`` for a structural column.
+
+    ``domain`` and ``locale`` select the priors the generator applies to
+    numeric columns.
+    """
     params = col.distribution_params or {}
     if _structural(col):
         return None
@@ -379,6 +488,8 @@ def describe_default(col: Column) -> str | None:
         return _describe_choices(params)
     if "depends_on" in params and isinstance(params.get("mapping"), dict):
         return _describe_mapping(params)
+    if col.type in ("int", "float"):
+        return _describe_numeric(col, params, domain, locale)
     return _describe_distribution(params)
 
 
@@ -389,6 +500,9 @@ def collect_defaults(schema: SchemaConfig, claims: Iterable[Claim]) -> tuple[Def
     column is a default unless a claim that took effect names it.
     """
     claims = list(claims)
+    realism = schema.realism
+    domain = schema.domain or getattr(realism, "domain_hint", None)
+    locale = getattr(realism, "locale", None)
     counted = {c.table for c in claims if c.kind == "count" and c.status == "honored"}
     claimed = {(c.table, c.column) for c in claims if c.column and c.status != "not_honored"}
     defaults: list[Default] = []
@@ -398,7 +512,7 @@ def collect_defaults(schema: SchemaConfig, claims: Iterable[Claim]) -> tuple[Def
         for col in schema.get_columns(table.name):
             if (table.name, col.name) in claimed:
                 continue
-            value = describe_default(col)
+            value = describe_default(col, domain, locale)
             if value is not None:
                 defaults.append(Default(table.name, col.name, value))
     return tuple(defaults)

@@ -667,3 +667,45 @@ def test_defaults_follow_table_then_column_order():
     keys = [(order[d.table], -1 if d.column is None else cols[(d.table, d.column)])
             for d in p.interpretation().defaults]
     assert keys == sorted(keys)
+
+
+@pytest.mark.parametrize("sentence", [
+    "A SaaS company with 500 users and monthly paid subscriptions",
+    "A SaaS company with 500 users and Monthly-Subscriptions",
+])
+def test_a_label_binds_across_adjectives_and_hyphens(sentence):
+    p, schema, _ = _parse(sentence)
+    [c] = _attribute_claims(p)
+    assert (c.text.lower(), c.status) == ("monthly", "honored")
+    assert _column(schema, "subscriptions", "billing_cycle").distribution_params["choices"] == ["monthly"]
+
+
+@pytest.mark.parametrize("sentence", [
+    "A SaaS company with 500 users and monthly revenue from subscriptions",
+    "A SaaS company with 500 users, a monthly report and subscriptions",
+])
+def test_a_label_separated_from_the_noun_stays_unbound(sentence):
+    p, schema, _ = _parse(sentence)
+    [c] = _attribute_claims(p)
+    assert c.status == "not_honored" and c.reason.startswith("unbound")
+    assert len(_column(schema, "subscriptions", "billing_cycle").distribution_params["choices"]) == 2
+
+
+def test_a_count_per_label_is_refused_not_bound():
+    sentence = "A SaaS company with 500 users and 300 monthly and 200 annual subscriptions"
+    p, schema, _ = _parse(sentence)
+    claims = _attribute_claims(p)
+    assert [(c.text, c.status) for c in claims] == [("300 monthly", "not_honored"),
+                                                    ("200 annual", "not_honored")]
+    assert all(c.reason == ("a count per label needs an exact category split, which the sentence "
+                            "path cannot express; declare the counts in a schema") for c in claims)
+    assert len(_column(schema, "subscriptions", "billing_cycle").distribution_params["choices"]) == 2
+    assert next(t for t in schema.tables if t.name == "subscriptions").row_count == 600
+    assert not [c for c in p.interpretation().claims if c.kind == "unrecognized"]
+    assert not [c for c in p.interpretation().claims if c.kind == "count" and c.table == "subscriptions"]
+
+
+def test_a_default_distribution_is_described_by_the_prior_the_engine_uses():
+    d = _defaults("A fintech company with 5000 transactions")
+    assert d[("transactions", "amount")] == (
+        "domain prior for 'amount': lognormal mu=4 sigma=1.3, min 0.01, max 15000")
