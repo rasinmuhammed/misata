@@ -365,35 +365,195 @@ def test_a_broken_trajectory_fails_the_invariant_that_names_it(tmp_path, corrupt
     assert failing in {i["id"] for i in result.failures}
 
 
-def test_maintained_fleet_skips_rul_monotonic(tmp_path):
+MAINTENANCE = {
+    "condition_based": {"maintenance_policy": "condition_based",
+                        "maintenance_trigger_damage": 0.55, "maintenance_restoration": 0.65,
+                        "maintenance_wear_penalty": 0.10},
+    "scheduled": {"maintenance_policy": "scheduled", "maintenance_interval_cycles": 60,
+                  "maintenance_restoration": 0.5, "maintenance_wear_penalty": 0.2},
+}
+
+
+@pytest.mark.parametrize("policy", sorted(MAINTENANCE))
+def test_a_maintained_fleet_certifies_remaining_life_per_cycle(tmp_path, policy):
     import misata
 
-    maintained = RECIPE.model_copy(update={
-        "maintenance_policy": "condition_based", "maintenance_trigger_damage": 0.55,
-        "maintenance_restoration": 0.65, "maintenance_wear_penalty": 0.10})
-    config = _schema_with(maintained)
+    config = _schema_with(RECIPE.model_copy(update=MAINTENANCE[policy]))
     result = _attest(misata.generate_from_schema(config), config, tmp_path)
-    kinds = {i["kind"] for i in result.invariants}
-    assert "rul_monotonic" not in kinds
-    assert TRAJECTORY_KINDS - {"rul_monotonic"} <= kinds and result.passed
+    assert TRAJECTORY_KINDS <= {i["kind"] for i in result.invariants}
+    assert result.passed, result.failures
 
 
-def test_disturbed_trajectory_columns_are_not_attested():
+MACHINES = {"readings": {"rows": 10, "columns": {
+                "quality": {"type": "categorical", "choices": ["L", "M", "H"]},
+                "logged_at": {"type": "date"}}},
+            "machines": {"rows": 60, "columns": {"unit_id": {"type": "text"},
+                                                 "churned": {"type": "boolean"}}}}
+
+#: Declarations that rewrite a degradation's columns after generation, with the
+#: claims each leaves uncertified and the name it is reported under.
+REWRITERS = {
+    "group_shares": ({"group_shares": [{
+        "table": "readings", "measure": "tool_wear_min", "group_column": "quality",
+        "shares": {"L": 0.2, "M": 0.3, "H": 0.5}}]},
+        {"readings.tool_wear_min.sensor_monotonic", "readings.tool_wear_min.sensor_floor"},
+        "group_shares"),
+    "joint_distribution": ({"joint_distributions": [{
+        "name": "failures", "table": "readings",
+        "margins": {"machine_failure": {"0": 0.9, "1": 0.1},
+                    "quality": {"L": 0.5, "M": 0.3, "H": 0.2}}}]},
+        {"readings.machine_failure.failure_label", "readings.rul_cycles.rul_terminal"},
+        "joint_distribution 'failures'"),
+    "time_grid": ({"time_grids": [{"table": "readings", "column": "cycle",
+                                   "minute_grid": 15}]},
+                  {"readings.cycle.cycle_sequence", "readings.machine_failure.failure_label",
+                   "readings.rul_cycles.rul_monotonic",
+                   "readings.tool_wear_min.sensor_monotonic"}, "time_grids"),
+    "lifecycle": ({"lifecycles": [{
+        "name": "states", "table": "readings", "state_column": "rul_cycles",
+        "states": [{"name": "a"}, {"name": "b"}], "transitions": [["a", "b"]]}]},
+        {"readings.rul_cycles.rul_terminal", "readings.rul_cycles.rul_monotonic"},
+        "lifecycle 'states'"),
+    "bitemporal": ({"bitemporal": [{
+        "name": "history", "table": "readings", "entity_columns": ["unit_id"],
+        "valid_from": "cycle", "valid_to": "rul_cycles", "recorded_at": "logged_at",
+        "superseded_at": "replaced_at"}]},
+        {"readings.cycle.cycle_sequence", "readings.rul_cycles.rul_terminal"},
+        "bitemporal 'history'"),
+    "event_log": ({"event_logs": [{
+        "name": "log", "table": "readings", "entity_table": "machines",
+        "entity_key": "unit_id", "event_type_column": "machine_failure",
+        "event_time_column": "logged_at", "state_events": {}, "filler_events": ["x"]}]},
+        {"readings.machine_failure.failure_label", "readings.cycle.cycle_sequence"},
+        "event_log 'log'"),
+    "cascade": ({"events": [{
+        "name": "recall", "table": "machines", "column": "churned",
+        "condition": "churned == True", "modifier_type": "set", "modifier_value": True,
+        "propagate_to": {"readings": {"tool_wear_min": 0}}}]},
+        {"readings.tool_wear_min.sensor_monotonic"}, "cascade 'recall'"),
+    "duplicates": ({"duplicates": [{"table": "readings", "count": 5}]},
+                   {"readings.cycle.cycle_sequence", "readings.machine_failure.failure_label",
+                    "readings.tool_wear_min.sensor_floor"}, "duplicates"),
+    "missingness": ({"missingness": [{"table": "readings", "column": "rul_cycles",
+                                      "rate": 0.1}]},
+                    {"readings.rul_cycles.rul_terminal", "readings.rul_cycles.rul_monotonic"},
+                    "missingness"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(REWRITERS))
+def test_claims_on_rewritten_columns_are_skipped_and_named(tmp_path, name):
+    import misata
+
+    declaration, skipped, writer = REWRITERS[name]
+    config = _schema_with(RECIPE, tables=MACHINES, **declaration)
+    result = _attest(misata.generate_from_schema(config), config, tmp_path)
+    assert result.passed, result.failures
+    named = {claim["id"]: claim["reason"] for claim in result.skipped}
+    assert skipped <= set(named)
+    assert not skipped & {i["id"] for i in result.invariants}
+    assert all(f"rewritten by {writer}" in named[claim] for claim in skipped), named
+
+
+def test_a_column_nothing_rewrites_keeps_its_claims():
+    from misata.attestation import derive_invariants, skipped_claims
+
+    config = _schema_with(RECIPE, **REWRITERS["missingness"][0])
+    ids = {i.id for i in derive_invariants(config)}
+    assert {"readings.machine_failure.failure_label", "readings.cycle.cycle_sequence",
+            "readings.tool_wear_min.sensor_monotonic"} <= ids
+    assert {c["reason"] for c in skipped_claims(config)} == {
+        "rul_cycles is rewritten by missingness"}
+
+
+def test_explain_names_each_skipped_claim():
+    import misata
+
+    config = _schema_with(RECIPE, **REWRITERS["group_shares"][0])
+    report = misata.explain(config)
+    skipped = {c["id"]: c["reason"] for c in report.to_dict()["skipped"]}
+    assert skipped["readings.tool_wear_min.sensor_monotonic"] == (
+        "tool_wear_min is rewritten by group_shares")
+    assert "skips readings.tool_wear_min.sensor_monotonic: tool_wear_min is rewritten by " \
+           "group_shares" in report.summary()
+
+
+def test_an_omitted_floor_rule_names_its_rewriter():
+    from misata.rules.binding import implied_rules
+
+    config = _schema_with(RECIPE, **REWRITERS["group_shares"][0])
+    (implied,) = implied_rules(config)
+    assert implied.omitted == "tool_wear_min is rewritten by group_shares"
+
+
+def test_a_frozen_v1_reader_verifies_a_certificate_with_skipped_claims(tmp_path):
+    import misata
+    from misata.attestation import attest
+    from tests.fixtures import attestation_verify_v1 as v1
+
+    config = _schema_with(RECIPE, **REWRITERS["group_shares"][0])
+    result = attest(_write(misata.generate_from_schema(config), tmp_path), config)
+    assert result.skipped and result.passed
+    ok, lines = v1.verify(tmp_path)
+    assert ok, lines
+
+
+def test_a_certificate_with_nothing_skipped_has_no_skipped_key(tmp_path):
+    import misata
+
+    config = _schema_with(RECIPE)
+    result = _attest(misata.generate_from_schema(config), config, tmp_path)
+    assert "skipped" not in result.statement["predicate"]
+
+
+MODES = {"failure_mode_column": "failure_type",
+         "failure_modes": {"heat_dissipation": 1.0, "tool_wear": 2.0, "power": 1.0}}
+
+
+def test_the_failure_mode_is_certified_on_the_last_cycle(tmp_path):
+    import misata
+
+    config = _schema_with(RECIPE.model_copy(update=MODES))
+    tables = misata.generate_from_schema(config)
+    result = _attest(tables, config, tmp_path)
+    assert "readings.failure_type.failure_mode" in {i["id"] for i in result.invariants}
+    assert result.passed, result.failures
+
+    df = tables["readings"]
+    df.loc[df.index[(df["unit_id"] == "U0001") & (df["cycle"] == 3)], "failure_type"] = "power"
+    broken = _attest(tables, config, tmp_path)
+    assert "readings.failure_type.failure_mode" in {i["id"] for i in broken.failures}
+
+
+def test_a_failure_mode_unnamed_on_the_last_cycle_fails(tmp_path):
+    import misata
+
+    config = _schema_with(RECIPE.model_copy(update=MODES))
+    tables = misata.generate_from_schema(config)
+    df = tables["readings"]
+    df.loc[_last_rows(df)["U0002"], "failure_type"] = "none"
+    result = _attest(tables, config, tmp_path)
+    assert "readings.failure_type.failure_mode" in {i["id"] for i in result.failures}
+
+
+def test_a_mode_named_none_is_not_certified():
     from misata.attestation import derive_invariants
 
-    config = _schema_with(RECIPE, missingness=[
-        {"table": "readings", "column": "rul_cycles", "rate": 0.1}])
-    kinds = {i.kind for i in derive_invariants(config)}
-    assert {"rul_terminal", "rul_monotonic"}.isdisjoint(kinds)
-    assert {"failure_label", "cycle_sequence", "sensor_monotonic"} <= kinds
+    modes = {**MODES, "failure_modes": {"none": 1.0, "heat_dissipation": 1.0}}
+    config = _schema_with(RECIPE.model_copy(update=modes))
+    assert "failure_mode" not in {i.kind for i in derive_invariants(config)}
 
 
-def test_rewritten_rows_are_not_attested():
-    from misata.attestation import derive_invariants
+def test_a_table_holds_one_degradation():
+    from misata.feasibility import find_conflicts
 
-    config = _schema_with(RECIPE, duplicates=[{"table": "readings", "count": 5}])
-    kinds = {i.kind for i in derive_invariants(config)}
-    assert TRAJECTORY_KINDS.isdisjoint(kinds)
+    second = RECIPE.model_copy(update={"units": 5})
+    config = _schema_with(RECIPE)
+    config.degradations.append(second)
+    (conflict,) = [c for c in find_conflicts(config) if c.kind == "degradation_table_shared"]
+    assert conflict.where == "readings"
+    assert conflict.declarations == ["degradations[0] on readings",
+                                     "degradations[1] on readings"]
 
 
 def test_predictive_maintenance_example_has_no_negative_wear():

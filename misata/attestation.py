@@ -113,9 +113,11 @@ __all__ = [
     "Invariant",
     "attest",
     "available_tables",
+    "degradation_rewrites",
     "derive_invariants",
     "exercised_invariant",
     "rule_invariant",
+    "skipped_claims",
     "spec_reference",
     "to_odcs",
     "to_openlineage",
@@ -195,6 +197,11 @@ class Attestation:
         """The bound rules that applied to no row of the data."""
         return [rule for rule in self.rules if rule["status"] == "not_exercised"]
 
+    @property
+    def skipped(self) -> List[Dict[str, Any]]:
+        """The declared guarantees left out of the certificate, each with its reason."""
+        return list(self.statement["predicate"].get("skipped", []))
+
     def summary(self) -> str:
         invariants = self.invariants
         held = len(invariants) - len(self.failures)
@@ -215,6 +222,8 @@ class Attestation:
                          f"observed {failure['observed']}")
         for rule in self.not_exercised:
             lines.append(f"  warn {rule['id']}: not exercised ({rule['reason']})")
+        for claim in self.skipped:
+            lines.append(f"  skip {claim['id']}: {claim['reason']}")
         return "\n".join(lines)
 
 
@@ -738,108 +747,159 @@ def _interval_invariants(schema: "SchemaConfig") -> List[Invariant]:
     return out
 
 
-def _sensor_bound_invariants(schema: SchemaConfig) -> list[Invariant]:
-    """Bounded sensor responses: no reading below its floor or above its ceiling.
+#: An invariant with the columns it reads, so a column another declaration
+#: rewrites drops exactly the claims that depend on it.
+_Claim = Tuple[Invariant, Set[str]]
 
-    A column a declared disturbance is meant to break is not attested, as
-    for every row-level rule.
-    """
-    disturbed = disturbed_columns(schema)
-    if disturbed is None:
-        return []
+
+def _claim(spec: Degradation, column: str, kind: str, rows: str, reads: set[str]) -> _Claim:
+    """A degradation claim that no row of ``rows`` exists, under ``<table>.<column>.<kind>``."""
+    return (Invariant(id=f"{spec.table}.{column}.{kind}", kind=kind,
+                      sql=f"SELECT COUNT(*) FROM {rows}", expected="0",
+                      value_type="integer", table=spec.table), reads)
+
+
+def _bound_claims(spec: Degradation) -> list[_Claim]:
+    """Bounded sensor responses: no reading below its floor or above its ceiling."""
     out = []
-    for spec in schema.degradations:
-        for response in spec.responses:
-            if (spec.table, response.column) in disturbed:
-                continue
-            col = quote_ident(response.column)
-            for kind, bound, operator in (("sensor_floor", response.floor, "<"),
-                                          ("sensor_ceiling", response.ceiling, ">")):
-                if bound is None:
-                    continue
-                out.append(Invariant(
-                    id=f"{spec.table}.{response.column}.{kind}", kind=kind,
-                    sql=(f"SELECT COUNT(*) FROM {quote_ident(spec.table)} "
-                         f"WHERE {col} {operator} {float(bound)!r}"),
-                    expected="0", value_type="integer", table=spec.table))
+    for response in spec.responses:
+        col = quote_ident(response.column)
+        for kind, bound, operator in (("sensor_floor", response.floor, "<"),
+                                      ("sensor_ceiling", response.ceiling, ">")):
+            if bound is not None:
+                out.append(_claim(spec, response.column, kind,
+                                  f"{quote_ident(spec.table)} WHERE {col} {operator} "
+                                  f"{float(bound)!r}", {response.column}))
     return out
 
 
-def _trajectory_invariants(spec: Degradation) -> list[tuple[Invariant, set[str]]]:
-    """The run-to-failure guarantees of one degradation, each with the columns it reads.
+def _lagged(spec: Degradation, column: str) -> str:
+    """Each reading of ``column`` beside the unit's reading on the cycle before, as ``v, prev``."""
+    return (f"(SELECT {column} AS v, LAG({column}) OVER (PARTITION BY "
+            f"{quote_ident(spec.unit_column)} ORDER BY {quote_ident(spec.cycle_column)}) "
+            f"AS prev FROM {quote_ident(spec.table)})")
+
+
+def _last_cycle(spec: Degradation, column: str) -> str:
+    """Each value of ``column`` with whether its row is the unit's last cycle, as ``v, last``."""
+    cycle = quote_ident(spec.cycle_column)
+    return (f"(SELECT {quote_ident(column)} AS v, {cycle} = MAX({cycle}) OVER (PARTITION BY "
+            f"{quote_ident(spec.unit_column)}) AS last FROM {quote_ident(spec.table)})")
+
+
+def _failure_mode_claims(spec: Degradation) -> list[_Claim]:
+    """The failure mode is one of the declared modes on the last cycle and ``none`` before it.
+
+    Not claimed when a declared mode is itself named ``none``, since its
+    failure row would then read like a row before failure.
+    """
+    from misata.degradation import _resolve_modes
+
+    modes = _resolve_modes(spec)[0]
+    if not modes or "none" in modes or not spec.failure_mode_column:
+        return []
+    declared = ", ".join(quote_literal(mode) for mode in modes)
+    return [_claim(spec, spec.failure_mode_column, "failure_mode",
+                   f"{_last_cycle(spec, spec.failure_mode_column)} WHERE CASE WHEN last "
+                   f"THEN v IS NULL OR CAST(v AS VARCHAR) NOT IN ({declared}) "
+                   f"ELSE v IS DISTINCT FROM 'none' END",
+                   {spec.unit_column, spec.cycle_column, spec.failure_mode_column})]
+
+
+def _trajectory_claims(spec: Degradation) -> list[_Claim]:
+    """The run-to-failure guarantees of one degradation.
 
     Every unit's cycles run 1, 2, ..., n with one row each (``cycle_sequence``);
     the failure label is 1 on the last cycle and 0 on every other
     (``failure_label``); remaining life is 0 on the failure row and positive
-    before it (``rul_terminal``); and a monotonic response never moves against
-    its direction from one cycle to the next (``sensor_monotonic``). Remaining
-    life falls by exactly one per cycle (``rul_monotonic``) on a fleet without
-    a maintenance policy, where it is the drawn life minus the cycle; under a
-    policy the life emerges from the repairs and that invariant is not
-    claimed.
+    before it (``rul_terminal``) and falls by exactly one per cycle
+    (``rul_monotonic``), being the unit's realised life minus the cycle with
+    or without repairs; the failure mode is named on the last cycle only
+    (``failure_mode``); and a monotonic response never moves against its
+    direction from one cycle to the next (``sensor_monotonic``).
     """
-    table = quote_ident(spec.table)
-    unit, cycle = quote_ident(spec.unit_column), quote_ident(spec.cycle_column)
+    table, cycle = quote_ident(spec.table), quote_ident(spec.cycle_column)
     rul, failure = quote_ident(spec.rul_column), quote_ident(spec.failure_column)
     keys = {spec.unit_column, spec.cycle_column}
-
-    def lagged(column: str) -> str:
-        return (f"(SELECT {column} AS v, LAG({column}) OVER (PARTITION BY {unit} "
-                f"ORDER BY {cycle}) AS prev FROM {table})")
-
-    def claim(column: str, kind: str, rows: str, reads: set[str]) -> tuple[Invariant, set[str]]:
-        return (Invariant(id=f"{spec.table}.{column}.{kind}", kind=kind,
-                          sql=f"SELECT COUNT(*) FROM {rows}", expected="0",
-                          value_type="integer", table=spec.table), reads)
-
     out = [
-        claim(spec.cycle_column, "cycle_sequence",
-              f"(SELECT COUNT(*) AS n, COUNT(DISTINCT {cycle}) AS d, MIN({cycle}) AS lo, "
-              f"MAX({cycle}) AS hi FROM {table} GROUP BY {unit}) "
-              f"WHERE d <> n OR lo <> 1 OR hi <> n", keys),
-        claim(spec.failure_column, "failure_label",
-              f"(SELECT {failure} AS f, {cycle} = MAX({cycle}) OVER (PARTITION BY {unit}) "
-              f"AS last FROM {table}) "
-              f"WHERE f IS DISTINCT FROM CASE WHEN last THEN 1 ELSE 0 END",
-              keys | {spec.failure_column}),
-        claim(spec.rul_column, "rul_terminal",
-              f"{table} WHERE CASE WHEN {failure} = 1 THEN {rul} IS DISTINCT FROM 0 "
-              f"ELSE {rul} IS NULL OR {rul} <= 0 END",
-              {spec.failure_column, spec.rul_column}),
+        _claim(spec, spec.cycle_column, "cycle_sequence",
+               f"(SELECT COUNT(*) AS n, COUNT(DISTINCT {cycle}) AS d, MIN({cycle}) AS lo, "
+               f"MAX({cycle}) AS hi FROM {table} GROUP BY {quote_ident(spec.unit_column)}) "
+               f"WHERE d <> n OR lo <> 1 OR hi <> n", keys),
+        _claim(spec, spec.failure_column, "failure_label",
+               f"{_last_cycle(spec, spec.failure_column)} "
+               f"WHERE v IS DISTINCT FROM CASE WHEN last THEN 1 ELSE 0 END",
+               keys | {spec.failure_column}),
+        _claim(spec, spec.rul_column, "rul_terminal",
+               f"{table} WHERE CASE WHEN {failure} = 1 THEN {rul} IS DISTINCT FROM 0 "
+               f"ELSE {rul} IS NULL OR {rul} <= 0 END",
+               {spec.failure_column, spec.rul_column}),
+        _claim(spec, spec.rul_column, "rul_monotonic",
+               f"{_lagged(spec, rul)} WHERE prev IS NOT NULL AND v IS DISTINCT FROM prev - 1",
+               keys | {spec.rul_column}),
+        *_failure_mode_claims(spec),
     ]
-    if spec.maintenance_policy is None:
-        out.append(claim(spec.rul_column, "rul_monotonic",
-                         f"{lagged(rul)} WHERE prev IS NOT NULL AND v IS DISTINCT FROM prev - 1",
-                         keys | {spec.rul_column}))
     for response in spec.responses:
         if response.monotonic:
             against = "<" if response.at_failure >= response.baseline else ">"
-            out.append(claim(response.column, "sensor_monotonic",
-                             f"{lagged(quote_ident(response.column))} WHERE v {against} prev",
-                             keys | {response.column}))
+            out.append(_claim(spec, response.column, "sensor_monotonic",
+                              f"{_lagged(spec, quote_ident(response.column))} "
+                              f"WHERE v {against} prev",
+                              keys | {response.column}))
     return out
 
 
-def _degradation_invariants(schema: SchemaConfig) -> list[Invariant]:
-    """The run-to-failure guarantees every degradation table carries by construction.
+def degradation_rewrites(schema: SchemaConfig, spec: Degradation) -> dict[str, str]:
+    """Each column ``spec`` writes that another declaration rewrites, with the reason.
 
-    A table that retention or duplicates rewrite after generation is not
-    attested, and neither is an invariant reading a column a declared
-    disturbance is meant to break.
+    The writers are the ones :mod:`misata.composition` records for the
+    table, plus the declarations that replace whole rows of it. Noise that
+    touches every column rewrites all of them.
     """
-    disturbed = disturbed_columns(schema)
-    if disturbed is None:
-        return []
-    rewritten = ({spec.table for spec in schema.retention}
-                 | {spec.table for spec in schema.duplicates})
-    out = []
-    for spec in schema.degradations:
-        if spec.table in rewritten:
-            continue
-        broken = {column for table, column in disturbed if table == spec.table}
-        out += [invariant for invariant, reads in _trajectory_invariants(spec)
-                if not reads & broken]
+    from misata.composition import column_writers, row_rewriters
+
+    columns = sorted(spec.written_columns())
+    if disturbed_columns(schema) is None:
+        return {column: f"{column} is disturbed by noise on every column" for column in columns}
+    writers = column_writers(schema, spec.table)
+    rows = row_rewriters(schema, spec.table)
+    out = {}
+    for column in columns:
+        names = list(dict.fromkeys([*writers.get(column, []), *rows]))
+        if names:
+            out[column] = f"{column} is rewritten by {' and '.join(names)}"
     return out
+
+
+def _degradation_claims(schema: SchemaConfig) -> tuple[list[Invariant], list[dict[str, str]]]:
+    """Every degradation's sensor bounds, then its trajectory, split into held and skipped.
+
+    A claim reading a column another declaration rewrites after generation
+    is skipped and named with the reason, rather than certified on data the
+    degradation no longer owns.
+    """
+    rewrites = {id(spec): degradation_rewrites(schema, spec) for spec in schema.degradations}
+    held: list[Invariant] = []
+    skipped: list[dict[str, str]] = []
+    for claims in (_bound_claims, _trajectory_claims):
+        for spec in schema.degradations:
+            for invariant, reads in claims(spec):
+                reasons = [rewrites[id(spec)][c] for c in sorted(reads) if c in rewrites[id(spec)]]
+                if reasons:
+                    skipped.append({"id": invariant.id, "kind": invariant.kind,
+                                    "table": invariant.table, "reason": "; ".join(reasons)})
+                else:
+                    held.append(invariant)
+    return held, skipped
+
+
+def skipped_claims(schema: SchemaConfig) -> list[dict[str, str]]:
+    """The declared guarantees an attestation does not certify, each with the reason.
+
+    A degradation's claims on a column another declaration rewrites after
+    generation are listed here instead of among the invariants.
+    """
+    return _degradation_claims(schema)[1]
 
 
 def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
@@ -878,8 +938,7 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     invariants += _time_grid_invariants(schema)
     invariants += _temporal_invariants(schema)
     invariants += _interval_invariants(schema)
-    invariants += _sensor_bound_invariants(schema)
-    invariants += _degradation_invariants(schema)
+    invariants += _degradation_claims(schema)[0]
 
     seen: Dict[str, int] = {}
     unique_ids = []
@@ -1241,7 +1300,8 @@ def attest(
     return _certify(Path(data_dir), [t.name for t in schema.tables], invariants, bindings,
                     spec=spec_reference(schema, spec_path), seed=schema.seed,
                     require_exercised=require_exercised, write=write, script_name=script_name,
-                    column_types=_schema_column_types(declared))
+                    column_types=_schema_column_types(declared),
+                    skipped=skipped_claims(declared))
 
 
 def _certify(
@@ -1256,6 +1316,7 @@ def _certify(
     write: bool,
     script_name: str,
     column_types: dict[str, dict[str, str]] | None = None,
+    skipped: Sequence[dict[str, str]] = (),
 ) -> Attestation:
     """Pin the tables' files, check every invariant and bound rule on them, and record it.
 
@@ -1264,7 +1325,9 @@ def _certify(
     certificate and a later ``verify.py`` run read the files identically.
     ``column_types`` gives each table's declared column types; a row-format
     file whose reader would type a column otherwise records them for both
-    readers to apply.
+    readers to apply. ``skipped`` names the declared guarantees left out of
+    the certificate, each with its reason; the predicate lists them under
+    ``skipped`` when there are any.
     """
     import duckdb
 
@@ -1307,6 +1370,8 @@ def _certify(
     }
     if entries:
         predicate["rules"] = entries
+    if skipped:
+        predicate["skipped"] = list(skipped)
     if require_exercised:
         predicate["requireExercised"] = True
     statement: Dict[str, Any] = {

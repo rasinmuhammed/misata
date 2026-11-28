@@ -80,11 +80,23 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - Attestation certifies a degradation's run-to-failure structure: each
   unit's cycles run 1 to n with one row each (`cycle_sequence`), the failure
   label is 1 on the last cycle and 0 elsewhere (`failure_label`), remaining
-  life is 0 on the failure row and positive before it (`rul_terminal`) and,
-  without a maintenance policy, falls by one per cycle (`rul_monotonic`),
-  and a monotonic response never moves against its direction
-  (`sensor_monotonic`). A degradation schema with no other declaration now
-  attests instead of declaring nothing to check.
+  life is 0 on the failure row and positive before it (`rul_terminal`) and
+  falls by one per cycle under every maintenance policy (`rul_monotonic`),
+  the failure mode is a declared mode on the last cycle and `none` before it
+  (`failure_mode`), and a monotonic response never moves against its
+  direction (`sensor_monotonic`). A degradation schema with no other
+  declaration now attests instead of declaring nothing to check.
+- A degradation claim that reads a column another declaration rewrites
+  after generation (group shares, a joint distribution, a time grid, a
+  lifecycle, a cascade, dirt, duplicates or retention) is skipped, not
+  certified, and named with its reason: in the certificate's new optional
+  `skipped` list, in `Attestation.skipped` and its summary, and in
+  `misata explain` (`skipped`). The implied `physical.non_negative` rule on a
+  floored response is omitted with the same reason. A certificate with
+  nothing skipped has no `skipped` key, and earlier verifiers ignore it.
+- `misata.composition` records the columns joint distributions, graph
+  motifs, cascades and processes write, so `explain`'s writers and overlaps
+  list them.
 - A degradation's sensor response takes `floor` and `ceiling`, unset by
   default. The bound is applied after the noise and the monotonic pass and
   before rounding, so it holds in every row. A reading the noise carried past
@@ -102,6 +114,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Changed
 
+- Two degradations on one table are refused as `degradation_table_shared`;
+  generation used to keep only the last one, silently dropping the others.
 - `MisataInterpretationWarning` subclasses `MisataWarning`, as
   `ConformanceWarning` does, and is its sibling: a filter on
   `ConformanceWarning` does not catch it.

@@ -167,27 +167,29 @@ def _stock_flow_rules(schema: SchemaConfig) -> list[ImpliedRule]:
 
 
 def _floor_rule(spec: Degradation, response: SensorResponse,
-                disturbed: set[tuple[str, str]] | None) -> ImpliedRule:
+                rewrites: dict[str, str]) -> ImpliedRule:
     """A sensor response floored at zero or above is never negative, as the physical rule states.
 
-    A response whose column a declared disturbance (outliers, typos,
-    missingness or late arrivals) is meant to break is omitted: the rule
-    would fail on values planted there on purpose.
+    A response whose column another declaration rewrites after generation
+    (outliers, missingness, group shares, a time grid and the like) is
+    omitted with that declaration named: the floor no longer decides the
+    column's values.
     """
     binding = RuleBinding(rule=NON_NEGATIVE, source="implied",
                           roles={"table": spec.table, "quantity": response.column})
     basis = f"{spec.table}: degradation response {response.column} floor={response.floor:g}"
-    planted = disturbed is None or (spec.table, response.column) in disturbed
-    return ImpliedRule(binding, basis, "declared noise disturbs the column" if planted else None)
+    return ImpliedRule(binding, basis, rewrites.get(response.column))
 
 
 def _floor_rules(schema: SchemaConfig) -> list[ImpliedRule]:
-    from misata.attestation import disturbed_columns
+    from misata.attestation import degradation_rewrites
 
-    disturbed = disturbed_columns(schema)
-    return [_floor_rule(spec, response, disturbed) for spec in schema.degradations
-            for response in spec.responses
-            if response.floor is not None and response.floor >= 0]
+    out = []
+    for spec in schema.degradations:
+        rewrites = degradation_rewrites(schema, spec)
+        out += [_floor_rule(spec, response, rewrites) for response in spec.responses
+                if response.floor is not None and response.floor >= 0]
+    return out
 
 
 _IMPLIED_SOURCES: tuple[Callable[[SchemaConfig], list[ImpliedRule]], ...] = (

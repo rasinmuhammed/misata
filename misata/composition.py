@@ -23,7 +23,7 @@ can be perfectly compatible and still fight over who writes last.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Iterator, List, Tuple
 
 # The order passes actually run in, latest last. Read off `simulator.py` rather
 # than remembered: the first version of this list put `lifecycle` before
@@ -37,8 +37,8 @@ PASS_ORDER = [
     # per batch, in pipeline order
     "columns", "formula", "causality", "constraints", "null_rate",
     # identity phase, in pipeline order
-    "lifecycle", "group_shares", "waterfall", "stock_flow", "scd2", "rollup",
-    "curve", "graphs", "bitemporal", "event_log",
+    "lifecycle", "cascade", "group_shares", "waterfall", "stock_flow", "scd2", "rollup",
+    "curve", "graphs", "joint", "bitemporal", "event_log", "process",
     # dynamics, last, in apply_dynamics order
     "retention", "late_arrival", "time_grid", "no_overlap", "capacity",
     "containment", "missingness", "outliers",
@@ -77,90 +77,134 @@ class Overlap:
                 f"{self.earlier}\n      {self.note}")
 
 
-def _claims(config: Any) -> List[Claim]:
-    out: List[Claim] = []
+#: Declarations that write named columns of their own table, as
+#: (schema key, label, whether the label carries the declaration's name, pass,
+#: the fields that name the written columns).
+_FIELD_WRITERS: Tuple[Tuple[str, str, bool, str, Tuple[str, ...]], ...] = (
+    ("group_shares", "group_shares", False, "group_shares", ("measure", "group_column")),
+    ("bitemporal", "bitemporal", True, "bitemporal",
+     ("valid_from", "valid_to", "recorded_at", "superseded_at")),
+    ("dag_edges", "dag_edges", True, "graphs", ("from_column", "to_column")),
+    ("closures", "closure", True, "graphs",
+     ("ancestor_column", "descendant_column", "depth_column")),
+    ("graph_motifs", "graph_motifs", True, "graphs",
+     ("from_column", "to_column", "label_column", "case_column", "flag_column")),
+    ("event_logs", "event_log", True, "event_log",
+     ("event_type_column", "event_time_column", "entity_key")),
+    ("retention", "retention", False, "retention", ("cohort_key", "event_time")),
+    ("late_arrivals", "late_arrivals", False, "late_arrival", ("ingest_time",)),
+    ("time_grids", "time_grids", False, "time_grid", ("column",)),
+    ("no_overlap", "no_overlap", False, "no_overlap", ("start", "end")),
+    ("capacity", "capacity", False, "capacity", ("resource",)),
+    ("missingness", "missingness", False, "missingness", ("column",)),
+    ("outliers", "outliers", False, "outliers", ("column",)),
+    ("typos", "typos", False, "typos", ("column",)),
+)
 
-    def add(table, column, decl, pass_name, writes=True):
-        if table and column:
-            out.append(Claim(table, column, decl, pass_name, writes))
+_Raw = Tuple[Any, Any, str, str, bool]
 
-    for t, cols in (getattr(config, "columns", None) or {}).items():
-        for c in cols or []:
-            p = c.distribution_params or {}
-            if "formula" in p:
-                add(t, c.name, "formula", "formula")
-            if "rollup" in p:
-                add(t, c.name, "rollup", "rollup")
-            if p.get("null_rate"):
-                add(t, c.name, "null_rate", "null_rate")
 
-    for table in (getattr(config, "tables", None) or []):
+def _specs(config: Any, key: str) -> List[Any]:
+    return list(getattr(config, key, None) or [])
+
+
+def _field_claims(config: Any) -> Iterator[_Raw]:
+    for key, label, named, pass_name, fields in _FIELD_WRITERS:
+        for spec in _specs(config, key):
+            decl = f"{label} '{spec.name}'" if named else label
+            for name in fields:
+                yield spec.table, getattr(spec, name, None), decl, pass_name, True
+
+
+def _column_claims(config: Any) -> Iterator[_Raw]:
+    """Formulas, roll-ups and null rates declared on a column itself."""
+    for table, columns in (getattr(config, "columns", None) or {}).items():
+        for column in columns or []:
+            params = column.distribution_params or {}
+            for key, pass_name in (("formula", "formula"), ("rollup", "rollup")):
+                if key in params:
+                    yield table, column.name, key, pass_name, True
+            if params.get("null_rate"):
+                yield table, column.name, "null_rate", "null_rate", True
+
+
+def _table_claims(config: Any) -> Iterator[_Raw]:
+    """Row constraints and SCD2 histories declared on a table."""
+    for table in _specs(config, "tables"):
         for con in (getattr(table, "constraints", None) or []):
             for attr in ("column", "then_column", "column_a", "column_b"):
-                col = getattr(con, attr, None)
-                if col:
-                    add(table.name, col, f"constraint '{con.name}'",
-                        "constraints", writes=attr != "column_b")
-        if getattr(table, "scd2", None):
-            s = table.scd2
-            for key in ("valid_from", "valid_to", "current_flag"):
-                add(table.name, s.get(key) if isinstance(s, dict)
-                    else getattr(s, key, None), "scd2", "scd2")
+                yield (table.name, getattr(con, attr, None), f"constraint '{con.name}'",
+                       "constraints", attr != "column_b")
+        scd2 = getattr(table, "scd2", None)
+        for key in ("valid_from", "valid_to", "current_flag") if scd2 else ():
+            column = scd2.get(key) if isinstance(scd2, dict) else getattr(scd2, key, None)
+            yield table.name, column, "scd2", "scd2", True
 
-    for lc in (getattr(config, "lifecycles", None) or []):
-        add(lc.table, lc.state_column, f"lifecycle '{lc.name}'", "lifecycle")
-        for st in lc.states:
-            add(lc.table, getattr(st, "timestamp", None),
-                f"lifecycle '{lc.name}'", "lifecycle")
 
-    for spec in (getattr(config, "outcome_curves", None) or []):
-        if getattr(spec, "value_mode", None) != "count":
-            add(spec.table, spec.column, "outcome_curve", "curve")
-        add(spec.table, spec.time_column, "outcome_curve", "curve")
-    for spec in (getattr(config, "group_shares", None) or []):
-        add(spec.table, spec.measure, "group_shares", "group_shares")
-        add(spec.table, spec.group_column, "group_shares", "group_shares")
-    for spec in (getattr(config, "bitemporal", None) or []):
-        for key in ("valid_from", "valid_to", "recorded_at", "superseded_at"):
-            add(spec.table, getattr(spec, key), f"bitemporal '{spec.name}'",
-                "bitemporal")
-    for spec in (getattr(config, "dag_edges", None) or []):
-        add(spec.table, spec.from_column, f"dag_edges '{spec.name}'", "graphs")
-        add(spec.table, spec.to_column, f"dag_edges '{spec.name}'", "graphs")
-    for spec in (getattr(config, "closures", None) or []):
-        for key in ("ancestor_column", "descendant_column", "depth_column"):
-            add(spec.table, getattr(spec, key, None), f"closure '{spec.name}'",
-                "graphs")
-    for spec in (getattr(config, "event_logs", None) or []):
-        for key in ("event_type_column", "event_time_column", "entity_key"):
-            add(spec.table, getattr(spec, key), f"event_log '{spec.name}'",
-                "event_log")
-    for spec in (getattr(config, "retention", None) or []):
-        add(spec.table, spec.cohort_key, "retention", "retention")
-        add(spec.table, spec.event_time, "retention", "retention")
-    for spec in (getattr(config, "late_arrivals", None) or []):
-        add(spec.table, spec.ingest_time, "late_arrivals", "late_arrival")
-    for spec in (getattr(config, "time_grids", None) or []):
-        add(spec.table, spec.column, "time_grids", "time_grid")
-    for spec in (getattr(config, "no_overlap", None) or []):
-        add(spec.table, spec.start, "no_overlap", "no_overlap")
-        add(spec.table, spec.end, "no_overlap", "no_overlap")
-    for spec in (getattr(config, "capacity", None) or []):
-        add(spec.table, spec.resource, "capacity", "capacity")
-    for rel in (getattr(config, "relationships", None) or []):
+def _identity_claims(config: Any) -> Iterator[_Raw]:
+    """Lifecycles, outcome curves, joint distributions, cascades and processes."""
+    for lc in _specs(config, "lifecycles"):
+        for column in [lc.state_column, *(getattr(st, "timestamp", None) for st in lc.states)]:
+            yield lc.table, column, f"lifecycle '{lc.name}'", "lifecycle", True
+    for curve in _specs(config, "outcome_curves"):
+        if getattr(curve, "value_mode", None) != "count":
+            yield curve.table, curve.column, "outcome_curve", "curve", True
+        yield curve.table, curve.time_column, "outcome_curve", "curve", True
+    for joint in _specs(config, "joint_distributions"):
+        for column in joint.margins:
+            yield joint.table, column, f"joint_distribution '{joint.name}'", "joint", True
+    for event in _specs(config, "events"):
+        for child, overrides in (event.propagate_to or {}).items():
+            for column in overrides:
+                yield child, column, f"cascade '{event.name}'", "cascade", True
+    for process in _specs(config, "processes"):
+        yield (process.cases_table, process.final_state_column, f"process '{process.name}'",
+               "process", True)
+
+
+def _dynamics_claims(config: Any) -> Iterator[_Raw]:
+    """Containment moves and duplicated subsets."""
+    for rel in _specs(config, "relationships"):
         if rel.parent_end and rel.parent_time and rel.child_time and not rel.child_time_table:
-            add(rel.child_table, rel.child_time,
-                f"parent_end {rel.parent_table}->{rel.child_table}", "containment")
-    for spec in (getattr(config, "missingness", None) or []):
-        add(spec.table, spec.column, "missingness", "missingness")
-    for spec in (getattr(config, "outliers", None) or []):
-        add(spec.table, spec.column, "outliers", "outliers")
-    for spec in (getattr(config, "typos", None) or []):
-        add(spec.table, spec.column, "typos", "typos")
-    for spec in (getattr(config, "duplicates", None) or []):
-        for c in (spec.subset or []):
-            add(spec.table, c, "duplicates", "duplicates")
-    return out
+            yield (rel.child_table, rel.child_time,
+                   f"parent_end {rel.parent_table}->{rel.child_table}", "containment", True)
+    for spec in _specs(config, "duplicates"):
+        for column in spec.subset or []:
+            yield spec.table, column, "duplicates", "duplicates", True
+
+
+def _claims(config: Any) -> List[Claim]:
+    """Every declaration's claim on a column, writers and readers alike."""
+    sources = (_column_claims, _table_claims, _identity_claims, _field_claims,
+               _dynamics_claims)
+    return [Claim(table, column, decl, pass_name, writes)
+            for source in sources
+            for table, column, decl, pass_name, writes in source(config)
+            if table and column]
+
+
+def row_rewriters(config: Any, table: str) -> List[str]:
+    """Declarations that replace whole rows of ``table`` after it is generated.
+
+    Retention rebuilds its event table from the cohort curve, and duplicates
+    without a ``subset`` copies every column outside its keys from one row
+    onto another. Either can change any column, not only the ones it names.
+    """
+    out = ["retention" for spec in _specs(config, "retention") if spec.table == table]
+    out += ["duplicates" for spec in _specs(config, "duplicates")
+            if spec.table == table and not spec.subset]
+    return list(dict.fromkeys(out))
+
+
+def column_writers(config: Any, table: str) -> Dict[str, List[str]]:
+    """Each column of ``table`` a declaration writes, with its writers in the order they run."""
+    out: Dict[str, List[Claim]] = {}
+    for claim in _claims(config):
+        if claim.writes and claim.table == table:
+            out.setdefault(claim.column, []).append(claim)
+    return {column: list(dict.fromkeys(
+                c.declaration for c in sorted(claims, key=lambda c: c.rank)))
+            for column, claims in out.items()}
 
 
 # Pairs worth a second look, with the sentence explaining what to check.

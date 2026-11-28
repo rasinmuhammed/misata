@@ -819,6 +819,25 @@ def _sensor_bound_conflicts(spec: Any) -> list[Conflict]:
     return out
 
 
+def _shared_degradation_tables(config: Any) -> list[Conflict]:
+    """Two degradations declared on one table.
+
+    A degradation owns its table outright, one row per unit per cycle, so a
+    second one on the same table could only replace the first.
+    """
+    by_table: dict[str, list[int]] = {}
+    for index, spec in enumerate(getattr(config, "degradations", None) or []):
+        by_table.setdefault(str(spec.table), []).append(index)
+    return [Conflict(
+        kind="degradation_table_shared",
+        where=table,
+        declarations=[f"degradations[{i}] on {table}" for i in indices],
+        arithmetic=f"{len(indices)} degradations write {table}; a table holds one degradation",
+        remedy="give each degradation its own table, or merge their sensor responses "
+               "into one degradation",
+    ) for table, indices in by_table.items() if len(indices) > 1]
+
+
 def _check_wear_envelope(config: Any) -> List[Conflict]:
     """A life distribution whose bounds exclude its own mean, or a bounded sensor its readings.
 
@@ -826,9 +845,10 @@ def _check_wear_envelope(config: Any) -> List[Conflict]:
     and ceiling. A mean outside the floor and ceiling describes no distribution
     at all, and a floor above the ceiling describes an empty one. Neither can
     be resolved by sampling harder. The same holds for a sensor response
-    whose floor or ceiling excludes its baseline or failure reading.
+    whose floor or ceiling excludes its baseline or failure reading, and for
+    two degradations declared on one table.
     """
-    out: List[Conflict] = []
+    out: List[Conflict] = _shared_degradation_tables(config)
     for spec in (getattr(config, "degradations", None) or []):
         out += _sensor_bound_conflicts(spec)
         lo = getattr(spec, "life_min", None)

@@ -5,7 +5,8 @@ about a schema up front: the tables and how many rows each will get, the
 declarations and the columns each one writes, the conflicts that would make
 generation refuse, the conformance preview of every outcome curve, every
 bound domain rule with the declarations it compiles to, and the invariants
-an attestation of the output will check. Nothing is generated.
+an attestation of the output will check, with each declared guarantee it
+will skip and why. Nothing is generated.
 
     >>> report = misata.explain(schema)
     >>> report.will_generate
@@ -45,6 +46,7 @@ class Explanation:
     conflicts: list[Any] = field(default_factory=list)
     conformance: dict[str, Any] = field(default_factory=dict)
     invariants: list[dict[str, Any]] = field(default_factory=list)
+    skipped: list[dict[str, Any]] = field(default_factory=list)
     rules: list[dict[str, Any]] = field(default_factory=list)
     omitted_rules: list[dict[str, Any]] = field(default_factory=list)
 
@@ -84,6 +86,7 @@ class Explanation:
                           for c in self.conflicts],
             "conformance": self.conformance,
             "invariants": self.invariants,
+            "skipped": self.skipped,
             "rules": self.rules,
             "omitted_rules": self.omitted_rules,
         }
@@ -105,6 +108,7 @@ class Explanation:
             lines.append(f"  ! {warning}")
         lines.extend(_rule_lines(self.rules, self.omitted_rules))
         lines.append(f"An attestation will check {len(self.invariants)} invariant(s).")
+        lines += [f"  skips {c['id']}: {c['reason']}" for c in self.skipped]
         if self.conflicts:
             lines.append(f"Generation would refuse: {len(self.conflicts)} conflict(s).")
         return "\n".join(lines)
@@ -216,7 +220,7 @@ def explain(schema: SchemaConfig) -> Explanation:
         schema: A :class:`~misata.schema.SchemaConfig`, or the dict form
             :func:`misata.from_dict_schema` accepts.
     """
-    from misata.attestation import derive_invariants
+    from misata.attestation import derive_invariants, skipped_claims
     from misata.composition import find_overlaps
     from misata.conformance import conformance_preview
     from misata.feasibility import find_conflicts
@@ -253,6 +257,7 @@ def explain(schema: SchemaConfig) -> Explanation:
         conformance=preview.to_dict() if preview else {},
         invariants=[{"id": i.id, "kind": i.kind, "table": i.table, "expected": i.expected}
                     for i in (derive_invariants(schema) if not conflicts else [])],
+        skipped=skipped_claims(schema) if not conflicts else [],
         rules=rules,
         omitted_rules=omitted,
     )
