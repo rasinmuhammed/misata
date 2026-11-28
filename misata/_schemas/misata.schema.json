@@ -2188,6 +2188,33 @@
               "type": "integer",
               "minimum": 0,
               "description": "Every parent receives at least this many children."
+            },
+            "min_children_when": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "minItems": 1
+                  }
+                ]
+              },
+              "description": "Narrows min_children to the parents whose columns hold these values (a list means any of them); other parents may have no children."
             }
           },
           "allOf": [

@@ -237,6 +237,14 @@ class Relationship(BaseModel):
     # min_children=1 on orders→order_items guarantees coverage. Only honoured
     # when the child row_count can actually cover the parents; the shortfall
     # warns rather than silently inventing extra rows.
+    min_children_when: dict[str, Any] | None = None
+    # Narrows `min_children` to the parents whose columns match these values,
+    # in the same form as `filters` (a list means membership): with
+    # {"encounter_type": "inpatient"} every inpatient encounter has a claim and
+    # the others may have none. `filters` answers a different question, which
+    # parents a child may point at at all; the two compose, so a parent must
+    # match both to be owed children. The columns are read as the parent is
+    # generated, so a column a later pass rewrites is refused.
 
 
 class Constraint(BaseModel):
@@ -2120,11 +2128,18 @@ class SchemaConfig(BaseModel):
     def spec_json(self) -> str:
         """The schema as JSON, the text its spec digests are computed over.
 
-        ``rules`` and ``window_labels`` are left out while empty, so a schema
-        that declares neither digests exactly as it did before they existed.
+        ``rules`` and ``window_labels`` are left out while empty, and a
+        relationship's ``min_children_when`` while unset, so a schema that
+        declares none of them digests exactly as it did before they existed.
         """
-        empty = {name for name in ("rules", "window_labels") if not getattr(self, name)}
-        text: str = self.model_dump_json(exclude=empty or None)
+        exclude: dict[str, Any] = {name: True for name in ("rules", "window_labels")
+                                   if not getattr(self, name)}
+        unconditional = {index: {"min_children_when"}
+                         for index, rel in enumerate(self.relationships)
+                         if rel.min_children_when is None}
+        if unconditional:
+            exclude["relationships"] = unconditional
+        text: str = self.model_dump_json(exclude=exclude or None)
         return text
 
     def get_table(self, name: str) -> Optional[Table]:

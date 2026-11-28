@@ -14,6 +14,7 @@ import os
 import re
 import zlib
 from collections import defaultdict, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -223,6 +224,25 @@ class _BufferPlan:
 _MISSING = object()
 
 
+def _parent_match(df: pd.DataFrame, conditions: dict[str, Any]) -> np.ndarray:
+    """Which rows of ``df`` hold every value ``conditions`` names.
+
+    A list, tuple or set means membership, so ``{"status": ["shipped",
+    "completed"]}`` keeps rows in any of those states; a scalar means equality.
+    A column ``df`` does not hold matches no row, so a condition that cannot be
+    read never widens the set it restricts.
+    """
+    mask = np.ones(len(df), dtype=bool)
+    for column, value in conditions.items():
+        if column not in df.columns:
+            return np.zeros(len(df), dtype=bool)
+        if isinstance(value, (list, tuple, set)):
+            mask &= df[column].isin(list(value)).to_numpy()
+        else:
+            mask &= (df[column] == value).to_numpy()
+    return mask
+
+
 def _truncate_text(values: np.ndarray, max_len: int) -> np.ndarray:
     """Cut strings longer than ``max_len``, at a word boundary when one is
     close, so a VARCHAR(40) column holds 40 characters of its sentence rather
@@ -355,6 +375,11 @@ class DataSimulator:
         self.context: Dict[str, pd.DataFrame] = {}  # Lightweight context (IDs only)
         self._pk_store: Dict[str, np.ndarray] = {}  # Full PK arrays for FK sampling
         self._key_store: Dict[Tuple[str, str], np.ndarray] = {}  # the same for parent keys not named "id"
+        # Relationship key -> every parent key matching its filters and its
+        # min_children_when, in generation order. Kept whole rather than read
+        # from the capped context, so a matching parent past the cap is owed
+        # its children too.
+        self._coverage_store: dict[tuple[str, str, str, str], np.ndarray] = {}
         # (table, column) -> values already emitted for a unique text column,
         # so uniqueness holds across batches rather than within one.
         self._unique_text_seen: Dict[tuple, set] = {}
@@ -458,6 +483,7 @@ class DataSimulator:
                 self.context[_t] = _df.copy()
                 if "id" in _df.columns:
                     self._pk_store[_t] = _df["id"].dropna().values
+                self._record_coverage(_t, _df, append=False)
 
     def _anchor(self, *parts):
         """Scoped anchored RNG for one generation site (no-op in legacy mode).
@@ -962,28 +988,10 @@ class DataSimulator:
         if relationship.parent_key not in parent_df.columns:
              return np.array([])
 
-        # Apply filters if defined
         if relationship.filters:
-            mask = np.ones(len(parent_df), dtype=bool)
-            for col, val in relationship.filters.items():
-                if col in parent_df.columns:
-                    # A list/tuple/set means membership: {"status": ["shipped",
-                    # "completed"]} keeps parents in ANY of those states. A
-                    # scalar keeps exact equality, as before.
-                    if isinstance(val, (list, tuple, set)):
-                        mask &= parent_df[col].isin(list(val)).to_numpy()
-                    else:
-                        mask &= (parent_df[col] == val).to_numpy()
-                else:
-                    # If filter column missing from context, can't filter.
-                    # Assume mismatch if column missing.
-                    mask[:]=False
-
-            valid_ids = parent_df.loc[mask, relationship.parent_key].values
-        else:
-            valid_ids = parent_df[relationship.parent_key].values
-
-        return valid_ids
+            mask = _parent_match(parent_df, relationship.filters)
+            return parent_df.loc[mask, relationship.parent_key].values
+        return parent_df[relationship.parent_key].values
 
     def _lifecycle_timestamps(self, table_name: str) -> set:
         """Per-state timestamp columns a lifecycle on this table owns."""
@@ -1021,7 +1029,10 @@ class DataSimulator:
         stale state. Rebuilding from the final frame keeps filters honest.
 
         Primary keys are untouched by such passes, so ``_pk_store`` stays valid.
+        The parents owed children under ``min_children_when`` are recomputed
+        from the final frame for the same reason.
         """
+        self._record_coverage(table_name, df, append=False)
         cols = self._collect_context_columns(table_name, df)
         if not cols:
             return
@@ -1032,6 +1043,29 @@ class DataSimulator:
                 random_state=int(self.rng.integers(0, 2**31)),
             )
         self.context[table_name] = ctx_df
+
+    @staticmethod
+    def _relationship_key(relationship: Any) -> tuple[str, str, str, str]:
+        return (relationship.parent_table, relationship.parent_key,
+                relationship.child_table, relationship.child_key)
+
+    def _record_coverage(self, table_name: str, df: pd.DataFrame, *, append: bool) -> None:
+        """Record which parents in ``df`` a conditional ``min_children`` owes children.
+
+        A parent is owed them when it matches the relationship's ``filters``
+        (the parents a child may point at) and its ``min_children_when``.
+        ``append`` adds one batch to what earlier batches recorded; otherwise
+        ``df`` is the whole table and replaces it.
+        """
+        for rel in self.config.relationships:
+            if (rel.parent_table != table_name or rel.child_table == table_name
+                    or not rel.min_children_when or rel.parent_key not in df.columns):
+                continue
+            mask = _parent_match(df, rel.filters or {}) & _parent_match(df, rel.min_children_when)
+            ids = df.loc[mask, rel.parent_key].dropna().to_numpy()
+            key = self._relationship_key(rel)
+            kept = self._coverage_store.get(key) if append else None
+            self._coverage_store[key] = ids if kept is None else np.concatenate([kept, ids])
 
     # ----------------------------------------------------------------- #
     # temporal eligibility
@@ -1339,6 +1373,11 @@ class DataSimulator:
         simply too small to cover the parents, the shortfall warns — a partial
         cover with a loud message beats silently inventing rows.
 
+        With ``min_children_when`` only the parents matching it are owed
+        children (see :meth:`_covered_parents`). Every other parent is owed
+        nothing, so it may give up rows down to none; the popularity weighting
+        that drew the keys still shapes the children those parents keep.
+
         ``eligibility`` carries temporal eligibility as (parent birth in ns,
         child time in ns). When present, a row is only donated to a parent that
         already existed at that row's moment, so coverage can never manufacture
@@ -1352,18 +1391,9 @@ class DataSimulator:
         :meth:`_partitioned_fk` just closed, so a parent is only ever covered
         from inside its own partition.
         """
-        min_children = int(getattr(relationship, "min_children", 0) or 0)
-        if min_children <= 0 and self._partitions_downstream(relationship):
-            # This key partitions a relationship below it (orgs.tenant_id
-            # partitions users -> orgs), so a tenant with no org strands its
-            # users outside any org of their own. Popularity weighting makes
-            # that likely; cover every partition when there are rows enough.
-            table = self.config.get_table(relationship.child_table)
-            planned = (self._planned_row_count(relationship.child_table, table.row_count)
-                       if table is not None else len(values))
-            if planned >= len(parent_ids):
-                min_children = 1
-        if min_children <= 0 or len(values) == 0 or len(parent_ids) == 0:
+        min_children = self._coverage_minimum(relationship, len(parent_ids), len(values))
+        covered = self._covered_parents(relationship, parent_ids)
+        if min_children <= 0 or len(values) == 0 or len(covered) == 0:
             return values
 
         from collections import Counter
@@ -1372,8 +1402,7 @@ class DataSimulator:
         # every 10k-row batch tried to cover every parent from scratch and
         # always started with the same first parents, so a child table larger
         # than one batch left most parents uncovered (and warned each batch).
-        rel_key = (relationship.parent_table, relationship.parent_key,
-                   relationship.child_table, relationship.child_key)
+        rel_key = self._relationship_key(relationship)
         state = self.__dict__.setdefault("_min_children_state", {})
         seen, rows_so_far, warned, carried = state.get(rel_key, (Counter(), 0, False, []))
         # A parent's count is its earlier batches plus this one, looked up per
@@ -1387,11 +1416,11 @@ class DataSimulator:
         planned = (self._planned_row_count(relationship.child_table, table.row_count)
                    if table is not None else len(values))
         last_batch = rows_so_far + len(values) >= planned
-        if not warned and min_children * len(parent_ids) > planned:
+        if not warned and min_children * len(covered) > planned:
             warn(
                 f"Relationship {relationship.parent_table}->{relationship.child_table}: "
                 f"min_children={min_children} needs at least "
-                f"{min_children * len(parent_ids)} child rows but only "
+                f"{min_children * len(covered)} child rows but only "
                 f"{planned} exist; covering as many parents as possible.",
                 ConformanceWarning,
             )
@@ -1400,12 +1429,12 @@ class DataSimulator:
         # plus any an earlier batch could not reach. Owing every uncovered
         # parent at once would steal whole batches until all were covered, then
         # let the popular parents pile up unchecked.
-        owed: Iterable[Any] = parent_ids
+        owed: Iterable[Any] = covered
         if planned > len(values):
-            n = len(parent_ids)
+            n = len(covered)
             lo = rows_so_far * n // planned
             hi = n if last_batch else (rows_so_far + len(values)) * n // planned
-            owed = list(dict.fromkeys(list(carried) + list(parent_ids[lo:hi])))
+            owed = list(dict.fromkeys(list(carried) + list(covered[lo:hi])))
         needed: list = []
         for pid in owed:
             short = min_children - count(pid)
@@ -1418,15 +1447,80 @@ class DataSimulator:
         owed_all = needed
         needed = needed[: len(values)]
 
-        # Steal positions from over-covered parents, never dropping one to
-        # (or below) the minimum in the process.
+        if covered is parent_ids:
+            def floor(donor: Any) -> int:
+                return min_children
+        else:
+            owing = set(covered.tolist())
+
+            def floor(donor: Any) -> int:
+                return min_children if donor in owing else 0
+
+        ni = self._reassign_rows(values, needed, batch, count, floor, eligibility, partition)
+        seen.update(values.tolist())
+        state[rel_key] = (seen, rows_so_far + len(values), warned, list(dict.fromkeys(owed_all[ni:])))
+        if last_batch and not warned:
+            remaining = sum(1 for pid in covered if seen.get(pid, 0) < min_children)
+            if remaining:
+                warn(
+                    f"Relationship {relationship.parent_table}->{relationship.child_table}: "
+                    f"{remaining} parent(s) remain under min_children="
+                    f"{min_children}; the child table cannot cover them without "
+                    "starving other parents.",
+                    ConformanceWarning,
+                )
+        return values
+
+    def _coverage_minimum(self, relationship: Any, parents: int, rows: int) -> int:
+        """The children each covered parent is owed: the declared ``min_children``.
+
+        A key that partitions a relationship below it (orgs.tenant_id
+        partitions users -> orgs) owes one child per parent even undeclared,
+        because a tenant with no org strands its users outside any org of
+        their own and popularity weighting makes that likely. It is applied
+        only when the child table has rows enough to cover every parent.
+        """
+        min_children = int(getattr(relationship, "min_children", 0) or 0)
+        if min_children <= 0 and self._partitions_downstream(relationship):
+            table = self.config.get_table(relationship.child_table)
+            planned = (self._planned_row_count(relationship.child_table, table.row_count)
+                       if table is not None else rows)
+            if planned >= parents:
+                min_children = 1
+        return min_children
+
+    def _covered_parents(self, relationship: Any, parent_ids: np.ndarray) -> np.ndarray:
+        """The parents ``min_children`` is held for, in generation order.
+
+        Every candidate parent, unless the relationship declares
+        ``min_children_when`` with a positive ``min_children``: then only the
+        parents matching both it and ``filters``, recorded whole as the parent
+        table was generated.
+        """
+        if not getattr(relationship, "min_children_when", None) or \
+                int(getattr(relationship, "min_children", 0) or 0) <= 0:
+            return parent_ids
+        return self._coverage_store.get(self._relationship_key(relationship),
+                                        np.array([], dtype=object))
+
+    def _reassign_rows(self, values: np.ndarray, needed: list, batch: Any,
+                       count: Callable[[Any], int], floor: Callable[[Any], int],
+                       eligibility: tuple[dict[Any, int], np.ndarray] | None,
+                       partition: tuple[dict[Any, Any], np.ndarray] | None) -> int:
+        """Point rows of ``values`` at the ``needed`` parents, in place; return how many were placed.
+
+        A row is taken only from a parent holding more than ``floor`` of it,
+        so no parent drops under what it is owed, and given only to a parent
+        that existed at the row's moment (``eligibility``) and shares its
+        partition (``partition``). Rows are visited in a seeded random order.
+        """
         positions = self.rng.permutation(len(values))
         ni = 0
         for pos in positions:
             if ni >= len(needed):
                 break
             donor = values[pos]
-            if count(donor) <= min_children:
+            if count(donor) <= floor(donor):
                 continue
             if eligibility is not None:
                 born, child_ns = eligibility
@@ -1442,19 +1536,7 @@ class DataSimulator:
             values[pos] = needed[ni]
             batch[needed[ni]] += 1
             ni += 1
-        seen.update(values.tolist())
-        state[rel_key] = (seen, rows_so_far + len(values), warned, list(dict.fromkeys(owed_all[ni:])))
-        if last_batch and not warned:
-            remaining = sum(1 for pid in parent_ids if seen.get(pid, 0) < min_children)
-            if remaining:
-                warn(
-                    f"Relationship {relationship.parent_table}->{relationship.child_table}: "
-                    f"{remaining} parent(s) remain under min_children="
-                    f"{min_children}; the child table cannot cover them without "
-                    "starving other parents.",
-                    ConformanceWarning,
-                )
-        return values
+        return ni
 
     def _partitions_downstream(self, relationship: Any) -> bool:
         """True when this relationship's child key is a ``partition_by``
@@ -3737,6 +3819,7 @@ class DataSimulator:
                 vals = df[key].dropna().values
                 kept = self._key_store.get((table_name, key))
                 self._key_store[(table_name, key)] = vals if kept is None else np.concatenate([kept, vals])
+        self._record_coverage(table_name, df, append=True)
 
         ctx_df = df[cols_to_store].copy()
         # Parents of a custom generator keep every row: ctx.parent() must find

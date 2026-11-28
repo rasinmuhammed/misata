@@ -99,7 +99,7 @@ from misata.sqlutil import quote_ident, quote_literal
 
 if TYPE_CHECKING:  # pragma: no cover
     from misata.rules.render import RenderedRule
-    from misata.schema import Degradation, RuleBinding, SchemaConfig
+    from misata.schema import Degradation, Relationship, RuleBinding, SchemaConfig
 
 __all__ = [
     "DSSE_FILE",
@@ -388,11 +388,59 @@ def _row_rule_invariants(schema: "SchemaConfig") -> List[Invariant]:
     return out
 
 
-def _min_children_invariants(schema: "SchemaConfig") -> List[Invariant]:
-    """Every parent a relationship covers has at least its declared children."""
+def _condition_sql_type(schema: SchemaConfig, table: str, column: str,
+                        values: list[Any]) -> str:
+    """The type a parent condition compares as: the column's declared type, else its values'."""
+    declared = next((c for c in schema.get_columns(table) if c.name == column), None)
+    if declared is not None and declared.type in _DECLARED_TYPES:
+        return _DECLARED_TYPES[declared.type]
+    if all(isinstance(v, bool) for v in values):
+        return "BOOLEAN"
+    if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values):
+        return "DOUBLE"
+    return "VARCHAR"
+
+
+def _parent_condition(schema: SchemaConfig, table: str, column: str, value: Any) -> str:
+    """``p.column`` holds ``value``, or one of them for a list, compared as typed values.
+
+    Both sides are read through the same type, so a value stored as text in
+    a CSV compares equal to the declared number, date or boolean it spells.
+    """
+    values = list(value) if isinstance(value, (list, tuple, set)) else [value]
+    sql_type = _condition_sql_type(schema, table, column, values)
+    literals = ", ".join(f"TRY_CAST({quote_literal(v)} AS {sql_type})" for v in values)
+    return f"TRY_CAST(p.{quote_ident(column)} AS {sql_type}) IN ({literals})"
+
+
+def _owed_parents(schema: SchemaConfig, rel: Relationship) -> str | None:
+    """The SQL predicate selecting the parents ``rel`` owes children, ``""`` for every parent.
+
+    None when the relationship is not certified: ``filters`` without
+    ``min_children_when`` leave every unmatched parent childless by design,
+    and a condition column a dirt declaration disturbs no longer says which
+    parents were owed children.
+    """
+    if not rel.min_children_when:
+        return None if rel.filters else ""
+    disturbed = disturbed_columns(schema)
+    conditions = [*(rel.filters or {}).items(), *rel.min_children_when.items()]
+    if disturbed is None or any((rel.parent_table, c) in disturbed for c, _ in conditions):
+        return None
+    return " AND " + " AND ".join(_parent_condition(schema, rel.parent_table, column, value)
+                                  for column, value in conditions)
+
+
+def _min_children_invariants(schema: SchemaConfig) -> list[Invariant]:
+    """Every parent a relationship owes children has at least its declared minimum.
+
+    A relationship with ``min_children_when`` owes children only to the
+    parents matching it and its ``filters``; the rest are not counted.
+    """
     out = []
     for rel in schema.relationships:
-        if rel.min_children < 1 or rel.filters:
+        owed = _owed_parents(schema, rel) if rel.min_children >= 1 else None
+        if owed is None:
             continue
         parent, child = quote_ident(rel.parent_table), quote_ident(rel.child_table)
         pk, fk = quote_ident(rel.parent_key), quote_ident(rel.child_key)
@@ -402,7 +450,7 @@ def _min_children_invariants(schema: "SchemaConfig") -> List[Invariant]:
             kind="min_children",
             sql=(f"SELECT COUNT(*) FROM {parent} p LEFT JOIN (SELECT {fk} AS k, COUNT(*) AS n "
                  f"FROM {child} GROUP BY {fk}) c ON c.k = p.{pk} "
-                 f"WHERE COALESCE(c.n, 0) < {int(rel.min_children)}"),
+                 f"WHERE COALESCE(c.n, 0) < {int(rel.min_children)}{owed}"),
             expected="0", value_type="integer", table=rel.child_table,
         ))
     return out

@@ -177,10 +177,24 @@ def _dynamics_claims(config: Any) -> Iterator[_Raw]:
             yield spec.table, column, "duplicates", "duplicates", True
 
 
+def _relationship_claims(config: Any) -> Iterator[_Raw]:
+    """Parent columns a relationship reads when its child keys are drawn.
+
+    ``filters`` decide which parents a child may point at and
+    ``min_children_when`` which of them are owed children; both read the
+    parent as it stands once its lifecycles have run.
+    """
+    for rel in _specs(config, "relationships"):
+        link = f"{rel.parent_table}->{rel.child_table}"
+        for key in ("filters", "min_children_when"):
+            for column in getattr(rel, key, None) or {}:
+                yield rel.parent_table, column, f"{key} {link}", "lifecycle", False
+
+
 def _claims(config: Any) -> List[Claim]:
     """Every declaration's claim on a column, writers and readers alike."""
     sources = (_column_claims, _table_claims, _identity_claims, _field_claims,
-               _dynamics_claims)
+               _dynamics_claims, _relationship_claims)
     return [Claim(table, column, decl, pass_name, writes)
             for source in sources
             for table, column, decl, pass_name, writes in source(config)
@@ -209,6 +223,26 @@ def column_writers(config: Any, table: str) -> Dict[str, List[str]]:
     return {column: list(dict.fromkeys(
                 c.declaration for c in sorted(claims, key=lambda c: c.rank)))
             for column, claims in out.items()}
+
+
+def writers_after(config: Any, table: str, column: str, pass_name: str) -> list[str]:
+    """Declarations that write ``table.column`` in a pass running after ``pass_name``, in run order."""
+    after = _RANK[pass_name]
+    late = sorted((c for c in _claims(config)
+                   if c.writes and (c.table, c.column) == (table, column) and c.rank > after),
+                  key=lambda c: c.rank)
+    return list(dict.fromkeys(c.declaration for c in late))
+
+
+def column_readers(config: Any, table: str) -> dict[str, list[str]]:
+    """Each column of ``table`` a declaration reads without writing it, with its readers."""
+    out: dict[str, list[str]] = {}
+    for claim in _claims(config):
+        if not claim.writes and claim.table == table:
+            out.setdefault(claim.column, [])
+            if claim.declaration not in out[claim.column]:
+                out[claim.column].append(claim.declaration)
+    return out
 
 
 # Pairs worth a second look, with the sentence explaining what to check.

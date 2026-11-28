@@ -20,6 +20,7 @@ replace, because they block work that was actually valid.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Set, Tuple
@@ -355,30 +356,170 @@ def _check_lifecycles(config: Any) -> List[Conflict]:
 
 
 def _check_min_children(config: Any) -> List[Conflict]:
+    """Every parent owed children can have them within the child table's rows.
+
+    With ``min_children_when`` the parents owed children are the matching
+    share of the parent table, known when each condition column is a
+    categorical with declared choices (equally likely unless probabilities
+    are given), a boolean with a declared probability or a lifecycle state
+    with declared weights. With any other column the share is unknown and
+    every parent is counted.
+    """
     out: List[Conflict] = []
     for rel in (getattr(config, "relationships", None) or []):
         n = int(getattr(rel, "min_children", 0) or 0)
-        if n <= 0:
+        problems = _min_children_when_problems(config, rel, n) if rel.min_children_when else []
+        out.extend(problems)
+        if n <= 0 or problems:
             continue
         parents = _row_count(config, rel.parent_table)
         children = _row_count(config, rel.child_table)
         if not parents or not children:
             continue
-        needed = n * parents
+        share = _matching_share(config, rel) if rel.min_children_when else None
+        owed = parents if share is None else round(parents * share)
+        needed = n * owed
         if needed > children:
+            matching = ("" if share is None else
+                        f" × {share:.4g} matching {_condition_text(rel.min_children_when)}"
+                        f" = {owed} parents")
             out.append(Conflict(
                 kind="min_children_exceeds_capacity",
                 where=f"{rel.child_table}.{rel.child_key}",
                 declarations=[f"min_children={n} on "
                               f"{rel.parent_table}→{rel.child_table}",
                               f"row_count on {rel.child_table}"],
-                arithmetic=(f"{parents} parents × {n} children = {needed} rows "
+                arithmetic=(f"{parents} parents{matching} × {n} children = {needed} rows "
                             f"needed, but {rel.child_table} has only {children}"),
                 remedy=(f"raise {rel.child_table}.row_count to at least {needed}, "
                         f"lower min_children, or reduce "
                         f"{rel.parent_table}.row_count"),
             ))
     return out
+
+
+def _condition_text(conditions: dict[str, Any]) -> str:
+    return ", ".join(f"{column}={value!r}" for column, value in conditions.items())
+
+
+def _condition_values(value: Any) -> list[Any] | None:
+    """The values a condition accepts, or None when it is not a scalar or a non-empty list of them."""
+    values = list(value) if isinstance(value, (list, tuple, set)) else [value]
+    scalar = (str, bool, int, float)
+    if not values or not all(isinstance(v, scalar) for v in values):
+        return None
+    if any(isinstance(v, float) and not math.isfinite(v) for v in values):
+        return None
+    return values
+
+
+def _column_share(config: Any, table: str, column: str, values: list[Any]) -> float | None:
+    """The expected share of ``table`` rows whose ``column`` holds one of ``values``, if declared.
+
+    A lifecycle's state column takes its share from the lifecycle's weights,
+    since the lifecycle writes the final states.
+    """
+    for spec in (getattr(config, "lifecycles", None) or []):
+        if spec.table == table and spec.state_column == column:
+            weights = spec.weights or {}
+            total = float(sum(weights.values()))
+            return (sum(float(w) for s, w in weights.items() if s in values) / total
+                    if total > 0 else None)
+    col = _columns_of(config, table).get(column)
+    params = (col.distribution_params or {}) if col is not None else {}
+    if col is not None and col.type == "categorical" and params.get("choices"):
+        choices = list(params["choices"])
+        weights = params.get("probabilities") or [1.0] * len(choices)
+        if len(weights) != len(choices):
+            return None
+        total = float(sum(weights))
+        return sum(float(w) for c, w in zip(choices, weights, strict=True) if c in values) / total
+    if col is not None and col.type == "boolean" and params.get("probability") is not None:
+        p = float(params["probability"])
+        return (p if True in values else 0.0) + (1.0 - p if False in values else 0.0)
+    return None
+
+
+def _matching_share(config: Any, rel: Any) -> float | None:
+    """The expected share of parents ``min_children_when`` matches; None when any column's is unknown.
+
+    Columns are drawn independently, so the shares multiply.
+    """
+    share = 1.0
+    for column, value in rel.min_children_when.items():
+        part = _column_share(config, rel.parent_table, column, _condition_values(value) or [])
+        if part is None:
+            return None
+        share *= part
+    return share
+
+
+def _condition_domain(config: Any, table: str, column: str) -> list[Any] | None:
+    """The values ``table.column`` can hold, when declared: its choices, a lifecycle's states, or booleans."""
+    for spec in (getattr(config, "lifecycles", None) or []):
+        if spec.table == table and spec.state_column == column:
+            return [state.name for state in spec.states]
+    col = _columns_of(config, table).get(column)
+    if col is None:
+        return None
+    choices = (col.distribution_params or {}).get("choices")
+    if col.type == "categorical" and isinstance(choices, (list, tuple)) and choices:
+        return list(choices)
+    return [True, False] if col.type == "boolean" else None
+
+
+def _condition_column_problem(config: Any, rel: Any, column: str, value: Any) -> str | None:
+    """Why ``min_children_when`` cannot read ``column`` as it is declared, or None."""
+    from misata.composition import column_writers, writers_after
+
+    table = rel.parent_table
+    values = _condition_values(value)
+    if values is None:
+        return f"{column}={value!r} is not a value or a non-empty list of values"
+    if column not in _columns_of(config, table) and column not in column_writers(config, table):
+        return f"{table} has no column {column}"
+    late = writers_after(config, table, column, "lifecycle")
+    if late:
+        return (f"{table}.{column} is written by {', '.join(late)} after the children's keys "
+                f"are drawn, so the parents matching it are not known yet")
+    domain = _condition_domain(config, table, column)
+    outside = [v for v in values if domain is not None and v not in domain]
+    if outside:
+        return (f"{table}.{column} holds only {domain}, so {outside} never matches")
+    return None
+
+
+def _min_children_when_problems(config: Any, rel: Any, n: int) -> list[Conflict]:
+    """``min_children_when`` names columns the parent holds when its children are drawn."""
+    from misata.composition import row_rewriters
+
+    reasons: list[str] = []
+    if n <= 0:
+        reasons.append(f"min_children is {n}, so no parent is owed children")
+    if rel.parent_table == rel.child_table:
+        reasons.append("a self-referencing key is drawn from rows already generated, "
+                       "so later rows cannot be steered to cover a parent")
+    child_key = _columns_of(config, rel.child_table).get(rel.child_key)
+    if child_key is not None and getattr(child_key, "unique", False):
+        reasons.append(f"{rel.child_table}.{rel.child_key} is unique, so each parent is drawn "
+                       f"at most once and none can be steered to cover another")
+    rewriters = row_rewriters(config, rel.parent_table)
+    if rewriters:
+        reasons.append(f"{', '.join(rewriters)} rewrite(s) whole rows of {rel.parent_table} "
+                       f"after the children's keys are drawn")
+    for column, value in rel.min_children_when.items():
+        reason = _condition_column_problem(config, rel, column, value)
+        if reason:
+            reasons.append(reason)
+    link = f"{rel.parent_table}→{rel.child_table}"
+    return [Conflict(
+        kind="min_children_when_invalid",
+        where=f"{rel.child_table}.{rel.child_key}",
+        declarations=[f"min_children_when {_condition_text(rel.min_children_when)} on {link}"],
+        arithmetic=reason,
+        remedy=("condition on a column the parent table declares and generates before its "
+                "children, with values it can hold, and a min_children of at least 1"),
+    ) for reason in reasons]
 
 
 def _check_unique_fk_capacity(config: Any) -> List[Conflict]:

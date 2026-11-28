@@ -119,6 +119,46 @@ zero by construction rather than by luck.
 }
 ```
 
+Three fields on a relationship shape which parents the children land on, and
+they answer different questions:
+
+| Field | Question | Parents it leaves out |
+|---|---|---|
+| `filters` | Which parents may a child point at? | Never receive a child. |
+| `min_children` | How many children is each parent owed? | None: every candidate parent is owed them. |
+| `min_children_when` | Which parents is `min_children` owed to? | May receive children, or none. |
+
+`min_children_when` takes column values in the form of `filters`, a list
+meaning any of them. Every inpatient encounter has at least one claim, and
+an outpatient encounter may have claims or none:
+
+```yaml
+relationships:
+  - parent: encounters.encounter_id
+    child: claims.encounter_id
+    min_children: 1
+    min_children_when: {encounter_type: inpatient}
+```
+
+A parent is owed children when it matches both `filters` and the condition.
+Keys are drawn first with the usual popularity weighting, then rows move to
+uncovered owed parents from parents holding more than they are owed, which
+for a parent outside the condition is nothing, so the weighting still shapes
+the children those parents keep. Temporal eligibility and `partition_by`
+are kept while rows move. The condition reads the parent as its lifecycles
+leave it, so `{status: discharged}` on a lifecycle state works.
+
+Refused before any row exists: a `min_children` of 0, a self-referencing or
+unique key, a column the parent does not have or that a later pass rewrites
+(typos, missingness, outliers, cascades and the like), a value outside the
+column's choices or the lifecycle's states (`min_children_when_invalid`),
+and more owed parents than the child table can cover
+(`min_children_exceeds_capacity`, counting the matching share of parents
+when the column's probabilities, a boolean's probability or a lifecycle's
+weights declare it). Attestation certifies it as the relationship's
+`min_children` invariant, which counts only the matching parents, each
+condition compared as the column's declared type.
+
 ### `constraints`, row-level rules
 
 Bounds, inequalities between columns, composite uniqueness, and expressions.

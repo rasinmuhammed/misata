@@ -974,6 +974,8 @@ def _column_relationship(schemas: Dict[str, Any], table_name: str, col_name: str
             # Every parent gets at least this many children (an order with a
             # line), declared inline as well as in __relationships__.
             **({"min_children": int(fk_ref["min_children"])} if fk_ref.get("min_children") else {}),
+            **({"min_children_when": fk_ref["min_children_when"]}
+               if fk_ref.get("min_children_when") else {}),
         )
     if isinstance(fk_ref, str) and "." in fk_ref:
         p_table, p_key = fk_ref.rsplit(".", 1)

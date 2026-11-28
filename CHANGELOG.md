@@ -133,6 +133,27 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `event_labels.window_label_agrees`, and a rule's `window_label` enforce
   entry compiles into the declaration. Accepted in the dict, YAML and
   published JSON Schema forms.
+- A relationship takes `min_children_when`, unset by default: column values
+  in the form of `filters` (a list means any of them) that narrow
+  `min_children` to the parents holding them, so "every inpatient encounter
+  has at least one claim" holds while other encounters may have none. A
+  parent is owed children when it matches both `filters` and the condition;
+  the others give up rows to cover it down to none, and popularity
+  weighting still shapes the children they keep. The condition reads the
+  parent as its lifecycles leave it, covers parents beyond the context cap
+  and parents already stored when seeding with `append=True`, and holds in
+  any batch size. Feasibility counts only the matching share of parents
+  when it is declared (categorical probabilities, a boolean's probability,
+  lifecycle weights) in `min_children_exceeds_capacity`, and refuses as
+  `min_children_when_invalid` a condition with `min_children` of 0, on a
+  self-referencing or unique key, on a column the parent does not have or
+  that a later pass rewrites, or with a value outside the column's choices
+  or states. Attestation certifies it as the relationship's `min_children`
+  invariant, counting only the parents matching `filters` and the condition,
+  each compared as the column's declared type. `misata.composition` records
+  the columns `filters` and `min_children_when` read
+  (`column_readers`, `writers_after`). Accepted in the dict (including an
+  inline `foreign_key`), YAML and published JSON Schema forms.
 
 ### Changed
 

@@ -264,7 +264,13 @@ def _load_existing_context(conn, dialect: str, config: SchemaConfig):
     # Which key columns does each parent table expose to children?
     keys_needed: Dict[str, set] = {}
     for rel in config.relationships:
-        keys_needed.setdefault(rel.parent_table, set()).add(rel.parent_key)
+        needed = keys_needed.setdefault(rel.parent_table, set())
+        needed.add(rel.parent_key)
+        # Which stored parents a conditional min_children owes children is
+        # read off these columns, so they are loaded with the key.
+        if rel.min_children_when:
+            needed.update(rel.min_children_when)
+            needed.update(rel.filters or {})
     preloaded: Dict[str, pd.DataFrame] = {}
     skip: set = set()
     for table in config.tables:
