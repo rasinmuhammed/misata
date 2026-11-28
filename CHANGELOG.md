@@ -178,10 +178,17 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   replayed per entity in time order once every source is complete; the fee
   table is one of the sources, so the end-of-day balance includes same-day
   fees. `charge: each` charges every eligible debit below the floor rather
-  than only the one that crosses it. Refused before generation:
-  `stock_flow_source_unknown`, `stock_flow_extra_columns`,
-  `stock_flow_balance_overwrites`, `stock_flow_posted_parent`,
-  `stock_flow_fee_trigger_not_unique` and `stock_flow_source_rewritten`. Attestation certifies `stock_flow_sources`,
+  than only the one that crosses it; `order` replays same-timestamp debits
+  `low_to_high` (default) or `high_to_low`, and `max_per_day` caps the fees
+  per entity per UTC day. Periods and fee days are each posting's UTC day.
+  Refused before generation: `stock_flow_source_unknown`,
+  `stock_flow_extra_columns`, `stock_flow_balance_overwrites`,
+  `stock_flow_posted_parent`, `stock_flow_fee_trigger_not_unique`,
+  `stock_flow_posted_column_range` (a range or distribution on a column the
+  posting writes), `stock_flow_fee_amount_out_of_range` and
+  `stock_flow_source_rewritten`. `misata explain` reports the ledger and fee
+  tables as posted from sources with no fixed row count, and `misata lint`
+  notes a declared one. Attestation certifies `stock_flow_sources`,
   `stock_flow_entity_opening`, `stock_flow_entity_balance` and
   `stock_flow_fee` (fees on exactly the debits the replayed balance charges)
   besides the row arithmetic and the chain, and omits `stock_flow_negative`

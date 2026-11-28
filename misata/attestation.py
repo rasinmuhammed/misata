@@ -938,8 +938,10 @@ def _fee_sql(schema: SchemaConfig, spec: StockFlowIdentity, fee: StockFlowFee,
     for a fee, plus fee rows that do not post the fee at their trigger's entity and time.
 
     Every posting but the fee table's is replayed per entity in time order
-    (credits first, then the smallest debits, then sources order, then the
-    trigger id), each fee straight after the debit it references.
+    (credits first, then debits in the declared order, then sources order,
+    then the trigger id), each fee straight after the debit it references. A
+    debit is owed a fee only while its entity has been charged fewer than
+    ``max_per_day`` fees that UTC day.
     """
     from misata.stockflow import amount_units
 
@@ -950,7 +952,10 @@ def _fee_sql(schema: SchemaConfig, spec: StockFlowIdentity, fee: StockFlowFee,
             f"AS k, {_time_sql(f'f.{quote_ident(posting.time_column)}')} AS t, {amount} AS u "
             f"FROM {quote_ident(fee.table)} f")
     crossing = "" if fee.charge == "each" else " AND o.opening + l.run - l.net >= o.floor"
-    owed = f"(l.eligible AND o.chargeable AND o.opening + l.run < o.floor{crossing})"
+    capped = "" if fee.max_per_day is None else f" AND l.today < {int(fee.max_per_day)}"
+    owed = f"(l.eligible AND o.chargeable AND o.opening + l.run < o.floor{crossing}{capped})"
+    size = "ord" if fee.order == "high_to_low" else "-ord"
+    order = f"t, ord < 0, CASE WHEN ord < 0 THEN {size} ELSE -ord END, s, tie, sub"
     return (
         f"WITH posts AS ({_postings_sql(schema, spec, fee_extras=True)}), "
         f"fees AS ({fees}), "
@@ -958,8 +963,10 @@ def _fee_sql(schema: SchemaConfig, spec: StockFlowIdentity, fee: StockFlowFee,
         f"replay AS (SELECT k, t, cr - db AS net, cr - db AS ord, s, tie, ref, eligible, 0 AS sub "
         f"FROM posts UNION ALL SELECT x.k, x.t, -f.u, x.cr - x.db, x.s, x.tie, NULL, FALSE, 1 "
         f"FROM fees f JOIN triggers x ON x.ref = f.ref), "
-        f"ledger AS (SELECT *, SUM(net) OVER (PARTITION BY k ORDER BY t, ord DESC, s, tie, sub "
-        f"ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS run FROM replay), "
+        f"ledger AS (SELECT *, SUM(net) OVER (PARTITION BY k ORDER BY {order} "
+        f"ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS run, "
+        f"COUNT(*) FILTER (WHERE sub = 1) OVER (PARTITION BY k, CAST(t AS DATE) ORDER BY {order} "
+        f"ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS today FROM replay), "
         f"entities AS ({_fee_entities_sql(schema, spec, fee)}), "
         f"charged AS (SELECT ref, COUNT(*) AS n FROM fees GROUP BY ref) "
         f"SELECT (SELECT COUNT(*) FROM ledger l JOIN entities o ON o.k = l.k "

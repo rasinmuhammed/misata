@@ -1196,9 +1196,14 @@ class StockFlowFee(BaseModel):
     before it was at or above the floor) is charged; with ``each`` every
     eligible debit that leaves the balance below the floor is.
 
-    Postings sharing a timestamp are replayed credits first, then debits from
-    the smallest to the largest, then in ``sources`` order, then by
-    ``trigger_id``; a fee follows the debit that triggered it.
+    Postings sharing a timestamp are replayed credits first, then debits in
+    ``order`` (``low_to_high``: smallest first; ``high_to_low``: largest
+    first), then in ``sources`` order, then by ``trigger_id``; a fee follows
+    the debit that triggered it. High-to-low posting maximises the fees an
+    account is charged and has been the subject of litigation against
+    banks; it is offered to reproduce such programmes, not as a default.
+    ``max_per_day`` caps the fees one entity is charged per UTC day; a debit
+    beyond the cap posts no fee.
 
     Attributes:
         table: The fee table. It is one of the ledger's ``sources`` with
@@ -1214,6 +1219,8 @@ class StockFlowFee(BaseModel):
         where: Only trigger rows holding these values are eligible.
         entity_where: Only entities holding these values are charged.
         charge: ``crossing`` or ``each``.
+        order: ``low_to_high`` or ``high_to_low``, for debits sharing a timestamp.
+        max_per_day: At most this many fees per entity per UTC day.
     """
 
     table: str
@@ -1226,6 +1233,8 @@ class StockFlowFee(BaseModel):
     where: dict[str, Any] | None = None
     entity_where: dict[str, Any] | None = None
     charge: Literal["crossing", "each"] = "crossing"
+    order: Literal["low_to_high", "high_to_low"] = "low_to_high"
+    max_per_day: int | None = Field(default=None, ge=1)
 
 
 #: StockFlowIdentity fields describing a ledger posted from source tables. Left

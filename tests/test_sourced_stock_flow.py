@@ -49,7 +49,7 @@ BANK_MINI = {
             "account_id": {"type": "integer", "primary_key": True},
             "opening_balance": {"type": "float", "min": 0, "max": 400, "decimals": 2},
             "overdraft_opt_in": {"type": "boolean"},
-            "balance": {"type": "float", "min": 0, "max": 1, "decimals": 2}}},
+            "balance": {"type": "float"}}},
         "transactions": {"rows": 2400, "columns": {
             "transaction_id": {"type": "integer", "primary_key": True},
             "account_id": {"type": "integer"},
@@ -62,8 +62,8 @@ BANK_MINI = {
             "fee_id": {"type": "integer", "primary_key": True},
             "account_id": {"type": "integer"},
             "transaction_id": {"type": "integer"},
-            "fee_date": {"type": "date", "start": "2024-01-01", "end": "2024-03-31"},
-            "amount": {"type": "float", "min": 0, "max": 1, "decimals": 2},
+            "fee_date": {"type": "date"},
+            "amount": {"type": "float", "min": 0, "max": 100, "decimals": 2},
             "fee_type": {"type": "categorical", "choices": ["overdraft"]}}},
         "daily_balances": {"rows": 1, "columns": {
             "account_id": {"type": "integer"}, "balance_date": {"type": "string"},
@@ -130,32 +130,53 @@ def _completed(tables: dict) -> pd.DataFrame:
     return t[t["status"] == "completed"]
 
 
-def _replay(tables: dict) -> pd.DataFrame:
+def _replay(tables: dict, order: str = "low_to_high") -> pd.DataFrame:
     """Every completed transaction with the balance before and after it, fees included.
 
     Replayed per account in time order; within a day credits first, then
-    debits from the smallest to the largest, then by transaction id, each
-    fee right after the debit that triggered it.
+    debits smallest first (``low_to_high``) or largest first
+    (``high_to_low``), then by transaction id, each fee right after the debit
+    that triggered it.
     """
     accounts = tables["accounts"].set_index("account_id")
     fees = tables["fees"].set_index("transaction_id")["amount"]
     t = _completed(tables).copy()
     t["day"] = pd.to_datetime(t["transaction_date"])
-    t = t.sort_values(["account_id", "day", "signed_amount", "transaction_id"],
-                      ascending=[True, True, False, True])
-    before, after = [], []
+    t["debit"] = t["signed_amount"] < 0
+    t["size"] = -t["signed_amount"]
+    if order == "high_to_low":
+        t["size"] = t["size"].where(~t["debit"], t["signed_amount"])
+    t = t.sort_values(["account_id", "day", "debit", "size", "transaction_id"])
+    before, after, charged_today = [], [], []
     balance: dict = {}
+    today: dict = {}
     for row in t.itertuples():
         running = balance.get(row.account_id, round(float(
             accounts.loc[row.account_id, "opening_balance"]), 2))
         before.append(running)
+        charged_today.append(today.get((row.account_id, row.day), 0))
         running = round(running + row.signed_amount, 2)
         after.append(running)
         if row.transaction_id in fees.index:
             running = round(running - fees.loc[row.transaction_id], 2)
+            today[(row.account_id, row.day)] = today.get((row.account_id, row.day), 0) + 1
         balance[row.account_id] = running
-    t["before"], t["after"] = before, after
+    t["before"], t["after"], t["charged_today"] = before, after, charged_today
     return t
+
+
+def _expected_fees(tables: dict, order: str = "low_to_high", floor: float = 0.0,
+                   each: bool = False, cap: int | None = None) -> set:
+    """The transaction ids the replay says are charged, from the rows alone."""
+    replay = _replay(tables, order)
+    opted = tables["accounts"].set_index("account_id")["overdraft_opt_in"]
+    owed = ((replay["channel"] == "card") & (replay["signed_amount"] < 0)
+            & replay["account_id"].map(opted).astype(bool) & (replay["after"] < floor))
+    if not each:
+        owed &= replay["before"] >= floor
+    if cap is not None:
+        owed &= replay["charged_today"] < cap
+    return set(replay.loc[owed, "transaction_id"])
 
 
 # --------------------------------------------------------------------------- #
@@ -202,6 +223,7 @@ def test_fees_post_exactly_where_an_eligible_debit_crosses_the_floor(bank):
     crossed = eligible & (replay["before"] >= 0) & (replay["after"] < 0)
     fees = bank["fees"]
     assert set(fees["transaction_id"]) == set(replay.loc[crossed, "transaction_id"])
+    assert set(fees["transaction_id"]) == _expected_fees(bank)
     assert fees["transaction_id"].is_unique and (fees["amount"] == 35.0).all()
     merged = fees.merge(bank["transactions"], on="transaction_id", suffixes=("", "_t"))
     assert (merged["account_id"] == merged["account_id_t"]).all()
@@ -211,14 +233,58 @@ def test_fees_post_exactly_where_an_eligible_debit_crosses_the_floor(bank):
 
 def test_each_charges_every_eligible_debit_below_the_floor():
     tables = _generate(_spec(fee={**LEDGER["fee"], "charge": "each", "floor": -50.0}))
-    replay = _replay(tables)
-    opted = tables["accounts"].set_index("account_id")["overdraft_opt_in"]
-    eligible = ((replay["channel"] == "card") & (replay["signed_amount"] < 0)
-                & replay["account_id"].map(opted).astype(bool))
-    below = eligible & (replay["after"] < -50.0)
-    assert set(tables["fees"]["transaction_id"]) == set(replay.loc[below, "transaction_id"])
-    assert below.sum() > (eligible & (replay["before"] >= -50.0)
-                          & (replay["after"] < -50.0)).sum()
+    charged = set(tables["fees"]["transaction_id"])
+    assert charged == _expected_fees(tables, floor=-50.0, each=True)
+    assert len(charged) > len(_expected_fees(tables, floor=-50.0))
+
+
+@pytest.mark.parametrize("order", ["low_to_high", "high_to_low"])
+def test_same_day_debits_replay_in_the_declared_order(order):
+    tables = _generate(_spec(fee={**LEDGER["fee"], "charge": "each", "order": order}))
+    assert set(tables["fees"]["transaction_id"]) == _expected_fees(tables, order, each=True)
+
+
+def test_high_to_low_charges_at_least_as_many_fees_on_the_same_rows():
+    tables = _generate(_spec(fee={**LEDGER["fee"], "charge": "each", "order": "high_to_low"}))
+    spec = misata.from_dict_schema(_spec(fee={**LEDGER["fee"], "charge": "each"})).stock_flows[0]
+    gentle = post_fees(spec, tables, tables["accounts"])
+    assert len(tables["fees"]) > len(gentle)
+
+
+def test_the_daily_cap_stops_fees_beyond_it():
+    tables = _generate(_spec(fee={**LEDGER["fee"], "charge": "each", "max_per_day": 1}))
+    fees = tables["fees"]
+    assert set(fees["transaction_id"]) == _expected_fees(tables, each=True, cap=1)
+    assert fees.groupby(["account_id", fees["fee_date"].astype(str)]).size().max() == 1
+    uncapped = misata.from_dict_schema(_spec(fee={**LEDGER["fee"], "charge": "each"}))
+    assert len(post_fees(uncapped.stock_flows[0], tables, tables["accounts"])) > len(fees)
+
+
+@pytest.mark.parametrize("fee", [{"charge": "each", "order": "high_to_low"},
+                                 {"charge": "each", "max_per_day": 1}])
+def test_declared_order_and_cap_attest(tmp_path, fee):
+    pytest.importorskip("duckdb")
+    spec = _spec(fee={**LEDGER["fee"], **fee})
+    tables = _generate(spec)
+    result = attest(_write(tables, tmp_path), misata.from_dict_schema(spec), write=False)
+    failed = [i["id"] for i in result.statement["predicate"]["invariants"] if not i["passed"]]
+    assert result.passed, failed
+
+
+def test_a_fee_beyond_the_daily_cap_fails_the_certificate(tmp_path):
+    pytest.importorskip("duckdb")
+    spec = _spec(fee={**LEDGER["fee"], "charge": "each", "max_per_day": 1})
+    tables = _generate(spec)
+    uncapped = misata.from_dict_schema(_spec(fee={**LEDGER["fee"], "charge": "each"}))
+    extra = post_fees(uncapped.stock_flows[0], tables, tables["accounts"])
+    extra = extra[~extra["reference"].isin(tables["fees"]["transaction_id"])].iloc[:1]
+    tables["fees"] = pd.concat([tables["fees"], pd.DataFrame({
+        "fee_id": [10_000], "account_id": extra["key"].to_numpy(),
+        "transaction_id": extra["reference"].to_numpy(), "fee_date": extra["time"].to_numpy(),
+        "amount": [35.0], "fee_type": ["overdraft"]})], ignore_index=True)
+    result = attest(_write(tables, tmp_path), misata.from_dict_schema(spec), write=False)
+    failed = {i["kind"] for i in result.statement["predicate"]["invariants"] if not i["passed"]}
+    assert "stock_flow_fee" in failed
 
 
 def test_the_posting_pass_reads_only_the_finished_sources(bank):
@@ -467,3 +533,37 @@ def test_a_fee_trigger_id_must_be_unique():
     spec = copy.deepcopy(BANK_MINI)
     spec["tables"]["transactions"]["columns"]["transaction_id"] = {"type": "integer"}
     assert "stock_flow_fee_trigger_not_unique" in _kinds(spec)
+
+
+def test_posted_columns_declaring_their_own_values_are_refused():
+    spec = copy.deepcopy(BANK_MINI)
+    spec["tables"]["accounts"]["columns"]["balance"] = {"type": "float", "min": 0, "max": 1}
+    spec["tables"]["daily_balances"]["columns"]["credits"] = {
+        "type": "float", "distribution": "lognormal"}
+    conflicts = [c for c in find_conflicts(misata.from_dict_schema(spec))
+                 if c.kind == "stock_flow_posted_column_range"]
+    assert {c.where for c in conflicts} == {"accounts.balance", "daily_balances.credits"}
+    assert "remove min, max" in conflicts[0].remedy or "remove min, max" in conflicts[1].remedy
+
+
+@pytest.mark.parametrize("amount", [{"max": 30}, {"min": 40, "max": 90}, {"decimals": 0}])
+def test_a_fee_the_amount_column_cannot_hold_is_refused(amount):
+    spec = copy.deepcopy(BANK_MINI)
+    spec["tables"]["fees"]["columns"]["amount"] = {"type": "float", **amount}
+    if "decimals" in amount:
+        spec["stock_flows"][0]["fee"]["amount"] = 35.5
+    assert "stock_flow_fee_amount_out_of_range" in _kinds(spec)
+
+
+def test_explain_and_lint_say_posted_tables_have_no_fixed_count():
+    from misata.lint import lint_schema
+
+    plan = misata.explain(misata.from_dict_schema(BANK_MINI))
+    rows = {t["name"]: (t["rows"], t["rows_from"]) for t in plan.tables}
+    assert rows["fees"] == (None, "posted from sources")
+    assert rows["daily_balances"] == (None, "posted from sources")
+    assert rows["transactions"] == (2400, "row_count")
+    assert "posted from sources" in plan.summary()
+    notes = [f.message for f in lint_schema(misata.from_dict_schema(BANK_MINI))
+             if f.severity == "info" and "not used" in f.message]
+    assert len(notes) == 2

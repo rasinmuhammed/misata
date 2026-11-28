@@ -484,6 +484,19 @@
                 ],
                 "default": "crossing",
                 "description": "crossing: only a debit taking the balance from at or above the floor to below it; each: every eligible debit leaving it below."
+              },
+              "order": {
+                "enum": [
+                  "low_to_high",
+                  "high_to_low"
+                ],
+                "default": "low_to_high",
+                "description": "Order of debits sharing a timestamp: smallest first, or largest first (which maximises fees and has been litigated)."
+              },
+              "max_per_day": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "At most this many fees per entity per UTC day; debits beyond the cap post no fee."
               }
             }
           }

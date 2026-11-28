@@ -399,7 +399,7 @@ a customer's monthly statements, or stock moved by real shipment rows.
 | Field | Meaning |
 |---|---|
 | `sources` | Tables posting into the ledger. `in` posts to received, `out` to shipped, `signed` posts a positive amount as received and the absolute value of a negative one as shipped. `where` keeps only matching rows. |
-| `period_unit` | `day` (`YYYY-MM-DD`) or `month` (`YYYY-MM`), of each posting's UTC time. Required with `sources`. |
+| `period_unit` | `day` (`YYYY-MM-DD`) or `month` (`YYYY-MM`), of each posting's UTC time (a naive time is read as UTC, so a timezone-aware local time late in the day can land on the next day). Required with `sources`. |
 | `rows` | `span` (default): every period from an entity's first posting to its last; `active`: only periods with postings. |
 | `entity` | The entity table: `opening_column` is where its first row opens (zero without one), and `balance_column` is written with its last closing, or its opening when nothing posted. |
 | `allow_negative` | Allow balances below zero. Without it, a ledger the postings drive negative warns and its certificate fails `stock_flow_negative`. |
@@ -408,31 +408,42 @@ a customer's monthly statements, or stock moved by real shipment rows.
 
 The fee is not drawn at a rate. Every posting except the fees is replayed per
 entity in time order from its opening balance: within one timestamp credits
-first, then debits from the smallest to the largest, then in `sources` order,
-then by `trigger_id`. A debit from `trigger` matching `where`, on an entity
+first, then debits in the fee's `order`, then in `sources` order, then by
+`trigger_id`. `order: low_to_high` (the default) posts the smallest debit
+first; `high_to_low` posts the largest first, which maximises fees and has
+been litigated against banks, so it is there to reproduce such programmes. A debit from `trigger` matching `where`, on an entity
 matching `entity_where`, that takes the balance from at or above the floor
 (`floor`, or the entity's `floor_column`) to below it posts one fee row at the
 debit's own time, and the fee lowers the balance from there on. `charge:
 each` charges every eligible debit that leaves the balance below the floor.
+`max_per_day` caps the fees an entity is charged per UTC day; a debit beyond
+the cap posts no fee and leaves the balance where the debit put it.
 The fee table is one of the `sources` (direction `out`), so the end-of-day
 balance includes same-day fees. Its rows are exactly the fees: its declared
 row count is not used, and its other columns (an id, a fee type) are
-generated for that many rows. The pass runs once every source table is
-complete, so the fees are a function of the finished rows alone.
+generated for that many rows. The ledger table's declared row count is not
+used either: it has one row per entity and period. `misata explain` reports
+both tables as posted from sources, with no fixed count, and `misata lint`
+notes a declared count. The pass runs once every source table is complete, so
+the fees are a function of the finished rows alone.
 
 Refused before generation: a table or column the ledger names and the schema
 lacks (`stock_flow_source_unknown`), a ledger table with columns beyond its six
 (`stock_flow_extra_columns`), a balance column a formula or roll-up also writes
 (`stock_flow_balance_overwrites`), a posted table other tables point at
 (`stock_flow_posted_parent`), a fee `trigger_id` that is not unique
-(`stock_flow_fee_trigger_not_unique`), and a column the ledger reads or writes
+(`stock_flow_fee_trigger_not_unique`), a `min`, `max`, `choices` or declared
+`distribution` on a column the posting writes (the ledger's six columns, the
+entity balance, the fee's entity, time and reference;
+`stock_flow_posted_column_range`), a fee amount outside its amount column's
+`min`, `max` or `decimals` (`stock_flow_fee_amount_out_of_range`), and a column the ledger reads or writes
 that a later pass rewrites (`stock_flow_source_rewritten`). The certificate recomputes
 the row arithmetic, the chain (periods ordered as text), each row's flows from
 its sources (`stock_flow_sources`), each entity's first opening
 (`stock_flow_entity_opening`) and final balance (`stock_flow_entity_balance`),
 and the fees (`stock_flow_fee`: a fee on exactly the debits whose replayed
-balance calls for one, each at its trigger's entity and time, for the declared
-amount).
+balance calls for one, in the declared order and under the daily cap, each at
+its trigger's entity and time, for the declared amount).
 
 Measured on 60 accounts and 2,162 completed transactions: 1,224 daily balance
 rows, 17 fees, a maximum residual of `opening + credits - debits - closing`

@@ -30,7 +30,7 @@ import pandas as pd
 
 from misata.conditions import rows_matching
 from misata.exceptions import ConformanceWarning, warn
-from misata.schema import StockFlowIdentity, StockFlowSource
+from misata.schema import StockFlowFee, StockFlowIdentity, StockFlowSource
 
 #: The ledger's columns, in the order a posted ledger table holds them.
 LEDGER_FIELDS = ("sku_column", "period_column", "open_column", "received_column",
@@ -422,11 +422,13 @@ def _ranks(values: pd.Series) -> np.ndarray:
     return ranks
 
 
-def _replay_order(posts: pd.DataFrame, tie: np.ndarray, codes: np.ndarray) -> np.ndarray:
-    """Postings in replay order: entity, time, credits first then the smallest debits,
-    the order of ``sources``, then ``tie``."""
+def _replay_order(posts: pd.DataFrame, tie: np.ndarray, codes: np.ndarray,
+                  high_to_low: bool) -> np.ndarray:
+    """Postings in replay order: entity, time, credits first then debits (smallest
+    first, or largest first ``high_to_low``), the order of ``sources``, then ``tie``."""
     net = posts["credit"].to_numpy(np.int64) - posts["debit"].to_numpy(np.int64)
-    return np.lexsort((tie, posts["source"].to_numpy(np.int64), -net,
+    size = np.where(high_to_low & (net < 0), net, -net)
+    return np.lexsort((tie, posts["source"].to_numpy(np.int64), size, net < 0,
                        posts["at"].to_numpy(dtype="datetime64[ns]").astype(np.int64), codes))
 
 
@@ -443,29 +445,37 @@ def _chargeable(spec: StockFlowIdentity, keys: pd.Index, entity: pd.DataFrame | 
     return keys.isin(matched[spec.entity.key]).astype(bool)
 
 
-def _replay(order: np.ndarray, codes: np.ndarray, net: np.ndarray, triggers: np.ndarray,
-            entity_state: tuple[np.ndarray, np.ndarray, np.ndarray], fee_units: int,
-            each: bool) -> list[int]:
+def _replay(order: np.ndarray, postings: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray],
+            entity_state: tuple[np.ndarray, np.ndarray, np.ndarray], fee: StockFlowFee,
+            fee_units: int) -> list[int]:
     """The postings, by position, that a fee follows.
 
-    Walks the postings in replay order keeping each entity's running
-    balance; an eligible debit leaving it below the entity's floor (and, for
-    a crossing charge, starting at or above it) is charged, and the fee
-    lowers the balance before the next posting.
+    ``postings`` holds each posting's entity code, net units, UTC day and
+    whether it is an eligible trigger. Walks them in replay order keeping
+    each entity's running balance and the fees it was charged that day; an
+    eligible debit leaving the balance below the entity's floor (and, for a
+    crossing charge, starting at or above it) is charged while the day's
+    count is under ``max_per_day``, and the fee lowers the balance before
+    the next posting.
     """
+    codes, net, days, triggers = postings
     opening, floor, chargeable = entity_state
+    each, cap = fee.charge == "each", fee.max_per_day
     charged: list[int] = []
-    current, balance = -1, 0
+    current, day, balance, today = -1, None, 0, 0
     for i in order.tolist():
         entity = codes[i]
         if entity != current:
-            current, balance = entity, int(opening[entity])
+            current, day, balance = entity, None, int(opening[entity])
+        if days[i] != day:
+            day, today = days[i], 0
         before = balance
         balance += int(net[i])
         if (triggers[i] and chargeable[entity] and balance < floor[entity]
-                and (each or before >= floor[entity])):
+                and (each or before >= floor[entity]) and (cap is None or today < cap)):
             charged.append(i)
             balance -= fee_units
+            today += 1
     return charged
 
 
@@ -507,8 +517,9 @@ def post_fees(spec: StockFlowIdentity, sources: Mapping[str, pd.DataFrame],
                     .to_numpy(np.int64),
                     _chargeable(spec, keys, entity, declared))
     fee_units = int(amount_units([fee.amount], spec.decimals)[0])
-    charged = _replay(_replay_order(posts, tie, codes), codes, net, triggers, entity_state,
-                      fee_units, fee.charge == "each")
+    days = posts["at"].to_numpy(dtype="datetime64[D]").astype(np.int64)
+    order = _replay_order(posts, tie, codes, fee.order == "high_to_low")
+    charged = _replay(order, (codes, net, days, triggers), entity_state, fee, fee_units)
     source_rows = rows[charged]
     out = pd.DataFrame({
         "reference": table[fee.trigger_id].to_numpy()[source_rows],

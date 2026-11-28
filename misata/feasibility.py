@@ -1331,6 +1331,8 @@ def _check_stock_flow_sources(config: Any) -> list[Conflict]:
                        f"another table"))
         out += _stock_flow_balance_overwrites(config, spec)
         out += _stock_flow_trigger_not_unique(config, spec)
+        out += _stock_flow_posted_ranges(config, spec)
+        out += _stock_flow_fee_amount(config, spec)
         out += _stock_flow_posted_parents(config, spec)
         out += _stock_flow_rewritten(config, spec)
     return out
@@ -1384,6 +1386,78 @@ def _stock_flow_trigger_not_unique(config: Any, spec: Any) -> list[Conflict]:
                     f"two {fee.trigger} rows could share one, so the reference would not "
                     f"say which debit it was"),
         remedy=f"declare {fee.trigger}.{fee.trigger_id} unique or the primary key")]
+
+
+#: Column parameters that declare which values a column may hold. A date
+#: window (``start``, ``end``) is not among them: every parser fills one on
+#: each date column, so it says nothing the declaration chose.
+_RANGE_PARAMS = ("min", "max", "choices")
+
+
+def _declared_range(column: Any) -> list[str]:
+    """The value-range parameters ``column`` declares, as ``name=value`` text."""
+    params = getattr(column, "distribution_params", None) or {}
+    out = [f"{name}={params[name]}" for name in _RANGE_PARAMS if name in params]
+    if "distribution" in params and not params.get("_distribution_is_default"):
+        out.append(f"distribution={params['distribution']}")
+    return out
+
+
+def _stock_flow_posted_ranges(config: Any, spec: Any) -> list[Conflict]:
+    """Columns the posting writes that also declare the values they may hold.
+
+    The ledger, the entity balance and the fee's entity, time and reference
+    take their values from the postings, so a declared range or distribution
+    would be silently replaced. The fee amount is checked against its range
+    by :func:`_stock_flow_fee_amount` instead.
+    """
+    from misata.stockflow import written_columns
+
+    amount = spec.fee_source.amount_column if spec.fee_source is not None else None
+    fee_table = spec.fee.table if spec.fee is not None else None
+    out = []
+    for table, name, role in written_columns(spec):
+        if (table, name) == (fee_table, amount):
+            continue
+        declared = _declared_range(_columns_of(config, table).get(name))
+        if declared:
+            out.append(Conflict(
+                kind="stock_flow_posted_column_range", where=f"{table}.{name}",
+                declarations=[f"stock_flows {spec.table} {role} = {table}.{name}",
+                              f"{table}.{name} {', '.join(declared)}"],
+                arithmetic=(f"the ledger on {spec.table} writes {table}.{name} from its "
+                            f"postings, so the declared {', '.join(declared)} would not hold "
+                            f"and would be replaced without notice"),
+                remedy=f"remove {', '.join(p.split('=')[0] for p in declared)} from "
+                       f"{table}.{name}; the postings decide its values"))
+    return out
+
+
+def _stock_flow_fee_amount(config: Any, spec: Any) -> list[Conflict]:
+    """A declared fee the fee table's amount column cannot hold."""
+    fee, posting = spec.fee, spec.fee_source
+    if fee is None or posting is None:
+        return []
+    column = _columns_of(config, fee.table).get(posting.amount_column)
+    params = getattr(column, "distribution_params", None) or {}
+    problems = []
+    if params.get("min") is not None and fee.amount < float(params["min"]):
+        problems.append(f"below its min {params['min']}")
+    if params.get("max") is not None and fee.amount > float(params["max"]):
+        problems.append(f"above its max {params['max']}")
+    decimals = params.get("decimals")
+    if decimals is not None and round(fee.amount, int(decimals)) != fee.amount:
+        problems.append(f"finer than its {int(decimals)} decimal(s)")
+    if not problems:
+        return []
+    where = f"{fee.table}.{posting.amount_column}"
+    return [Conflict(
+        kind="stock_flow_fee_amount_out_of_range", where=where,
+        declarations=[f"stock_flows {spec.table} fee.amount = {fee.amount:g}",
+                      f"{where} " + ", ".join(f"{k}={params[k]}" for k in ("min", "max", "decimals")
+                                              if k in params)],
+        arithmetic=f"every fee posts {fee.amount:g}, which is {' and '.join(problems)}",
+        remedy=f"widen {where} to hold {fee.amount:g}, or declare a fee it can hold")]
 
 
 def _stock_flow_posted_parents(config: Any, spec: Any) -> list[Conflict]:

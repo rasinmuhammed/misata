@@ -137,6 +137,15 @@ bug worth reporting.
 - **A stock flow's movements scale with its opening level.** With `opening`
   declared, a SKU that opens at 0 receives and ships a unit or two per period;
   the ledger still chains exactly.
+- **A posted ledger's periods and a fee's days are UTC days.** Each posting
+  is placed in its day or month, and counted against a fee's `max_per_day`, by
+  its UTC time; a naive timestamp is read as UTC. A timezone-aware local time
+  late in the evening can land on the next UTC day, so its daily balance and
+  fee cap are the next day's.
+- **A posted ledger's tables have as many rows as the postings call for.** The
+  ledger's declared row count and the fee table's are not used; `misata
+  explain` reports them as posted from sources and `misata lint` notes a
+  declared count.
 
 ## Sentences
 

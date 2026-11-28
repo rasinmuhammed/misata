@@ -57,7 +57,7 @@ class Explanation:
 
     @property
     def total_rows(self) -> int:
-        return sum(int(t["rows"]) for t in self.tables)
+        return sum(int(t["rows"]) for t in self.tables if t["rows"] is not None)
 
     @property
     def estimated_bytes(self) -> int:
@@ -96,7 +96,8 @@ class Explanation:
                   f"about {_megabytes(self.estimated_bytes)} in memory, seed {self.seed}")]
         for t in self.tables:
             note = f"  ({t['rows_from']})" if t["rows_from"] != "row_count" else ""
-            lines.append(f"  {t['name']:<24} {t['rows']:>10,} rows  {t['columns']:>3} cols{note}")
+            rows = "?" if t["rows"] is None else f"{t['rows']:,}"
+            lines.append(f"  {t['name']:<24} {rows:>10} rows  {t['columns']:>3} cols{note}")
         if self.declarations:
             lines.append("Declarations:")
             for d in self.declarations:
@@ -198,17 +199,31 @@ def _writers(schema: SchemaConfig) -> dict[str, list[str]]:
 
 
 def _tables(schema: SchemaConfig, planned: dict[str, int]) -> list[dict[str, Any]]:
+    """Each table's planned rows and where they come from.
+
+    A table a posted ledger writes (the ledger and its fee table) has as many
+    rows as its postings call for, which no count fixes before generation, so
+    its ``rows`` is None and its estimated size zero.
+    """
+    from misata.stockflow import posted_tables
+
+    posted = {name for flow in schema.stock_flows for name in posted_tables(flow)}
     out = []
     for table in schema.tables:
         columns = schema.get_columns(table.name) or []
-        rows = planned.get(table.name, int(table.row_count or 0))
         per_row = sum(_BYTES_PER_VALUE.get(str(c.type), _DEFAULT_BYTES) for c in columns)
+        if table.name in posted:
+            rows, source = None, "posted from sources"
+        elif table.name in planned:
+            rows, source = planned[table.name], "outcome curve plan"
+        else:
+            rows, source = int(table.row_count or 0), "row_count"
         out.append({
             "name": table.name,
             "rows": rows,
-            "rows_from": "outcome curve plan" if table.name in planned else "row_count",
+            "rows_from": source,
             "columns": len(columns),
-            "estimated_bytes": rows * per_row,
+            "estimated_bytes": (rows or 0) * per_row,
         })
     return out
 
