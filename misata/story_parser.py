@@ -19,7 +19,7 @@ from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relations
 from misata.exceptions import MisataInterpretationWarning, warn
 from misata.interpretation import Claim, ClaimStatus, Default, Interpretation
 from misata.story_attributes import apply_bindings, bind_attributes
-from misata.story_defaults import collect_defaults
+from misata.story_defaults import cascade_clause, collect_defaults
 from misata.story_claims import (
     NUMBER_TOKEN,
     UNRECOGNISED_REASON,
@@ -352,6 +352,9 @@ class StoryParser:
         # Every claim the most recent parse() read, with what became of it.
         self._story = ""
         self._ledger = ClaimLedger()
+        # Spans of rates stated for a value the schema derives from a parent's
+        # flag, with the derivation that carries them.
+        self._cascaded_rates: dict[Span, str] = {}
         # Claims behind the outcome curve the domain builder asked for; they
         # enter the ledger once the curve is known to be on the schema.
         self._curve_claims: List[Claim] = []
@@ -1098,10 +1101,20 @@ class StoryParser:
                 if col is None:
                     continue
                 if cand in column_overrides:
+                    value = column_overrides[cand]
                     choices = (col.distribution_params or {}).get("choices") or []
-                    if column_overrides[cand] not in choices:
+                    if value not in choices and self._cascade_event(schema, table.name, cand, value) is None:
                         continue
                 return table.name, cand
+        return None
+
+    @staticmethod
+    def _cascade_event(schema: SchemaConfig, table: str, column: str, value: Any) -> ScenarioEvent | None:
+        """The event that sets ``table.column`` to ``value`` for the children of flagged parent rows."""
+        for event in schema.events or []:
+            if (event.modifier_type == "set" and event.modifier_value is True
+                    and (event.propagate_to or {}).get(table, {}).get(column) == value):
+                return event
         return None
 
     def _rate_curve_for_noun(
@@ -1150,13 +1163,25 @@ class StoryParser:
         # (the actual category string, e.g. "cancelled") or enforcement
         # would overwrite every real category with a bare True/False.
         true_value = spec.get("column_true_values", {}).get(target_col, spec["true_value"])
+        # A value the schema derives from a parent's flag is stated through
+        # that flag: the rate lands on the parent's column and the value
+        # follows it.
+        cascade = self._cascade_event(schema, target_table, target_col, true_value)
+        derivation = None
+        if cascade is not None:
+            derivation = f"{target_table} {true_value} when {cascade_clause(cascade)}"
+            target_table, target_col, true_value = cascade.table, cascade.column, True
         time_column = self._resolve_rate_time_column(schema, target_table)
-        return [
+        curves = [
             (RateCurve(table=target_table, column=target_col, time_column=time_column,
                        true_value=true_value, interpolate=interpolate, description=description,
                        rate_points=rate_points), span)
             for interpolate, description, rate_points, span in readings
         ]
+        if derivation is not None:
+            for _, span in curves:
+                self._cascaded_rates[span] = derivation
+        return curves
 
     def _rate_range_points(self, noun: str, noun_alt: str, story_lower: str,
                            period_str: Callable[[int], str]) -> _RatePoints:
@@ -1267,8 +1292,32 @@ class StoryParser:
             category = None if self._is_boolean(schema, curve) else curve.true_value
             groups.setdefault((curve.table, curve.column, category), []).append((curve, span))
         for members in groups.values():
+            members = self._defer_to_stated(story, schema, members, resolution)
             self._resolve_rate_group(story, schema, members, resolution)
         return resolution
+
+    def _defer_to_stated(self, story: str, schema: SchemaConfig,
+                         members: list[tuple[RateCurve, Span]], resolution: _RateResolution,
+                         ) -> list[tuple[RateCurve, Span]]:
+        """A rate stated for a derived value yields to the rate of the column that derives it.
+
+        "12% churn and 15% cancellations" cannot both hold when cancellations
+        follow churn: the derived statement is refused, naming the stated rate
+        it conflicts with. Equal rates are one declaration.
+        """
+        derived = [m for m in members if m[1] in self._cascaded_rates]
+        direct = [m for m in members if m[1] not in self._cascaded_rates]
+        if not derived or not direct:
+            return members
+        stated = {self._rate_value(schema, curve) for curve, _ in direct}
+        for curve, span in derived:
+            if self._rate_value(schema, curve) in stated:
+                continue
+            resolution.claims.append(self._rate_claim(
+                story, span, curve, "not_honored",
+                reason=f"{self._cascaded_rates[span]}, which the sentence's "
+                       f"{story[direct[0][1][0]:direct[0][1][1]]!r} determines it"))
+        return direct + [m for m in derived if self._rate_value(schema, m[0]) in stated]
 
     def _resolve_rate_group(self, story: str, schema: SchemaConfig,
                             members: list[tuple[RateCurve, Span]], resolution: _RateResolution) -> None:
@@ -1300,9 +1349,13 @@ class StoryParser:
             resolution.curves.append(first)
             declaration = f"{first.table}.{first.column} rate_curve " + ", ".join(
                 f"{p['period']}={p['rate']:g}" for p in first.rate_points or [])
+        stated_directly = any(span not in self._cascaded_rates for _, span in members)
         for curve, span in members:
+            how = declaration
+            if not stated_directly:
+                how = f"{declaration}; {self._cascaded_rates[span]}"
             resolution.claims.append(self._rate_claim(story, span, curve, "honored",
-                                                      declaration=declaration))
+                                                      declaration=how))
 
     def _inside_larger_figure(self, story: str, position: int) -> bool:
         """Whether the figure read at ``position`` is the tail of a larger one ("1,500%")."""
@@ -1397,6 +1450,7 @@ class StoryParser:
         from misata.spec_prompt import looks_like_spec, parse_spec
         self._story = story
         self._ledger = ClaimLedger()
+        self._cascaded_rates = {}
         self._curve_claims = []
         self._defaults: tuple[Default, ...] = ()
         if looks_like_spec(story):
@@ -2182,12 +2236,10 @@ class StoryParser:
                     name="status",
                     type="categorical",
                     distribution_params={
-                        # "cancelled" is never drawn: the churn cascade below sets
-                        # it on exactly the subscriptions of churned users. It
-                        # stays a choice so a stated cancellation rate can bind
-                        # to the column.
-                        "choices": ["active", "cancelled", "paused", "trialing"],
-                        "probabilities": [0.83, 0.0, 0.10, 0.07],
+                        # "cancelled" is not drawn: the churn cascade below sets it
+                        # on exactly the subscriptions of churned users.
+                        "choices": ["active", "paused", "trialing"],
+                        "probabilities": [0.83, 0.10, 0.07],
                     },
                 ),
                 Column(

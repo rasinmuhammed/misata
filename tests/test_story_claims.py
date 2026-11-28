@@ -366,12 +366,14 @@ def test_a_flat_rate_on_any_boolean_column_is_exact_incidence():
     assert rate.declaration == "transactions.is_fraud exact_incidence rate=0.02"
 
 
-def test_a_flat_rate_on_a_categorical_column_stays_a_rate_curve():
+def test_a_flat_cancellation_rate_is_exact_churn():
     p, schema, _ = _parse("A SaaS company with 500 users and a 10% cancellation rate")
-    [curve] = [rc for rc in schema.rate_curves if rc.column == "status"]
-    assert curve.true_value == "cancelled" and curve.rate_points == [{"period": "all", "rate": 0.1}]
+    churned = next(c for c in schema.get_columns("users") if c.name == "churned")
+    assert churned.distribution_params["exact_incidence"] == {"mode": "exact", "rate": 0.1}
+    assert not [rc for rc in schema.rate_curves if rc.column == "status"]
     [rate] = [c for c in p.interpretation().claims if c.kind == "rate"]
-    assert rate.status == "honored" and rate.declaration == "subscriptions.status rate_curve all=0.1"
+    assert rate.status == "honored"
+    assert rate.declaration == "users.churned exact_incidence rate=0.1; subscriptions cancelled when the user churned"
 
 
 @pytest.mark.parametrize("phrase", ["20% monthly churn", "20% churn per month", "churn of 5% a week",
@@ -585,13 +587,12 @@ def test_the_noun_a_label_modifies_settles_which_column_it_sets():
     assert len(_column(schema, "instructors", "expertise").distribution_params["choices"]) > 1
 
 
-def test_a_label_on_a_column_a_rate_declares_is_not_bound():
+def test_a_label_on_a_column_the_cancellation_rate_does_not_declare_is_bound():
     sentence = "A SaaS company with 500 users, active subscriptions and a 10% cancellation rate"
     p, schema, _ = _parse(sentence)
     [c] = _attribute_claims(p)
-    assert (c.text, c.status) == ("active", "not_honored")
-    assert "10% cancellation" in c.reason
-    assert len(_column(schema, "subscriptions", "status").distribution_params["choices"]) == 4
+    assert (c.text, c.status) == ("active", "honored")
+    assert _column(schema, "subscriptions", "status").distribution_params["choices"] == ["active"]
 
 
 def test_a_label_inside_another_claim_is_not_recorded_again():
@@ -772,3 +773,41 @@ def test_churn_status_is_deterministic():
     a = misata.generate("SaaS startup with 500 users and 12% churn", seed=3)
     b = misata.generate("SaaS startup with 500 users and 12% churn", seed=3)
     assert misata.fingerprint(a)["__all__"] == misata.fingerprint(b)["__all__"]
+
+
+@pytest.mark.parametrize("seed", [42, 7])
+@pytest.mark.parametrize("sentence,share", [
+    ("A SaaS company with 500 users and 15% cancellation rate", 0.15),
+    ("A SaaS company with 500 users, 12% churn and 12% cancellation rate", 0.12),
+])
+def test_a_cancellation_rate_is_the_churn_rate(sentence, share, seed):
+    import misata
+
+    t = misata.generate(sentence, seed=seed)
+    merged = t["subscriptions"].merge(t["users"][["user_id", "churned"]], on="user_id")
+    assert ((merged["status"] == "cancelled") == merged["churned"].astype(bool)).all()
+    assert t["users"]["churned"].sum() == round(500 * share)
+
+
+def test_a_cancellation_rate_equal_to_the_churn_rate_is_honoured():
+    p = StoryParser()
+    p.parse("A SaaS company with 500 users, 12% churn and 12% cancellation rate")
+    rates = [c for c in p.interpretation().claims if c.kind == "rate"]
+    assert [c.status for c in rates] == ["honored", "honored"]
+    assert {c.declaration for c in rates} == {"users.churned exact_incidence rate=0.12"}
+
+
+def test_a_cancellation_rate_that_disagrees_with_churn_is_refused():
+    p = StoryParser()
+    p.parse("A SaaS company with 500 users, 12% churn and 15% cancellation rate")
+    by_text = {c.text: c for c in p.interpretation().claims if c.kind == "rate"}
+    assert by_text["12% churn"].status == "honored"
+    refused = by_text["15% cancellation"]
+    assert refused.status == "not_honored" and "12% churn" in refused.reason
+
+
+def test_the_churn_rule_is_listed_when_a_label_claims_the_status_column():
+    p = StoryParser()
+    p.parse("A SaaS company with 500 users, active subscriptions and a 10% cancellation rate")
+    [rule] = [d.value for d in p.interpretation().defaults if (d.table, d.column) == ("subscriptions", "status")]
+    assert rule.startswith("cancelled exactly when the user churned")

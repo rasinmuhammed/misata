@@ -13,8 +13,9 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from misata.composer import singularize
 from misata.interpretation import Claim, Default
-from misata.schema import Column, SchemaConfig
+from misata.schema import Column, ScenarioEvent, SchemaConfig
 
 Target = tuple[str, str]
 
@@ -155,6 +156,7 @@ def collect_defaults(schema: SchemaConfig, claims: Iterable[Claim]) -> tuple[Def
     """
     claims = list(claims)
     derived = derived_columns(schema)
+    cascaded = cascade_rules(schema)
     realism = schema.realism
     domain = schema.domain or getattr(realism, "domain_hint", None)
     locale = getattr(realism, "locale", None)
@@ -166,6 +168,8 @@ def collect_defaults(schema: SchemaConfig, claims: Iterable[Claim]) -> tuple[Def
             defaults.append(Default(table.name, None, f"rows = {table.row_count}"))
         for col in schema.get_columns(table.name):
             if (table.name, col.name) in claimed:
+                if (table.name, col.name) in cascaded:
+                    defaults.append(Default(table.name, col.name, cascaded[(table.name, col.name)]))
                 continue
             value = describe_default(col, domain, locale, derived.get((table.name, col.name)))
             if value is not None:
@@ -286,26 +290,31 @@ def _without(params: dict[str, Any], value: Any) -> dict[str, Any]:
     return trimmed
 
 
-def _cascades(schema: SchemaConfig, derived: dict[Target, str]) -> None:
-    """A column a boolean event sets on child rows holds that value exactly for the flagged parents.
+def cascade_clause(event: ScenarioEvent) -> str:
+    """The flag a cascading event reads, as ``the user churned``."""
+    return f"the {singularize(event.table)} {event.column}"
 
-    The cascade overwrites the column for children of flagged parents, so
-    the description lists the draw every other row takes.
+
+def cascade_rules(schema: SchemaConfig) -> dict[Target, str]:
+    """How each column an event sets on child rows is filled.
+
+    The value holds exactly for the children of flagged parents; the
+    description lists the draw every other row takes.
     """
+    derived: dict[Target, str] = {}
     for event in schema.events or []:
-        flag = f"{event.column}==True"
-        if not event.propagate_to or event.condition.replace(" ", "") != flag:
+        if event.modifier_type != "set" or event.modifier_value is not True:
             continue
-        owner = event.table.removesuffix("s")
-        for child, overrides in event.propagate_to.items():
+        for child, overrides in (event.propagate_to or {}).items():
             cols = {c.name: c for c in schema.get_columns(child)}
             for name, value in overrides.items():
                 col = cols.get(name)
                 params = (col.distribution_params or {}) if col is not None else {}
-                rule = f"{value} exactly when the {owner} {event.column}"
+                rule = f"{value} exactly when {cascade_clause(event)}"
                 if params.get("choices"):
                     rule += f"; otherwise {_describe_choices(_without(params, value))}"
                 derived[(child, name)] = rule
+    return derived
 
 
 def derived_columns(schema: SchemaConfig) -> dict[Target, str]:
@@ -327,5 +336,5 @@ def derived_columns(schema: SchemaConfig) -> dict[Target, str]:
         _amount_from_price(schema, table.name, derived)
         _route_geo(schema, table.name, base, derived)
     _rollups(schema, derived)
-    _cascades(schema, derived)
+    derived.update(cascade_rules(schema))
     return derived

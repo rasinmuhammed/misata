@@ -47,8 +47,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - A SaaS sentence's subscriptions are `cancelled` exactly when their user
   churned: `subscriptions.status` no longer draws "cancelled" on its own (the
   rest is active 83% / paused 10% / trialing 7%), and the churn cascade runs
-  whether or not a churn rate was stated. Affected: SaaS-template sentences
-  (status values and the cancelled share change); the golden case
+  whether or not a churn rate was stated. A SaaS "cancellation rate" is now
+  the churn rate: "15% cancellation rate" declares `users.churned` exact at 15%
+  (cancelled subscriptions follow their user) instead of a rate curve on
+  `subscriptions.status`, which cancelled other users' subscriptions as well;
+  stated together with a different churn rate it is reported as not honoured.
+  Affected: SaaS-template sentences (status values, the cancelled share and
+  the churn count under a cancellation rate change); the golden case
   `story_saas_seed3` changed and its fingerprints are updated in the same commit.
 - Flat rates are exact over the whole table. A rate curve whose only anchor is
   `period: all`, and an `exact_incidence` column with `mode: exact`, now yield
