@@ -261,18 +261,30 @@ def placeholder_problems(rule: Rule) -> List[str]:
     A placeholder names a declared role, a declared ``$param`` or
     ``applies_when`` (outside ``applies_when`` itself); the qualified form
     ``{a.b}`` names a table role ``a`` and a column role ``b`` of that table.
+    A table placeholder renders as the table aliased to its role, so it cannot
+    itself qualify a column (``{a}.x``).
     A role cannot be called ``applies_when``, which would make the placeholder
     ambiguous.
     """
     problems = [f"role name {APPLIES_WHEN!r} is reserved" for name in rule.roles
                 if name == APPLIES_WHEN]
     for field in SQL_FIELDS:
-        sql = getattr(rule, field)
-        for match in PLACEHOLDER.finditer(sql or ""):
+        sql = getattr(rule, field) or ""
+        for match in PLACEHOLDER.finditer(sql):
             problem = _placeholder_problem(rule, field, match.group(1), match.group(2))
+            if problem is None and _qualifies_table(rule, match, sql):
+                problem = (f"{field}: placeholder {match.group(0)} declares a table under its "
+                           f"role name; refer to its columns as {{{match.group(1)}.<column role>}}")
             if problem is not None:
                 problems.append(problem)
     return problems
+
+
+def _qualifies_table(rule: Rule, match: re.Match[str], sql: str) -> bool:
+    """Whether a bare table placeholder is used as a qualifier, as in ``{t}.col``."""
+    spec = rule.roles.get(match.group(1))
+    return (match.group(2) is None and spec is not None and spec.kind == "table"
+            and sql.startswith(".", match.end()))
 
 
 def reference_problems(rule: Rule) -> List[str]:

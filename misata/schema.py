@@ -1777,22 +1777,16 @@ class Process(BaseModel):
 class JoinBinding(BaseModel):
     """The column pairs that join two tables bound to a rule's join role.
 
-    Each pair is ``(from column, to column)``: a column of the table bound to
-    the role's ``from`` table role and the matching column of the table bound
-    to its ``to`` table role. Several pairs join on a composite key.
+    Each pair in ``keys`` is ``(from column, to column)``: a column of the
+    table bound to the role's ``from`` table role and the matching column of
+    the table bound to its ``to`` table role. Several pairs join on a
+    composite key. The field is not called ``on`` because YAML 1.1 parsers
+    read a bare ``on`` key as the boolean true.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    on: List[Tuple[str, str]] = Field(min_length=1)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _yaml_on_key(cls, data: Any) -> Any:
-        """Accept ``on:`` written in YAML, which YAML 1.1 loaders read as the key ``True``."""
-        if isinstance(data, dict) and True in data and "on" not in data:
-            data = {("on" if key is True else key): value for key, value in data.items()}
-        return data
+    keys: List[Tuple[str, str]] = Field(min_length=1)
 
 
 class RuleBinding(BaseModel):

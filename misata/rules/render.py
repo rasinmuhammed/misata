@@ -6,11 +6,19 @@ one pass, with every bound name quoted by ``quote_ident`` and every parameter
 value either a ``quote_literal`` string, a finite number or a whitelisted
 interval. Nothing a binding supplies reaches the SQL as raw text, so a hostile
 table name or parameter cannot change what a query does.
+
+A table placeholder declares its table under the role's name
+(``"employees" AS "manager"``; the alias is left out when the two agree), and
+qualified and join placeholders refer to tables through those aliases. Two
+roles bound to one table, such as an employee and their manager, therefore
+render as an unambiguous self-join.
 """
 
 from __future__ import annotations
 
 import math
+import numbers
+import operator
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -56,13 +64,25 @@ class RenderedRule:
 
 
 def _number(value: Any) -> str:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    """A finite number as a SQL literal; negative values are parenthesised.
+
+    Integers of any type (``operator.index``) keep their exact value and other
+    reals go through ``float``. A leading minus sign written straight after a
+    ``-`` in the rule's SQL would open a ``--`` comment, so a negative literal,
+    ``-0.0`` included, is always rendered as ``(-n)``.
+    """
+    if isinstance(value, bool):
         raise ValueError(f"{value!r} is not a number")
-    if isinstance(value, int):
-        return repr(int(value))
-    if not math.isfinite(value):
-        raise ValueError(f"{value!r} is not a finite number")
-    return repr(float(value))
+    try:
+        text = repr(operator.index(value))
+    except TypeError:
+        if not isinstance(value, numbers.Real):
+            raise ValueError(f"{value!r} is not a number") from None
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError(f"{value!r} is not a finite number") from None
+        text = repr(number)
+    return f"({text})" if text.startswith("-") else text
 
 
 def _string(value: Any) -> str:
@@ -142,17 +162,27 @@ def _check_binding(rule: Rule, binding: RuleBinding) -> None:
                             f"got {got}")
 
 
-def _join_sql(rule: Rule, role: str, join: JoinBinding, from_table: str,
-              to_table: str) -> str:
-    left_table, right_table = _ident(rule, role, from_table), _ident(rule, role, to_table)
-    return " AND ".join(f"{left_table}.{_ident(rule, role, left)} = "
-                        f"{right_table}.{_ident(rule, role, right)}"
-                        for left, right in join.on)
+def _join_sql(rule: Rule, role: str, join: JoinBinding) -> str:
+    spec = rule.roles[role]
+    left_alias, right_alias = quote_ident(str(spec.from_)), quote_ident(str(spec.to))
+    return " AND ".join(f"{left_alias}.{_ident(rule, role, left)} = "
+                        f"{right_alias}.{_ident(rule, role, right)}"
+                        for left, right in join.keys)
+
+
+def _table_sql(rule: Rule, role: str, table: str) -> str:
+    """The bound table, aliased to the role name unless the two already agree."""
+    quoted = _ident(rule, role, table)
+    return quoted if table == role else f"{quoted} AS {quote_ident(role)}"
 
 
 def _bind_roles(rule: Rule, binding: RuleBinding
                 ) -> Tuple[Dict[str, str], Dict[str, str], List[Tuple[str, str]]]:
-    """Each role's SQL, each table role's bound table, and every bound ``(table, column)``."""
+    """Each role's SQL, each table role's bound table, and every bound ``(table, column)``.
+
+    A table role renders as its table aliased to the role; a column role as
+    the bare column; a join role as equalities between the two aliases.
+    """
     names = {role: value for role, value in binding.roles.items() if isinstance(value, str)}
     tables = {role: names[role] for role, spec in rule.roles.items() if spec.kind == "table"}
     sql: Dict[str, str] = {}
@@ -161,13 +191,14 @@ def _bind_roles(rule: Rule, binding: RuleBinding
         value = binding.roles[role]
         if isinstance(value, JoinBinding):
             from_table, to_table = tables[str(spec.from_)], tables[str(spec.to)]
-            sql[role] = _join_sql(rule, role, value, from_table, to_table)
-            for left, right in value.on:
+            sql[role] = _join_sql(rule, role, value)
+            for left, right in value.keys:
                 columns += [(from_table, left), (to_table, right)]
+        elif spec.kind == "table":
+            sql[role] = _table_sql(rule, role, value)
         else:
             sql[role] = _ident(rule, role, value)
-            if spec.kind == "column":
-                columns.append((tables[str(spec.table)], value))
+            columns.append((tables[str(spec.table)], value))
     return sql, tables, columns
 
 
@@ -191,7 +222,7 @@ def render(rule: Rule, binding: RuleBinding) -> RenderedRule:
         def resolve(match: re.Match[str]) -> str:
             name, column = match.group(1), match.group(2)
             if column is not None:
-                return f"{roles[name]}.{roles[column]}"
+                return f"{quote_ident(name)}.{roles[column]}"
             if name.startswith("$"):
                 return params[name[1:]]
             return applies_when if name == APPLIES_WHEN else roles[name]

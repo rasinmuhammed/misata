@@ -48,7 +48,7 @@
 - **Identifiers and values that try to escape SQL** (a table named `x"; DROP TABLE y; --`, a column with `}` or a quote, a string param `O'Brien`, a window `"1 day; DROP"`): rendered as quoted identifiers or literals, or refused with `RuleError` before any SQL runs. Test `test_hostile_identifiers_render_quoted` and `test_window_param_rejects_text` in Task 2.
 - **Vacuous passes**: a rule bound to a table with zero rows, to a column the data lacks, or whose `applies_when` selects nothing is `not_exercised`, never `passed`; it is left out of `invariants` and the verdict, and `--require-exercised` turns it into FAILED. Tests `test_zero_row_table_is_not_exercised` (Task 5) and `test_missing_column_is_not_exercised_with_reason` (Task 9).
 - **Rule versions drifting from fixtures and bindings**: a binding pinned to `version: 1` against a pack at `version: 2` is refused by name; every negative fixture's violation count is pinned per `id@version` in the test file, so editing a rule without its fixture (or the reverse) fails. Tests `test_binding_version_mismatch_is_refused` (Task 6) and `test_negative_counts_are_pinned` (Task 3).
-- **Joins that cannot be resolved**: a join role with no `on`, between two tables with no relationship or with two relationships, is refused with both table names, never guessed. Test `test_ambiguous_join_is_refused` in Task 7.
+- **Joins that cannot be resolved**: a join role with no `keys`, between two tables with no relationship or with two relationships, is refused with both table names, never guessed. Test `test_ambiguous_join_is_refused` in Task 7.
 - **Determinism of derived tables across batches**: fees, end-of-day balances and window labels give the same fingerprint with `batch_size=997` and `batch_size=10_000`, and in `generate_stream`. Tests `test_sourced_ledger_is_batch_size_invariant` (Task 15) and `test_fintech_template_is_batch_size_invariant` (Task 19).
 
 ---
@@ -200,7 +200,7 @@ git commit -m "Add the rule pack model and loader"
 **Interfaces:**
 - Consumes: `Rule`, `RoleSpec`, `ParamSpec`, `RuleError` (Task 1); `misata.sqlutil.quote_ident`, `quote_literal`.
 - Produces:
-  - `class JoinBinding(BaseModel)`: `on: List[Tuple[str, str]] = Field(min_length=1)` (pairs of `from` column, `to` column).
+  - `class JoinBinding(BaseModel)`: `keys: List[Tuple[str, str]] = Field(min_length=1)` (pairs of `from` column, `to` column; `keys`, not `on`, which YAML 1.1 reads as `true`).
   - `class RuleBinding(BaseModel)`: `rule: str`, `version: Optional[int] = None`, `roles: Dict[str, Union[str, JoinBinding]] = {}`, `params: Dict[str, Any] = {}`, `source: Literal["declared", "template", "implied"] = "declared"`.
   - `PLACEHOLDER = re.compile(r"\{(\$?[a-z_][a-z0-9_]*)(?:\.([a-z_][a-z0-9_]*))?\}")`.
   - `placeholder_problems(rule: Rule) -> List[str]`: every placeholder in `violations`, `exercised`, `examples`, `applies_when` names a declared role, a `$param`, or `applies_when` (not inside `applies_when` itself); a `{a.b}` form needs `a` a table role and `b` a column role of `a`. `RulePack` validation (Task 1) calls it.
@@ -211,12 +211,12 @@ Rendering, which the tests pin:
 
 | Placeholder | Renders as |
 |---|---|
-| `{t}` table role | `quote_ident(bound table)` |
+| `{t}` table role | `quote_ident(bound table)`, followed by `AS quote_ident(role)` when the role name differs from the table |
 | `{c}` column role | `quote_ident(bound column)` |
-| `{t.c}` | `quote_ident(table) + "." + quote_ident(column)` |
-| `{j}` join role | `" AND ".join(f"{qi(from_table)}.{qi(a)} = {qi(to_table)}.{qi(b)}")` over `on` |
+| `{t.c}` | `quote_ident(t) + "." + quote_ident(column)`: qualified by the role alias |
+| `{j}` join role | `" AND ".join(f"{qi(from_role)}.{qi(a)} = {qi(to_role)}.{qi(b)}")` over `keys` |
 | `{$p}` string / string_list | `quote_literal(v)` / comma-joined `quote_literal`s; empty list refused |
-| `{$p}` number | `int` or `float` only (not bool, not NaN or inf), rendered with `repr` |
+| `{$p}` number | an integer (`operator.index`) or a finite real (`float`), not bool, rendered with `repr`; negative values (and `-0.0`) in parentheses |
 | `{$p}` window | number → as number; string matching `^(\d+)(m\|h\|d)$` → `INTERVAL <n> MINUTE\|HOUR\|DAY`; anything else refused |
 | `{applies_when}` | the rendered `applies_when`, or `TRUE` |
 
@@ -253,7 +253,7 @@ def test_window_param_rejects_text():
 def test_join_roles_render_qualified():
     sql = render(JOIN_RULE, RuleBinding(rule="demo.within", roles={
         "claims": "claims", "policies": "policies", "filed": "filed_at", "start": "start_date",
-        "policy": {"on": [["policy_id", "policy_id"]]}})).violations_sql
+        "policy": {"keys": [["policy_id", "policy_id"]]}})).violations_sql
     assert '"claims"."policy_id" = "policies"."policy_id"' in sql
 
 def test_unbound_role_and_version_mismatch_are_named(): ...  # RuleError matching "claimed" / "version 2"
@@ -469,7 +469,7 @@ Tests in this task bind `insurance.paid_le_claimed` through the `support_packs` 
 - Produces:
   - `SchemaConfig.rules: List[RuleBinding] = Field(default_factory=list)`.
   - Dict form `rules` / `__rules__`; YAML `rules:`; dumped by `save_yaml_schema` with `source` omitted when `declared`.
-  - JSON Schema `rule_binding`: `{rule: string (pattern as Task 1), version: integer >= 1, roles: {string: string | {on: [[string, string], ...]}}, params: object, source: enum [declared, template]}`, `required: [rule]`, `additionalProperties: false`.
+  - JSON Schema `rule_binding`: `{rule: string (pattern as Task 1), version: integer >= 1, roles: {string: string | {keys: [[string, string], ...]}}, params: object, source: enum [declared, template]}`, `required: [rule]`, `additionalProperties: false`.
   - `Declaration("rules", "Named domain rules, held by construction and certified by name.", "_check_rule_bindings", "domain_rule_violation", linear=False)`.
   - `_check_rule_bindings(config: Any) -> List[Conflict]`, kinds: `rule_unknown`, `rule_version_mismatch`, `rule_role_unbound` (a role missing, or bound to a table or column the schema lacks), `rule_param_invalid`; a column named in `requires_formula` without a `formula` is `rule_role_unbound` with a remedy naming the formula. Each `where` is the bound table, each `declarations` names `rules: <rule>@<version>`.
   - `_detect_domain_rule_violation(tables, schema) -> List[CoherenceFinding]` with `kind="domain_rule_violation"`, severity `high`, one finding per failed rule, `rows_affected` = violations.
@@ -528,7 +528,7 @@ def test_coherence_audit_reports_a_violated_rule(): ...  # tables with one paid 
 **Interfaces:**
 - Consumes: `SchemaConfig`, `RuleBinding`, `JoinBinding` (Tasks 2, 6); `get_rule` (Task 1).
 - Produces:
-  - `complete_joins(schema: SchemaConfig, rule: Rule, binding: RuleBinding) -> RuleBinding`: for each join role left unbound, find the one relationship between the bound `from` and `to` tables (either direction) and bind `on=[(child_key, parent_key)]` oriented `from`→`to`; none or more than one → `RuleError` naming both tables and the role.
+  - `complete_joins(schema: SchemaConfig, rule: Rule, binding: RuleBinding) -> RuleBinding`: for each join role left unbound, find the one relationship between the bound `from` and `to` tables (either direction) and bind `keys=[(child_key, parent_key)]` oriented `from`→`to`; none or more than one → `RuleError` naming both tables and the role.
   - `implied_bindings(schema: SchemaConfig) -> List[RuleBinding]` (`source="implied"`): each `stock_flows` entry → `accounting.opening_equals_prior_closing` with `{ledger: table, entity: sku_column, period: period_column, opening: open_column, closing: close_column}`. Tasks 11 and 13 add the sensor-floor and window-label sources to this function.
   - `bound_rules(schema: SchemaConfig) -> List[RuleBinding]`: `schema.rules` with joins completed, then implied bindings whose `(rule, roles)` no declared or template binding already covers, in that order.
   - `bindings_document(bindings: Sequence[RuleBinding]) -> Dict[str, Any]`: `{"rules": [...]}`, every join explicit, `source` dropped, ready for `misata check --rules`.
@@ -539,7 +539,7 @@ def test_coherence_audit_reports_a_violated_rule(): ...  # tables with one paid 
 def test_join_is_completed_from_the_relationship(): 
     config = misata.from_dict_schema(POLICY_CLAIMS_SPEC)   # policies.policy_id -> claims.policy_id, rule insurance.filed_within_policy without "policy"
     (b,) = bound_rules(config)
-    assert b.roles["policy"] == JoinBinding(on=[("policy_id", "policy_id")])
+    assert b.roles["policy"] == JoinBinding(keys=[("policy_id", "policy_id")])
 
 def test_ambiguous_join_is_refused():
     config = misata.from_dict_schema(TWO_RELATIONSHIPS_SPEC)   # claims.policy_id and claims.prior_policy_id
@@ -646,7 +646,7 @@ def test_same_seed_same_fingerprint_with_rules():
 - Consumes: `_certify` (Task 5), `evaluate_rule`, `RuleOutcome` (Task 3), `bound_rules`, `bindings_document` (Task 7), `load_yaml_schema`.
 - Produces:
   - `available_tables(directory: Path) -> List[str]`: stems of `<t>.parquet|.csv|.jsonl`, `<t>/` Parquet folders and tables inside `data.duckdb`, in `directory` and `directory/tables`.
-  - `load_bindings(source: Union[str, Path, Sequence[Union[RuleBinding, Mapping[str, Any]]]]) -> List[RuleBinding]`: a bindings file (`{rules: [...]}`), a misata.yaml (its `bound_rules`), or bindings in memory. Join roles must be explicit; a missing `on` raises `RuleError` naming the role.
+  - `load_bindings(source: Union[str, Path, Sequence[Union[RuleBinding, Mapping[str, Any]]]]) -> List[RuleBinding]`: a bindings file (`{rules: [...]}`), a misata.yaml (its `bound_rules`), or bindings in memory. Join roles must be explicit; a missing `keys` raises `RuleError` naming the role.
   - `@dataclass class CheckReport`: `directory: Path`, `outcomes: List[RuleOutcome]`, `require_exercised: bool`, `attestation: Optional[Attestation] = None`; properties `passed`, `failed`, `not_exercised`; `summary() -> str` (one line per rule: `PASS|FAIL|WARN  <title>  [<rule>@<v> on <table>]  violations <n> of <exercised>`, then example rows indented); `to_dict()`.
   - `check(data_dir: Union[str, Path], rules: Union[str, Path, Sequence[Any]], *, require_exercised: bool = False, attest: bool = False, examples: int = 5) -> CheckReport`. Bound tables absent from the folder give `not_exercised` with reason `table <name> not found`. `attest=True` writes the certificate through `_certify` with `spec` = the bindings file's digest (or the canonical JSON of the bindings) and `seed=None`.
   - CLI `misata check DATA_DIR --rules/-r FILE [--require-exercised] [--attest] [--examples N]`: exit 0 when `passed`, 1 otherwise, 2 for unreadable input; `emit(check=report.to_dict())`. `misata attest ... --require-exercised` passes through.

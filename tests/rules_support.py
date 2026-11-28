@@ -89,7 +89,7 @@ rules:
       SELECT COUNT(*) FROM {claims} JOIN {policies} ON {policy}
       WHERE {claims.filed} < {policies.start} OR {claims.filed} > {policies.end}
     examples: >-
-      SELECT {claims}.* FROM {claims} JOIN {policies} ON {policy}
+      SELECT * FROM {claims} JOIN {policies} ON {policy}
       WHERE {claims.filed} < {policies.start} OR {claims.filed} > {policies.end}
     enforce:
       - relationship:
@@ -104,7 +104,7 @@ rules:
           policies: p
           start: s
           end: e
-          policy: {on: [[pid, pid]]}
+          policy: {keys: [[pid, pid]]}
         tables:
           p:
             - {pid: 1, s: "2024-01-01", e: "2024-12-31"}
@@ -121,7 +121,7 @@ rules:
           policies: p
           start: s
           end: e
-          policy: {on: [[pid, pid]]}
+          policy: {keys: [[pid, pid]]}
         tables:
           p:
             - {pid: 1, s: "2024-01-01", e: "2024-12-31"}

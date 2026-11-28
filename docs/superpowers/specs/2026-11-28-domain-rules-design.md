@@ -304,10 +304,14 @@ Schema lives beside them.
    and any moved number updated with its command. Why: clamping produces
    pile-ups at the bound, which the realism tells catch.
 8. **Cross-table roles declare their join.** A role may be `{kind: join,
-   from: <table role>, to: <table role>, on: [[<col>, <col>]]}`. Bindings
-   generated from a Misata schema render joins from its relationships
-   explicitly, so every binding file is self-contained and `misata check`
-   works on data Misata did not make.
+   from: <table role>, to: <table role>}`; a binding supplies its
+   `keys: [[<from col>, <to col>]]` (`keys`, not `on`, which YAML 1.1
+   parsers read as the boolean true). Joined and qualified placeholders
+   render against role-named aliases (`"employees" AS "manager"`), so two
+   roles bound to one table join unambiguously. Bindings generated from a
+   Misata schema render joins from its relationships explicitly, so every
+   binding file is self-contained and `misata check` works on data Misata
+   did not make.
 
 ## Left to the builder
 

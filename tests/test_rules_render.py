@@ -1,6 +1,10 @@
 """Rendering a bound rule to SQL: quoted identifiers, literal params, checked placeholders."""
 
+from decimal import Decimal
+from fractions import Fraction
+
 import duckdb
+import numpy as np
 import pandas as pd
 import pytest
 import yaml
@@ -89,7 +93,7 @@ def test_hostile_identifiers_render_quoted():
 def test_bound_names_that_look_like_placeholders_are_not_expanded():
     out = render(RULE, RuleBinding(rule="demo.paid_le_claimed",
                                    roles={"claims": "{paid}", "paid": "p", "claimed": "q"}))
-    assert out.violations_sql == 'SELECT COUNT(*) FROM "{paid}" WHERE "p" > "q"'
+    assert out.violations_sql == 'SELECT COUNT(*) FROM "{paid}" AS "claims" WHERE "p" > "q"'
 
 
 def test_string_params_are_literals():
@@ -133,13 +137,50 @@ NUMBER_RULE = _rule("demo.at_most", {"t": {"kind": "table"}, "c": {"kind": "colu
                     params={"limit": {"kind": "number", "default": 10}})
 
 
+def _count(sql, ddl, rows):
+    con = duckdb.connect()
+    con.execute(ddl)
+    for row in rows:
+        con.execute("INSERT INTO t VALUES (?)", [row])
+    return con.execute(sql).fetchone()[0]
+
+
+MINUS_RULE = _rule("demo.minus", {"t": {"kind": "table"}, "c": {"kind": "column", "table": "t"}},
+                   "SELECT COUNT(*) FROM {t} WHERE {c} -{$n} > 100 AND {c} > 1000",
+                   params={"n": {"kind": "number"}})
+
+
+@pytest.mark.parametrize("n, literal", [(-5, "(-5)"), (-0.0, "(-0.0)"), (-2.5, "(-2.5)"),
+                                        (5, "5"), (0.0, "0.0")])
+def test_negative_numbers_are_parenthesised(n, literal):
+    sql = render(MINUS_RULE, binding(MINUS_RULE, n=n)).violations_sql
+    assert f"-{literal} > 100" in sql
+    assert _count(sql, "CREATE TABLE t (c DOUBLE)", [200.0]) == 0
+
+
+def test_negative_windows_are_parenthesised():
+    sql = render(WINDOW_RULE, binding(window=-3)).violations_sql
+    assert sql.endswith("+ (-3)")
+
+
+@pytest.mark.parametrize("value, literal", [
+    (np.int64(7), "7"), (np.int32(-7), "(-7)"), (np.float32(1.5), "1.5"),
+    (np.float64(-0.25), "(-0.25)"), (Fraction(1, 4), "0.25"),
+], ids=["int64", "negative-int32", "float32", "negative-float64", "fraction"])
+def test_numbers_of_any_numeric_type_render_as_plain_literals(value, literal):
+    sql = render(NUMBER_RULE, binding(NUMBER_RULE, limit=value)).violations_sql
+    assert sql.endswith(f"> {literal}")
+
+
 def test_number_params_render_with_repr_and_fall_back_to_default():
     assert render(NUMBER_RULE, binding(NUMBER_RULE)).violations_sql.endswith("> 10")
     assert render(NUMBER_RULE, binding(NUMBER_RULE, limit=0.1)).violations_sql.endswith("> 0.1")
 
 
-@pytest.mark.parametrize("limit", [True, "10", float("nan"), float("-inf"), [1]],
-                         ids=["bool", "text", "nan", "inf", "list"])
+@pytest.mark.parametrize("limit", [True, np.True_, "10", float("nan"), float("-inf"),
+                                   np.float32("nan"), Decimal("1"), [1]],
+                         ids=["bool", "numpy-bool", "text", "nan", "inf", "numpy-nan",
+                              "decimal", "list"])
 def test_number_params_refuse_non_numbers(limit):
     with pytest.raises(RuleError, match="demo.at_most@1.*limit"):
         render(NUMBER_RULE, binding(NUMBER_RULE, limit=limit))
@@ -156,7 +197,7 @@ def test_an_undeclared_param_is_refused():
 
 
 JOIN_ROLES = {"claims": "claims", "policies": "policies", "filed": "filed_at",
-              "start": "start_date", "policy": {"on": [["policy_id", "policy_id"]]}}
+              "start": "start_date", "policy": {"keys": [["policy_id", "policy_id"]]}}
 
 
 def test_join_roles_render_qualified():
@@ -170,26 +211,66 @@ def test_join_roles_render_qualified():
 
 
 def test_composite_joins_are_conjunctions():
-    roles = dict(JOIN_ROLES, policy=JoinBinding(on=[("a", "x"), ("b", "y")]))
+    roles = dict(JOIN_ROLES, policy=JoinBinding(keys=[("a", "x"), ("b", "y")]))
     sql = render(JOIN_RULE, RuleBinding(rule="demo.within", roles=roles)).violations_sql
     assert '"claims"."a" = "policies"."x" AND "claims"."b" = "policies"."y"' in sql
 
 
-def test_join_bindings_read_from_yaml_keep_their_on_key():
-    raw = yaml.safe_load("rule: demo.within\nroles: {policy: {on: [[policy_id, policy_id]]}}")
-    assert True in raw["roles"]["policy"]
+def test_join_bindings_read_from_yaml():
+    raw = yaml.safe_load("rule: demo.within\nroles: {policy: {keys: [[policy_id, policy_id]]}}")
     join = RuleBinding.model_validate(raw).roles["policy"]
-    assert join == JoinBinding(on=[("policy_id", "policy_id")])
+    assert join == JoinBinding(keys=[("policy_id", "policy_id")])
+
+
+def test_join_bindings_take_keys_not_on():
+    with pytest.raises(ValueError):
+        JoinBinding.model_validate({"on": [["a", "b"]]})
+
+
+def test_tables_are_aliased_to_their_roles():
+    out = render(JOIN_RULE, RuleBinding(rule="demo.within", roles={
+        "claims": "c", "policies": "p", "filed": "f", "start": "s",
+        "policy": {"keys": [["pid", "pid"]]}}))
+    assert out.violations_sql == (
+        'SELECT COUNT(*) FROM "c" AS "claims" JOIN "p" AS "policies" '
+        'ON "claims"."pid" = "policies"."pid" WHERE "claims"."f" < "policies"."s"')
+    assert out.tables == ("c", "p")
+    assert out.columns == (("c", "f"), ("p", "s"), ("c", "pid"), ("p", "pid"))
+
+
+SELF_JOIN_RULE = _rule(
+    "demo.hired_after_manager",
+    {"employees": {"kind": "table"},
+     "hired": {"kind": "column", "table": "employees"},
+     "managers": {"kind": "table"},
+     "manager_hired": {"kind": "column", "table": "managers"},
+     "manager": {"kind": "join", "from": "employees", "to": "managers"}},
+    "SELECT COUNT(*) FROM {employees} JOIN {managers} ON {manager} "
+    "WHERE {employees.hired} < {managers.manager_hired}",
+)
+
+
+def test_two_roles_bound_to_one_table_render_a_self_join():
+    out = render(SELF_JOIN_RULE, RuleBinding(rule="demo.hired_after_manager", roles={
+        "employees": "staff", "managers": "staff", "hired": "hired_on",
+        "manager_hired": "hired_on", "manager": {"keys": [["manager_id", "id"]]}}))
+    assert '"staff" AS "employees" JOIN "staff" AS "managers"' in out.violations_sql
+    assert out.tables == ("staff",)
+    con = duckdb.connect()
+    con.execute("CREATE TABLE staff (id INT, manager_id INT, hired_on INT)")
+    con.execute("INSERT INTO staff VALUES (1, NULL, 10), (2, 1, 20), (3, 1, 5), (4, 2, 15)")
+    assert con.execute(out.violations_sql).fetchone()[0] == 2
+    assert con.execute(out.exercised_sql).fetchone()[0] == 4
 
 
 def test_a_join_needs_at_least_one_column_pair():
     with pytest.raises(ValueError):
-        JoinBinding(on=[])
+        JoinBinding(keys=[])
 
 
 @pytest.mark.parametrize("role, value, message", [
     ("policy", "policy_id", "join role 'policy'"),
-    ("claims", {"on": [["a", "b"]]}, "table role 'claims'"),
+    ("claims", {"keys": [["a", "b"]]}, "table role 'claims'"),
     ("filed", "", "filed"),
 ], ids=["join-as-name", "table-as-join", "empty-name"])
 def test_role_bindings_must_fit_the_role_kind(role, value, message):
@@ -241,7 +322,9 @@ def test_default_exercised_counts_the_subject_table():
     ("SELECT COUNT(*) FROM {claims} WHERE {paid.claimed} > 0", "{paid.claimed}"),
     ("SELECT COUNT(*) FROM {claims} WHERE {claims.nope} > 0", "{claims.nope}"),
     ("SELECT COUNT(*) FROM {claims} WHERE {claims.claims} > 0", "{claims.claims}"),
-], ids=["unknown-role", "unknown-param", "column-as-table", "unknown-column", "table-as-column"])
+    ("SELECT {claims}.* FROM {claims}", "{claims}"),
+], ids=["unknown-role", "unknown-param", "column-as-table", "unknown-column", "table-as-column",
+        "table-as-qualifier"])
 def test_unknown_placeholder_is_a_pack_error(sql, placeholder):
     problems = placeholder_problems(_rule("demo.bad", CLAIM_ROLES, sql))
     assert len(problems) == 1 and placeholder in problems[0] and "violations" in problems[0]
