@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -649,6 +649,8 @@
       
         
       
+        
+      
     
     
     
@@ -718,6 +720,34 @@
     
   
     Plain English
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../generation/interpretation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading a Sentence
   
 
     
@@ -4756,16 +4786,16 @@
 
 
 <h1 id="generate-ecommerce-synthetic-data-in-python">Generate Ecommerce Synthetic Data in Python</h1>
-<p>Ecommerce data is inherently relational: customers place orders, orders contain items, items reference products. If you generate these tables independently you get orphaned foreign keys, negative delivery times, and order amounts that don't match line-item totals. Misata generates a fully wired ecommerce dataset, customers, products, orders, and order_items, where every FK relationship is valid, every <code>delivered_at</code> is after <code>shipped_at</code>, and order amounts follow realistic lognormal distributions.</p>
+<p>Ecommerce data is inherently relational: customers place orders, orders contain items, items reference products. If you generate these tables independently you get orphaned foreign keys, negative delivery times, and order amounts that don't match line-item totals. Misata generates a fully wired ecommerce dataset, customers, products and orders, where every FK relationship is valid, and order amounts follow a long-tailed distribution.</p>
 <p>Whether you're building a Shopify analytics tool, training a product recommendation model, or demoing a warehouse management system, you can have a realistic ecommerce dataset running in under 10 seconds.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"An ecommerce store with 10k customers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['customers', 'products', 'orders', 'order_items']</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['customers', 'products', 'orders']</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][[</span><span class="s2">"amount"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">,</span> <span class="s2">"ordered_at"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="what-misata-generates">What Misata generates</h2>
-<p>Four tables with complete referential integrity: <code>customers</code> → <code>orders</code> → <code>order_items</code> → <code>products</code>. Temporal columns respect real-world constraints: <code>shipped_at</code> is always after <code>ordered_at</code>, <code>delivered_at</code> is always after <code>shipped_at</code>.</p>
+<p>The sentence above builds three tables with complete referential integrity: every order references a real customer and a real product. Check <code>list(tables)</code> for the sentence you use.</p>
 <h3 id="tables-and-columns">Tables and columns</h3>
 <table>
 <thead>
@@ -4777,29 +4807,23 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>customers</code></td>
-<td style="text-align: left;"><code>customer_id</code>, <code>name</code>, <code>email</code>, <code>city</code>, <code>country</code>, <code>signup_date</code>, <code>lifetime_value</code></td>
+<td style="text-align: left;"><code>customer_id</code>, <code>name</code>, <code>email</code>, <code>signup_date</code>, <code>country</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>products</code></td>
-<td style="text-align: left;"><code>product_id</code>, <code>name</code>, <code>category</code>, <code>price</code>, <code>cost</code>, <code>stock_count</code>, <code>rating</code></td>
+<td style="text-align: left;"><code>product_id</code>, <code>name</code>, <code>category</code>, <code>price</code>, <code>stock_count</code>, <code>rating</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>orders</code></td>
-<td style="text-align: left;"><code>order_id</code>, <code>customer_id</code>, <code>amount</code>, <code>status</code>, <code>ordered_at</code>, <code>shipped_at</code>, <code>delivered_at</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>order_items</code></td>
-<td style="text-align: left;"><code>item_id</code>, <code>order_id</code>, <code>product_id</code>, <code>quantity</code>, <code>unit_price</code>, <code>discount</code></td>
+<td style="text-align: left;"><code>order_id</code>, <code>customer_id</code>, <code>product_id</code>, <code>quantity</code>, <code>order_date</code>, <code>amount</code>, <code>status</code>, <code>payment_method</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
-<li><strong>Order amounts</strong> are lognormal with median ~$85, matching real consumer ecommerce spend patterns</li>
-<li><strong>Order status distribution:</strong> ~88% delivered, ~8% returned, ~4% in other states (pending, shipped, cancelled)</li>
-<li><strong>Temporal coherence:</strong> <code>shipped_at</code> is always 1–5 days after <code>ordered_at</code>; <code>delivered_at</code> is always after <code>shipped_at</code></li>
-<li><strong>Product prices</strong> are lognormal with heavy right tail (cheap commodities + premium items)</li>
-<li><strong>Customer lifetime value</strong> correlates with order history, high-CLV customers have more orders</li>
+<li><strong>Order status</strong> is completed 72%, shipped 12%, pending 8%, returned 5%, cancelled 3%</li>
+<li><strong>Order amounts</strong> have a median near $88, with a long right tail</li>
+<li><strong>Every order references a real customer and a real product</strong>, and <code>quantity</code> and <code>amount</code> are positive</li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
@@ -4810,15 +4834,12 @@
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="p">)</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="c1"># Verify temporal coherence</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="n">orders</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="n">orders</span><span class="p">[</span><span class="s2">"ordered_at"</span><span class="p">]</span> <span class="o">=</span> <span class="n">orders</span><span class="p">[</span><span class="s2">"ordered_at"</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"datetime64[ns]"</span><span class="p">)</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="n">orders</span><span class="p">[</span><span class="s2">"shipped_at"</span><span class="p">]</span> <span class="o">=</span> <span class="n">orders</span><span class="p">[</span><span class="s2">"shipped_at"</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"datetime64[ns]"</span><span class="p">)</span>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="k">assert</span> <span class="p">(</span><span class="n">orders</span><span class="p">[</span><span class="s2">"shipped_at"</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="n">orders</span><span class="p">[</span><span class="s2">"ordered_at"</span><span class="p">])</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="c1"># Revenue by category via order_items join</span>
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="n">items</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"order_items"</span><span class="p">]</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"products"</span><span class="p">],</span> <span class="n">on</span><span class="o">=</span><span class="s2">"product_id"</span><span class="p">)</span>
-<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="nb">print</span><span class="p">(</span><span class="n">items</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"category"</span><span class="p">)[</span><span class="s2">"unit_price"</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="n">ascending</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="c1"># Every order references a real customer</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="k">assert</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][</span><span class="s2">"customer_id"</span><span class="p">]</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"customers"</span><span class="p">][</span><span class="s2">"customer_id"</span><span class="p">])</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="c1"># Revenue by category via the orders-to-products join</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="n">orders</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">]</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"products"</span><span class="p">],</span> <span class="n">on</span><span class="o">=</span><span class="s2">"product_id"</span><span class="p">)</span>
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="nb">print</span><span class="p">(</span><span class="n">orders</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"category"</span><span class="p">)[</span><span class="s2">"amount"</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="n">ascending</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
 </code></pre></div>
 <h2 id="common-use-cases">Common use cases</h2>
 <ul>
@@ -4833,17 +4854,16 @@
 <p>Ecommerce revenue is highly seasonal, Black Friday, Christmas, and post-holiday slumps are the defining patterns. Misata extracts these from your story and generates row-level data that rolls up to your target monthly revenue.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="s2">"Ecommerce store with 10k customers: "</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="s2">"Black Friday spike in November, Christmas peak in December, Q1 slump, "</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="s2">"steady growth through the year from $500k to $2M"</span><span class="p">,</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">,</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="p">)</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="c1"># Monthly revenue follows the narrative</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="n">monthly_revenue</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][</span><span class="s2">"ordered_at"</span><span class="p">]</span><span class="o">.</span><span class="n">str</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="p">)[</span><span class="s2">"amount"</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="nb">print</span><span class="p">(</span><span class="n">monthly_revenue</span><span class="p">)</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="s2">"Black Friday spike, steady growth through the year from $500k to $2M"</span><span class="p">,</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">,</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="p">)</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="c1"># Monthly revenue follows the narrative</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="n">monthly_revenue</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][</span><span class="s2">"ordered_at"</span><span class="p">]</span><span class="o">.</span><span class="n">str</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="p">)[</span><span class="s2">"amount"</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">monthly_revenue</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Brazilian ecommerce: BRL currency, Portuguese names, São Paulo/Rio cities</span>
@@ -4972,7 +4992,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.instant", "navigation.indexes", "search.highlight", "search.suggest", "content.code.copy", "content.code.annotate", "content.tabs.link"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

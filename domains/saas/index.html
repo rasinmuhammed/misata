@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Generate realistic SaaS synthetic datasets in Python, users, subscriptions, MRR, churn, and invoices with correct FK relationships and narrative growth curves. No API key required.">
+        <meta name="description" content="Declarative synthetic data generator for Python. State the facts a dataset must hold and get multi-table data from SQL DDL, YAML, a live database or a sentence that holds them exactly, with a DuckDB certificate anyone can rerun.">
       
       
       
@@ -23,11 +23,11 @@
       
       
       <link rel="icon" href="../../assets/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
-        <title>Generate SaaS Synthetic Data in Python - Misata</title>
+        <title>SaaS - Misata</title>
       
     
     
@@ -135,7 +135,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Generate SaaS Synthetic Data in Python
+              SaaS
             
           </span>
         </div>
@@ -649,6 +649,8 @@
       
         
       
+        
+      
     
     
     
@@ -718,6 +720,34 @@
     
   
     Plain English
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../generation/interpretation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading a Sentence
   
 
     
@@ -4755,18 +4785,22 @@
   
 
 
+<hr />
+<p>title: "Generate SaaS Synthetic Data in Python"
+description: Generate realistic SaaS synthetic datasets in Python: users, subscriptions, MRR and churn with correct FK relationships and narrative growth curves. No API key required.</p>
+<hr />
 <h1 id="generate-saas-synthetic-data-in-python">Generate SaaS Synthetic Data in Python</h1>
-<p>Building a SaaS product means working with data that has complex relationships: users who subscribe to plans, subscriptions that churn, invoices tied to billing cycles. When you need realistic test data for your billing engine, BI dashboard, ML churn model, or load tests, generating it by hand wastes hours. Misata generates a production-realistic SaaS dataset, users, subscriptions, and invoices with correct FK wiring, from a single line of Python.</p>
+<p>Building a SaaS product means working with data that has complex relationships: users who subscribe to plans, subscriptions that cancel when their user churns. When you need realistic test data for your billing engine, BI dashboard, ML churn model, or load tests, generating it by hand wastes hours. Misata generates a production-realistic SaaS dataset, users and subscriptions with correct FK wiring, from a single line of Python.</p>
 <p>The generated data reflects how real SaaS businesses look: MRR follows a lognormal distribution, churn rates are configurable from the story description, <code>churned_at</code> is only populated for churned subscriptions (never for active ones), and plan distributions match typical freemium SaaS splits. You get data that passes <code>GROUP BY plan</code> queries without bizarre outliers.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A SaaS company with 5k users and 20% monthly churn"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>        <span class="c1"># ['users', 'subscriptions', 'invoices']</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A SaaS company with 5k users and 20</span><span class="si">% c</span><span class="s2">hurn"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>        <span class="c1"># ['users', 'subscriptions']</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"users"</span><span class="p">]</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"subscriptions"</span><span class="p">][[</span><span class="s2">"plan"</span><span class="p">,</span> <span class="s2">"mrr"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="what-misata-generates">What Misata generates</h2>
-<p>Three tables with full referential integrity: <code>users</code> → <code>subscriptions</code> → <code>invoices</code>. Every subscription references a real user ID; every invoice references a real subscription ID. The churn logic is coherent, <code>churned_at</code> timestamps are only set on rows where <code>status = "churned"</code>.</p>
+<p>Two tables with full referential integrity: <code>users</code> → <code>subscriptions</code>. Every subscription references a real user ID. The churn logic is coherent: a subscription's <code>status</code> is <code>cancelled</code> exactly when its user is churned.</p>
 <h3 id="tables-and-columns">Tables and columns</h3>
 <table>
 <thead>
@@ -4778,25 +4812,21 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>users</code></td>
-<td style="text-align: left;"><code>user_id</code>, <code>name</code>, <code>email</code>, <code>plan</code>, <code>signup_date</code>, <code>country</code>, <code>is_active</code></td>
+<td style="text-align: left;"><code>user_id</code>, <code>name</code>, <code>email</code>, <code>signup_date</code>, <code>country</code>, <code>churned</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>subscriptions</code></td>
-<td style="text-align: left;"><code>subscription_id</code>, <code>user_id</code>, <code>plan</code>, <code>mrr</code>, <code>start_date</code>, <code>status</code>, <code>churned_at</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>invoices</code></td>
-<td style="text-align: left;"><code>invoice_id</code>, <code>subscription_id</code>, <code>amount</code>, <code>invoice_date</code>, <code>status</code></td>
+<td style="text-align: left;"><code>subscription_id</code>, <code>user_id</code>, <code>plan</code>, <code>start_date</code>, <code>mrr</code>, <code>status</code>, <code>billing_cycle</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
-<li><strong>MRR</strong> is lognormal with median ~$150/month, the right shape for a freemium SaaS (long tail of enterprise deals)</li>
-<li><strong>Plan split:</strong> free 55%, pro 30%, enterprise 15%, configurable by mentioning specific numbers in the story</li>
-<li><strong>Churn rate</strong> is extracted from the story (<code>"20% churn"</code>, <code>"high churn"</code>, <code>"5% monthly churn"</code>) and applied as a probability</li>
-<li><strong><code>churned_at</code></strong> is only non-null for churned subscriptions, guaranteed, not just probable</li>
-<li><strong>Invoice amounts</strong> match the subscription's MRR with realistic variation for usage-based billing</li>
+<li><strong>MRR</strong> is lognormal within each plan (free 0, starter around 50, pro around 150, enterprise around 670), the right shape for a freemium SaaS with a long tail of enterprise deals</li>
+<li><strong>Plan split</strong> is free 40%, starter 30%, pro 25%, enterprise 5% unless the sentence says otherwise</li>
+<li><strong>Churn rate</strong> is read from the sentence (<code>"20% churn"</code>) and applied exactly: 20% of 5,000 users is 1,000 churned users. A rate per period ("20% monthly churn") is refused; see <a href="../../generation/interpretation/">Reading a sentence</a></li>
+<li><strong>Subscription status</strong> follows the user: every subscription of a churned user is <code>cancelled</code>, and no other subscription is. The rest are active, paused or trialing</li>
+<li><strong>Billing cycle</strong> is monthly 35% / annual 65% unless the sentence names one (<code>"monthly subscriptions"</code> makes every subscription monthly)</li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
@@ -4804,16 +4834,16 @@
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="c1"># Basic SaaS dataset</span>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A SaaS company with 5k users"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="c1"># Check coherence: churned_at is null for all active subscriptions</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">active</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"subscriptions"</span><span class="p">][</span><span class="n">tables</span><span class="p">[</span><span class="s2">"subscriptions"</span><span class="p">][</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"active"</span><span class="p">]</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="k">assert</span> <span class="n">active</span><span class="p">[</span><span class="s2">"churned_at"</span><span class="p">]</span><span class="o">.</span><span class="n">isna</span><span class="p">()</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="c1"># Check coherence: no active subscription belongs to a churned user</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">merged</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"subscriptions"</span><span class="p">]</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"users"</span><span class="p">],</span> <span class="n">on</span><span class="o">=</span><span class="s2">"user_id"</span><span class="p">)</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="k">assert</span> <span class="ow">not</span> <span class="p">((</span><span class="n">merged</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"active"</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">merged</span><span class="p">[</span><span class="s2">"churned"</span><span class="p">])</span><span class="o">.</span><span class="n">any</span><span class="p">()</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="c1"># MRR breakdown by plan</span>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"subscriptions"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"plan"</span><span class="p">)[</span><span class="s2">"mrr"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="common-use-cases">Common use cases</h2>
 <ul>
-<li><strong>Seed a billing test database</strong>: get <code>users</code>, <code>subscriptions</code>, and <code>invoices</code> tables pre-joined with realistic MRR values before your billing engine ships</li>
+<li><strong>Seed a billing test database</strong>: get <code>users</code> and <code>subscriptions</code> tables pre-joined with realistic MRR values before your billing engine ships</li>
 <li><strong>Train a churn prediction model</strong>: generate balanced training data with controllable churn rates (e.g. <code>"40% churn"</code>) without touching production data</li>
 <li><strong>BI dashboard development</strong>: build Looker or Metabase dashboards on realistic MRR time series before your product has enough real data</li>
 <li><strong>Load testing a subscription API</strong>: generate 100k users and subscriptions with valid FK relationships to test pagination and filter endpoints</li>
@@ -4823,16 +4853,15 @@
 <h2 id="advanced-narrative-growth-curves">Advanced: narrative growth curves</h2>
 <p>The most powerful SaaS feature is outcome curves, you describe a revenue narrative and Misata generates row-level data that rolls up to your specified monthly totals. The <code>subscriptions.mrr</code> column supports monthly anchors, quarterly patterns, multipliers, and named events.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="s2">"SaaS startup: MRR from $50k in January growing to $200k by December, "</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="s2">"Q3 slump, strong Q4 push, doubled by year end"</span><span class="p">,</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="p">)</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="c1"># Monthly MRR matches the described narrative</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="n">monthly</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"subscriptions"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="n">tables</span><span class="p">[</span><span class="s2">"subscriptions"</span><span class="p">][</span><span class="s2">"start_date"</span><span class="p">]</span><span class="o">.</span><span class="n">str</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="p">)[</span><span class="s2">"mrr"</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="nb">print</span><span class="p">(</span><span class="n">monthly</span><span class="p">)</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="s2">"SaaS startup: MRR $50k in January, Q3 slump, doubled by year end"</span><span class="p">,</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="p">)</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="c1"># Monthly MRR matches the described narrative</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">monthly</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"subscriptions"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">tables</span><span class="p">[</span><span class="s2">"subscriptions"</span><span class="p">][</span><span class="s2">"start_date"</span><span class="p">]</span><span class="o">.</span><span class="n">str</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">)[</span><span class="s2">"mrr"</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="nb">print</span><span class="p">(</span><span class="n">monthly</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
 <p>Misata detects locale from the story and applies the right currency, name format, and regional distributions:</p>
@@ -4840,7 +4869,7 @@
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A German SaaS company with 2000 users, EUR pricing"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Multi-region: mixed locale names and country distribution</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A global SaaS with users across US, UK, India, and Germany"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">)</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A global SaaS with 10k users"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-quality-guaranteed-generation">Advanced: quality-guaranteed generation</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
@@ -4879,9 +4908,6 @@
 
 
 
-
-  
-  
 
 
 
@@ -4967,7 +4993,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.instant", "navigation.indexes", "search.highlight", "search.suggest", "content.code.copy", "content.code.annotate", "content.tabs.link"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

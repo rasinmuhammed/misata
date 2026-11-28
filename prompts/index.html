@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -862,6 +862,8 @@
       
         
       
+        
+      
     
     
     
@@ -934,6 +936,34 @@
     
   
     Plain English
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../generation/interpretation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading a Sentence
   
 
     
@@ -5042,12 +5072,11 @@ the schema it produced.</p>
 <p>Nouns with counts, in one clause:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A SaaS company with 800 customers and 1200 subscriptions"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">11</span><span class="p">)</span>
 </code></pre></div>
-<p>Put a rate in its own sentence rather than in a relative clause:</p>
+<p>Put a rate directly before the word it counts, as in <code>1.5% fraud rate</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>    <span class="s2">"A payments processor with 500 merchants and 20000 transactions. "</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>    <span class="s2">"The dispute rate is 1.5%."</span><span class="p">,</span>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">11</span><span class="p">,</span>
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="p">)</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>    <span class="s2">"A fintech with 500 customers and 20000 transactions and a 1.5</span><span class="si">% f</span><span class="s2">raud rate"</span><span class="p">,</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">11</span><span class="p">,</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="p">)</span>
 </code></pre></div>
 <h3 id="what-does-not-measured">What does not, measured</h3>
 <p>The parser is a recogniser over a fixed set of phrasings, not a language model.
@@ -5056,8 +5085,8 @@ It handles what it knows well and returns nothing for the rest.</p>
 <li><strong>An entity you named may produce no table.</strong> <code>"800 customers, 1200
   subscriptions and 5000 invoices"</code> builds customers and subscriptions only. The
   SaaS template has no invoices table, so the count is dropped. It is <em>not</em>
-  silent: the parser raises <code>ConformanceWarning: This parser could not turn '5000
-  invoices' into a declaration</code>, so do not run it with warnings suppressed.</li>
+  silent: the parser raises <code>MisataInterpretationWarning: The sentence claim '5000
+  invoices' was not honoured</code>, so do not run it with warnings suppressed.</li>
 <li><strong>A count is sized for you when you did not state one.</strong> If your sentence
   declares a revenue curve but no count for the table that carries it, the
   template's assumed average transaction value sizes that table, which is
@@ -5186,7 +5215,7 @@ misreading.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.instant", "navigation.indexes", "search.highlight", "search.suggest", "content.code.copy", "content.code.annotate", "content.tabs.link"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

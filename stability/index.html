@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../assets/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -647,6 +647,8 @@
       
         
       
+        
+      
     
     
     
@@ -716,6 +718,34 @@
     
   
     Plain English
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../generation/interpretation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading a Sentence
   
 
     
@@ -4504,6 +4534,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#sentences" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sentences
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deprecation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4605,6 +4646,17 @@
     <span class="md-ellipsis">
       
         What may change
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sentences" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sentences
       
     </span>
   </a>
@@ -4736,6 +4788,30 @@ across every MINOR and PATCH release of the same MAJOR:</p>
   defaults improve. Declare it to make it a guarantee.</li>
 <li><strong>Warnings and messages.</strong> Wording is not API.</li>
 </ul>
+<h2 id="sentences">Sentences</h2>
+<p>A sentence given to <code>misata.generate()</code> is read by a rule parser, and what it
+recognises is a guarantee:</p>
+<ul>
+<li><strong>Recognised counts, rates and attributes hold exactly.</strong> "500 users" gives
+  500 rows, "12% churn" gives <code>round_half_up(500 x 0.12)</code> churned users (ties
+  round up), and "monthly subscriptions" makes every subscription monthly.
+  Each is measured against the generated rows, not assumed.</li>
+<li><strong>The report lists everything else.</strong> <code>result.report</code> names each claim the
+  sentence made as <code>honored</code>, <code>interpreted</code> (a qualitative phrase, with how it
+  was read) or <code>not_honored</code> (with the reason), and every choice the template
+  made because the sentence did not say. A claim that is not honoured also
+  emits a <code>MisataInterpretationWarning</code>.</li>
+<li><strong><code>strict</code> defaults to <code>False</code> until 1.0</strong>, so a not-honoured claim warns and
+  the data is still returned. From 1.0 it defaults to <code>True</code>: a sentence that
+  is not honoured exactly raises <code>MisataInterpretationError</code>. Pass <code>strict</code>
+  explicitly if your code must behave the same on both sides of 1.0.</li>
+</ul>
+<p>What the parser recognises may grow, and the defaults the report lists may
+improve: a phrase reported as not honoured may become honoured in a later
+release. <code>SentenceResult</code>, <code>Interpretation</code>, <code>MisataInterpretationWarning</code> and
+<code>MisataInterpretationError</code> are imported from <code>misata.interpretation</code> and
+<code>misata.exceptions</code>, not from the top-level <code>misata</code> namespace; which names are
+public at 1.0 is the checklist item below.</p>
 <h2 id="deprecation">Deprecation</h2>
 <p>A public name, CLI flag or schema key that is going away first emits a
 <code>DeprecationWarning</code> naming its replacement, for at least two MINOR releases,
@@ -4747,6 +4823,7 @@ under <strong>Deprecated</strong>.</p>
 <li>[x] Three-part versions (0.9.7) and batched releases.</li>
 <li>[x] Changelog notes carry <strong>Output changes</strong> and <strong>Breaking</strong> sections.</li>
 <li>[x] Duplicate exports removed from <code>misata.__all__</code>.</li>
+<li>[ ] Flip <code>misata.generate(strict=...)</code> to <code>True</code> and update the examples that rely on the warning.</li>
 <li>[ ] Decide which of the ~160 names in <code>misata.__all__</code> are public at 1.0;
       deprecate the rest with a warning first.</li>
 <li>[ ] Re-check the <code>Development Status</code> classifier against this policy at 1.0.</li>
@@ -4845,7 +4922,7 @@ under <strong>Deprecated</strong>.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.instant", "navigation.indexes", "search.highlight", "search.suggest", "content.code.copy", "content.code.annotate", "content.tabs.link"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -649,6 +649,8 @@
       
         
       
+        
+      
     
     
     
@@ -718,6 +720,34 @@
     
   
     Plain English
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../generation/interpretation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading a Sentence
   
 
     
@@ -5025,6 +5055,7 @@ Schema ships in the package at <code>misata/_schemas/cli-envelope.schema.json</c
 </tr>
 </tbody>
 </table>
+<p><code>generate --strict</code> exits 3 when the sentence states something that cannot hold in the data: the exit code is for declarations that cannot all be satisfied, and a claim the generator cannot apply or the rows contradict is such a declaration. The refusal is not a failed run (1) or bad input (2), because the sentence was read and nothing was generated. <code>--strict</code> checks a sentence read by the rule parser, so it is refused with exit 2 (<code>usage</code>) when there is no <code>--story</code>, or the source is <code>--config</code>, <code>--sqlalchemy</code>, a database (<code>--db-url</code> without <code>--story</code>) or <code>--use-llm</code>. Each unhonoured claim is one conflict of kind <code>interpretation</code>, with the sentence and a caret under the phrase in <code>where</code>, the phrase in <code>declarations</code>, the reason in <code>arithmetic</code> and the change to make in <code>remedy</code>; the envelope's <code>message</code> opens with the number of phrases not honoured ("1 phrase in the sentence was not honoured").</p>
 <hr />
 <h2 id="misata-explain"><code>misata explain</code></h2>
 <p>What a schema will generate, without generating it: each table's planned
@@ -5129,6 +5160,11 @@ config it cannot use, and 3 when the schema cannot generate.</p>
 <td style="text-align: left;"><code>--attest</code></td>
 <td style="text-align: left;">false</td>
 <td style="text-align: left;">Attest the written files against the schema; exits 1 if a declaration does not hold</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--strict</code></td>
+<td style="text-align: left;">false</td>
+<td style="text-align: left;">Only with <code>--story</code> read by the rule parser (exit 2 with <code>--config</code>, <code>--sqlalchemy</code>, <code>--use-llm</code> or no <code>--story</code>). Refuse with exit 3 and write nothing when any part of the sentence is not honoured: judged from the parse before generating, and again from the generated rows, which are held in memory until measured. With <code>--db-url</code> the rows are measured before any is inserted, and a refusal rolls back the seed's transaction. Without it, unhonoured claims are printed (and listed under <code>data.interpretation</code> with <code>--json</code>) and the exit code is unchanged</td>
 </tr>
 </tbody>
 </table>
@@ -5246,7 +5282,7 @@ for the review it supports.</p>
 <p>Profile a CSV and optionally check it against a schema.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>misata<span class="w"> </span>validate<span class="w"> </span>customers.csv
 <a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>misata<span class="w"> </span>validate<span class="w"> </span>orders.csv<span class="w"> </span>--schema<span class="w"> </span>misata.yaml
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>misata<span class="w"> </span>validate<span class="w"> </span>orders.csv<span class="w"> </span>--story<span class="w"> </span><span class="s2">"A SaaS company with orders table"</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>misata<span class="w"> </span>validate<span class="w"> </span>orders.csv<span class="w"> </span>--story<span class="w"> </span><span class="s2">"An ecommerce store with customers and orders"</span>
 <a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>misata<span class="w"> </span>validate<span class="w"> </span>orders.csv<span class="w"> </span>--table<span class="w"> </span>orders<span class="w">            </span><span class="c1"># specify table name in schema</span>
 </code></pre></div>
 <hr />
@@ -5415,7 +5451,7 @@ for the review it supports.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.instant", "navigation.indexes", "search.highlight", "search.suggest", "content.code.copy", "content.code.annotate", "content.tabs.link"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
