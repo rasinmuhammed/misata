@@ -217,7 +217,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `round_half_up(rows * rate)` true rows in total, where before each batch's
   share was rounded on its own and a month could carry a few rows too many or
   too few. Affected: schemas and sentences with dated or monthly rate anchors
-  on tables larger than one batch.
+  on tables larger than one batch; of the shipped specs,
+  `examples/usecases/agent-sandbox/misata.yaml` changes (its 12,000 tickets
+  span two batches) and the golden cases and suites do not
+  (`python tools/output_diff.py --base origin/main`).
 - "0% churn" (any rate of 0%) declares exactly zero true rows instead of
   being unrecognised, and "12 percent churn", "12 per cent" and "12 pct" read
   as "12%". Affected: sentences with those phrasings.
