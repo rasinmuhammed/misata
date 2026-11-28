@@ -57,7 +57,7 @@ Rules:
   __group_shares__ (exact shares of a measure across a category)
   __joint_distributions__ (several margins holding at once)
   __waterfalls__ (movements reconciling to declared balances)
-  __stock_flows__ (closing = opening + received - shipped, per unit)
+  __stock_flows__ (closing = opening + received - shipped, per unit, simulated or posted from source tables)
   __lifecycles__ (a state machine, with legal transitions)
   __missingness__ (why values are missing, conditionally)
   __constraints__, __dag_edges__, __closures__, __graph_motifs__

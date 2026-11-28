@@ -163,6 +163,37 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   the columns `filters` and `min_children_when` read
   (`column_readers`, `writers_after`). Accepted in the dict (including an
   inline `foreign_key`), YAML and published JSON Schema forms.
+- A `stock_flows` ledger can be posted from source tables instead of
+  simulated: `sources` (each a table, entity `key`, `time_column`,
+  `amount_column`, `direction` `in`, `out` or `signed`, and an optional
+  `where`) with `period_unit` `day` or `month`. The ledger gets one row per
+  entity and period (`rows: span` from its first posting to its last, or
+  `active`), its flows the period's postings, its first opening the
+  `entity` table's `opening_column` and each later opening the previous
+  closing; `entity.balance_column` is written with the final balance.
+  `allow_negative` admits overdrawn balances and `decimals` sets the posting
+  unit (amounts are summed exactly in whole units). An optional `fee` posts
+  where an eligible debit (`where` on the trigger, `entity_where` on the
+  entity) takes the running balance below `floor` or `floor_column`,
+  replayed per entity in time order once every source is complete; the fee
+  table is one of the sources, so the end-of-day balance includes same-day
+  fees. `charge: each` charges every eligible debit below the floor rather
+  than only the one that crosses it. Refused before generation:
+  `stock_flow_source_unknown`, `stock_flow_extra_columns`,
+  `stock_flow_balance_overwrites`, `stock_flow_posted_parent`,
+  `stock_flow_fee_trigger_not_unique` and `stock_flow_source_rewritten`. Attestation certifies `stock_flow_sources`,
+  `stock_flow_entity_opening`, `stock_flow_entity_balance` and
+  `stock_flow_fee` (fees on exactly the debits the replayed balance charges)
+  besides the row arithmetic and the chain, and omits `stock_flow_negative`
+  when negatives are allowed. A ledger declared with `periods` generates and
+  digests as before. Accepted in the dict, YAML and published JSON Schema
+  forms (`periods` or `sources` is required). The accounting pack's
+  `opening_equals_prior_closing`, `statement_totals_match` and
+  `first_statement_opening` now compile into such ledgers and hold;
+  a stock flow enforce entry compares `entity` on the fields it names and
+  `sources` as a set. `misata.composition` records the columns a stock flow
+  writes and reads, and `misata.conditions.rows_matching` is the row filter
+  that relationship conditions and posting `where` share.
 
 ### Changed
 

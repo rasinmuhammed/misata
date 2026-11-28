@@ -266,12 +266,11 @@
     },
     "stock_flows": {
       "type": "array",
-      "description": "Inventory tables whose stock ledger reconciles to the unit: closing = opening + received - shipped on every row, each period opens where the previous closed, no negative levels.",
+      "description": "Ledger tables that reconcile per unit: closing = opening + received - shipped on every row and each period opens where the previous closed. With periods the ledger is simulated (inventory, no negative levels); with sources it is posted from the rows of other tables, one row per entity and period, with optional threshold-triggered fees.",
       "items": {
         "type": "object",
         "required": [
-          "table",
-          "periods"
+          "table"
         ],
         "additionalProperties": false,
         "properties": {
@@ -330,8 +329,177 @@
           },
           "description": {
             "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Tables whose rows post into the ledger. Each matching row posts its amount to its entity in the period holding its time.",
+            "items": {
+              "type": "object",
+              "required": [
+                "table",
+                "key",
+                "time_column",
+                "amount_column",
+                "direction"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string",
+                  "description": "Column naming the entity the row posts to."
+                },
+                "time_column": {
+                  "type": "string",
+                  "description": "Date or timestamp placing the row in a period (UTC)."
+                },
+                "amount_column": {
+                  "type": "string"
+                },
+                "direction": {
+                  "enum": [
+                    "in",
+                    "out",
+                    "signed"
+                  ],
+                  "description": "in posts to received, out to shipped; signed posts positive amounts as received and the absolute value of negative ones as shipped."
+                },
+                "where": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "description": "Only rows holding these values: a value means equality, a list membership."
+                }
+              }
+            }
+          },
+          "period_unit": {
+            "enum": [
+              "day",
+              "month"
+            ],
+            "description": "Period of a posted ledger: YYYY-MM-DD days or YYYY-MM months. Required with sources."
+          },
+          "rows": {
+            "enum": [
+              "span",
+              "active"
+            ],
+            "default": "span",
+            "description": "span: every period from an entity's first posting to its last; active: only periods with postings."
+          },
+          "entity": {
+            "type": "object",
+            "required": [
+              "table",
+              "key"
+            ],
+            "additionalProperties": false,
+            "description": "The entities a posted ledger tracks.",
+            "properties": {
+              "table": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              },
+              "opening_column": {
+                "type": "string",
+                "description": "Balance before any posting; the first row opens at it (zero without one)."
+              },
+              "balance_column": {
+                "type": "string",
+                "description": "Written with the entity's last closing, or its opening when nothing posted."
+              }
+            }
+          },
+          "allow_negative": {
+            "type": "boolean",
+            "default": false,
+            "description": "Allow balances below zero (accounts with overdrafts)."
+          },
+          "decimals": {
+            "type": "integer",
+            "default": 2,
+            "minimum": 0,
+            "maximum": 9,
+            "description": "Amounts post in whole units of 10^-decimals, each rounded half away from zero."
+          },
+          "fee": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "table",
+              "trigger",
+              "trigger_id",
+              "reference_column",
+              "amount"
+            ],
+            "description": "A fee posted when an eligible debit takes an entity's running balance, replayed in time order, below its floor.",
+            "properties": {
+              "table": {
+                "type": "string",
+                "description": "Fee table: one of the sources, direction out; its rows are the fees posted."
+              },
+              "trigger": {
+                "type": "string",
+                "description": "Source whose debits can trigger a fee."
+              },
+              "trigger_id": {
+                "type": "string",
+                "description": "Unique column of the trigger table."
+              },
+              "reference_column": {
+                "type": "string",
+                "description": "Fee table column written with the triggering row's id."
+              },
+              "amount": {
+                "type": "number",
+                "minimum": 0
+              },
+              "floor": {
+                "type": "number",
+                "default": 0
+              },
+              "floor_column": {
+                "type": "string",
+                "description": "Entity column holding each entity's own floor."
+              },
+              "where": {
+                "type": "object",
+                "minProperties": 1,
+                "description": "Only rows holding these values: a value means equality, a list membership."
+              },
+              "entity_where": {
+                "type": "object",
+                "minProperties": 1,
+                "description": "Only rows holding these values: a value means equality, a list membership."
+              },
+              "charge": {
+                "enum": [
+                  "crossing",
+                  "each"
+                ],
+                "default": "crossing",
+                "description": "crossing: only a debit taking the balance from at or above the floor to below it; each: every eligible debit leaving it below."
+              }
+            }
           }
-        }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "periods"
+            ]
+          },
+          {
+            "required": [
+              "sources"
+            ]
+          }
+        ]
       }
     },
     "lifecycles": {

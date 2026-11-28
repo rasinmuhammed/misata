@@ -99,7 +99,16 @@ from misata.sqlutil import quote_ident, quote_literal
 
 if TYPE_CHECKING:  # pragma: no cover
     from misata.rules.render import RenderedRule
-    from misata.schema import Degradation, Relationship, RuleBinding, SchemaConfig
+    from misata.schema import (
+        Degradation,
+        Relationship,
+        RuleBinding,
+        SchemaConfig,
+        StockFlowEntity,
+        StockFlowFee,
+        StockFlowIdentity,
+        StockFlowSource,
+    )
 
 __all__ = [
     "DSSE_FILE",
@@ -416,8 +425,9 @@ def _condition_literal(value: Any, sql_type: str) -> str:
     return f"TRY_CAST({quote_literal(value)} AS {sql_type})"
 
 
-def _parent_condition(schema: SchemaConfig, table: str, column: str, value: Any) -> str:
-    """``p.column`` holds ``value``, or one of them for a list, compared as typed values.
+def _parent_condition(schema: SchemaConfig, table: str, column: str, value: Any,
+                      alias: str = "p") -> str:
+    """``alias.column`` holds ``value``, or one of them for a list, compared as typed values.
 
     The values are read as the column's declared type, exactly as generation
     reads them (:func:`misata.conditions.coerce_condition`), and both sides
@@ -433,7 +443,7 @@ def _parent_condition(schema: SchemaConfig, table: str, column: str, value: Any)
         values = condition_values(value)
     sql_type = _condition_sql_type(schema, table, column, values)
     literals = ", ".join(_condition_literal(v, sql_type) for v in values)
-    return f"TRY_CAST(p.{quote_ident(column)} AS {sql_type}) IN ({literals})"
+    return f"TRY_CAST({alias}.{quote_ident(column)} AS {sql_type}) IN ({literals})"
 
 
 def _noise_reaches(schema: SchemaConfig, table: str, columns: list[str]) -> list[str]:
@@ -717,42 +727,247 @@ def _cross_table_bound_invariants(schema: "SchemaConfig") -> List[Invariant]:
 
 def _stock_flow_invariants(schema: "SchemaConfig") -> List[Invariant]:
     """Stock ledgers: each row balances, each period opens where the last
-    closed, no level is negative, and a declared opening is where each SKU starts."""
+    closed, no level is negative unless declared, and a declared opening is
+    where each SKU starts. A ledger posted from sources also matches its
+    postings, its entities' openings and balances, and its fees."""
     out = []
     for spec in schema.stock_flows:
-        t = quote_ident(spec.table)
-        sku, period = quote_ident(spec.sku_column), quote_ident(spec.period_column)
-        o, r = quote_ident(spec.open_column), quote_ident(spec.received_column)
-        s, c = quote_ident(spec.shipped_column), quote_ident(spec.close_column)
-        base = f"{spec.table}.stock_flow"
-        out.append(Invariant(
-            id=f"{base}.arithmetic", kind="stock_flow_arithmetic",
-            sql=f"SELECT COUNT(*) FROM {t} WHERE ABS({o} + {r} - {s} - {c}) > 0.001",
-            expected="0", value_type="integer", table=spec.table))
+        out += _ledger_invariants(spec)
+        if spec.sourced:
+            out += _posted_ledger_invariants(schema, spec)
+    return out
+
+
+def _ledger_invariants(spec: StockFlowIdentity) -> list[Invariant]:
+    """Row arithmetic, the chain across periods, non-negativity and a declared opening."""
+    t = quote_ident(spec.table)
+    sku, period = quote_ident(spec.sku_column), quote_ident(spec.period_column)
+    o, r = quote_ident(spec.open_column), quote_ident(spec.received_column)
+    s, c = quote_ident(spec.shipped_column), quote_ident(spec.close_column)
+    base = f"{spec.table}.stock_flow"
+    out = [Invariant(
+        id=f"{base}.arithmetic", kind="stock_flow_arithmetic",
+        sql=f"SELECT COUNT(*) FROM {t} WHERE ABS({o} + {r} - {s} - {c}) > 0.001",
+        expected="0", value_type="integer", table=spec.table)]
+    if not spec.allow_negative:
         out.append(Invariant(
             id=f"{base}.non_negative", kind="stock_flow_negative",
             sql=f"SELECT COUNT(*) FROM {t} WHERE {o} < 0 OR {r} < 0 OR {s} < 0 OR {c} < 0",
             expected="0", value_type="integer", table=spec.table))
+    if spec.periods:
         ordinal = " ".join(f"WHEN {quote_literal(str(p))} THEN {i}"
                            for i, p in enumerate(spec.periods))
+        order = f"CASE CAST({period} AS VARCHAR) {ordinal} END"
+        within = (f" WHERE CAST({period} AS VARCHAR) IN "
+                  f"({', '.join(quote_literal(str(p)) for p in spec.periods)})")
+    else:
+        order, within = f"CAST({period} AS VARCHAR)", ""
+    out.append(Invariant(
+        id=f"{base}.chain", kind="stock_flow_chain",
+        sql=(f"SELECT COUNT(*) FROM (SELECT {o} AS o, LAG({c}) OVER (PARTITION BY {sku} "
+             f"ORDER BY {order}) AS prev FROM {t}{within}) "
+             f"WHERE prev IS NOT NULL AND ABS(o - prev) > 0.001"),
+        expected="0", value_type="integer", table=spec.table))
+    if spec.opening:
+        declared = ", ".join(f"({quote_literal(k)}, {int(v)})" for k, v in spec.opening.items())
         out.append(Invariant(
-            id=f"{base}.chain", kind="stock_flow_chain",
-            sql=(f"SELECT COUNT(*) FROM (SELECT {o} AS o, LAG({c}) OVER (PARTITION BY {sku} "
-                 f"ORDER BY CASE CAST({period} AS VARCHAR) {ordinal} END) AS prev FROM {t} "
-                 f"WHERE CAST({period} AS VARCHAR) IN "
-                 f"({', '.join(quote_literal(str(p)) for p in spec.periods)})) "
-                 f"WHERE prev IS NOT NULL AND ABS(o - prev) > 0.001"),
+            id=f"{base}.opening", kind="stock_flow_opening",
+            sql=(f"SELECT COUNT(*) FROM (VALUES {declared}) d(sku, qty) LEFT JOIN {t} x "
+                 f"ON CAST(x.{sku} AS VARCHAR) = d.sku AND CAST(x.{period} AS VARCHAR) = "
+                 f"{quote_literal(str(spec.periods[0]))} "
+                 f"WHERE x.{o} IS NULL OR ABS(x.{o} - d.qty) > 0.001"),
             expected="0", value_type="integer", table=spec.table))
-        if spec.opening:
-            declared = ", ".join(f"({quote_literal(k)}, {int(v)})" for k, v in spec.opening.items())
-            out.append(Invariant(
-                id=f"{base}.opening", kind="stock_flow_opening",
-                sql=(f"SELECT COUNT(*) FROM (VALUES {declared}) d(sku, qty) LEFT JOIN {t} x "
-                     f"ON CAST(x.{sku} AS VARCHAR) = d.sku AND CAST(x.{period} AS VARCHAR) = "
-                     f"{quote_literal(str(spec.periods[0]))} "
-                     f"WHERE x.{o} IS NULL OR ABS(x.{o} - d.qty) > 0.001"),
-                expected="0", value_type="integer", table=spec.table))
     return out
+
+
+# A posted ledger is recomputed from its sources in whole units of
+# 10 ** -decimals, each amount rounded half away from zero, exactly as
+# misata.stockflow posts it, so every sum and every comparison with a floor
+# is exact integer arithmetic on both sides.
+
+def _units_sql(expr: str, decimals: int) -> str:
+    """``expr`` in whole units, NULL where it is missing or not a finite number."""
+    return f"TRY_CAST(ROUND(TRY_CAST({expr} AS DOUBLE) * {float(10 ** decimals)!r}) AS BIGINT)"
+
+
+def _time_sql(expr: str) -> str:
+    return f"TRY_CAST({expr} AS TIMESTAMP)"
+
+
+def _typed_where_sql(schema: SchemaConfig, table: str, where: dict[str, Any] | None,
+               alias: str) -> str:
+    """``where`` as a SQL condition on ``alias``, ``TRUE`` when there is none."""
+    if not where:
+        return "TRUE"
+    return " AND ".join(_parent_condition(schema, table, column, value, alias)
+                        for column, value in where.items())
+
+
+def _posting_select(schema: SchemaConfig, spec: StockFlowIdentity, index: int,
+                    fee_extras: bool) -> str:
+    """One source's postings: entity ``k``, time ``t``, credit ``cr`` and debit ``db`` units.
+
+    With ``fee_extras``, also the source index ``s``, the tie order ``tie``,
+    the row's ``ref`` and whether it is an eligible fee trigger.
+    """
+    source = spec.sources[index]
+    units = f"COALESCE({_units_sql(f'x.{quote_ident(source.amount_column)}', spec.decimals)}, 0)"
+    credit, debit = {"in": (units, "0"), "out": ("0", units),
+                     "signed": (f"GREATEST({units}, 0)", f"GREATEST(-{units}, 0)")}[
+                         source.direction]
+    key, time = f"x.{quote_ident(source.key)}", _time_sql(f"x.{quote_ident(source.time_column)}")
+    columns = f"{key} AS k, {time} AS t, {credit} AS cr, {debit} AS db"
+    if fee_extras:
+        fee = spec.fee
+        is_trigger = fee is not None and source.table == fee.trigger
+        ref = f"x.{quote_ident(fee.trigger_id)}" if is_trigger and fee else "NULL"
+        eligible = (f"({_typed_where_sql(schema, source.table, fee.where, 'x')}) "
+                    f"AND {credit} - {debit} < 0") if is_trigger and fee else "FALSE"
+        columns += f", {index} AS s, {ref} AS tie, {ref} AS ref, {eligible} AS eligible"
+    return (f"SELECT {columns} FROM {quote_ident(source.table)} x "
+            f"WHERE {key} IS NOT NULL AND {time} IS NOT NULL "
+            f"AND {_typed_where_sql(schema, source.table, source.where, 'x')}")
+
+
+def _postings_sql(schema: SchemaConfig, spec: StockFlowIdentity, *,
+                  fee_extras: bool = False) -> str:
+    skip = spec.fee.table if fee_extras and spec.fee is not None else None
+    return " UNION ALL ".join(_posting_select(schema, spec, i, fee_extras)
+                              for i, source in enumerate(spec.sources) if source.table != skip)
+
+
+def _entity_units_sql(spec: StockFlowIdentity, column: str | None, fallback: str,
+                      alias: str = "e") -> str:
+    if not column:
+        return fallback
+    return f"COALESCE({_units_sql(f'{alias}.{quote_ident(column)}', spec.decimals)}, {fallback})"
+
+
+def _posted_ledger_invariants(schema: SchemaConfig, spec: StockFlowIdentity) -> list[Invariant]:
+    """A posted ledger matches its postings, opens at its entities' openings,
+    leaves each entity its final balance, and charges exactly the fees its
+    replayed balances call for."""
+    base = f"{spec.table}.stock_flow"
+    out = [Invariant(id=f"{base}.sources", kind="stock_flow_sources",
+                     sql=_sources_sql(schema, spec), expected="0", value_type="integer",
+                     table=spec.table),
+           Invariant(id=f"{base}.opening",
+                     kind="stock_flow_entity_opening" if spec.entity else "stock_flow_opening",
+                     sql=_first_opening_sql(spec), expected="0", value_type="integer",
+                     table=spec.table)]
+    if spec.entity is not None and spec.entity.balance_column:
+        out.append(Invariant(id=f"{base}.balance", kind="stock_flow_entity_balance",
+                             sql=_entity_balance_sql(spec, spec.entity, spec.entity.balance_column),
+                             expected="0", value_type="integer", table=spec.entity.table))
+    if spec.fee is not None and spec.fee_source is not None:
+        out.append(Invariant(id=f"{base}.fee", kind="stock_flow_fee",
+                             sql=_fee_sql(schema, spec, spec.fee, spec.fee_source),
+                             expected="0", value_type="integer", table=spec.fee.table))
+    return out
+
+
+def _sources_sql(schema: SchemaConfig, spec: StockFlowIdentity) -> str:
+    """Ledger rows whose received or shipped differs from the period's postings by
+    more than half a cent, plus postings in a period the ledger has no row for."""
+    fmt = quote_literal("%Y-%m" if spec.period_unit == "month" else "%Y-%m-%d")
+    scale = float(10 ** spec.decimals)
+    ledger = (f"SELECT {quote_ident(spec.sku_column)} AS k, "
+              f"CAST({quote_ident(spec.period_column)} AS VARCHAR) AS p, "
+              f"{quote_ident(spec.received_column)} AS r, "
+              f"{quote_ident(spec.shipped_column)} AS s FROM {quote_ident(spec.table)}")
+    return (f"WITH posts AS ({_postings_sql(schema, spec)}), "
+            f"flows AS (SELECT k, strftime(t, {fmt}) AS p, SUM(cr) / {scale!r} AS cr, "
+            f"SUM(db) / {scale!r} AS db FROM posts GROUP BY 1, 2) "
+            f"SELECT COUNT(*) FROM ({ledger}) l FULL OUTER JOIN flows f "
+            f"ON f.k = l.k AND f.p = l.p "
+            f"WHERE l.k IS NULL OR l.r IS NULL OR l.s IS NULL "
+            f"OR ABS(l.r - COALESCE(f.cr, 0)) > 0.005 OR ABS(l.s - COALESCE(f.db, 0)) > 0.005")
+
+
+def _first_opening_sql(spec: StockFlowIdentity) -> str:
+    """Entities whose first ledger row does not open at their opening balance (zero without one)."""
+    first = (f"SELECT {quote_ident(spec.sku_column)} AS k, {quote_ident(spec.open_column)} AS o, "
+             f"ROW_NUMBER() OVER (PARTITION BY {quote_ident(spec.sku_column)} "
+             f"ORDER BY CAST({quote_ident(spec.period_column)} AS VARCHAR)) AS n "
+             f"FROM {quote_ident(spec.table)}")
+    scale = float(10 ** spec.decimals)
+    if spec.entity is None:
+        return f"SELECT COUNT(*) FROM ({first}) l WHERE l.n = 1 AND (l.o IS NULL OR ABS(l.o) > 0.001)"
+    opening = _entity_units_sql(spec, spec.entity.opening_column, "0")
+    return (f"SELECT COUNT(*) FROM ({first}) l LEFT JOIN {quote_ident(spec.entity.table)} e "
+            f"ON e.{quote_ident(spec.entity.key)} = l.k WHERE l.n = 1 "
+            f"AND (l.o IS NULL OR ABS(l.o - {opening} / {scale!r}) > 0.001)")
+
+
+def _entity_balance_sql(spec: StockFlowIdentity, entity: StockFlowEntity,
+                        balance_column: str) -> str:
+    """Entities whose balance is not their last closing, or their opening without rows."""
+    scale = float(10 ** spec.decimals)
+    last = (f"SELECT k, c FROM (SELECT {quote_ident(spec.sku_column)} AS k, "
+            f"{quote_ident(spec.close_column)} AS c, ROW_NUMBER() OVER (PARTITION BY "
+            f"{quote_ident(spec.sku_column)} ORDER BY CAST({quote_ident(spec.period_column)} "
+            f"AS VARCHAR) DESC) AS n FROM {quote_ident(spec.table)}) WHERE n = 1")
+    opening = _entity_units_sql(spec, entity.opening_column, "0")
+    balance = f"e.{quote_ident(balance_column)}"
+    return (f"SELECT COUNT(*) FROM {quote_ident(entity.table)} e LEFT JOIN ({last}) l "
+            f"ON l.k = e.{quote_ident(entity.key)} WHERE e.{quote_ident(entity.key)} IS NOT NULL "
+            f"AND ({balance} IS NULL OR ABS({balance} - COALESCE(l.c, {opening} / {scale!r})) "
+            f"> 0.001)")
+
+
+def _fee_entities_sql(schema: SchemaConfig, spec: StockFlowIdentity, fee: StockFlowFee) -> str:
+    """Each posting entity's opening, floor and whether it may be charged, in units."""
+    from misata.stockflow import amount_units
+
+    floor = str(int(amount_units([fee.floor], spec.decimals)[0]))
+    keys = "SELECT DISTINCT k FROM posts"
+    if spec.entity is None:
+        return f"SELECT k, 0 AS opening, {floor} AS floor, TRUE AS chargeable FROM ({keys}) ks"
+    entity = quote_ident(spec.entity.table)
+    key = quote_ident(spec.entity.key)
+    chargeable = (f"ks.k IN (SELECT e.{key} FROM {entity} e "
+                  f"WHERE {_typed_where_sql(schema, spec.entity.table, fee.entity_where, 'e')})")
+    return (f"SELECT ks.k, {_entity_units_sql(spec, spec.entity.opening_column, '0')} AS opening, "
+            f"{_entity_units_sql(spec, fee.floor_column, floor)} AS floor, "
+            f"{chargeable} AS chargeable FROM ({keys}) ks LEFT JOIN {entity} e ON e.{key} = ks.k")
+
+
+def _fee_sql(schema: SchemaConfig, spec: StockFlowIdentity, fee: StockFlowFee,
+             posting: StockFlowSource) -> str:
+    """Trigger debits charged other than exactly when their replayed balance calls
+    for a fee, plus fee rows that do not post the fee at their trigger's entity and time.
+
+    Every posting but the fee table's is replayed per entity in time order
+    (credits first, then the smallest debits, then sources order, then the
+    trigger id), each fee straight after the debit it references.
+    """
+    from misata.stockflow import amount_units
+
+    fee_units = int(amount_units([fee.amount], spec.decimals)[0])
+    trigger = next(i for i, s in enumerate(spec.sources) if s.table == fee.trigger)
+    amount = f"COALESCE({_units_sql(f'f.{quote_ident(posting.amount_column)}', spec.decimals)}, 0)"
+    fees = (f"SELECT f.{quote_ident(fee.reference_column)} AS ref, f.{quote_ident(posting.key)} "
+            f"AS k, {_time_sql(f'f.{quote_ident(posting.time_column)}')} AS t, {amount} AS u "
+            f"FROM {quote_ident(fee.table)} f")
+    crossing = "" if fee.charge == "each" else " AND o.opening + l.run - l.net >= o.floor"
+    owed = f"(l.eligible AND o.chargeable AND o.opening + l.run < o.floor{crossing})"
+    return (
+        f"WITH posts AS ({_postings_sql(schema, spec, fee_extras=True)}), "
+        f"fees AS ({fees}), "
+        f"triggers AS (SELECT * FROM posts WHERE s = {trigger}), "
+        f"replay AS (SELECT k, t, cr - db AS net, cr - db AS ord, s, tie, ref, eligible, 0 AS sub "
+        f"FROM posts UNION ALL SELECT x.k, x.t, -f.u, x.cr - x.db, x.s, x.tie, NULL, FALSE, 1 "
+        f"FROM fees f JOIN triggers x ON x.ref = f.ref), "
+        f"ledger AS (SELECT *, SUM(net) OVER (PARTITION BY k ORDER BY t, ord DESC, s, tie, sub "
+        f"ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS run FROM replay), "
+        f"entities AS ({_fee_entities_sql(schema, spec, fee)}), "
+        f"charged AS (SELECT ref, COUNT(*) AS n FROM fees GROUP BY ref) "
+        f"SELECT (SELECT COUNT(*) FROM ledger l JOIN entities o ON o.k = l.k "
+        f"LEFT JOIN charged c ON c.ref = l.ref WHERE l.sub = 0 AND l.s = {trigger} "
+        f"AND ({owed} IS DISTINCT FROM COALESCE(c.n, 0) > 0 OR COALESCE(c.n, 0) > 1)) "
+        f"+ (SELECT COUNT(*) FROM fees f LEFT JOIN triggers x ON x.ref = f.ref "
+        f"WHERE x.ref IS NULL OR f.k IS DISTINCT FROM x.k OR f.t IS DISTINCT FROM x.t "
+        f"OR f.u <> {fee_units})")
 
 
 def _time_grid_invariants(schema: "SchemaConfig") -> List[Invariant]:

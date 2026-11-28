@@ -177,6 +177,19 @@ def _dynamics_claims(config: Any) -> Iterator[_Raw]:
             yield spec.table, column, "duplicates", "duplicates", True
 
 
+def _stock_flow_claims(config: Any) -> Iterator[_Raw]:
+    """Stock flows write their ledger columns; a posted ledger also writes each
+    entity's balance and its fee rows, and reads the columns it posts from."""
+    from misata.stockflow import read_columns, written_columns
+
+    for spec in _specs(config, "stock_flows"):
+        decl = f"stock_flow '{spec.table}'"
+        for table, column, _ in written_columns(spec):
+            yield table, column, decl, "stock_flow", True
+        for table, column, _ in read_columns(spec):
+            yield table, column, decl, "stock_flow", False
+
+
 def _relationship_claims(config: Any) -> Iterator[_Raw]:
     """Parent columns a relationship reads when its child keys are drawn.
 
@@ -194,7 +207,7 @@ def _relationship_claims(config: Any) -> Iterator[_Raw]:
 def _claims(config: Any) -> List[Claim]:
     """Every declaration's claim on a column, writers and readers alike."""
     sources = (_column_claims, _table_claims, _identity_claims, _field_claims,
-               _dynamics_claims, _relationship_claims)
+               _dynamics_claims, _relationship_claims, _stock_flow_claims)
     return [Claim(table, column, decl, pass_name, writes)
             for source in sources
             for table, column, decl, pass_name, writes in source(config)

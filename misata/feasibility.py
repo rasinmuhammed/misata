@@ -1301,6 +1301,129 @@ def _check_identity_shares(config: Any) -> List[Conflict]:
     return out
 
 
+def _check_stock_flow_sources(config: Any) -> list[Conflict]:
+    """A ledger posted from sources must be able to read and write what it names.
+
+    Refuses a table or column the ledger names and the schema lacks, a
+    ledger table declaring columns beyond its six, an entity balance that
+    another declaration also computes, a posted table (ledger or fees) that
+    other tables point at, and a column the posting reads or writes that a
+    later pass rewrites after the ledger is posted.
+    """
+    from misata.stockflow import ledger_columns
+
+    out: list[Conflict] = []
+    for spec in getattr(config, "stock_flows", None) or []:
+        if not getattr(spec, "sourced", False):
+            continue
+        out += _stock_flow_unknown(config, spec)
+        extra = [name for name in _columns_of(config, spec.table)
+                 if name not in ledger_columns(spec)]
+        if extra:
+            out.append(Conflict(
+                kind="stock_flow_extra_columns", where=spec.table,
+                declarations=[f"stock_flows {spec.table} posted from sources",
+                              f"{spec.table} columns {', '.join(extra)}"],
+                arithmetic=(f"a posted ledger's rows are derived from its postings, one per "
+                            f"entity and period, and hold only its six columns; "
+                            f"{', '.join(extra)} would have no value to carry"),
+                remedy=f"remove {', '.join(extra)} from {spec.table}, or keep them on "
+                       f"another table"))
+        out += _stock_flow_balance_overwrites(config, spec)
+        out += _stock_flow_trigger_not_unique(config, spec)
+        out += _stock_flow_posted_parents(config, spec)
+        out += _stock_flow_rewritten(config, spec)
+    return out
+
+
+def _stock_flow_unknown(config: Any, spec: Any) -> list[Conflict]:
+    from misata.stockflow import read_columns, written_columns
+
+    tables = {t.name for t in config.tables}
+    named = read_columns(spec) + written_columns(spec)
+    missing = sorted({(table, column, role) for table, column, role in named
+                      if table not in tables or column not in _columns_of(config, table)})
+    return [Conflict(
+        kind="stock_flow_source_unknown", where=f"{table}.{column}",
+        declarations=[f"stock_flows {spec.table} {role} = {table}.{column}"],
+        arithmetic=(f"the ledger on {spec.table} posts through {table}.{column}, and "
+                    + (f"no table {table} is declared" if table not in tables
+                       else f"{table} declares no column {column}")),
+        remedy=f"declare {table}.{column}, or name a column {table} has")
+        for table, column, role in missing]
+
+
+def _stock_flow_balance_overwrites(config: Any, spec: Any) -> list[Conflict]:
+    entity = spec.entity
+    if entity is None or not entity.balance_column:
+        return []
+    column = _columns_of(config, entity.table).get(entity.balance_column)
+    params = (getattr(column, "distribution_params", None) or {}) if column is not None else {}
+    others = [key for key in ("formula", "rollup") if key in params]
+    if entity.balance_column == entity.opening_column:
+        others.append("entity.opening_column")
+    return [Conflict(
+        kind="stock_flow_balance_overwrites", where=f"{entity.table}.{entity.balance_column}",
+        declarations=[f"stock_flows {spec.table} entity.balance_column", other],
+        arithmetic=(f"{entity.table}.{entity.balance_column} is the balance the ledger "
+                    f"posts to, and the {other} also sets it; one would overwrite the other"),
+        remedy=f"drop the {other}, or write the balance to another column")
+        for other in others]
+
+
+def _stock_flow_trigger_not_unique(config: Any, spec: Any) -> list[Conflict]:
+    fee = spec.fee
+    column = _columns_of(config, fee.trigger).get(fee.trigger_id) if fee is not None else None
+    if column is None or column.unique:
+        return []
+    return [Conflict(
+        kind="stock_flow_fee_trigger_not_unique", where=f"{fee.trigger}.{fee.trigger_id}",
+        declarations=[f"stock_flows {spec.table} fee.trigger_id = {fee.trigger}.{fee.trigger_id}",
+                      f"{fee.trigger}.{fee.trigger_id} not unique"],
+        arithmetic=(f"each fee names the debit that triggered it by {fee.trigger_id}, and "
+                    f"two {fee.trigger} rows could share one, so the reference would not "
+                    f"say which debit it was"),
+        remedy=f"declare {fee.trigger}.{fee.trigger_id} unique or the primary key")]
+
+
+def _stock_flow_posted_parents(config: Any, spec: Any) -> list[Conflict]:
+    from misata.stockflow import posted_tables
+
+    posted = set(posted_tables(spec))
+    return [Conflict(
+        kind="stock_flow_posted_parent", where=rel.parent_table,
+        declarations=[f"stock_flows {spec.table} posts {rel.parent_table}",
+                      f"relationship {rel.parent_table} -> {rel.child_table}"],
+        arithmetic=(f"{rel.parent_table}'s rows are written by the ledger after "
+                    f"{rel.child_table} is generated, so {rel.child_table}.{rel.child_key} "
+                    f"would point at rows that do not exist"),
+        remedy=f"point {rel.child_table} at a table the ledger does not post")
+        for rel in getattr(config, "relationships", None) or [] if rel.parent_table in posted]
+
+
+def _stock_flow_rewritten(config: Any, spec: Any) -> list[Conflict]:
+    from misata.composition import writers_after
+    from misata.stockflow import read_columns, written_columns
+
+    out = []
+    balance = (spec.entity.table, spec.entity.balance_column) if spec.entity else None
+    seen = set()
+    for table, column, role in read_columns(spec) + written_columns(spec):
+        if (table, column) in seen or (table, column) == balance:
+            continue
+        seen.add((table, column))
+        for later in writers_after(config, table, column, "stock_flow"):
+            out.append(Conflict(
+                kind="stock_flow_source_rewritten", where=f"{table}.{column}",
+                declarations=[f"stock_flows {spec.table} {role} = {table}.{column}", later],
+                arithmetic=(f"the ledger on {spec.table} is posted from {table}.{column}, "
+                            f"and {later} rewrites that column after the ledger is posted, "
+                            f"so the ledger would no longer add up to its rows"),
+                remedy=f"drop {later} on {table}.{column}, or post the ledger from "
+                       f"another column"))
+    return out
+
+
 def _check_dropped_declarations(config: Any) -> List[Conflict]:
     """A declaration the parser could not build is refused, not skipped.
 
@@ -1961,6 +2084,7 @@ _CHECKS = _CHECKS + (
     _check_grid_capacity,
     _check_grid_on_period_column,
     _check_identity_shares,
+    _check_stock_flow_sources,
     _check_history_depth,
     _check_closure_source,
     _check_wear_envelope,

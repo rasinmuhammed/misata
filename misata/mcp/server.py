@@ -749,6 +749,11 @@ def generate_from_schema(
       / inventory data where stock levels must be internally consistent. Add
       "opening": {"flour": 120, ...} to fix each SKU's first opening level,
       e.g. to continue from a previous run's closing stock.
+      With "sources" (and "period_unit") instead of "periods", the ledger is
+      posted from other tables' rows per entity and day or month, an
+      "entity" table carries each opening and final balance, and an optional
+      "fee" posts where an eligible debit takes the running balance below a
+      floor (overdraft fees that land in the same day's balance).
 
     __no_overlap__  An entity is in one place at a time: its [start, end)
       intervals never overlap.

@@ -103,7 +103,8 @@ DECLARATIONS: Tuple[Declaration, ...] = (
                 "_check_joint_margins", "joint_margin_mismatch", linear=True),
     Declaration("waterfalls", "Movements reconciling to declared balances.",
                 "_check_identity_shares", "waterfall_mismatch", linear=True),
-    Declaration("stock_flows", "closing = opening + received - shipped, per unit.",
+    Declaration("stock_flows", "closing = opening + received - shipped, per unit, "
+                "simulated or posted from source tables.",
                 "_check_identity_shares", "stock_flow_arithmetic", linear=True),
     Declaration("constraints", "Row-level bounds, inequalities and uniqueness.",
                 "_check_numeric_ranges", "when_then_violation", linear=True),

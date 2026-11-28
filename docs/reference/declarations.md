@@ -365,6 +365,80 @@ Measured on 300 rows: maximum residual of `opening + received - shipped -
 closing` was 0.0000000000. Note `periods` is a list of period labels, not a
 count.
 
+#### A ledger posted from source tables
+
+Declare `sources` instead of `periods` and the ledger is not simulated but
+posted: one row per entity and period, its received and shipped columns the
+period's postings, its first opening the entity's opening balance and every
+later opening the previous closing. This is a bank account's daily balances,
+a customer's monthly statements, or stock moved by real shipment rows.
+
+```python
+"__stock_flows__": [{
+    "table": "daily_balances", "sku_column": "account_id",
+    "period_column": "balance_date", "open_column": "opening_balance",
+    "received_column": "credits", "shipped_column": "debits",
+    "close_column": "closing_balance",
+    "period_unit": "day", "rows": "active", "allow_negative": True,
+    "sources": [
+        {"table": "transactions", "key": "account_id",
+         "time_column": "transaction_date", "amount_column": "signed_amount",
+         "direction": "signed", "where": {"status": "completed"}},
+        {"table": "fees", "key": "account_id", "time_column": "fee_date",
+         "amount_column": "amount", "direction": "out"},
+    ],
+    "entity": {"table": "accounts", "key": "account_id",
+               "opening_column": "opening_balance", "balance_column": "balance"},
+    "fee": {"table": "fees", "trigger": "transactions",
+            "trigger_id": "transaction_id", "reference_column": "transaction_id",
+            "amount": 35.0, "where": {"channel": "card"},
+            "entity_where": {"overdraft_opt_in": True}},
+}]
+```
+
+| Field | Meaning |
+|---|---|
+| `sources` | Tables posting into the ledger. `in` posts to received, `out` to shipped, `signed` posts a positive amount as received and the absolute value of a negative one as shipped. `where` keeps only matching rows. |
+| `period_unit` | `day` (`YYYY-MM-DD`) or `month` (`YYYY-MM`), of each posting's UTC time. Required with `sources`. |
+| `rows` | `span` (default): every period from an entity's first posting to its last; `active`: only periods with postings. |
+| `entity` | The entity table: `opening_column` is where its first row opens (zero without one), and `balance_column` is written with its last closing, or its opening when nothing posted. |
+| `allow_negative` | Allow balances below zero. Without it, a ledger the postings drive negative warns and its certificate fails `stock_flow_negative`. |
+| `decimals` | Amounts post in whole units of `10 ** -decimals` (default 2, cents), each rounded half away from zero, so sums and floor comparisons are exact. |
+| `fee` | A fee posted where an eligible debit takes the running balance below the floor. |
+
+The fee is not drawn at a rate. Every posting except the fees is replayed per
+entity in time order from its opening balance: within one timestamp credits
+first, then debits from the smallest to the largest, then in `sources` order,
+then by `trigger_id`. A debit from `trigger` matching `where`, on an entity
+matching `entity_where`, that takes the balance from at or above the floor
+(`floor`, or the entity's `floor_column`) to below it posts one fee row at the
+debit's own time, and the fee lowers the balance from there on. `charge:
+each` charges every eligible debit that leaves the balance below the floor.
+The fee table is one of the `sources` (direction `out`), so the end-of-day
+balance includes same-day fees. Its rows are exactly the fees: its declared
+row count is not used, and its other columns (an id, a fee type) are
+generated for that many rows. The pass runs once every source table is
+complete, so the fees are a function of the finished rows alone.
+
+Refused before generation: a table or column the ledger names and the schema
+lacks (`stock_flow_source_unknown`), a ledger table with columns beyond its six
+(`stock_flow_extra_columns`), a balance column a formula or roll-up also writes
+(`stock_flow_balance_overwrites`), a posted table other tables point at
+(`stock_flow_posted_parent`), a fee `trigger_id` that is not unique
+(`stock_flow_fee_trigger_not_unique`), and a column the ledger reads or writes
+that a later pass rewrites (`stock_flow_source_rewritten`). The certificate recomputes
+the row arithmetic, the chain (periods ordered as text), each row's flows from
+its sources (`stock_flow_sources`), each entity's first opening
+(`stock_flow_entity_opening`) and final balance (`stock_flow_entity_balance`),
+and the fees (`stock_flow_fee`: a fee on exactly the debits whose replayed
+balance calls for one, each at its trigger's entity and time, for the declared
+amount).
+
+Measured on 60 accounts and 2,162 completed transactions: 1,224 daily balance
+rows, 17 fees, a maximum residual of `opening + credits - debits - closing`
+below 1e-10, and every account's balance equal to its opening plus its posted
+transactions minus its fees.
+
 ---
 
 ## Time and state

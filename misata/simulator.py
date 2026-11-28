@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 
 from misata.assets import AssetStore
-from misata.conditions import coerce_column, coerce_condition
+from misata.conditions import rows_matching
 from misata.curve_inheritance import TemporalDensityMap, resolve_inherits_curve_from
 from misata.engines import FactEngine
 from misata.exceptions import ConformanceWarning, MisataError, warn
@@ -33,7 +33,8 @@ from misata.domain_priors import apply_domain_priors
 from misata.planning import GenerationPlanner
 from misata.realism import EntityCoherenceEngine, RealisticTextGenerator, apply_realism_rules
 from misata.reporting import ReservoirTableSampler, build_generation_report_bundle
-from misata.schema import Column, Relationship, ScenarioEvent, SchemaConfig
+from misata.schema import (Column, Relationship, ScenarioEvent, SchemaConfig, StockFlowFee,
+                           StockFlowIdentity)
 from misata.validation import StreamingDataValidator
 from misata.vocabulary import SemanticVocabularyGenerator
 from misata.workflows import WorkflowEngine
@@ -220,41 +221,13 @@ class _BufferPlan:
     waterfall_specs: list
     stock_flow_specs: list
     scd2_tables: set
+    posted_tables: set = field(default_factory=set)
 
 
 _MISSING = object()
 
 
-def _parent_match(df: pd.DataFrame, conditions: dict[str, Any],
-                  declared: Optional[dict[str, Any]] = None) -> np.ndarray:
-    """Which rows of ``df`` hold every value ``conditions`` names.
-
-    A list, tuple or set means membership, so ``{"status": ["shipped",
-    "completed"]}`` keeps rows in any of those states; a scalar means equality.
-    Both sides are read as the column's declared type in ``declared``
-    (:mod:`misata.conditions`), so ``"1"`` matches an integer column's 1 and a
-    date read back from a database as text matches the date it spells, the
-    same way the certificate compares them. A value the type cannot hold is
-    compared as written. A column ``df`` does not hold matches no row, so a
-    condition that cannot be read never widens the set it restricts.
-    """
-    declared = declared or {}
-    mask = np.ones(len(df), dtype=bool)
-    for column, value in conditions.items():
-        if column not in df.columns:
-            return np.zeros(len(df), dtype=bool)
-        spec = declared.get(column)
-        try:
-            values = coerce_condition(spec, value)
-        except ValueError:
-            values = None
-        if values is not None:
-            mask &= coerce_column(spec, df[column]).isin(values).to_numpy()
-        elif isinstance(value, (list, tuple, set)):
-            mask &= df[column].isin(list(value)).to_numpy()
-        else:
-            mask &= (df[column] == value).to_numpy()
-    return mask
+_parent_match = rows_matching
 
 
 def _truncate_text(values: np.ndarray, max_len: int) -> np.ndarray:
@@ -388,6 +361,8 @@ class DataSimulator:
         self.strict = strict
         self.context: Dict[str, pd.DataFrame] = {}  # Lightweight context (IDs only)
         self._pk_store: Dict[str, np.ndarray] = {}  # Full PK arrays for FK sampling
+        # Tables whose row count a pass decides (the fees a ledger posts).
+        self._row_count_overrides: dict[str, int] = {}
         self._key_store: Dict[Tuple[str, str], np.ndarray] = {}  # the same for parent keys not named "id"
         # Relationship key -> every parent key matching its filters and its
         # min_children_when, in generation order. Kept whole rather than read
@@ -878,7 +853,9 @@ class DataSimulator:
         return getattr(self.config, "realism", None)
 
     def _planned_row_count(self, table_name: str, fallback: int) -> int:
-        """Resolve row count from the planning stage."""
+        """Resolve row count from the planning stage, or from the pass that owns the rows."""
+        if table_name in self._row_count_overrides:
+            return self._row_count_overrides[table_name]
         return self.generation_plan.row_count_for(table_name, fallback)
 
     def _text_strategy_for(self, table_name: str, column_name: str) -> Optional[str]:
@@ -6931,6 +6908,12 @@ class DataSimulator:
                            if s.table in present]
         stock_flow_specs = [s for s in (getattr(config, "stock_flows", None) or [])
                             if s.table in present]
+        # A posted ledger reads its sources and entity whole and writes its
+        # ledger and fee tables outright, so those are built by the pass
+        # rather than generated.
+        from misata.stockflow import posted_tables, sourced_tables
+        stock_flow_tables = {t for s in stock_flow_specs for t in sourced_tables(s)} & present
+        posted = {t for s in stock_flow_specs for t in posted_tables(s)} & present
         scd2_tables = {
             t.name for t in config.tables
             if getattr(t, "scd2", None) is not None and t.name in present
@@ -6954,7 +6937,7 @@ class DataSimulator:
                   | {s.table for s in group_share_specs}
                   | {s.table for s in waterfall_specs}
                   | scd2_tables
-                  | {s.table for s in stock_flow_specs}
+                  | {s.table for s in stock_flow_specs} | stock_flow_tables
                   | lifecycle_tables | dyn_tables | whole_table_rules)
         return _BufferPlan(
             tables=tables, whole_table_rules=whole_table_rules,
@@ -6962,7 +6945,7 @@ class DataSimulator:
             rollup_specs=rollup_specs, rollup_acc=rollup_acc,
             xt_constraints=xt_constraints, group_share_specs=group_share_specs,
             waterfall_specs=waterfall_specs, stock_flow_specs=stock_flow_specs,
-            scd2_tables=scd2_tables,
+            scd2_tables=scd2_tables, posted_tables=posted,
         )
 
     def _degraded_table(self, table_name: str, trajectory: pd.DataFrame) -> pd.DataFrame:
@@ -7050,7 +7033,9 @@ class DataSimulator:
         if plan.stock_flow_specs:
             from misata.stockflow import apply_stock_flow
             for spec in plan.stock_flow_specs:
-                if spec.table in buffered:
+                if spec.sourced:
+                    self._post_stock_flow(buffered, spec)
+                elif spec.table in buffered:
                     try:
                         with self._anchor("identity", "stock_flow", spec.table):
                             buffered[spec.table] = apply_stock_flow(
@@ -7080,6 +7065,63 @@ class DataSimulator:
                             f"scd2 on {t_name} could not be applied; "
                             "leaving the table as generated",
                             ConformanceWarning,)
+
+    def _post_stock_flow(self, buffered: dict[str, pd.DataFrame],
+                         spec: StockFlowIdentity) -> None:
+        """Post a sourced ledger: its fees, then its rows, then each entity's balance.
+
+        Runs once every source is complete, so the fees and the ledger are
+        the same whatever the batch size. A ledger the target already holds
+        is left alone; one whose sources or entity the target holds is
+        refused, since those rows are not in this run.
+        """
+        from misata.stockflow import (derive_stock_flow, post_fees, sourced_tables,
+                                      write_entity_balance)
+
+        if spec.table in self._skip_tables:
+            return
+        preloaded = sorted(t for t in sourced_tables(spec) if t in self._skip_tables)
+        if preloaded:
+            raise MisataError(f"the stock flow on {spec.table} posts from "
+                              f"{', '.join(preloaded)}, which the target already holds and "
+                              f"this run does not generate; generate those tables in this "
+                              f"run to post from them")
+        declared = {t: {c.name: c for c in self.config.get_columns(t)}
+                    for t in sourced_tables(spec)}
+        entity_name = spec.entity.table if spec.entity is not None else None
+        with self._anchor("identity", "stock_flow", spec.table):
+            if spec.fee is not None:
+                fees = post_fees(spec, buffered, buffered.get(entity_name or ""),
+                                 declared=declared)
+                buffered[spec.fee.table] = self._fee_table(spec.fee, spec.fee_source, fees)
+                self._refresh_context(spec.fee.table, buffered[spec.fee.table])
+            ledger = derive_stock_flow(spec, buffered, buffered.get(entity_name or ""),
+                                       declared=declared)
+            buffered[spec.table] = ledger
+            if entity_name in buffered:
+                buffered[entity_name] = write_entity_balance(buffered[entity_name], ledger, spec)
+                self._refresh_context(entity_name, buffered[entity_name])
+
+    def _fee_table(self, fee: StockFlowFee, posting: Any, fees: pd.DataFrame) -> pd.DataFrame:
+        """The fee table: one generated row per fee, carrying the fee's posting.
+
+        Its other declared columns (an id, a fee type) are generated as for
+        any table of that many rows; the entity, time, amount and reference
+        columns are the fee's own.
+        """
+        self._row_count_overrides[fee.table] = len(fees)
+        try:
+            batches = list(self.generate_batches(fee.table))
+        finally:
+            del self._row_count_overrides[fee.table]
+        frame = (pd.concat(batches, ignore_index=True) if batches
+                 else pd.DataFrame(index=range(len(fees))))
+        frame = frame.reset_index(drop=True)
+        for column, values in ((posting.key, fees["key"]), (posting.time_column, fees["time"]),
+                               (posting.amount_column, fees["amount"]),
+                               (fee.reference_column, fees["reference"])):
+            frame[column] = values.to_numpy()
+        return frame
 
     def _apply_rollups_and_clamps(self, buffered: Dict[str, pd.DataFrame],
                                   plan: "_BufferPlan") -> None:
@@ -7264,7 +7306,7 @@ class DataSimulator:
             # Append mode: a preloaded table already exists in the target and
             # is not regenerated. Its context (PKs) is already seeded so
             # children can reference its rows.
-            if table_name in self._skip_tables:
+            if table_name in self._skip_tables or table_name in plan.posted_tables:
                 continue
             if table_name in degraded:
                 # A declared degradation owns its table outright. It is

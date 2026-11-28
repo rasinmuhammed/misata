@@ -1141,6 +1141,100 @@ class Degradation(BaseModel):
         return {name for name in named if name} | {r.column for r in self.responses}
 
 
+class StockFlowSource(BaseModel):
+    """A table whose rows post into a stock-flow ledger.
+
+    Each row matching ``where`` posts its ``amount_column`` to the entity
+    named by ``key``, in the period holding its ``time_column``. ``in`` posts
+    to the ledger's received column, ``out`` to its shipped column, and
+    ``signed`` posts a positive amount as received and the absolute value of
+    a negative one as shipped.
+
+    Attributes:
+        table: The posting table.
+        key: Column holding the entity the row posts to.
+        time_column: Date or timestamp placing the row in a period.
+        amount_column: The posted amount.
+        direction: ``in``, ``out`` or ``signed``.
+        where: Only rows holding these values post; a list means any of them.
+    """
+
+    table: str
+    key: str
+    time_column: str
+    amount_column: str
+    direction: Literal["in", "out", "signed"]
+    where: dict[str, Any] | None = None
+
+
+class StockFlowEntity(BaseModel):
+    """The table of entities a sourced ledger tracks, one row per entity.
+
+    Attributes:
+        table: The entity table (``accounts``).
+        key: Its column the sources' ``key`` refers to.
+        opening_column: The entity's balance before any posting; the first
+            ledger row opens at it. Absent, every entity opens at zero.
+        balance_column: Written with the entity's final balance: its last
+            closing, or its opening when nothing posted to it.
+    """
+
+    table: str
+    key: str
+    opening_column: str | None = None
+    balance_column: str | None = None
+
+
+class StockFlowFee(BaseModel):
+    """A fee posted when a debit takes an entity's running balance below its floor.
+
+    The ledger's postings are replayed per entity in time order from the
+    entity's opening balance. An eligible debit from ``trigger`` that leaves
+    the running balance below the floor posts one fee row into ``table`` at
+    the debit's own time, and the fee lowers the balance from there on. With
+    ``charge: crossing`` only a debit that crosses the floor (the balance
+    before it was at or above the floor) is charged; with ``each`` every
+    eligible debit that leaves the balance below the floor is.
+
+    Postings sharing a timestamp are replayed credits first, then debits from
+    the smallest to the largest, then in ``sources`` order, then by
+    ``trigger_id``; a fee follows the debit that triggered it.
+
+    Attributes:
+        table: The fee table. It is one of the ledger's ``sources`` with
+            direction ``out``, and its rows are exactly the fees posted.
+        trigger: The source whose debits can trigger a fee.
+        trigger_id: Unique column of ``trigger`` identifying each row.
+        reference_column: Column of ``table`` written with the triggering
+            row's ``trigger_id``.
+        amount: The fee charged, at least zero.
+        floor: The balance below which a debit triggers a fee.
+        floor_column: Entity column holding each entity's own floor (an
+            overdraft limit); a missing value falls back to ``floor``.
+        where: Only trigger rows holding these values are eligible.
+        entity_where: Only entities holding these values are charged.
+        charge: ``crossing`` or ``each``.
+    """
+
+    table: str
+    trigger: str
+    trigger_id: str
+    reference_column: str
+    amount: float = Field(ge=0)
+    floor: float = 0.0
+    floor_column: str | None = None
+    where: dict[str, Any] | None = None
+    entity_where: dict[str, Any] | None = None
+    charge: Literal["crossing", "each"] = "crossing"
+
+
+#: StockFlowIdentity fields describing a ledger posted from source tables. Left
+#: out of the canonical schema JSON while they hold their defaults, so a
+#: ledger declared with ``periods`` digests as it did before they existed.
+SOURCED_STOCK_FLOW_FIELDS = ("sources", "period_unit", "rows", "entity", "allow_negative",
+                             "decimals", "fee")
+
+
 class StockFlowIdentity(BaseModel):
     """Declare an inventory table whose stock ledger reconciles to the unit.
 
@@ -1178,11 +1272,75 @@ class StockFlowIdentity(BaseModel):
     received_column: str = "received"
     shipped_column: str = "shipped"
     close_column: str = "closing_stock"
-    periods: List[str]
+    periods: list[str] = Field(default_factory=list)
     starting_min: int = 50
     starting_max: int = 500
     opening: Optional[Dict[str, int]] = None
     description: Optional[str] = None
+    sources: list[StockFlowSource] = Field(default_factory=list)
+    period_unit: Literal["day", "month"] | None = None
+    rows: Literal["span", "active"] = "span"
+    entity: StockFlowEntity | None = None
+    allow_negative: bool = False
+    decimals: int = Field(default=2, ge=0, le=9)
+    fee: StockFlowFee | None = None
+
+    @property
+    def sourced(self) -> bool:
+        """Whether the ledger is posted from source tables rather than simulated."""
+        return bool(self.sources)
+
+    @property
+    def fee_source(self) -> StockFlowSource | None:
+        """The source the fee table posts through, when a fee is declared."""
+        if self.fee is None:
+            return None
+        return next((s for s in self.sources if s.table == self.fee.table), None)
+
+    @model_validator(mode="after")
+    def check_sourced(self) -> "StockFlowIdentity":
+        if not self.sources:
+            if not self.periods:
+                raise ValueError("a stock flow declares its periods, or the sources its "
+                                 "rows are posted from")
+            given = [name for name in ("period_unit", "entity", "fee")
+                     if getattr(self, name) is not None]
+            if self.rows != "span":
+                given.append("rows")
+            if given:
+                raise ValueError(f"{', '.join(given)} apply only to a ledger posted from "
+                                 f"sources; declare sources")
+            return self
+        if self.periods:
+            raise ValueError("a ledger posted from sources takes its periods from the "
+                             "postings; declare periods or sources, not both")
+        if self.period_unit is None:
+            raise ValueError("sources require period_unit (day or month)")
+        if self.opening is not None:
+            raise ValueError("a ledger posted from sources opens at entity.opening_column, "
+                             "not at a declared opening")
+        if self.fee is not None:
+            self._check_fee(self.fee)
+        return self
+
+    def _check_fee(self, fee: StockFlowFee) -> None:
+        listed = [source.table for source in self.sources]
+        repeated = sorted({name for name in (fee.table, fee.trigger) if listed.count(name) > 1})
+        if repeated:
+            raise ValueError(f"fee table and trigger are each one source; {repeated} is "
+                             f"listed more than once")
+        by_table = {source.table: source for source in self.sources}
+        posted = by_table.get(fee.table)
+        if posted is None or posted.direction != "out" or posted.where:
+            raise ValueError(f"fee table {fee.table!r} must be one of the sources, with "
+                             f"direction out and no where, so every fee posts")
+        trigger = by_table.get(fee.trigger)
+        if trigger is None or trigger.direction == "in" or fee.trigger == fee.table:
+            raise ValueError(f"fee trigger {fee.trigger!r} must be another source posting "
+                             f"debits (direction out or signed)")
+        if (fee.floor_column or fee.entity_where) and self.entity is None:
+            raise ValueError("fee floor_column and entity_where read the entity table; "
+                             "declare entity")
 
     @field_validator("opening")
     @classmethod
@@ -2128,9 +2286,11 @@ class SchemaConfig(BaseModel):
     def spec_json(self) -> str:
         """The schema as JSON, the text its spec digests are computed over.
 
-        ``rules`` and ``window_labels`` are left out while empty, and a
-        relationship's ``min_children_when`` while unset, so a schema that
-        declares none of them digests exactly as it did before they existed.
+        ``rules`` and ``window_labels`` are left out while empty, a
+        relationship's ``min_children_when`` while unset, and a stock flow's
+        sourced-ledger fields while they hold their defaults, so a schema
+        that declares none of them digests exactly as it did before they
+        existed.
         """
         exclude: dict[str, Any] = {name: True for name in ("rules", "window_labels")
                                    if not getattr(self, name)}
@@ -2139,6 +2299,14 @@ class SchemaConfig(BaseModel):
                          if rel.min_children_when is None}
         if unconditional:
             exclude["relationships"] = unconditional
+        defaults = {name: StockFlowIdentity.model_fields[name].get_default(
+            call_default_factory=True) for name in SOURCED_STOCK_FLOW_FIELDS}
+        simulated = {index: {name for name, value in defaults.items()
+                             if getattr(flow, name) == value}
+                     for index, flow in enumerate(self.stock_flows) if not flow.sourced}
+        simulated = {index: names for index, names in simulated.items() if names}
+        if simulated:
+            exclude["stock_flows"] = simulated
         text: str = self.model_dump_json(exclude=exclude or None)
         return text
 

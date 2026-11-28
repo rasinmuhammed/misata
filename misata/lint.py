@@ -300,7 +300,7 @@ def _check_scd2_and_stock(schema: "SchemaConfig") -> List[LintFinding]:
             if cname not in cols:
                 out.append(LintFinding("error", where,
                            f"{role} '{spec.table}.{cname}' does not exist"))
-        if not spec.periods:
+        if not spec.periods and not spec.sourced:
             out.append(LintFinding("error", where, "periods list is empty"))
         stock_table = next((t for t in schema.tables if t.name == spec.table), None)
         if stock_table is not None and spec.periods and stock_table.row_count < len(spec.periods):

@@ -11,8 +11,10 @@ in one place and something in the other.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 _INT_TEXT_SIGNS = ("+", "-")
@@ -152,3 +154,35 @@ def coerce_column(column: Any, series: pd.Series) -> pd.Series:
     if kind == "boolean" and not pd.api.types.is_bool_dtype(series):
         return series.map(_bool_or_none)
     return series
+
+
+def rows_matching(df: pd.DataFrame, conditions: Mapping[str, Any],
+                  declared: Mapping[str, Any] | None = None) -> np.ndarray:
+    """Which rows of ``df`` hold every value ``conditions`` names.
+
+    A list, tuple or set means membership, so ``{"status": ["shipped",
+    "completed"]}`` keeps rows in any of those states; a scalar means equality.
+    Both sides are read as the column's declared type in ``declared``
+    (:func:`coerce_condition`), so ``"1"`` matches an integer column's 1 and a
+    date read back from a database as text matches the date it spells, the
+    same way the certificate compares them. A value the type cannot hold is
+    compared as written. A column ``df`` does not hold matches no row, so a
+    condition that cannot be read never widens the set it restricts.
+    """
+    declared = declared or {}
+    mask = np.ones(len(df), dtype=bool)
+    for column, value in conditions.items():
+        if column not in df.columns:
+            return np.zeros(len(df), dtype=bool)
+        spec = declared.get(column)
+        try:
+            values = coerce_condition(spec, value)
+        except ValueError:
+            values = None
+        if values is not None:
+            mask &= coerce_column(spec, df[column]).isin(values).to_numpy()
+        elif isinstance(value, (list, tuple, set)):
+            mask &= df[column].isin(list(value)).to_numpy()
+        else:
+            mask &= (df[column] == value).to_numpy()
+    return mask

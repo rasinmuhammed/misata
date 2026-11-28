@@ -9,6 +9,7 @@ refuse. The insurance rules come from the support pack installed by the
 
 import copy
 import json
+import warnings
 
 import pytest
 from click.testing import CliRunner
@@ -389,8 +390,129 @@ def test_a_stock_flow_field_the_engine_lacks_is_unenforceable():
     config = misata.from_dict_schema(STOCK_SPEC)
     with pytest.raises(EnforcementConflict) as e:
         _compile_stock_flow(config, {"table": "inventory", "sku_column": "sku",
+                                     "entity": {"table": "inventory", "key": "sku",
+                                                "currency": "EUR"}})
+    assert e.value.kind == "rule_unenforceable" and "currency" in e.value.arithmetic
+
+
+def test_period_unit_on_a_simulated_ledger_is_unenforceable():
+    from misata.rules.enforce import _compile_stock_flow
+
+    config = misata.from_dict_schema(STOCK_SPEC)
+    with pytest.raises(EnforcementConflict) as e:
+        _compile_stock_flow(config, {"table": "inventory", "sku_column": "sku",
                                      "period_unit": "month"})
     assert e.value.kind == "rule_unenforceable" and "period_unit" in e.value.arithmetic
+
+
+STATEMENTS_SPEC = {
+    "name": "statements", "seed": 9,
+    "tables": {
+        "accounts": {"rows": 25, "columns": {
+            "account_id": {"type": "integer", "primary_key": True},
+            "opening_balance": {"type": "float", "min": 0, "max": 900, "decimals": 2}}},
+        "postings": {"rows": 600, "columns": {
+            "posting_id": {"type": "integer", "primary_key": True},
+            "account_id": {"type": "integer"},
+            "posted_at": {"type": "datetime", "start": "2024-01-01", "end": "2024-06-30"},
+            "signed_amount": {"type": "float", "min": -150, "max": 200, "decimals": 2}}},
+        "statements": {"rows": 1, "columns": {
+            "account_id": {"type": "integer"}, "period": {"type": "string"},
+            "opening_balance": {"type": "float"}, "credits": {"type": "float"},
+            "debits": {"type": "float"}, "closing_balance": {"type": "float"}}}},
+    "relationships": [
+        {"parent_table": "accounts", "child_table": "postings",
+         "parent_key": "account_id", "child_key": "account_id"},
+        {"parent_table": "accounts", "child_table": "statements",
+         "parent_key": "account_id", "child_key": "account_id"}],
+}
+STATEMENT_LEDGER = {
+    "table": "statements", "sku_column": "account_id", "period_column": "period",
+    "open_column": "opening_balance", "received_column": "credits",
+    "shipped_column": "debits", "close_column": "closing_balance",
+    "period_unit": "month", "allow_negative": True,
+    "sources": [{"table": "postings", "key": "account_id", "time_column": "posted_at",
+                 "amount_column": "signed_amount", "direction": "signed"}],
+    "entity": {"table": "accounts", "key": "account_id", "opening_column": "opening_balance"},
+}
+ACCOUNTING_BINDINGS = [
+    {"rule": "accounting.statement_totals_match", "roles": STATEMENT_ROLES},
+    {"rule": "accounting.opening_equals_prior_closing", "roles": {
+        "ledger": "statements", "entity": "account_id", "period": "period",
+        "opening": "opening_balance", "closing": "closing_balance"}},
+    {"rule": "accounting.first_statement_opening", "roles": OPENING_ROLES},
+]
+
+
+def _rules_hold(config, tmp_path, allowed=()) -> dict:
+    pytest.importorskip("duckdb")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = misata.generate_from_schema(config)
+    result = attest(_write(tables, tmp_path), config, write=False)
+    rules = {r["rule"]: r for r in result.statement["predicate"]["rules"]}
+    failed = [i["id"] for i in result.statement["predicate"]["invariants"]
+              if not i["passed"] and i["id"] not in allowed]
+    assert not failed and all(r["status"] == "passed" for r in rules.values()), failed
+    return rules
+
+
+def test_statement_totals_compile_into_a_posted_ledger_and_hold(tmp_path):
+    spec = copy.deepcopy(STATEMENTS_SPEC)
+    spec["tables"]["statements"]["columns"] = {
+        name: {"type": "integer" if name == "account_id" else
+               "string" if name == "period" else "float"}
+        for name in ("account_id", "period", "opening_stock", "credits", "debits",
+                     "closing_stock")}
+    spec["rules"] = [{**ACCOUNTING_BINDINGS[0], "params": {"period_unit": "month"}}]
+    config = misata.from_dict_schema(spec)
+    comp = compile_rules(config)
+    assert comp.conflicts == () and len(comp.rules[0].added) == 1
+    (flow,) = comp.schema.stock_flows
+    assert flow.sourced and flow.period_unit == "month" and flow.sources[0].table == "postings"
+    # The rule names no opening, so balances start at zero and the ledger it
+    # adds, which does not allow negative levels, may dip below it.
+    rules = _rules_hold(config, tmp_path, allowed={"statements.stock_flow.non_negative"})
+    assert rules["accounting.statement_totals_match"]["status"] == "passed"
+
+
+def test_the_accounting_stock_flow_rules_hold_on_a_declared_posted_ledger(tmp_path):
+    spec = _with(STATEMENTS_SPEC, stock_flows=[STATEMENT_LEDGER], rules=ACCOUNTING_BINDINGS)
+    config = misata.from_dict_schema(spec)
+    comp = compile_rules(config)
+    assert comp.conflicts == ()
+    assert [len(r.satisfied) for r in comp.rules] == [1, 1, 1]
+    rules = _rules_hold(config, tmp_path)
+    assert {rule: entry["status"] for rule, entry in rules.items()
+            if rule.startswith("accounting.")} == {
+        "accounting.statement_totals_match": "passed",
+        "accounting.opening_equals_prior_closing": "passed",
+        "accounting.first_statement_opening": "passed"}
+
+
+def test_a_rule_naming_other_sources_conflicts_with_the_declared_ledger():
+    extra = {"table": "postings", "key": "account_id", "time_column": "posted_at",
+             "amount_column": "signed_amount", "direction": "signed",
+             "where": {"account_id": 1}}
+    ledger = {**STATEMENT_LEDGER, "sources": [extra]}
+    spec = _with(STATEMENTS_SPEC, stock_flows=[ledger], rules=ACCOUNTING_BINDINGS[:1])
+    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    assert [c.kind for c in conflicts] == ["rule_enforcement_conflict"]
+    assert "sources" in conflicts[0].arithmetic
+
+
+def test_an_entity_entry_compares_only_the_fields_it_names():
+    from misata.rules.enforce import _compile_stock_flow
+
+    ledger = {**STATEMENT_LEDGER, "entity": {**STATEMENT_LEDGER["entity"],
+                                             "balance_column": "opening_balance"}}
+    config = misata.from_dict_schema(_with(STATEMENTS_SPEC, stock_flows=[ledger]))
+    assert _compile_stock_flow(config, {
+        "table": "statements", "entity": {"table": "accounts", "key": "account_id",
+                                          "opening_column": "opening_balance"}})[0] == "satisfied"
+    with pytest.raises(EnforcementConflict):
+        _compile_stock_flow(config, {"table": "statements", "entity": {
+            "table": "accounts", "key": "account_id", "opening_column": "balance"}})
 
 
 # --------------------------------------------------------------------------- #

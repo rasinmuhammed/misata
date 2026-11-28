@@ -33,7 +33,10 @@ from misata.schema import (
     RuleBinding,
     SchemaConfig,
     SensorResponse,
+    StockFlowEntity,
+    StockFlowFee,
     StockFlowIdentity,
+    StockFlowSource,
     Table,
     WindowLabel,
 )
@@ -357,19 +360,53 @@ def _compile_relationship(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[s
     return ADDED, text
 
 
+def _known_nested(nested: dict[str, type[BaseModel]], spec: dict[str, Any], kind: str,
+                  where: str) -> None:
+    """Refuse a nested object (an entity, each source) naming a field its model lacks."""
+    for field, model in nested.items():
+        value = spec.get(field)
+        for item in value if isinstance(value, list) else [value]:
+            if isinstance(item, dict):
+                _known_fields(model.model_fields, item, f"{kind} {field}", where)
+
+
+def _merged(existing: BaseModel, spec: dict[str, Any], nested: dict[str, type[BaseModel]]
+            ) -> dict[str, Any]:
+    """``existing`` with the entry's fields over it; a nested object merges field by field."""
+    merged = {**existing.model_dump(), **spec}
+    for field in nested:
+        have, need = getattr(existing, field, None), spec.get(field)
+        if isinstance(have, BaseModel) and isinstance(need, dict):
+            merged[field] = {**have.model_dump(), **need}
+    return merged
+
+
+def _compared(model: BaseModel, field: str, unordered: tuple[str, ...]) -> Any:
+    """``field`` of ``model`` as compared: a list in ``unordered`` as a sorted multiset."""
+    value = _json(model, field)
+    if field in unordered and isinstance(value, list):
+        return sorted(_text(item) for item in value)
+    return value
+
+
 def _declaration_compiler(attr: str, model: type[BaseModel], kind: str,
-                          identity: tuple[str, ...]) -> Compiler:
+                          identity: tuple[str, ...],
+                          nested: dict[str, type[BaseModel]] | None = None,
+                          unordered: tuple[str, ...] = ()) -> Compiler:
     """A compiler for one declaration per ``identity`` (its table, or table and state column).
 
     The declaration is added when none with that identity exists, declared
     when the existing one matches on every field the entry names, and a
-    conflict otherwise.
+    conflict otherwise. A ``nested`` object compares only on the fields the
+    entry names in it, and an ``unordered`` list compares as a set of items.
     """
+    nested = nested or {}
 
     def compile_entry(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[str, str]:
         where = str(spec.get("table"))
         _table(schema, spec.get("table"), kind)
         _known_fields(model.model_fields, spec, kind, where)
+        _known_nested(nested, spec, kind, where)
         declared: list[Any] = getattr(schema, attr)
         existing = next((d for d in declared
                          if all(getattr(d, field) == spec.get(field) for field in identity)), None)
@@ -377,9 +414,9 @@ def _declaration_compiler(attr: str, model: type[BaseModel], kind: str,
         if existing is None:
             declared.append(_validated(model, spec, kind, where))
             return ADDED, text
-        wanted = _validated(model, {**existing.model_dump(), **spec}, kind, where)
+        wanted = _validated(model, _merged(existing, spec, nested), kind, where)
         differing = [field for field in spec if field != "name"
-                     and _json(wanted, field) != _json(existing, field)]
+                     and _compared(wanted, field, unordered) != _compared(existing, field, unordered)]
         if differing:
             listed = ", ".join(f"{field}={_text(_json(existing, field))} (the rule needs "
                                f"{_text(_json(wanted, field))})" for field in differing)
@@ -394,8 +431,10 @@ def _declaration_compiler(attr: str, model: type[BaseModel], kind: str,
 
 _compile_lifecycle = _declaration_compiler("lifecycles", Lifecycle, "lifecycle",
                                            ("table", "state_column"))
-_compile_stock_flow = _declaration_compiler("stock_flows", StockFlowIdentity, "stock_flow",
-                                            ("table",))
+_compile_stock_flow = _declaration_compiler(
+    "stock_flows", StockFlowIdentity, "stock_flow", ("table",),
+    nested={"entity": StockFlowEntity, "fee": StockFlowFee, "sources": StockFlowSource},
+    unordered=("sources",))
 
 _SENSOR_BOUNDS = ("floor", "ceiling")
 

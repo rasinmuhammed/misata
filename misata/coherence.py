@@ -2275,10 +2275,27 @@ def _detect_scd2_violations(tables, schema) -> List[CoherenceFinding]:
     return out
 
 
+def _stock_flow_order(df: pd.DataFrame, spec: Any) -> pd.DataFrame:
+    """``df`` sorted by SKU and period: declared order, else the period's text.
+
+    A ledger posted from sources labels its periods ``YYYY-MM`` or
+    ``YYYY-MM-DD``, whose text order is time order. Rows outside declared
+    periods are dropped.
+    """
+    work = df.copy()
+    labels = work[spec.period_column].astype(str)
+    if spec.periods:
+        work["__ord"] = labels.map({str(p): i for i, p in enumerate(spec.periods)})
+        work = work.dropna(subset=["__ord"])
+    else:
+        work["__ord"] = labels
+    return work.sort_values([spec.sku_column, "__ord"], kind="stable")
+
+
 def _detect_stock_flow_mismatch(tables, schema) -> List[CoherenceFinding]:
     """Inventory ledger identities recomputed from the rows: closing equals
     opening + received - shipped on every row, each period opens where the
-    previous closed, and no level is negative."""
+    previous closed, and no level is negative unless the ledger allows it."""
     out: List[CoherenceFinding] = []
     for spec in getattr(schema, "stock_flows", None) or []:
         df = tables.get(spec.table)
@@ -2286,11 +2303,7 @@ def _detect_stock_flow_mismatch(tables, schema) -> List[CoherenceFinding]:
                   spec.received_column, spec.shipped_column, spec.close_column}
         if df is None or df.empty or not needed.issubset(df.columns):
             continue
-        order = {str(p): i for i, p in enumerate(spec.periods or [])}
-        work = df.copy()
-        work["__ord"] = work[spec.period_column].astype(str).map(order)
-        work = work.dropna(subset=["__ord"]).sort_values(
-            [spec.sku_column, "__ord"])
+        work = _stock_flow_order(df, spec)
         o = pd.to_numeric(work[spec.open_column], errors="coerce")
         r = pd.to_numeric(work[spec.received_column], errors="coerce")
         s = pd.to_numeric(work[spec.shipped_column], errors="coerce")
@@ -2298,7 +2311,8 @@ def _detect_stock_flow_mismatch(tables, schema) -> List[CoherenceFinding]:
         bad_row = int((abs(o + r - s - c) > 0.001).sum())
         same_sku = work[spec.sku_column].eq(work[spec.sku_column].shift(-1))
         chain_break = int(((c - o.shift(-1)).abs() > 0.001)[same_sku].sum())
-        negative = int(((o < 0) | (c < 0) | (r < 0) | (s < 0)).sum())
+        negative = 0 if getattr(spec, "allow_negative", False) else int(
+            ((o < 0) | (c < 0) | (r < 0) | (s < 0)).sum())
         if bad_row:
             out.append(CoherenceFinding(
                 kind="stock_flow_arithmetic", severity="high",
