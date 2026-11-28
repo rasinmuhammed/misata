@@ -408,3 +408,22 @@ def test_cli_names_the_bindings_file_or_the_data_file(tmp_path):
     jsonschema.validate(env, ENVELOPE)
     assert env["exit_code"] == 2 and "claims.parquet" in env["message"]
     assert not env["message"].startswith(str(bindings))
+
+
+def test_a_value_that_does_not_convert_is_a_violation(tmp_path):
+    pd.DataFrame({"amount_paid": ["10", "abc", "5"], "amount_claimed": [20, 200, 5]}).to_csv(
+        tmp_path / "claims.csv", index=False)
+    (o,) = check(tmp_path, [BINDING_DICT]).outcomes
+    assert (o.status, o.violations, o.exercised) == ("failed", 1, 3)
+    assert o.reason == "1 value of claims.amount_paid is not DOUBLE"
+    assert o.examples == [{"amount_paid": "abc", "amount_claimed": 200}]
+
+
+def test_an_unreadable_end_date_does_not_read_as_an_open_policy(tmp_path):
+    pd.DataFrame({"id": [1], "start_date": ["2024-01-01"], "end_date": ["2024-13-40"]}).to_csv(
+        tmp_path / "policies.csv", index=False)
+    pd.DataFrame({"claim_id": [1], "policy_id": [1], "filed_at": ["2030-01-01"]}).to_csv(
+        tmp_path / "claims.csv", index=False)
+    (o,) = check(tmp_path, [FILED]).outcomes
+    assert (o.status, o.violations) == ("failed", 1)
+    assert o.reason == "1 value of policies.end_date is not TIMESTAMP"

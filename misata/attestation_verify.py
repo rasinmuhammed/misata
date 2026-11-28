@@ -121,17 +121,29 @@ def check_subjects(directory: Path, subjects: List[Dict[str, Any]]) -> List[str]
 COLUMN_TYPES = ("BIGINT", "DOUBLE", "DATE", "TIMESTAMP", "BOOLEAN")
 
 
-def _typed(source: str, column_types: dict[str, str]) -> str:
-    """``source`` with each column of ``column_types`` read through ``TRY_CAST`` to its type."""
-    unknown = sorted(t for t in column_types.values() if t not in COLUMN_TYPES)
-    if unknown:
-        raise ValueError(f"unsupported column type(s) {', '.join(unknown)}; "
-                         f"expected {', '.join(COLUMN_TYPES)}")
+def typed_source(source: str, column_types: dict[str, str]) -> str:
+    """``source`` with each column of ``column_types`` read through ``TRY_CAST`` to its type.
+
+    ``source`` is a table name or a table function. It is read whole inside a
+    subquery with ``OFFSET 0``, which the optimiser does not fold, before the
+    casts apply: a cast placed directly on a CSV reader is pushed into it and
+    applied strictly, so one unparsable value would stop the read instead of
+    reading as null. Every other column is read as the source gives it.
+    """
     if not column_types:
         return source
     casts = ", ".join(f"TRY_CAST({_ident(column)} AS {sql_type}) AS {_ident(column)}"
                       for column, sql_type in column_types.items())
-    return f"(SELECT * REPLACE ({casts}) FROM {source})"
+    return f"(SELECT * REPLACE ({casts}) FROM (SELECT * FROM {source} OFFSET 0))"
+
+
+def _annotated(source: str, column_types: dict[str, str]) -> str:
+    """``typed_source`` for a subject's ``columnTypes``, which may name only ``COLUMN_TYPES``."""
+    unknown = sorted(t for t in column_types.values() if t not in COLUMN_TYPES)
+    if unknown:
+        raise ValueError(f"unsupported column type(s) {', '.join(unknown)}; "
+                         f"expected {', '.join(COLUMN_TYPES)}")
+    return typed_source(source, column_types)
 
 
 def connect(directory: Path, subjects: List[Dict[str, Any]]) -> Any:
@@ -170,7 +182,7 @@ def connect(directory: Path, subjects: List[Dict[str, Any]]) -> Any:
         # Row formats are parsed once into a table; Parquet is columnar and
         # stays a view, so a large dataset is never copied into memory.
         kind = "VIEW" if all(p.suffix.lower() == ".parquet" for p in paths) else "TABLE"
-        source = _typed(_source(directory, paths), column_types.get(table, {}))
+        source = _annotated(_source(directory, paths), column_types.get(table, {}))
         con.execute(f"CREATE {kind} {_ident(table)} AS SELECT * FROM {source}")
     return con
 
@@ -182,6 +194,22 @@ def detected_types(directory: Path, path: Path) -> dict[str, str]:
     with duckdb.connect() as con:
         rows = con.execute(f"DESCRIBE SELECT * FROM {_source(directory, [path])}").fetchall()
     return {str(row[0]): str(row[1]) for row in rows}
+
+
+def unconverted(directory: Path, path: Path, column_types: dict[str, str]) -> dict[str, int]:
+    """How many stored values of each column, neither null nor blank, do not convert to its type."""
+    import duckdb
+
+    raw = f"(SELECT * FROM {_source(directory, [path])} OFFSET 0)"
+    counts: dict[str, int] = {}
+    with duckdb.connect() as con:
+        for column, sql_type in column_types.items():
+            name = _ident(column)
+            row = con.execute(f"SELECT COUNT(*) FROM {raw} WHERE {name} IS NOT NULL "
+                              f"AND TRIM(CAST({name} AS VARCHAR)) <> '' "
+                              f"AND TRY_CAST({name} AS {sql_type}) IS NULL").fetchone()
+            counts[column] = int(row[0]) if row else 0
+    return counts
 
 
 def _source(directory: Path, paths: List[Path]) -> str:

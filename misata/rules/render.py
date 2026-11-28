@@ -15,10 +15,12 @@ render as an unambiguous self-join.
 
 A column role with a declared type reads its column through ``TRY_CAST`` to
 that type, inside the table placeholder (``(SELECT * REPLACE (TRY_CAST("c"
-AS DOUBLE) AS "c") FROM "t") AS "role"``). A rule therefore compares typed
-values whatever the file format, such as a CSV column with no values, which
-a reader types as text, and a value that does not convert reads as null.
-Column names are kept, so queries that select columns or ``*`` are unchanged.
+AS DOUBLE) AS "c") FROM (SELECT * FROM "t" OFFSET 0)) AS "role"``). A rule
+therefore compares typed values whatever the file format, such as a CSV
+column with no values, which a reader types as text. Column names are kept,
+so queries that select columns or ``*`` are unchanged. A stored value that
+is not blank yet does not convert would read as null and escape the rule,
+so the violation and exercised counts each add the number of such values.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from misata.attestation_verify import typed_source
 from misata.rules.model import (
     APPLIES_WHEN,
     PLACEHOLDER,
@@ -43,7 +46,7 @@ from misata.rules.model import (
 from misata.schema import JoinBinding, RuleBinding
 from misata.sqlutil import quote_ident, quote_literal
 
-__all__ = ["CAST_TYPES", "PLACEHOLDER", "RenderedRule", "param_value", "placeholder_problems", "render"]
+__all__ = ["CAST_TYPES", "PLACEHOLDER", "Conversion", "RenderedRule", "param_value", "placeholder_problems", "render"]
 
 #: The DuckDB type a column of each declared role type is read as; ``any`` is read as stored.
 CAST_TYPES: dict[ColumnType, str] = {
@@ -67,6 +70,8 @@ class RenderedRule:
     ``columns`` list every table and ``(table, column)`` the binding names, in
     role order, so a caller can tell whether the data has them before running
     anything. ``invariant_id`` is the name the rule is certified under.
+    ``conversions`` lists the typed bound columns; the violation and exercised
+    counts include their stored values that do not convert.
     """
 
     rule: Rule
@@ -78,6 +83,7 @@ class RenderedRule:
     exercised_sql: str
     examples_sql: Optional[str]
     invariant_id: str
+    conversions: tuple[Conversion, ...] = ()
 
 
 def _number(value: Any) -> str:
@@ -240,9 +246,61 @@ def _table_sql(rule: Rule, binding: RuleBinding, role: str, table: str) -> str:
     typed = _typed_columns(rule, binding, role)
     if not typed:
         return quoted if table == role else f"{quoted} AS {quote_ident(role)}"
-    casts = ", ".join(f"TRY_CAST({_ident(rule, role, column)} AS {sql_type}) "
-                      f"AS {_ident(rule, role, column)}" for column, sql_type in typed.items())
-    return f"(SELECT * REPLACE ({casts}) FROM {quoted}) AS {quote_ident(role)}"
+    return f"{typed_source(quoted, typed)} AS {quote_ident(role)}"
+
+
+@dataclass(frozen=True)
+class Conversion:
+    """A bound column read as a declared type, and the SQL finding values that do not convert.
+
+    A stored value that is neither null nor blank and does not convert to
+    ``sql_type`` reads as null under the rule, so the rule would never see
+    it. Each such value counts as a violation of the rule instead.
+    """
+
+    table: str
+    column: str
+    sql_type: str
+
+    def _unconverted(self) -> str:
+        column = quote_ident(self.column)
+        return (f"FROM (SELECT * FROM {quote_ident(self.table)} OFFSET 0) "
+                f"WHERE {column} IS NOT NULL AND TRIM(CAST({column} AS VARCHAR)) <> '' "
+                f"AND TRY_CAST({column} AS {self.sql_type}) IS NULL")
+
+    @property
+    def count_sql(self) -> str:
+        """SQL counting the stored values that do not convert."""
+        return f"SELECT COUNT(*) {self._unconverted()}"
+
+    @property
+    def rows_sql(self) -> str:
+        """SQL selecting the rows, as stored, whose value does not convert."""
+        return f"SELECT * {self._unconverted()}"
+
+    def reason(self, count: int) -> str:
+        """``count`` such values, said as ``2 values of t.c are not DOUBLE``."""
+        values = "1 value" if count == 1 else f"{count} values"
+        verb = "is" if count == 1 else "are"
+        return f"{values} of {self.table}.{self.column} {verb} not {self.sql_type}"
+
+
+def _conversions(rule: Rule, binding: RuleBinding, tables: dict[str, str]
+                 ) -> tuple[Conversion, ...]:
+    """Every typed bound column whose stored values may fail to convert, once each."""
+    found = [Conversion(tables[role], column, sql_type)
+             for role in tables
+             for column, sql_type in _typed_columns(rule, binding, role).items()
+             if sql_type != CAST_TYPES["string"]]
+    return _unique(found)
+
+
+def _with_conversions(sql: str, conversions: tuple[Conversion, ...]) -> str:
+    """``sql``'s count plus the stored values of ``conversions`` that do not convert."""
+    if not conversions:
+        return sql
+    added = " + ".join(f"({conversion.count_sql})" for conversion in conversions)
+    return f"SELECT COALESCE(({sql}), 0) + {added}"
 
 
 def _bind_roles(rule: Rule, binding: RuleBinding
@@ -302,14 +360,16 @@ def render(rule: Rule, binding: RuleBinding) -> RenderedRule:
     guard = f"({substitute(rule.applies_when, '')})" if rule.applies_when else "TRUE"
     subject = rule.subject_role
     exercised = rule.exercised or f"SELECT COUNT(*) FROM {{{subject}}} WHERE {{{APPLIES_WHEN}}}"
+    conversions = _conversions(rule, binding, tables)
     return RenderedRule(
         rule=rule,
         binding=binding,
         table=tables[subject],
         tables=_unique(list(tables.values())),
         columns=_unique(columns),
-        violations_sql=substitute(rule.violations, guard),
-        exercised_sql=substitute(exercised, guard),
+        violations_sql=_with_conversions(substitute(rule.violations, guard), conversions),
+        exercised_sql=_with_conversions(substitute(exercised, guard), conversions),
         examples_sql=substitute(rule.examples, guard) if rule.examples else None,
         invariant_id=f"rule.{rule.key}[{tables[subject]}]",
+        conversions=conversions,
     )

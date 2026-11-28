@@ -15,8 +15,9 @@ import datetime as dt
 import decimal
 import math
 import numbers
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Literal, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Literal, Mapping, Optional, Set, Tuple
 
 import pandas as pd
 from pydantic import ValidationError
@@ -31,6 +32,7 @@ __all__ = [
     "RuleStatus",
     "connect",
     "connect_frames",
+    "conversion_reason",
     "evaluate_rule",
     "missing_bindings",
     "missing_reason",
@@ -178,12 +180,34 @@ def _count(con: Any, sql: str, label: str) -> int:
     return int(value)
 
 
-def _examples(con: Any, sql: Optional[str], limit: int) -> List[Dict[str, Any]]:
-    if sql is None or limit <= 0:
-        return []
+def _rows(con: Any, sql: str, limit: int) -> list[dict[str, Any]]:
     cursor = con.execute(f"SELECT * FROM ({sql}) ORDER BY ALL LIMIT {int(limit)}")
     names = [column[0] for column in cursor.description]
     return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+
+
+def _examples(con: Any, rendered: RenderedRule, limit: int) -> list[dict[str, Any]]:
+    """Up to ``limit`` violating rows: the rule's own, then rows holding unconverted values."""
+    rows: list[dict[str, Any]] = []
+    sources = [rendered.examples_sql] if rendered.examples_sql is not None else []
+    sources += [conversion.rows_sql for conversion in rendered.conversions]
+    for sql in sources:
+        if len(rows) >= limit:
+            break
+        rows += _rows(con, sql, limit - len(rows))
+    return rows
+
+
+def conversion_reason(con: Any, rendered: RenderedRule) -> str | None:
+    """How many stored values of each typed bound column do not convert, or ``None``.
+
+    Reads as ``2 values of claims.amount_paid are not DOUBLE``, one clause per
+    column with such values.
+    """
+    counts = [(conversion, _count(con, conversion.count_sql, "conversion"))
+              for conversion in rendered.conversions]
+    clauses = [conversion.reason(count) for conversion, count in counts if count]
+    return ", ".join(clauses) or None
 
 
 def _outcome(rule: Rule, rendered: RenderedRule, status: RuleStatus, **found: Any) -> RuleOutcome:
@@ -213,7 +237,8 @@ def evaluate_rule(con: Any, rule: Rule, binding: RuleBinding, *, examples: int =
     if violations == 0:
         return _outcome(rule, rendered, "passed", violations=0, exercised=exercised)
     return _outcome(rule, rendered, "failed", violations=violations, exercised=exercised,
-                    examples=_examples(con, rendered.examples_sql, examples))
+                    reason=conversion_reason(con, rendered),
+                    examples=_examples(con, rendered, examples))
 
 
 _CASTS: Dict[ColumnType, Callable[[pd.Series], pd.Series]] = {

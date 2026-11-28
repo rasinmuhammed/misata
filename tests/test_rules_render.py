@@ -407,18 +407,40 @@ TYPED_RULE = _rule("demo.typed", TYPED_ROLES,
 def test_typed_columns_are_read_as_their_declared_types():
     roles = {"claims": "c", "paid": "p", "claimed": "p", "filed": "f", "note": "n"}
     out = render(TYPED_RULE, RuleBinding(rule="demo.typed", roles=roles))
+    unconverted = [
+        f'(SELECT COUNT(*) FROM (SELECT * FROM "c" OFFSET 0) WHERE "{c}" IS NOT NULL '
+        f'AND TRIM(CAST("{c}" AS VARCHAR)) <> \'\' AND TRY_CAST("{c}" AS {t}) IS NULL)'
+        for c, t in (("p", "DOUBLE"), ("f", "TIMESTAMP"))]
     assert out.violations_sql == (
-        'SELECT COUNT(*) FROM (SELECT * REPLACE (TRY_CAST("p" AS DOUBLE) AS "p", '
-        'TRY_CAST("f" AS TIMESTAMP) AS "f") FROM "c") AS "claims" '
-        'WHERE "p" > "p" AND "f" IS NOT NULL')
+        'SELECT COALESCE((SELECT COUNT(*) FROM (SELECT * REPLACE (TRY_CAST("p" AS DOUBLE) AS "p", '
+        'TRY_CAST("f" AS TIMESTAMP) AS "f") FROM (SELECT * FROM "c" OFFSET 0)) AS "claims" '
+        'WHERE "p" > "p" AND "f" IS NOT NULL), 0) + ' + " + ".join(unconverted))
+    assert [(c.table, c.column, c.sql_type) for c in out.conversions] == [
+        ("c", "p", "DOUBLE"), ("c", "f", "TIMESTAMP")]
+    assert all(c.sql_type != "VARCHAR" for c in out.conversions)
+
+
+def _typed_claims(rows):
+    con = duckdb.connect()
+    con.execute("CREATE TABLE c (p VARCHAR, q VARCHAR, f VARCHAR, n VARCHAR)")
+    con.executemany("INSERT INTO c VALUES (?, ?, ?, ?)", rows)
+    roles = {"claims": "c", "paid": "p", "claimed": "q", "filed": "f", "note": "n"}
+    return con, render(TYPED_RULE, RuleBinding(rule="demo.typed", roles=roles))
 
 
 def test_typed_columns_compare_as_values_whatever_the_stored_type():
-    con = duckdb.connect()
-    con.execute("CREATE TABLE c AS SELECT * FROM (VALUES ('10', '9', NULL, 'x'), "
-                "('2', '9', '2024-01-01', 'y'), ('n/a', '1', 'bad', 'z')) t(p, q, f, n)")
-    roles = {"claims": "c", "paid": "p", "claimed": "q", "filed": "f", "note": "n"}
-    out = render(TYPED_RULE, RuleBinding(rule="demo.typed", roles=roles))
+    con, out = _typed_claims([("10", "9", None, "x"), ("2", "9", "2024-01-01", "y")])
     assert con.execute(out.violations_sql).fetchone()[0] == 0
     con.execute("UPDATE c SET f = '2024-02-01' WHERE p = '10'")
     assert con.execute(out.violations_sql).fetchone()[0] == 1
+
+
+def test_values_that_do_not_convert_are_violations_and_exercise_the_rule():
+    con, out = _typed_claims([("abc", "9", "2024-01-01", "not a date"),
+                              ("1", "9", "2024-13-40", "x"), ("", "9", None, " ")])
+    assert con.execute(out.violations_sql).fetchone()[0] == 2
+    assert con.execute(out.exercised_sql).fetchone()[0] == 3 + 2
+    counts = [con.execute(c.count_sql).fetchone()[0] for c in out.conversions]
+    assert counts == [1, 0, 1]
+    assert out.conversions[0].reason(1) == "1 value of c.p is not DOUBLE"
+    assert out.conversions[2].reason(3) == "3 values of c.f are not TIMESTAMP"

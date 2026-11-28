@@ -415,3 +415,63 @@ def test_an_unsupported_column_type_is_a_failed_read(tmp_path):
     _write(tmp_path, statement)
     passed, lines = verify(tmp_path)
     assert not passed and any("unsupported column type" in line for line in lines)
+
+
+def _verify_script(directory: Path) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, "-I", str(directory / "verify.py")],
+                          capture_output=True, text=True, check=False)
+
+
+def test_an_unparsable_value_leaves_a_column_read_as_detected(tmp_path):
+    schema = misata.from_dict_schema({"claims": {
+        "__rows__": 3, "claim_id": {"type": "integer", "unique": True},
+        "amount": {"type": "float"}}}, seed=3)
+    (tmp_path / "claims.csv").write_text("claim_id,amount\n1,1.5\n2,N/A\n3,2\n",
+                                         encoding="utf-8")
+    result = attest(tmp_path, schema)
+    assert result.passed
+    assert result.statement["subject"][0]["annotations"] == {"tables": ["claims"]}
+    done = _verify_script(tmp_path)
+    assert done.returncode == 0, done.stdout
+
+
+def test_a_bound_value_that_does_not_convert_fails_the_certificate(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "claims.csv").write_text(
+        "claim_id,amount_paid,amount_claimed\n1,1,2\n2,abc,2\n", encoding="utf-8")
+    result = attest(data, misata.load_yaml_schema(_paid_schema(tmp_path)))
+    (entry,) = result.rules
+    assert entry["status"] == "failed"
+    assert entry["reason"] == "1 value of claims.amount_paid is not DOUBLE"
+    done = _verify_script(data)
+    assert done.returncode == 1 and PAID_LE_CLAIMED in done.stdout
+
+
+def test_an_unreadable_file_is_an_attestation_error_naming_it(tmp_path):
+    (tmp_path / "claims.parquet").write_bytes(b"PAR1 not parquet")
+    with pytest.raises(AttestationError, match="claims.parquet"):
+        attest(tmp_path, SCHEMA)
+
+
+def test_column_types_are_applied_after_the_read_not_pushed_into_it(tmp_path):
+    from misata.attestation_verify import connect
+
+    (tmp_path / "c.csv").write_text("a,b\n1.5,x\nN/A,y\n,z\n", encoding="utf-8")
+    con = connect(tmp_path, [{"name": "c.csv",
+                              "annotations": {"tables": ["c"], "columnTypes": {"a": "DOUBLE"}}}])
+    assert con.execute("SELECT a, b FROM c ORDER BY b").fetchall() == [
+        (1.5, "x"), (None, "y"), (None, "z")]
+
+
+def test_cli_attest_names_an_unreadable_file_as_a_usage_error(tmp_path):
+    from click.testing import CliRunner
+
+    from misata.cli import main
+
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "claims.parquet").write_bytes(b"PAR1 not parquet")
+    env = json.loads(CliRunner().invoke(main, ["attest", str(data), "-s",
+                                               str(_paid_schema(tmp_path)), "--json"]).output)
+    assert (env["exit_code"], env["code"]) == (2, "usage") and "claims.parquet" in env["message"]

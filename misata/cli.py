@@ -3219,6 +3219,8 @@ def _run_check(data_dir: str, rules_path: str, *, require_exercised: bool, attes
     cannot read (the message names the data file), or a rule whose query
     cannot run on the columns the folder holds.
     """
+    import duckdb
+
     from misata.attestation import AttestationError
     from misata.rules.check import check
     from misata.rules.model import RuleError
@@ -3226,7 +3228,7 @@ def _run_check(data_dir: str, rules_path: str, *, require_exercised: bool, attes
     try:
         return check(data_dir, rules_path, require_exercised=require_exercised,
                      attest=attest, examples=examples)
-    except (RuleError, AttestationError, OSError, ValueError) as exc:
+    except (RuleError, AttestationError, OSError, ValueError, duckdb.Error) as exc:
         fail(str(exc), EXIT_USAGE)
 
 

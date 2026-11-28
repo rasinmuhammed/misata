@@ -141,10 +141,13 @@ to check it.
    `annotations.columnTypes`, a map from column to one of `BIGINT`,
    `DOUBLE`, `DATE`, `TIMESTAMP` or `BOOLEAN`: the schema's type for each
    column its reader would otherwise type differently, such as a CSV column
-   with no values, which is read as text. Read those columns through
-   `TRY_CAST` to the given type and every other column as detected. The key
-   is optional and appears only when needed; a reader that ignores it reads
-   the file as detected.
+   with no values, which is read as text. It is recorded only when every
+   stored value of the column converts, with or without bound rules. Read
+   the file first (in a subquery the optimiser cannot fold, such as one with
+   `OFFSET 0`, so the cast is not applied strictly inside the reader), then
+   read those columns through `TRY_CAST` to the given type and every other
+   column as detected. The key is optional and appears only when needed; a
+   reader that ignores it reads the file as detected.
 3. Run each invariant's `sql`, write the value as `valueType` at the
    precision of `expected`, and compare with `comparator`.
 4. The predicate passes only when every subject's digest matches and every

@@ -42,7 +42,8 @@ optional ``rules`` list, in binding order:
     source      how the binding arose: ``declared``, ``template`` or ``implied``
     table       the table bound to the rule's subject role
     status      ``passed``, ``failed`` or ``not_exercised``
-    reason      why the rule was not exercised, or null
+    reason      why the rule was not exercised; for a failed rule, how many
+                stored values of a typed column do not convert; else null
     invariant   the id of the rule's ``domain_rule`` invariant in
                 ``invariants``, or null when the rule was not exercised
     exercised   the companion query counting the rows the rule applies to:
@@ -61,9 +62,11 @@ count at least one row, and honours ``requireExercised``.
 
 A CSV or JSON subject whose reader would type a column otherwise than the
 schema declares, as it reads a CSV column with no values as text, carries
-``annotations.columnTypes``; both ``attest`` and ``verify.py`` read those
-columns through ``TRY_CAST`` to the declared type. Files read as declared
-carry no such key.
+``annotations.columnTypes`` when every stored value of that column converts
+to the declared type; both ``attest`` and ``verify.py`` then read it as that
+type. This holds whether or not the schema binds rules. Files read as
+declared, and columns holding a value that does not convert, carry no such
+key and are read as detected.
 
 Signing is left to the tools built for it; see ``docs/guides/attest.md``.
 """
@@ -77,16 +80,20 @@ import json
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from itertools import pairwise
 from decimal import Decimal
+from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 from pydantic import BaseModel
 
 from misata import attestation_verify
-from misata.attestation_verify import (PREDICATE_TYPE, STATEMENT_FILE, STATEMENT_TYPE,
-                                       canonical_decimal)
+from misata.attestation_verify import (
+    PREDICATE_TYPE,
+    STATEMENT_FILE,
+    STATEMENT_TYPE,
+    canonical_decimal,
+)
 from misata.exceptions import MisataError
 from misata.sqlutil import quote_ident, quote_literal
 
@@ -812,7 +819,14 @@ def _rule_entry(con: Any, binding: "RuleBinding", taken: Set[str]
     invariant. Both queries run through the verifier's own ``evaluate``, so
     the observed values recorded here are the ones ``verify.py`` recomputes.
     """
-    from misata.rules.evaluate import NOT_APPLICABLE, missing_bindings, missing_reason
+    import duckdb
+
+    from misata.rules.evaluate import (
+        NOT_APPLICABLE,
+        conversion_reason,
+        missing_bindings,
+        missing_reason,
+    )
     from misata.rules.loader import get_rule
     from misata.rules.render import render
 
@@ -837,6 +851,11 @@ def _rule_entry(con: Any, binding: "RuleBinding", taken: Set[str]
     violations = _checked(con, rule_invariant(rendered))
     held = exercised["passed"] and violations["passed"]
     entry.update(status="passed" if held else "failed", invariant=certified_id)
+    if not held:
+        try:
+            entry["reason"] = conversion_reason(con, rendered)
+        except duckdb.Error:
+            entry["reason"] = None
     return entry, violations
 
 
@@ -876,8 +895,11 @@ def _annotate_column_types(directory: Path, subjects: list[dict[str, Any]],
 
     A column is recorded when the type its reader detects supports other
     comparisons than its declared type, as a CSV column with no values is
-    read as text. A subject whose columns all read as declared is left as it
-    is, so the certificate is unchanged for data that needs no help.
+    read as text, and every stored value that is neither null nor blank
+    converts to the declared type. A column holding a value that does not
+    convert is read as detected, as before, so no stored value is replaced
+    by null and a bound rule still sees and reports it. A subject whose
+    columns all read as declared is left as it is.
     """
     for subject in subjects:
         path = directory / subject["name"]
@@ -890,6 +912,9 @@ def _annotate_column_types(directory: Path, subjects: list[dict[str, Any]],
         mistyped = {column: sql_type for column, sql_type in declared.items()
                     if column in detected
                     and _type_family(detected[column]) != _type_family(sql_type)}
+        failing = attestation_verify.unconverted(directory, path, mistyped) if mistyped else {}
+        mistyped = {column: sql_type for column, sql_type in mistyped.items()
+                    if not failing.get(column)}
         if mistyped:
             subject["annotations"]["columnTypes"] = mistyped
 
@@ -1079,8 +1104,9 @@ def attest(
         An :class:`Attestation`; ``.passed`` is True when every invariant holds.
 
     Raises:
-        AttestationError: a schema table has no file, or the schema declares
-            nothing that can be checked and no rule is bound.
+        AttestationError: a schema table has no file, a file cannot be read
+            (the message names it), or the schema declares nothing that can
+            be checked and no rule is bound.
         RuleError: a binding names an unknown rule or version, does not fit
             the rule's roles and params, or leaves a join role that the
             schema's relationships cannot complete.
@@ -1136,8 +1162,11 @@ def _certify(
          "annotations": {"tables": held}}
         for path, held in _table_sources(directory, list(table_names))
     ]
-    _annotate_column_types(directory, subjects, column_types or {})
-    con = attestation_verify.connect(directory, subjects)
+    try:
+        _annotate_column_types(directory, subjects, column_types or {})
+        con = attestation_verify.connect(directory, subjects)
+    except duckdb.Error as exc:
+        raise AttestationError(f"cannot read the data in {directory}: {exc}") from exc
     try:
         checked = [_checked(con, invariant) for invariant in invariants]
         taken = {invariant["id"] for invariant in checked}
