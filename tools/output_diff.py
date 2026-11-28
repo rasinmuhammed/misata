@@ -7,14 +7,16 @@ revision, checked out into a temporary worktree. A spec is "changed" when
 
 The specs are the golden cases (``benchmarks/golden.py``), the conformance
 suites (gauntlet, warren, ledger, borough) and every Misata YAML spec under
-``examples/``. Spec definitions always come from this checkout; only the
-library code under test differs, so a difference is attributable to the
-library and never to an edited spec.
+``examples/``. Spec definitions always come from this checkout, in both
+runs; only the library code under test differs, so a difference is
+attributable to the library and never to an edited spec. A spec this
+checkout defines with features the base library lacks is reported as an
+error on the base side.
 
     python tools/output_diff.py --base origin/main
 
 The output is a Markdown list, changed specs first. The exit status is 0
-whatever the result.
+whatever the result; a run that cannot compare at all prints why.
 """
 from __future__ import annotations
 
@@ -22,25 +24,26 @@ import argparse
 import contextlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import warnings
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Callable, Dict, Iterator, List, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 SLOW_SECONDS = 60.0
 SUITES = ("gauntlet", "warren", "ledger", "borough")
 
-Spec = Tuple[str, Callable[[], Dict]]
+Spec = tuple[str, Callable[[], dict]]
 
 
 # --- runner: executed once per tree, with that tree's library on the path ---
 
-def _yaml_spec(path: Path) -> Callable[[], Dict]:
-    def run() -> Dict:
+def _yaml_spec(path: Path) -> Callable[[], dict]:
+    def run() -> dict:
         import misata
         from misata.yaml_schema import load_schema_file
 
@@ -59,17 +62,17 @@ def _is_misata_spec(path: Path) -> bool:
     return isinstance(data, dict) and "tables" in data
 
 
-def _discover() -> Tuple[List[Spec], List[str]]:
+def _discover() -> tuple[list[Spec], list[str]]:
     """Every spec to fingerprint, and the YAML files skipped as not specs."""
     import misata
     from benchmarks import golden
 
-    specs: List[Spec] = [(f"golden/{name}", fn) for name, fn in golden.CASES.items()]
+    specs: list[Spec] = [(f"golden/{name}", fn) for name, fn in golden.CASES.items()]
     for suite in SUITES:
         module = __import__(f"benchmarks.{suite}", fromlist=["build_schema"])
         specs.append((f"suite/{suite}",
                       lambda m=module: misata.generate_from_schema(m.build_schema())))
-    skipped: List[str] = []
+    skipped: list[str] = []
     examples = ROOT / "examples"
     for path in sorted([*examples.rglob("*.yaml"), *examples.rglob("*.yml")]):
         rel = path.relative_to(ROOT).as_posix()
@@ -80,7 +83,7 @@ def _discover() -> Tuple[List[Spec], List[str]]:
     return specs, skipped
 
 
-def _fingerprint_one(fn: Callable[[], Dict]) -> Dict[str, object]:
+def _fingerprint_one(fn: Callable[[], dict]) -> dict[str, object]:
     import misata
 
     started = time.perf_counter()
@@ -89,19 +92,23 @@ def _fingerprint_one(fn: Callable[[], Dict]) -> Dict[str, object]:
             warnings.simplefilter("ignore")
             fp = misata.fingerprint(fn())["__all__"]
         return {"fp": fp, "secs": round(time.perf_counter() - started, 1)}
-    except Exception as exc:  # a spec that cannot generate is reported, not fatal
+    except Exception as exc:  # noqa: BLE001 - a spec that cannot generate is reported, not fatal
         message = (str(exc).strip().splitlines() or [""])[0]
         return {"error": f"{type(exc).__name__}: {message}"[:200],
                 "secs": round(time.perf_counter() - started, 1)}
 
 
 def emit() -> int:
-    """Fingerprint every spec with the importable ``misata`` and print JSON."""
-    os.environ.setdefault("PYTHONHASHSEED", "0")
-    # The repo root supplies benchmarks/ only; appended so ``misata`` still
-    # resolves from PYTHONPATH when a different tree is under test.
-    sys.path.append(str(ROOT))
+    """Fingerprint every spec with the importable ``misata`` and print JSON.
+
+    ``misata`` is imported first, from ``PYTHONPATH`` (the tree under test);
+    this checkout then goes to the front of the path, so ``benchmarks`` and
+    the examples come from it whichever tree supplies the library.
+    """
     import misata
+
+    sys.path.insert(0, str(ROOT))
+    import benchmarks
 
     # Generation chatter goes to stderr so stdout carries only the JSON.
     real_stdout = sys.stdout
@@ -112,22 +119,25 @@ def emit() -> int:
     finally:
         sys.stdout = real_stdout
     json.dump({"library": str(Path(misata.__file__).resolve().parent),
+               "specs": str(Path(benchmarks.__file__).resolve().parent),
                "results": results, "skipped": skipped}, sys.stdout)
     return 0
 
 
 # --- driver: one subprocess per tree, then the comparison ---
 
-def _run_tree(tree: Path) -> Dict:
+def _run_tree(tree: Path) -> dict:
     env = dict(os.environ, PYTHONPATH=str(tree), PYTHONHASHSEED="0")
     proc = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--emit"],
-                          env=env, capture_output=True, text=True, cwd=str(tree))
+                          env=env, capture_output=True, text=True, cwd=str(tree), check=False)
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip().splitlines()[-1] if proc.stderr.strip()
                            else f"exit {proc.returncode}")
     payload = json.loads(proc.stdout)
     if Path(payload["library"]).parent.resolve() != tree.resolve():
         raise RuntimeError(f"imported misata from {payload['library']}, not {tree}")
+    if Path(payload["specs"]).parent.resolve() != ROOT:
+        raise RuntimeError(f"imported the specs from {payload['specs']}, not {ROOT}")
     return payload
 
 
@@ -136,18 +146,22 @@ def _base_tree(ref: str) -> Iterator[Path]:
     """A detached worktree of ``ref``, removed on exit."""
     parent = tempfile.mkdtemp(prefix="misata-base-")
     tree = Path(parent) / "tree"
-    subprocess.run(["git", "-C", str(ROOT), "worktree", "add", "--detach", str(tree), ref],
-                   check=True, capture_output=True, text=True)
+    try:
+        subprocess.run(["git", "-C", str(ROOT), "worktree", "add", "--detach", str(tree), ref],
+                       check=True, capture_output=True, text=True)
+    except BaseException:
+        shutil.rmtree(parent, ignore_errors=True)
+        raise
     try:
         yield tree
     finally:
         subprocess.run(["git", "-C", str(ROOT), "worktree", "remove", "--force", str(tree)],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, check=False)
         with contextlib.suppress(OSError):
             os.rmdir(parent)
 
 
-def _classify(name: str, base: Dict, head: Dict) -> Tuple[str, str]:
+def _classify(base: dict, head: dict) -> tuple[str, str]:
     """(status, detail) for one spec; status is changed, error or unchanged."""
     errors = [f"error on {side}: {res['error']}"
               for side, res in (("base", base), ("branch", head)) if "error" in res]
@@ -160,15 +174,15 @@ def _classify(name: str, base: Dict, head: Dict) -> Tuple[str, str]:
     return "unchanged", note.strip()
 
 
-def render(ref: str, base: Dict, head: Dict) -> str:
+def render(ref: str, base: dict, head: dict) -> str:
     rows = {"changed": [], "error": [], "unchanged": []}
     for name in head["results"]:
-        status, detail = _classify(name, base["results"][name], head["results"][name])
+        status, detail = _classify(base["results"][name], head["results"][name])
         rows[status].append(f"- `{name}`" + (f": {detail}" if detail else ""))
     total = sum(len(v) for v in rows.values())
-    lines = [f"# Output changes against `{ref}`", "",
-             f"{total} specs checked: {len(rows['changed'])} changed, "
-             f"{len(rows['error'])} errored, {len(rows['unchanged'])} unchanged.", ""]
+    summary = (f"{total} specs checked: {len(rows['changed'])} changed, "
+               f"{len(rows['error'])} errored, {len(rows['unchanged'])} unchanged.")
+    lines = [f"# Output changes against `{ref}`", "", summary, ""]
     for title, key in (("Changed", "changed"), ("Errors", "error"), ("Unchanged", "unchanged")):
         if rows[key]:
             lines += [f"## {title}", *rows[key], ""]
@@ -178,7 +192,7 @@ def render(ref: str, base: Dict, head: Dict) -> str:
     return "\n".join(lines)
 
 
-def main(argv: List[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--base", default="origin/main", help="git revision to compare against")
     ap.add_argument("--emit", action="store_true", help=argparse.SUPPRESS)
@@ -189,11 +203,10 @@ def main(argv: List[str] | None = None) -> int:
         with _base_tree(args.base) as tree:
             base = _run_tree(tree)
         head = _run_tree(ROOT)
-    except (RuntimeError, subprocess.CalledProcessError, json.JSONDecodeError) as exc:
-        detail = getattr(exc, "stderr", None) or exc
-        print(f"output_diff failed: {str(detail).strip().splitlines()[-1]}")
-        return 0
-    print(render(args.base, base, head))
+        print(render(args.base, base, head))
+    except Exception as exc:  # noqa: BLE001 - the contract is to report and exit 0
+        detail = str(getattr(exc, "stderr", None) or exc).strip().splitlines()
+        print(f"output_diff failed: {type(exc).__name__}: {detail[-1] if detail else ''}")
     return 0
 
 
