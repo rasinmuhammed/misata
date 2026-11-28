@@ -599,15 +599,21 @@ class StoryParser:
         text, subjects = lowered(story), self._trend_subjects()
         return [r for r in readings if subject_of(text, r.span, subjects) is None]
 
+    # A month written before its word ("January dip"); "may" is left out, as
+    # "sales may peak" is a verb, not a month.
+    _MONTH_BEFORE_RE = _MONTH_NAMES.replace("|may|", "|")
+
     def _month_readings(self, story: str) -> List[CurveReading]:
-        """``dip in September``, ``peak in Dec``: a word applied to one month."""
+        """``dip in September``, ``peak in Dec``, ``January dip``: a word applied to one month."""
         readings = []
         for keyword, factor in self.QUALITATIVE_MONTH_FACTORS.items():
-            for match in re.finditer(rf"\b{keyword}\s+in\s+\b({self._MONTH_RE})\b", story, re.IGNORECASE):
-                month_token = match.group(1).lower()
-                m = self.MONTHS.get(month_token[:3], self.MONTHS.get(month_token))
-                if m is not None:
-                    readings.append(CurveReading(match.span(), factor, (m,), month_name(m)))
+            for pattern in (rf"\b{keyword}\s+in\s+\b({self._MONTH_RE})\b",
+                            rf"\b({self._MONTH_BEFORE_RE})\s+{keyword}\b"):
+                for match in re.finditer(pattern, story, re.IGNORECASE):
+                    month_token = match.group(1).lower()
+                    m = self.MONTHS.get(month_token[:3], self.MONTHS.get(month_token))
+                    if m is not None:
+                        readings.append(CurveReading(match.span(), factor, (m,), month_name(m)))
         return readings
 
     def _quarter_readings(self, story: str) -> List[CurveReading]:
@@ -1784,7 +1790,12 @@ class StoryParser:
             return []
         by_name = {t.name.lower(): t for t in schema.tables}
         labels = choice_labels(schema)
-        split = split_columns(story, schema)
+
+        def noun_table(noun: str) -> str | None:
+            table = self._noun_table(noun, by_name)
+            return table.name if table is not None else None
+
+        split = split_columns(story, schema, noun_table)
         found: List[Tuple[Table, int, Span]] = []
         for m in self._EXPLICIT_COUNT_RE.finditer(lowered(story)):
             raw, kilo, w1, w2 = m.groups()

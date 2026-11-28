@@ -283,8 +283,8 @@ def _modifiers(text: str, noun_start: int, by_end: dict[int, _Occurrence], conte
 
 
 @dataclass(frozen=True)
-class _MixedList:
-    """Labels listed with words that are not values of the column, modifying one table's noun."""
+class _List:
+    """The labels modifying one table's noun, and the list members that are not labels."""
 
     table: str
     members: tuple[_Occurrence, ...]
@@ -292,20 +292,20 @@ class _MixedList:
 
 
 def _windows(text: str, occurrences: list[_Occurrence], noun_table: Callable[[str], str | None],
-             claimed: Sequence[Span] = ()) -> tuple[dict[Span, tuple[str, str]], list[_MixedList]]:
-    """For each occurrence that modifies a noun, the noun's table and the noun; and the mixed lists."""
+             claimed: Sequence[Span] = ()) -> tuple[dict[Span, tuple[str, str]], list[_List]]:
+    """For each occurrence that modifies a noun, the noun's table and the noun; and each noun's list."""
     by_end = {o.span[1]: o for o in occurrences}
     context = _Context(noun_table, claimed, frozenset(m.end() for m in NUMBER_TOKEN.finditer(text)))
     windows: dict[Span, tuple[str, str]] = {}
-    mixed: list[_MixedList] = []
+    lists: list[_List] = []
     for table, start in _nouns(text, noun_table):
         noun = _TOKEN.match(text, start)
         run = _modifiers(text, start, by_end, context)
         for occurrence in run.members:
             windows.setdefault(occurrence.span, (table, noun.group(0) if noun else table))
-        if run.members and run.strays:
-            mixed.append(_MixedList(table, tuple(run.members), tuple(run.strays)))
-    return windows, mixed
+        if run.members:
+            lists.append(_List(table, tuple(run.members), tuple(run.strays)))
+    return windows, lists
 
 
 def _with_counts(text: str, occurrences: list[_Occurrence]) -> list[_Occurrence]:
@@ -334,24 +334,63 @@ def _counted_targets(occurrences: Iterable[_Occurrence], labels: dict[str, list[
     return counted
 
 
-def _single_counts_cleared(occurrences: list[_Occurrence],
-                           labels: dict[str, list[Choice]]) -> list[_Occurrence]:
-    """The occurrences with a count kept only where two or more labels of a column carry one.
+_COUNTED_WORD = r"(?<![\w$.,])\d[\d,]*(?:\.\d+)?k?\s+[a-z][a-z-]*"
+_LIST_JOIN = r"(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)"
+_COUNTED_LIST = re.compile(rf"{_COUNTED_WORD}(?:{_LIST_JOIN}{_COUNTED_WORD})+")
+_ONE_COUNTED_WORD = re.compile(_COUNTED_WORD)
 
-    "500 US users" counts the table and names its label; only "300 monthly
-    and 200 annual subscriptions" asks for a split by category.
+
+def _split_pairs(text: str, labels: dict[str, list[Choice]],
+                 noun_table: Callable[[str], str | None]) -> list[tuple[Span, str]]:
+    """Each "N word" of a list asking for a split by category: "500 US and 300 UK users".
+
+    A list asks for a split when two or more of its counted words are not
+    table nouns and at least one is a label. Its other words ("UK" where
+    the column holds "GB") are part of the same request.
+    """
+    pairs: list[tuple[Span, str]] = []
+    for match in _COUNTED_LIST.finditer(text):
+        found = [(m.span(), m.group(0).split()[-1])
+                 for m in _ONE_COUNTED_WORD.finditer(text, match.start(), match.end())]
+        words = [(span, w) for span, w in found if noun_table(w) is None]
+        if len(words) > 1 and any(normalise(w) in labels for _, w in words):
+            pairs.extend(words)
+    return pairs
+
+
+def _single_counts_cleared(occurrences: list[_Occurrence], labels: dict[str, list[Choice]],
+                           split: Sequence[tuple[Span, str]]) -> list[_Occurrence]:
+    """The occurrences with a count kept only where the sentence asks for a split by category.
+
+    "500 US users" counts the table and names its label; "300 monthly and
+    200 annual subscriptions" and "500 US and 300 UK users" ask for a split.
     """
     counted = _counted_targets(occurrences, labels)
-    return [o if o.counted_from is None or any(counted.get(c.target, 0) > 1 for c in labels.get(o.label, []))
-            else _Occurrence(o.label, o.span) for o in occurrences]
+
+    def splits(o: _Occurrence) -> bool:
+        return (any(s <= o.span[0] and o.span[1] <= e for (s, e), _ in split)
+                or any(counted.get(c.target, 0) > 1 for c in labels.get(o.label, [])))
+
+    return [o if o.counted_from is None or splits(o) else _Occurrence(o.label, o.span) for o in occurrences]
 
 
-def split_columns(story: str, schema: SchemaConfig) -> set[Target]:
-    """The columns two or more of whose labels the sentence gives their own count."""
+def split_columns(story: str, schema: SchemaConfig,
+                  noun_table: Callable[[str], str | None] = lambda _: None) -> set[Target]:
+    """The columns the sentence asks to split by category with a count per label."""
     labels = choice_labels(schema)
     text = lowered(story)
-    counted = _counted_targets(_with_counts(text, _occurrences(story, text, labels, ())), labels)
-    return {target for target, n in counted.items() if n > 1}
+    occurrences = _with_counts(text, _occurrences(story, text, labels, ()))
+    split = _split_pairs(text, labels, noun_table)
+    kept = _single_counts_cleared(occurrences, labels, split)
+    return {c.target for o in kept if o.counted_from is not None for c in labels.get(o.label, [])}
+
+
+def _split_word_claims(story: str, labels: dict[str, list[Choice]],
+                       split: Sequence[tuple[Span, str]]) -> list[Claim]:
+    """A claim for each counted word of a split request that is not a label."""
+    return [Claim(text=story[s:e], span=(s, e), kind="attribute", status="not_honored",
+                  reason=COUNT_PER_LABEL_REASON)
+            for (s, e), word in split if normalise(word) not in labels]
 
 
 def _names(choices: Iterable[Choice]) -> str:
@@ -406,37 +445,103 @@ def bind_attributes(story: str, schema: SchemaConfig, noun_table: Callable[[str]
     ("motor and home policies") restricts nothing, and each of its members
     is reported.
     """
-    domain = {normalise(w) for w in domain_words}
     labels = choice_labels(schema)
     text = lowered(story)
+    split = _split_pairs(text, labels, noun_table)
     occurrences = _single_counts_cleared(
-        _with_counts(text, _occurrences(story, text, labels, excluded)), labels)
-    windows, mixed = _windows(text, occurrences, noun_table, excluded)
-    unlisted, stray_claims = _mixed_list_claims(story, schema, labels, mixed)
+        _with_counts(text, _occurrences(story, text, labels, excluded)), labels, split)
+    windows, lists = _windows(text, occurrences, noun_table, excluded)
+    unlisted, stray_claims = _mixed_list_claims(story, schema, labels, lists)
+    decided = _decisions(occurrences, labels, windows, unlisted, locked,
+                         {normalise(w) for w in domain_words})
+    decided = _ambiguous_lists_unbound(story, decided, lists)
     binding = AttributeBinding()
-    decided: list[tuple[_Occurrence, Choice | None, str | None]] = []
-    for occurrence in occurrences:
-        window = windows.get(occurrence.span)
-        if window is None and occurrence.label in domain and occurrence.counted_from is None:
-            continue
-        choice: Choice | None
-        reason: str | None
-        if occurrence.counted_from is not None:
-            choice, reason = None, COUNT_PER_LABEL_REASON
-        elif occurrence.span in unlisted:
-            choice, reason = None, unlisted[occurrence.span]
-        else:
-            choice, reason = _decide(occurrence.label, labels[occurrence.label], window, locked)
-        decided.append((occurrence, choice, reason))
+    for _, choice, _ in decided:
         if choice is not None:
             named = binding.restricted.setdefault(choice.target, [])
             if choice.value not in named:
                 named.append(choice.value)
     for target, named in binding.restricted.items():
         binding.restricted[target] = _in_template_order(schema, target, named)
-    binding.claims = [_claim(story, occurrence, choice, reason, binding.restricted)
-                      for occurrence, choice, reason in decided] + stray_claims
+    context = _Context(noun_table, excluded, frozenset(m.end() for m in NUMBER_TOKEN.finditer(text)))
+    binding.claims = ([_claim(story, occurrence, choice, reason, binding.restricted)
+                       for occurrence, choice, reason in decided] + stray_claims
+                      + _split_word_claims(story, labels, split)
+                      + _unbound_neighbour_claims(story, text, schema, labels, decided, context))
     return binding
+
+
+_Decision = tuple[_Occurrence, "Choice | None", "str | None"]
+
+
+def _decisions(occurrences: list[_Occurrence], labels: dict[str, list[Choice]],
+               windows: dict[Span, tuple[str, str]], unlisted: dict[Span, str],
+               locked: dict[Target, str], domain: set[str]) -> list[_Decision]:
+    """The choice each occurrence sets, or why it sets none."""
+    decided: list[_Decision] = []
+    for occurrence in occurrences:
+        window = windows.get(occurrence.span)
+        if window is None and occurrence.label in domain and occurrence.counted_from is None:
+            continue
+        if occurrence.counted_from is not None:
+            decided.append((occurrence, None, COUNT_PER_LABEL_REASON))
+        elif occurrence.span in unlisted:
+            decided.append((occurrence, None, unlisted[occurrence.span]))
+        else:
+            decided.append((occurrence, *_decide(occurrence.label, labels[occurrence.label], window, locked)))
+    return decided
+
+
+def _ambiguous_lists_unbound(story: str, decided: list[_Decision], lists: list[_List]) -> list[_Decision]:
+    """A list with an ambiguous member binds none of its members.
+
+    "drama, comedy and documentary content", where "documentary" is a value
+    of two columns, cannot say which column the list restricts.
+    """
+    reasons = {o.span: reason for o, _, reason in decided}
+    unbound: dict[Span, str] = {}
+    for run in lists:
+        ambiguous = [o for o in run.members if (reasons.get(o.span) or "").startswith("ambiguous")]
+        if not ambiguous or len(run.members) < 2:
+            continue
+        first = story[ambiguous[0].span[0]:ambiguous[0].span[1]]
+        for o in run.members:
+            if o not in ambiguous:
+                unbound[o.span] = f"not bound: listed with {first!r}, which names more than one column"
+    return [(o, None, unbound[o.span]) if o.span in unbound else (o, choice, reason)
+            for o, choice, reason in decided]
+
+
+_JOINED_BEFORE = re.compile(r"([a-z][a-z-]*)(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)(?:the\s+)?$")
+_JOINED_AFTER = re.compile(r"(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)(?:the\s+)?([a-z][a-z-]*)")
+
+
+def _unbound_neighbour_claims(story: str, text: str, schema: SchemaConfig, labels: dict[str, list[Choice]],
+                              decided: list[_Decision], context: _Context) -> list[Claim]:
+    """A claim for each word listed with an unbound label that is not a value of its column.
+
+    "customers in the US and Germany": "Germany" is reported unbound, and
+    "US", listed with it, is not a value of ``customers.country``.
+    """
+    spans = [o.span for o, _, _ in decided]
+    claims: dict[Span, Claim] = {}
+    for occurrence, choice, reason in decided:
+        targets = {c.target for c in labels.get(occurrence.label, [])}
+        if choice is not None or not (reason or "").startswith("unbound") or len(targets) != 1:
+            continue
+        [target] = targets
+        neighbours = [_JOINED_BEFORE.search(text, 0, occurrence.span[0]),
+                      _JOINED_AFTER.match(text, occurrence.span[1])]
+        for word in neighbours:
+            if word is None or context.stops(text, word):
+                continue
+            start, end = word.span(1)
+            if any(s < end and start < e for s, e in spans):
+                continue
+            claims[(start, end)] = Claim(
+                text=story[start:end], span=(start, end), kind="attribute", status="not_honored",
+                reason=f"not a value of {target[0]}.{target[1]} (values: {_values_text(schema, target)})")
+    return list(claims.values())
 
 
 def _values_text(schema: SchemaConfig, target: Target) -> str:
@@ -446,7 +551,7 @@ def _values_text(schema: SchemaConfig, target: Target) -> str:
 
 
 def _mixed_list_claims(story: str, schema: SchemaConfig, labels: dict[str, list[Choice]],
-                       mixed: list[_MixedList]) -> tuple[dict[Span, str], list[Claim]]:
+                       mixed: list[_List]) -> tuple[dict[Span, str], list[Claim]]:
     """Why each label of a mixed list binds nothing, and a claim for each word that is not a value.
 
     The list's column is the one its labels name in the noun's table; a list
@@ -455,6 +560,8 @@ def _mixed_list_claims(story: str, schema: SchemaConfig, labels: dict[str, list[
     unlisted: dict[Span, str] = {}
     claims: list[Claim] = []
     for run in mixed:
+        if not run.strays:
+            continue
         named = [(o, c) for o in run.members for c in labels.get(o.label, []) if c.table == run.table]
         if not named:
             continue

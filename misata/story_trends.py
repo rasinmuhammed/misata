@@ -29,15 +29,24 @@ _TREND = (r"spik(?:e|es|ed|ing)|surg(?:e|es|ed|ing)|peak(?:s|ed|ing)?|slump(?:s|
 #: "strong Q4" and "high churn" are trends, "high-value customers" is not.
 _LEVEL = r"high|low|strong|weak|slow|flat|push"
 
+#: Nouns a trend word forms a compound with, naming a thing rather than a
+#: change: "surge pricing", "peak hours", "rush hour", "peak season". A
+#: hyphenated compound ("drop-off") names a thing too.
+_COMPOUND_NOUNS = r"pric(?:e|es|ing)|hours?|times?|seasons?|fees?|loads?"
+_NOT_COMPOUND = rf"(?!-[a-z])(?!\s+(?:{_COMPOUND_NOUNS})\b)"
+#: What a sentence may name between an event and its trend word: "Black Friday GMV spike".
+_MEASURES = (r"gmv|sales|revenue|mrr|arr|orders?|volume|traffic|signups?|sign-ups?|bookings?|demand"
+             r"|spend(?:ing)?|transactions?|enrol(?:l)?ments?|subscriptions?|usage|deals?|claims?|activity")
+
 _AFTER = rf"(?:(?:\s+[a-z-]+){{0,2}}?\s+(?:in|during|through|by)\s+{_PERIOD}\b)"
-_STANDALONE = re.compile(rf"(?:\b{_PERIOD}\s+)?\b(?:{_TREND})\b{_AFTER}?")
+_STANDALONE = re.compile(rf"(?:\b{_PERIOD}\s+)?\b(?:{_TREND})\b{_NOT_COMPOUND}{_AFTER}?")
 _ANCHORED = re.compile(
     rf"\b{_PERIOD}\s+(?:{_LEVEL})\b"
     rf"|\b(?:{_LEVEL})\s+{_PERIOD}\b"
     rf"|\b(?:{_LEVEL})\b{_AFTER}"
 )
 _WORD_BEFORE = re.compile(r"([a-z]+)[\s-]+$")
-_TREND_AFTER = re.compile(rf"(?:\s+[a-z$-]+){{0,2}}?\s+(?:{_TREND})\b")
+_TREND_AFTER = re.compile(rf"(?:\s+(?:{_MEASURES})){{0,2}}\s+(?:{_TREND})\b{_NOT_COMPOUND}")
 
 
 def _merged(spans: Iterable[Span]) -> list[Span]:
@@ -52,9 +61,11 @@ def _merged(spans: Iterable[Span]) -> list[Span]:
 
 
 def through_trend_word(text: str, span: Span) -> Span:
-    """``span`` widened over a trend word later in its clause: "Black Friday" in "Black Friday GMV spike".
+    """``span`` widened over the trend word that completes it: "Black Friday" in "Black Friday GMV spike".
 
-    At most two words may stand between, and no comma or full stop.
+    Only measure nouns ("GMV", "sales", "revenue"), at most two, may stand
+    between; a connector, a comma or another period ends the phrase, so
+    "Black Friday and summer slump" stays two phrases.
     """
     match = _TREND_AFTER.match(text, span[1])
     return (span[0], match.end()) if match is not None else span

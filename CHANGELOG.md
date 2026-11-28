@@ -45,9 +45,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   curve was built, with the reason that a trend needs one, and when a curve
   was built but no reading covers the phrase ("winter slump", "end-of-year
   rush", "autumn dip"), with the reason "no reading for '<phrase>'". A named
-  event and a trend word later in its clause are one claim ("Black Friday
-  GMV spike"), and a multiplier's claim covers the period it names
-  ("doubled by December").
+  event and the trend word completing it are one claim ("Black Friday GMV
+  spike": only measure nouns may stand between, never a connector), and a
+  multiplier's claim covers the period it names ("doubled by December"). A
+  trend word naming a thing ("surge pricing", "peak hours", "drop-off") is
+  not a trend.
 - A choice label of a categorical column anywhere in a sentence is an
   `attribute` claim. Labels outside the words directly before a table's
   noun are reported as unbound, and a label naming several columns as
@@ -150,16 +152,23 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   "home"). Each member of the list is reported as not honoured. A word
   another claim read ("12% churn, monthly and annual subscriptions"), a word
   right after a figure ("500 accounts and monthly subscriptions") and a
-  qualifier ("mostly") are not list members. Connectors and commas no longer
-  count toward the four-word window, so a list of four labels binds. A function-word label ("US" and "IN" in some country and
+  qualifier ("mostly") are not list members. A list with an ambiguous member
+  ("drama, comedy and documentary content") binds none of them, and a word
+  listed with an unbound label ("the US and Germany") is reported as not a
+  value of the label's column. Connectors and commas no longer count toward
+  the four-word window, so a list of four labels binds. A function-word label ("US" and "IN" in some country and
   state columns) is read when the sentence capitalises it. Affected:
   sentences with such lists or capitalised codes.
 - A count before one choice label and a table noun ("500 US users",
   "300 monthly subscriptions") sizes the table and binds the label; before,
   it was refused as a count per label. A split by category is still refused
   when two or more labels carry their own counts ("300 monthly and 200
-  annual subscriptions"). Affected: sentences with a count before a single
-  label.
+  annual subscriptions", "500 US and 300 UK users"). Affected: sentences
+  with a count before a single label.
+- A month written before a curve word ("January dip") shapes that month as
+  "dip in January" does; before, it had no effect. "May" is not read this
+  way, since "sales may peak" uses the verb. Affected: curve sentences with
+  such phrases.
 - A four-digit number from 1900 to 2100 before a table's noun is a count:
   "2000 students", "2000 companies", "2000 restaurants" and "2000 wallets"
   size their tables, where before they were read as years (dating curves to

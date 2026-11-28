@@ -1172,3 +1172,60 @@ def test_a_level_beside_a_time_of_day_is_a_trend():
     p, _, _ = _parse("Food delivery app with 3k customers and low overnight volume")
     claim = _by_text(p.interpretation())["low overnight"]
     assert (claim.kind, claim.status) == ("qualitative", "not_honored")
+
+
+@pytest.mark.parametrize("sentence, readings", [
+    ("Ecommerce orders: Black Friday then January dip", {"Black Friday", "January dip"}),
+    ("Ecommerce orders: Black Friday and summer slump", {"Black Friday", "summer slump"}),
+])
+def test_an_event_span_stops_at_a_connector(sentence, readings):
+    p, _, _ = _parse(sentence)
+    qualitative = {c.text: c for c in p.interpretation().claims if c.kind == "qualitative"}
+    assert set(qualitative) == readings
+    assert all(c.status == "interpreted" for c in qualitative.values())
+
+
+def test_an_event_does_not_swallow_a_trend_after_a_connector():
+    p, _, _ = _parse("Ecommerce orders: Black Friday and holiday rush")
+    claims = _by_text(p.interpretation())
+    assert claims["Black Friday"].status == "interpreted"
+    assert (claims["holiday rush"].status, claims["holiday rush"].reason) == ("not_honored", "no reading for 'holiday rush'")
+
+
+@pytest.mark.parametrize("sentence", ["A ride app with 500 drivers and surge pricing",
+                                      "Food delivery app with 300 restaurants and peak hours",
+                                      "Ecommerce store with 1000 customers and checkout drop-off"])
+def test_a_trend_word_naming_a_thing_is_not_a_trend(sentence):
+    p, _, _ = _parse(sentence)
+    assert not [c for c in p.interpretation().claims if c.kind == "qualitative"]
+
+
+def test_a_season_and_its_trend_word_are_still_a_trend():
+    p, _, _ = _parse("Travel platform with 5k users: winter slump")
+    assert _by_text(p.interpretation())["winter slump"].status == "not_honored"
+
+
+def test_a_word_listed_with_an_unbound_label_is_reported():
+    p, _, _ = _parse("An ecommerce store with customers in the US and Germany")
+    claims = _by_text(p.interpretation())
+    assert claims["Germany"].reason.startswith("unbound")
+    assert claims["US"].status == "not_honored"
+    assert claims["US"].reason.startswith("not a value of customers.country (values: United States")
+
+
+def test_a_list_with_an_ambiguous_member_binds_nothing():
+    p, schema, _ = _parse("A streaming service with drama, comedy and documentary content")
+    claims = _by_text(p.interpretation())
+    assert claims["documentary"].reason.startswith("ambiguous")
+    for label in ("drama", "comedy"):
+        assert claims[label].status == "not_honored"
+        assert claims[label].reason == "not bound: listed with 'documentary', which names more than one column"
+    assert len(_column(schema, "content", "genre").distribution_params["choices"]) > 3
+
+
+def test_counts_per_label_in_one_list_are_one_split_request():
+    p, _, _ = _parse("Travel booking site with 500 US and 300 UK users")
+    claims = p.interpretation().claims
+    assert [(c.text, c.kind, c.status) for c in claims] == [
+        ("500 US", "attribute", "not_honored"), ("300 UK", "attribute", "not_honored")]
+    assert all("count per label" in c.reason for c in claims)
