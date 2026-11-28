@@ -18,7 +18,8 @@ import numpy as np
 from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relationship, ScenarioEvent, SchemaConfig, Table
 from misata.exceptions import MisataInterpretationWarning, warn
 from misata.interpretation import Claim, ClaimStatus, Default, Interpretation
-from misata.story_attributes import apply_bindings, bind_attributes, collect_defaults
+from misata.story_attributes import apply_bindings, bind_attributes
+from misata.story_defaults import collect_defaults
 from misata.story_claims import (
     NUMBER_TOKEN,
     UNRECOGNISED_REASON,

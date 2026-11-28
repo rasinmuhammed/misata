@@ -22,7 +22,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `monthly 35% / annual 65%`, `true 15%`, `lognormal mu=4.6 sigma=0.9, min 0`)
   and each date window (`2022-01-01 to 2024-12-31`). A numeric column with
   no declared shape is described by the domain prior the generator draws it
-  from. Identifier, key and
+  from, and a column a later pass rewrites by its derivation (`derived:
+  quantity * products.price`, `derived: count of posts per user_id`).
+  Identifier, key and
   structural text columns are not listed.
 - A choice label of a categorical column anywhere in a sentence is an
   `attribute` claim. Labels outside the words directly before a table's

@@ -709,3 +709,34 @@ def test_a_default_distribution_is_described_by_the_prior_the_engine_uses():
     d = _defaults("A fintech company with 5000 transactions")
     assert d[("transactions", "amount")] == (
         "domain prior for 'amount': lognormal mu=4 sigma=1.3, min 0.01, max 15000")
+
+
+def _defaults_and_data(sentence, rows=600):
+    import misata
+    p, schema, _ = _parse(sentence, default_rows=rows)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = misata.generate_from_schema(schema, seed=42)
+    return {(d.table, d.column): d.value for d in p.interpretation().defaults}, tables
+
+
+def test_an_amount_derived_from_its_product_price_is_described_as_derived():
+    d, t = _defaults_and_data("An online shop with 300 customers and 600 orders")
+    assert d[("orders", "amount")] == "derived: quantity * products.price"
+    orders = t["orders"].merge(t["products"][["product_id", "price"]], on="product_id")
+    assert (orders["amount"] - orders["quantity"] * orders["price"]).abs().max() < 0.011
+
+
+def test_a_count_rolled_up_from_child_rows_is_described_as_derived():
+    d, t = _defaults_and_data("A social network with 300 users")
+    assert d[("users", "post_count")] == "derived: count of posts per user_id"
+    counts = t["users"]["user_id"].map(t["posts"]["user_id"].value_counts()).fillna(0)
+    assert (t["users"]["post_count"] == counts).all()
+
+
+def test_a_prior_default_matches_the_data():
+    import numpy as np
+    d, t = _defaults_and_data("A fintech company with 300 customers", rows=3000)
+    assert d[("transactions", "amount")].startswith("domain prior for 'amount': lognormal mu=4 sigma=1.3")
+    logs = np.log(t["transactions"]["amount"])
+    assert abs(logs.mean() - 4.0) < 0.1 and abs(logs.std() - 1.3) < 0.1

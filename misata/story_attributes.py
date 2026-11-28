@@ -1,4 +1,4 @@
-"""Choice labels a sentence names, and the template choices it leaves alone.
+"""Choice labels a sentence names, and the columns they restrict.
 
 A choice label is a value of a categorical column ("monthly" for
 ``subscriptions.billing_cycle``). A label binds when it sits among the few
@@ -6,9 +6,6 @@ words that modify a table's noun ("monthly subscriptions", "auto and home
 policies"): the column is restricted to the labels named there, keeping
 their template weights. Every other occurrence of a label is reported as
 unbound or ambiguous, so no recognised word goes unaccounted for.
-
-Whatever the sentence did not state is listed as a :class:`Default`: row
-counts, choice and boolean shares, numeric distributions and date windows.
 """
 
 from __future__ import annotations
@@ -18,7 +15,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from misata.interpretation import Claim, Default
+from misata.interpretation import Claim
 from misata.schema import Column, SchemaConfig
 from misata.story_claims import NUMBER_TOKEN, lowered
 
@@ -64,22 +61,6 @@ _CONNECTORS = frozenset({"and", "or"})
 _TOKEN = re.compile(r"[a-z][a-z_]*")
 _LAST_WORD = re.compile(r"(\w+)$")
 
-# Parameters that describe a distribution's bounds, shape or derivation rather
-# than its named parameters.
-_NON_PARAMETERS = frozenset({
-    "distribution", "min", "max", "decimals", "_distribution_is_default", "null_if",
-    "depends_on", "mapping", "default", "sampling", "choices", "probabilities",
-})
-# A column whose values follow from other columns, not from a template choice.
-_DERIVED = ("formula", "rollup", "date_diff_to")
-_STRUCTURAL_TYPES = frozenset({"foreign_key", "text", "json", "array"})
-# The parameters each common family reads; a prior laid under a declaration
-# can leave another family's parameters behind, which the draw ignores.
-_FAMILY_PARAMETERS: dict[str, tuple[str, ...]] = {
-    "normal": ("mean", "std"), "lognormal": ("mu", "sigma"), "beta": ("a", "b"), "uniform": (),
-}
-# Parameters that give a numeric column a shape of its own.
-_SHAPE_PARAMETERS = ("mean", "std", "mu", "sigma", "choices")
 
 
 @dataclass(frozen=True)
@@ -381,138 +362,3 @@ def apply_bindings(schema: SchemaConfig, restricted: dict[Target, list[Any]]) ->
             params["probabilities"] = ([float(weights[i]) / total for i in keep] if total > 0
                                        else [1.0 / len(keep)] * len(keep))
         col.distribution_params = params
-
-
-# ── defaults ──────────────────────────────────────────────────────────────
-
-def _number(value: Any) -> str:
-    return f"{value:g}" if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value)
-
-
-def _percent(share: Any) -> str:
-    return f"{round(float(share) * 100, 2):g}%"
-
-
-def _describe_choices(params: dict[str, Any]) -> str:
-    choices = params.get("choices") or []
-    weights = params.get("probabilities")
-    if weights and len(weights) == len(choices):
-        return " / ".join(f"{c} {_percent(w)}" for c, w in zip(choices, weights, strict=True))
-    how = params.get("sampling") or "uniform"
-    return f"{how} over " + ", ".join(str(c) for c in choices)
-
-
-def _describe_distribution(params: dict[str, Any]) -> str | None:
-    """``lognormal mu=4.6 sigma=0.9, min 0``, or a bare constant for ``{"value": x}``."""
-    if "value" in params and "distribution" not in params:
-        return _number(params["value"])
-    name = params.get("distribution")
-    if not name:
-        return None
-    named = _FAMILY_PARAMETERS.get(str(name))
-    shape = " ".join(f"{k}={_number(v)}" for k, v in params.items()
-                     if (k in named if named is not None else k not in _NON_PARAMETERS)
-                     and isinstance(v, (int, float)) and not isinstance(v, bool))
-    text = f"{name} {shape}".rstrip()
-    bounds = [f"{k} {_number(params[k])}" for k in ("min", "max") if k in params]
-    return ", ".join([text, *bounds])
-
-
-def _describe_mapping(params: dict[str, Any]) -> str:
-    parts = [f"{key} {_describe_distribution(spec) or spec}"
-             for key, spec in params["mapping"].items() if isinstance(spec, dict)]
-    if isinstance(params.get("default"), dict):
-        parts.append(f"otherwise {_describe_distribution(params['default'])}")
-    text = f"by {params['depends_on']}: " + "; ".join(parts)
-    return text + (f"; min {_number(params['min'])}" if "min" in params else "")
-
-
-def _describe_date(params: dict[str, Any]) -> str | None:
-    window = f"{params['start']} to {params['end']}" if "start" in params and "end" in params else None
-    anchor = params.get("after_column") or params.get("relative_to")
-    if anchor is None:
-        return window
-    lag = f"{params.get('min_delta_days', 0)} to {params.get('max_delta_days', '?')} days after {anchor}"
-    return f"{lag}, within {window}" if window else lag
-
-
-def _structural(col: Column) -> bool:
-    name = col.name.lower()
-    return (col.unique or col.type in _STRUCTURAL_TYPES or name == "id" or name.endswith("_id")
-            or any(k in (col.distribution_params or {}) for k in _DERIVED))
-
-
-def _describe_numeric(col: Column, params: dict[str, Any], domain: str | None,
-                      locale: str | None) -> str | None:
-    """The distribution the generator draws a numeric column from.
-
-    The generator lays the domain's prior for the column's name under the
-    declared parameters, and a column declaring no shape of its own takes
-    that prior's shape. Without a domain prior, such a column draws from the
-    semantic profile its name matches.
-    """
-    from misata.domain_priors import apply_domain_priors, apply_locale_priors, get_column_prior
-
-    resolved = apply_domain_priors(domain, col.name, params) if domain else params
-    if locale and locale != "en_US":
-        resolved = apply_locale_priors(col.name, resolved, locale)
-    if not params.get("_distribution_is_default"):
-        return _describe_distribution(resolved)
-    if domain and get_column_prior(domain, col.name) is not None:
-        return f"domain prior for {col.name!r}: {_describe_distribution(resolved)}"
-    if any(k in params for k in _SHAPE_PARAMETERS):
-        return _describe_distribution(params)
-    from misata.profiles import match_profile
-
-    profile = match_profile(col.name)
-    source = f"domain prior for {col.name!r} ({profile})" if profile else \
-        f"generator default for {col.name!r}"
-    bounds = [f"{k} {_number(params[k])}" for k in ("min", "max") if k in params]
-    return ", ".join([source, *bounds])
-
-
-def describe_default(col: Column, domain: str | None = None, locale: str | None = None) -> str | None:
-    """How the generator fills ``col``, or ``None`` for a structural column.
-
-    ``domain`` and ``locale`` select the priors the generator applies to
-    numeric columns.
-    """
-    params = col.distribution_params or {}
-    if _structural(col):
-        return None
-    if col.type in ("date", "datetime", "time"):
-        return _describe_date(params)
-    if col.type == "boolean":
-        return f"true {_percent(params['probability'])}" if "probability" in params else None
-    if params.get("choices"):
-        return _describe_choices(params)
-    if "depends_on" in params and isinstance(params.get("mapping"), dict):
-        return _describe_mapping(params)
-    if col.type in ("int", "float"):
-        return _describe_numeric(col, params, domain, locale)
-    return _describe_distribution(params)
-
-
-def collect_defaults(schema: SchemaConfig, claims: Iterable[Claim]) -> tuple[Default, ...]:
-    """Every template choice no claim set, in table order then column order.
-
-    A table's row count is a default unless a stated count was honoured; a
-    column is a default unless a claim that took effect names it.
-    """
-    claims = list(claims)
-    realism = schema.realism
-    domain = schema.domain or getattr(realism, "domain_hint", None)
-    locale = getattr(realism, "locale", None)
-    counted = {c.table for c in claims if c.kind == "count" and c.status == "honored"}
-    claimed = {(c.table, c.column) for c in claims if c.column and c.status != "not_honored"}
-    defaults: list[Default] = []
-    for table in schema.tables:
-        if table.name not in counted:
-            defaults.append(Default(table.name, None, f"rows = {table.row_count}"))
-        for col in schema.get_columns(table.name):
-            if (table.name, col.name) in claimed:
-                continue
-            value = describe_default(col, domain, locale)
-            if value is not None:
-                defaults.append(Default(table.name, col.name, value))
-    return tuple(defaults)
