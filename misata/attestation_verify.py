@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from collections.abc import Sequence
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Optional, Tuple
@@ -118,7 +119,10 @@ def check_subjects(directory: Path, subjects: List[Dict[str, Any]]) -> List[str]
 
 
 #: The types ``annotations.columnTypes`` may give a column of a row-format file.
-COLUMN_TYPES = ("BIGINT", "DOUBLE", "DATE", "TIMESTAMP", "BOOLEAN")
+COLUMN_TYPES = ("BIGINT", "DOUBLE", "DATE", "TIMESTAMP", "BOOLEAN", "VARCHAR")
+#: Readers told to read a ``VARCHAR`` column as text, so its stored text is
+#: kept as written rather than parsed (``yes`` to true, ``001`` to 1) and cast back.
+_TEXT_READERS = ("read_csv_auto",)
 
 
 def _cast(column: str, sql_type: str, finite: bool) -> str:
@@ -147,13 +151,24 @@ def typed_source(source: str, column_types: dict[str, str], *, reader: bool = Fa
     return f"(SELECT * REPLACE ({casts}) FROM {inner})"
 
 
-def _annotated(source: str, column_types: dict[str, str]) -> str:
-    """``typed_source`` for a subject's ``columnTypes``, which may name only ``COLUMN_TYPES``."""
+def _annotated(directory: Path, paths: list[Path], column_types: dict[str, str]) -> str:
+    """The files at ``paths`` read as one table, each column of ``columnTypes`` as its type.
+
+    ``columnTypes`` may name only ``COLUMN_TYPES``. A delimited-text reader
+    reads a ``VARCHAR`` column as text itself; every other column, and a
+    ``VARCHAR`` column of any other format, is read through ``typed_source``.
+    """
     unknown = sorted(t for t in column_types.values() if t not in COLUMN_TYPES)
     if unknown:
         raise ValueError(f"unsupported column type(s) {', '.join(unknown)}; "
                          f"expected {', '.join(COLUMN_TYPES)}")
-    return typed_source(source, column_types, reader=True)
+    text: list[str] = []
+    if _reader(paths) in _TEXT_READERS:
+        text = sorted(column for column, sql_type in column_types.items()
+                      if sql_type == "VARCHAR")
+        column_types = {column: sql_type for column, sql_type in column_types.items()
+                        if column not in text}
+    return typed_source(_source(directory, paths, text), column_types, reader=True)
 
 
 def connect(directory: Path, subjects: List[Dict[str, Any]]) -> Any:
@@ -192,7 +207,7 @@ def connect(directory: Path, subjects: List[Dict[str, Any]]) -> Any:
         # Row formats are parsed once into a table; Parquet is columnar and
         # stays a view, so a large dataset is never copied into memory.
         kind = "VIEW" if all(p.suffix.lower() == ".parquet" for p in paths) else "TABLE"
-        source = _annotated(_source(directory, paths), column_types.get(table, {}))
+        source = _annotated(directory, paths, column_types.get(table, {}))
         con.execute(f"CREATE {kind} {_ident(table)} AS SELECT * FROM {source}")
     return con
 
@@ -222,18 +237,32 @@ def unconverted(directory: Path, path: Path, column_types: dict[str, str]) -> di
     return counts
 
 
-def _source(directory: Path, paths: List[Path]) -> str:
-    """The DuckDB table function reading ``paths`` as one table."""
+def _reader(paths: list[Path]) -> str:
+    """The one DuckDB table function that reads every file in ``paths``."""
     suffixes = {p.suffix.lower() for p in paths}
     reader = _READERS.get(suffixes.pop()) if len(suffixes) == 1 else None
     if reader is None:
         raise ValueError(f"no single DuckDB reader for {', '.join(p.name for p in paths)}")
+    return reader
+
+
+def _source(directory: Path, paths: List[Path], text_columns: Sequence[str] = ()) -> str:
+    """The DuckDB table function reading ``paths`` as one table.
+
+    ``text_columns`` are read as text by a delimited-text reader, which
+    would otherwise parse them.
+    """
+    reader = _reader(paths)
+    options = ""
+    if text_columns and reader in _TEXT_READERS:
+        listed_types = ", ".join(f"{_literal(column)}: 'VARCHAR'" for column in text_columns)
+        options = f", types = {{{listed_types}}}"
     if len(paths) == 1 and reader != "read_parquet":
-        return f"{reader}({_literal(str(paths[0].resolve()))})"
+        return f"{reader}({_literal(str(paths[0].resolve()))}{options})"
     listed = "[" + ", ".join(_literal(str(p.resolve())) for p in paths) + "]"
     hive = any("=" in part for p in paths for part in p.relative_to(directory).parts[:-1])
     return (f"{reader}({listed}, hive_partitioning = {str(hive).lower()}"
-            + (", union_by_name = true)" if reader == "read_parquet" else ")"))
+            + (", union_by_name = true)" if reader == "read_parquet" else f"{options})"))
 
 
 def evaluate(con: Any, invariant: Dict[str, Any]) -> Tuple[str, bool]:

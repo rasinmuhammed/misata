@@ -24,6 +24,7 @@ from misata.attestation_verify import (
     PREDICATE_TYPE,
     STATEMENT_FILE,
     STATEMENT_TYPE,
+    connect,
     evaluate,
     greater_than,
     verify,
@@ -472,3 +473,53 @@ def test_cli_attest_names_an_unreadable_file_as_a_usage_error(tmp_path):
     env = json.loads(CliRunner().invoke(main, ["attest", str(data), "-s",
                                                str(_paid_schema(tmp_path)), "--json"]).output)
     assert (env["exit_code"], env["code"]) == (2, "usage") and "claims.parquet" in env["message"]
+
+
+TEXT_CHOICES = {
+    "name": "flags", "seed": 5,
+    "tables": {"readings": {"rows": 300, "columns": {
+        "reading_id": {"type": "int", "unique": True, "min": 1, "max": 300},
+        "unit_id": {"type": "int", "min": 1, "max": 6},
+        "cycle": {"type": "int", "min": 1, "max": 50},
+        "failed": {"type": "categorical", "choices": ["yes", "no"],
+                   "probabilities": [0.1, 0.9]},
+        "shift": {"type": "categorical", "choices": ["t", "f"]}}}},
+    "window_labels": [{"table": "readings", "time_column": "cycle", "entity_key": "unit_id",
+                       "label_column": "fails_within_5", "window": 5,
+                       "event": {"table": "readings", "time_column": "cycle",
+                                 "entity_key": "unit_id", "where": {"failed": "yes"}}}],
+}
+
+
+@pytest.mark.parametrize("fmt", ["csv", "parquet"])
+def test_text_choices_a_reader_would_read_as_booleans_attest_as_declared(tmp_path, fmt):
+    config = misata.from_dict_schema(TEXT_CHOICES)
+    frame = misata.generate_from_schema(config)["readings"]
+    getattr(frame, f"to_{fmt}")(tmp_path / f"readings.{fmt}", index=False)
+    result = attest(tmp_path, config)
+    assert result.passed, result.summary()
+    annotations = result.statement["subject"][0]["annotations"]
+    if fmt == "csv":
+        assert annotations["columnTypes"] == {"failed": "VARCHAR", "shift": "VARCHAR"}
+    else:
+        assert "columnTypes" not in annotations
+    ok, lines = verify(tmp_path)
+    assert ok, lines
+    assert _verify_script(tmp_path).returncode == 0
+
+
+def test_v1_reader_verifies_a_certificate_carrying_text_column_types(tmp_path):
+    config = misata.from_dict_schema({"codes": {
+        "__rows__": 30, "code_id": {"type": "int", "unique": True, "min": 1, "max": 30},
+        "branch": {"type": "categorical", "choices": ["10", "20", "30"]}}}, seed=2)
+    misata.generate_from_schema(config)["codes"].to_csv(tmp_path / "codes.csv", index=False)
+    result = attest(tmp_path, config)
+    assert result.passed, result.summary()
+    assert result.statement["subject"][0]["annotations"]["columnTypes"] == {"branch": "VARCHAR"}
+    con = connect(tmp_path, result.statement["subject"])
+    assert sorted(r[0] for r in con.execute("SELECT DISTINCT branch FROM codes").fetchall()) == \
+        ["10", "20", "30"]
+    v1 = Path(__file__).parent / "fixtures" / "attestation_verify_v1.py"
+    done = subprocess.run([sys.executable, "-I", str(v1), str(tmp_path)], capture_output=True,
+                          text=True, check=False)
+    assert done.returncode == 0, done.stdout

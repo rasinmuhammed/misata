@@ -61,7 +61,8 @@ invariant, re-runs each exercised rule's companion query, which must still
 count at least one row, and honours ``requireExercised``.
 
 A CSV or JSON subject whose reader would type a column otherwise than the
-schema declares, as it reads a CSV column with no values as text, carries
+schema declares, as it reads a CSV column with no values as text or a text
+column holding ``yes`` and ``no`` as booleans, carries
 ``annotations.columnTypes`` when every stored value of that column converts
 to the declared type; both ``attest`` and ``verify.py`` then read it as that
 type. This holds whether or not the schema binds rules. Files read as
@@ -1432,7 +1433,7 @@ def _rule_entry(con: Any, binding: "RuleBinding", taken: Set[str]
 # --------------------------------------------------------------------------- #
 
 #: The DuckDB type each schema column type is read as when a row-format reader
-#: would type it otherwise; text-like types are always read as detected.
+#: would type it otherwise; text is read as ``VARCHAR`` (see ``_declared_type``).
 _DECLARED_TYPES = {"int": "BIGINT", "foreign_key": "BIGINT", "float": "DOUBLE",
                    "date": "DATE", "datetime": "TIMESTAMP", "boolean": "BOOLEAN"}
 _ROW_FORMATS = (".csv", ".tsv", ".json", ".jsonl")
@@ -1450,10 +1451,27 @@ def _type_family(sql_type: str) -> str:
     return "boolean" if upper == "BOOLEAN" else "other"
 
 
+def _declared_type(column: Any) -> str | None:
+    """The DuckDB type a schema column is read as, or ``None`` to read it as detected.
+
+    Text, and a categorical column whose choices are all text, read as
+    ``VARCHAR``: a reader would otherwise parse choices such as ``yes`` and
+    ``no`` as booleans or ``001`` as a number, and no longer hold the
+    declared values.
+    """
+    if column.type in _DECLARED_TYPES:
+        return _DECLARED_TYPES[column.type]
+    choices = (column.distribution_params or {}).get("choices")
+    if column.type == "text" or (column.type == "categorical" and choices
+                                 and all(isinstance(choice, str) for choice in choices)):
+        return "VARCHAR"
+    return None
+
+
 def _schema_column_types(schema: SchemaConfig) -> dict[str, dict[str, str]]:
     """The DuckDB type each typed schema column is read as, by table."""
-    return {table: {column.name: _DECLARED_TYPES[column.type] for column in columns
-                    if column.type in _DECLARED_TYPES}
+    return {table: {column.name: sql_type for column in columns
+                    if (sql_type := _declared_type(column)) is not None}
             for table, columns in schema.columns.items()}
 
 

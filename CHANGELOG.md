@@ -212,6 +212,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 - Two degradations on one table are refused as `degradation_table_shared`;
   generation used to keep only the last one, silently dropping the others.
+- Attesting CSV or TSV reads a text column, or a categorical column whose
+  choices are text, as text even where the reader would parse it: `yes`/`no`
+  or `t`/`f` no longer become booleans and `10` no longer becomes a number,
+  so domain and window-label invariants compare the declared values. The
+  subject records `annotations.columnTypes` `VARCHAR` for such a column, and
+  `verify.py` reads it with the reader's `types` option. A reader that
+  ignores the key reads the file as detected, as before.
 - `MisataInterpretationWarning` subclasses `MisataWarning`, as
   `ConformanceWarning` does, and is its sibling: a filter on
   `ConformanceWarning` does not catch it.
