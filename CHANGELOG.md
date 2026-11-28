@@ -49,7 +49,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   spike": only measure nouns may stand between, never a connector), and a
   multiplier's claim covers the period it names ("doubled by December"). A
   trend word naming a thing ("surge pricing", "peak hours", "drop-off") is
-  not a trend.
+  not a trend; "peak season" is one. A trend claim no reading covers takes
+  in the measure nouns just before it ("sales spike").
 - A choice label of a categorical column anywhere in a sentence is an
   `attribute` claim. Labels outside the words directly before a table's
   noun are reported as unbound, and a label naming several columns as
@@ -163,8 +164,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   "300 monthly subscriptions") sizes the table and binds the label; before,
   it was refused as a count per label. A split by category is still refused
   when two or more labels carry their own counts ("300 monthly and 200
-  annual subscriptions", "500 US and 300 UK users"). Affected: sentences
-  with a count before a single label.
+  annual subscriptions", "500 US and 300 UK users"). A count before a list
+  opening with a label ("500 free and premium users") sizes the table too,
+  and the list's words are read by the list rules. Affected: sentences with
+  a count before a single label or a label list.
 - A month written before a curve word ("January dip") shapes that month as
   "dip in January" does; before, it had no effect. "May" is not read this
   way, since "sales may peak" uses the verb. Affected: curve sentences with

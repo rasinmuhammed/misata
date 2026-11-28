@@ -19,7 +19,9 @@ from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relations
 from misata.exceptions import MisataInterpretationWarning, warn
 from misata.interpretation import Claim, ClaimStatus, Default, Interpretation
 from misata.story_attributes import apply_bindings, bind_attributes, choice_labels, normalise, split_columns
-from misata.story_trends import level_with_subject, subject_of, through_trend_word, trend_spans
+from misata.story_trends import (
+    level_with_subject, subject_of, through_measures_before, through_trend_word, trend_spans,
+)
 from misata.story_curve_claims import (
     CurveAnchor, CurveMultiplier, CurveReading, CurveShape, aligned, curve_claims, month_name, months_period,
 )
@@ -1780,9 +1782,10 @@ class StoryParser:
 
         A two-word noun ("order items") is tried before its first word, and
         the span ends at whichever word named the table. A choice label
-        between the count and the noun ("500 US users") is skipped, unless
-        two or more labels of its column carry their own counts, which asks
-        for a split by category instead. A four-digit number in the calendar
+        between the count and the noun ("500 US users"), or a list opening
+        with one ("500 free and premium users"), is skipped, unless two or
+        more labels of its column carry their own counts, which asks for a
+        split by category instead. A four-digit number in the calendar
         range followed by a table's noun ("2000 students") is a count like
         any other.
         """
@@ -1804,14 +1807,27 @@ class StoryParser:
                 continue
             nouns = ([(f"{w1}_{w2}", m.end(4))] if w2 else []) + [(w1, m.end(3))]
             choices = labels.get(normalise(w1), [])
-            if w2 and choices and not any(c.target in split for c in choices):
-                nouns.append((w2, m.end(4)))
+            if choices and not any(c.target in split for c in choices):
+                nouns += [(w2, m.end(4))] if w2 else []
+                nouns += self._noun_after_label_list(story, m.start(3))
             for noun, end in nouns:
                 table = self._noun_table(noun, by_name)
                 if table is not None:
                     found.append((table, n, (m.start(), end)))
                     break
         return found
+
+    _LABEL_LIST_RE = re.compile(r"[a-z][a-z-]*(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)[a-z][a-z-]*)+"
+                                r"\s+([a-z][a-z_]+)")
+
+    def _noun_after_label_list(self, story: str, start: int) -> list[tuple[str, int]]:
+        """The noun after a list of words that opens with a label: "users" in "500 free and premium users".
+
+        The list's words are read by the attribute rules; the count sizes the
+        noun's table.
+        """
+        m = self._LABEL_LIST_RE.match(lowered(story), start)
+        return [(m.group(1), m.end(1))] if m is not None else []
 
     def unhandled_claims(self, story: str, schema: "SchemaConfig") -> List[str]:
         """Fragments of the story carrying a number that reached no declaration."""
@@ -2106,9 +2122,12 @@ class StoryParser:
         known += [multiplier[1]] if multiplier is not None else []
         known += level_with_subject(text, subjects)
         built = bool(schema.outcome_curves)
-        for span in trend_spans(text, known):
-            if self._ledger.overlaps(span):
+        for found in trend_spans(text, known):
+            if self._ledger.overlaps(found):
                 continue
+            # "sales spike": the measure nouns before the word belong to the phrase.
+            widened = through_measures_before(text, found)
+            span = found if self._ledger.overlaps(widened) else widened
             phrase = story[span[0]:span[1]]
             subject = subject_of(text, span, subjects) if built else None
             self._ledger.record(Claim(text=phrase, span=span, kind="qualitative", status="not_honored",

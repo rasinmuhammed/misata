@@ -1024,11 +1024,12 @@ def test_curve_claims_are_deterministic():
     ("CRM with 500 companies: strong Q4 push, Q4 slump", "strong Q4 push", "crm"),
     ("CRM with 500 companies: strong Q4 push, Q4 slump", "Q4 slump", "crm"),
     ("Streaming platform with 5k subscribers: summer slump", "summer slump", "streaming"),
-    ("Edtech platform with 5k students: enrollments doubled by December", "doubled by December", "edtech"),
+    ("Edtech platform with 5k students: enrollments doubled by December", "enrollments doubled by December",
+     "edtech"),
     ("Travel platform with 5k users: summer peak, winter slump", "summer peak", "travel"),
     ("Travel platform with 5k users: summer peak, winter slump", "winter slump", "travel"),
     ("Insurance company with 2k customers: claims surge after hurricane in September",
-     "surge after hurricane in September", "insurance"),
+     "claims surge after hurricane in September", "insurance"),
 ])
 def test_a_trend_without_an_outcome_curve_is_not_honoured(sentence, phrase, domain):
     p, schema, caught = _parse(sentence)
@@ -1229,3 +1230,55 @@ def test_counts_per_label_in_one_list_are_one_split_request():
     assert [(c.text, c.kind, c.status) for c in claims] == [
         ("500 US", "attribute", "not_honored"), ("300 UK", "attribute", "not_honored")]
     assert all("count per label" in c.reason for c in claims)
+
+
+@pytest.mark.parametrize("sentence, phrase", [
+    ("Ecommerce orders with peak season in December", "peak season in December"),
+    ("Ecommerce orders: holiday peak season", "holiday peak season"),
+    ("Ecommerce store with 1000 orders and peak season", "peak season"),
+])
+def test_peak_season_is_a_trend_phrase(sentence, phrase):
+    p, _, _ = _parse(sentence)
+    claim = _by_text(p.interpretation())[phrase]
+    assert (claim.kind, claim.status) == ("qualitative", "not_honored")
+
+
+def test_a_month_before_its_word_lands_on_the_curve():
+    t, _ = _generate("Ecommerce store with 5000 orders and a January dip")
+    assert _by_text(t.report)["January dip"].status == "interpreted"
+    totals = _monthly_totals(t, t.report)
+    assert totals[1] < totals[2] and totals[1] < totals[12]
+
+
+def test_may_before_a_trend_word_is_a_verb():
+    p, schema, _ = _parse("Ecommerce store with 5000 orders: sales may peak in December")
+    qualitative = [c for c in p.interpretation().claims if c.kind == "qualitative"]
+    assert [(c.text, c.status) for c in qualitative] == [("peak in December", "interpreted")]
+    points = {pt["month"]: pt["target_value"] for pt in schema.outcome_curves[0].curve_points}
+    assert points[12] > points[11] and points[5] == points[4]
+
+
+def test_a_month_before_peak_raises_that_month():
+    p, schema, _ = _parse("Ecommerce store with 5000 orders: a March peak")
+    assert _by_text(p.interpretation())["March peak"].status == "interpreted"
+    points = {pt["month"]: pt["target_value"] for pt in schema.outcome_curves[0].curve_points}
+    assert points[3] > points[2] and points[3] > points[4]
+
+
+def test_a_stray_trend_claim_includes_its_measure_nouns():
+    p, _, _ = _parse("Ecommerce orders: Black Friday then sales spike")
+    claims = _by_text(p.interpretation())
+    assert claims["Black Friday"].status == "interpreted"
+    stray = claims["sales spike"]
+    assert (stray.status, stray.reason) == ("not_honored", "no reading for 'sales spike'")
+    assert "spike" not in claims
+
+
+def test_a_count_before_a_label_list_sizes_its_table():
+    p, schema, _ = _parse("SaaS company with 500 free and premium users")
+    claims = _by_text(p.interpretation())
+    assert schema.get_table("users").row_count == 500
+    assert claims["500 free and premium users"].status == "honored"
+    assert claims["free"].reason.startswith("unbound: 'free' would set subscriptions.plan")
+    assert claims["premium"].reason.startswith("not a value of subscriptions.plan")
+    assert not [c for c in p.interpretation().claims if c.kind == "unrecognized"]
