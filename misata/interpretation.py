@@ -208,7 +208,7 @@ def _measured(claim: Claim, tables: Tables, schema: SchemaConfig | None,
     df = tables.get(claim.table)
     if df is None:
         return _refuted(claim, None, f"no {claim.table} table was generated")
-    if claim.kind == "qualitative":
+    if measurer is _measure_qualitative:
         return _measure_qualitative(claim, df, schema, shaped.get((claim.table, claim.column or ""), frozenset()))
     return measurer(claim, df, schema)
 
@@ -425,7 +425,7 @@ def _declared_labels(declaration: str) -> list[str] | None:
 _MONTHS = r"curve months? (?P<first>\d+)(?:-(?P<last>\d+))?"
 _CURVE_TARGET_RE = re.compile(rf"^\S+ {_MONTHS} = \S+(?: each)?$")
 _CURVE_RATIO_RE = re.compile(r"^\S+ curve month (?P<end>\d+) / month (?P<start>\d+) = \S+$")
-_QUALITATIVE_RE = re.compile(rf" × (?P<factor>\S+) of baseline \({_MONTHS}\)$")
+_QUALITATIVE_RE = re.compile(rf" × (?P<factor>\S+) of (?:baseline|trend) \({_MONTHS}\)$")
 
 #: How far a month's realised total may sit from its stated value: one cent.
 TARGET_TOLERANCE = 0.01
@@ -530,7 +530,9 @@ def _measure_ratio(claim: Claim, curve: OutcomeCurve, totals: Mapping[int, float
     where = f"{claim.table}.{claim.column}"
     if totals[start] == 0:
         return _refuted(claim, None, f"curve month {start} of {where} totals 0, so no ratio to it exists")
-    ratio = totals[end] / totals[start]
+    exact = totals[end] / totals[start]
+    # Reported to nine decimals, so float noise does not show; judged unrounded.
+    ratio = round(exact, 9)
     stated = float(claim.stated or 0.0)
     if not FactEngine.curve_has_exact_targets(curve):
         if claim.status == "not_honored":
@@ -538,7 +540,7 @@ def _measure_ratio(claim: Claim, curve: OutcomeCurve, totals: Mapping[int, float
         return replace(claim, status="interpreted", actual=ratio,
                        reason=f"the {where} curve shapes its months approximately, so month {end} / "
                               f"month {start} realises {ratio:.6g} rather than exactly {stated:g}")
-    if abs(ratio - stated) <= RATIO_TOLERANCE * abs(stated):
+    if abs(exact - stated) <= RATIO_TOLERANCE * abs(stated):
         return _confirmed(claim, ratio)
     return _refuted(claim, ratio, f"curve month {end} / month {start} of {where} is {ratio:.6g}, not {stated:g}")
 
@@ -576,9 +578,9 @@ def _measure_qualitative(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | 
     against the comparison period: the nearest run of as many months, earlier
     if the curve has one and otherwise later, that no reading of this
     sentence with a factor other than 1 shapes. A factor above 1 claims the
-    run's total is greater than the comparison period's, a factor below 1
-    that it is smaller, and a factor of exactly 1 ("flat") claims no
-    direction. A reading the comparison contradicts is ``not_honored``; with
+    run's total exceeds the comparison period's by more than
+    ``TARGET_TOLERANCE``, a factor below 1 that it falls short of it by more
+    than that, and a factor of exactly 1 ("flat") claims no direction. A reading the comparison contradicts is ``not_honored``; with
     no comparison period available the direction is not judged.
     """
     match = _QUALITATIVE_RE.search(claim.declaration or "")
@@ -596,7 +598,8 @@ def _measure_qualitative(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | 
     if comparison is None:
         return _confirmed(claim, round(total, 2))
     baseline = sum(totals[m] for m in comparison)
-    if (total > baseline) if factor > 1.0 else (total < baseline):
+    margin = total - baseline if factor > 1.0 else baseline - total
+    if margin > TARGET_TOLERANCE:
         return _confirmed(claim, round(total, 2))
     side = "above" if factor > 1.0 else "below"
     return _refuted(claim, round(total, 2),
@@ -605,10 +608,12 @@ def _measure_qualitative(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | 
                     f"which no other phrase shapes")
 
 
-_MEASURERS: dict[str, Callable[[Claim, pd.DataFrame, SchemaConfig | None], Claim]] = {
+# A qualitative reading also needs the months the sentence's other readings
+# shape, so ``_measured`` passes them to it.
+_MEASURERS: dict[str, Callable[..., Claim]] = {
     "count": _measure_count,
     "rate": _measure_rate,
     "attribute": _measure_attribute,
     "target": _measure_target,
-    "qualitative": lambda claim, df, schema: _measure_qualitative(claim, df, schema, frozenset()),
+    "qualitative": _measure_qualitative,
 }

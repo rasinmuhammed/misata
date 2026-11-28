@@ -9,6 +9,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Added
 
+- A sentence's curve phrases are reported with what they declare: stated
+  month values and multipliers as `target` claims measured against each
+  month's total, qualitative words as `qualitative` claims with their factor,
+  refused when a later phrase replaced that factor.
 - `MisataInterpretationWarning` (a sentence claim that was not honoured)
   subclasses `MisataWarning`; it is a sibling of `ConformanceWarning`, so a
   filter on `ConformanceWarning` does not catch it.
@@ -58,6 +62,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- A real-estate sentence's `transactions.close_date` window starts in January
+  2022 instead of February, so a revenue curve's month 1 is January and "$5M in
+  January" or "strong Q4" land in the calendar month they name. Affected:
+  real-estate-template sentences (close dates, and with a curve every month's
+  rows, move by one month); no shipped spec changes
+  (`python tools/output_diff.py --base origin/main`).
 - A SaaS sentence's subscriptions are `cancelled` exactly when their user
   churned: `subscriptions.status` no longer draws "cancelled" on its own (the
   rest is active 83% / paused 10% / trialing 7%), and the churn cascade runs

@@ -858,7 +858,8 @@ def test_strong_q4_flat_q2_is_reported_and_holds():
     assert q[4] > q[3]
     claims = _by_text(rep)
     assert claims["strong Q4"].declaration == "subscriptions.mrr Q4 × 1.15 of baseline (curve months 10-12)"
-    assert claims["flat Q2"].declaration == "subscriptions.mrr Q2 × 1 of baseline (curve months 4-6)"
+    assert claims["flat Q2"].declaration == "subscriptions.mrr Q2 × 1 of trend (curve months 4-6)"
+    assert claims["flat Q2"].reason == "read as following the curve's trend; not held level"
     assert (claims["strong Q4"].stated, claims["flat Q2"].stated) == (1.15, 1.0)
     assert claims["strong Q4"].actual == pytest.approx(q[4], abs=0.01)
     assert claims["flat Q2"].actual == pytest.approx(q[2], abs=0.01)
@@ -876,7 +877,7 @@ def test_stated_month_targets_are_exact():
     assert target.stated == 50_000 and target.actual == pytest.approx(50_000, abs=0.01)
     assert (doubled.kind, doubled.status) == ("target", "honored")
     assert doubled.declaration == "subscriptions.mrr curve month 12 / month 1 = 2"
-    assert doubled.stated == 2.0 and doubled.actual == pytest.approx(2.0, rel=1e-6)
+    assert doubled.stated == 2.0 and doubled.actual == 2.0
     assert not warned
 
 
@@ -928,8 +929,63 @@ def test_a_qualitative_word_overridden_by_a_quarter_is_not_honoured():
     claims = _by_text(t.report)
     assert claims["dip in Q4"].status == "interpreted"
     peak = claims["peak in November"]
-    assert peak.status == "not_honored" and "curve month 11" in peak.reason
+    assert peak.status == "not_honored"
+    assert peak.reason == "replaced by 'dip in Q4', which sets November ×0.7"
     assert [w for w in warned if "peak in November" in w]
+
+
+@pytest.mark.parametrize("sentence,replaced,by", [
+    ("SaaS mrr: peak in November, flat Q4", "peak in November", "replaced by 'flat Q4', which sets November ×1"),
+    ("SaaS mrr: dip in November, slow Q4", "dip in November", "replaced by 'slow Q4', which sets November ×0.8"),
+    ("SaaS mrr: peak in November, Black Friday", "peak in November",
+     "replaced by 'Black Friday', which sets November ×1.55"),
+    ("SaaS mrr: Black Friday, cyber monday", "cyber monday", "replaced by 'Black Friday', which sets November ×1.55"),
+    ("SaaS mrr $50k in January, $80k in November, peak in November", "peak in November",
+     "replaced by '$80k in November', which pins curve month 11 to 80000"),
+])
+def test_a_reading_a_later_phrase_replaces_is_refused_when_parsed(sentence, replaced, by):
+    p, schema, _ = _parse(sentence)
+    claims = {c.text: c for c in p.interpretation().claims}
+    assert (claims[replaced].status, claims[replaced].reason) == ("not_honored", by)
+    # Every reading left standing declares the factor its months carry.
+    import re
+
+    applied = p._qualitative_month_sources(sentence)[0]
+    survivors = [c for c in claims.values() if c.kind == "qualitative" and c.status != "not_honored"]
+    for claim in survivors:
+        first, last = re.search(r"curve months? (\d+)(?:-(\d+))?\)$", claim.declaration).groups()
+        assert {applied[m] for m in range(int(first), int(last or first) + 1)} == {claim.stated}
+
+
+def test_a_flat_reading_follows_the_trend():
+    p, _, _ = _parse("SaaS mrr from $50k in January to $200k in December, flat Q2")
+    [flat] = [c for c in p.interpretation().claims if c.text == "flat Q2"]
+    assert flat.status == "interpreted" and flat.declaration.endswith("× 1 of trend (curve months 4-6)")
+    assert flat.reason == "read as following the curve's trend; not held level"
+
+
+def test_a_multiplier_pivoting_on_a_misplaced_month_is_refused_with_it():
+    from misata.story_curve_claims import aligned
+
+    p, schema, _ = _parse("SaaS mrr $50k in January, doubled by December")
+    [curve] = schema.outcome_curves
+    for col in schema.get_columns(curve.table):
+        if col.name == curve.time_column:
+            col.distribution_params["start"] = "2022-02-01"
+    refused = {c.text: c for c in aligned(p._curve_claims, sorted(p._calendar_spans), schema)}
+    for text in ("$50k in January", "doubled"):
+        assert refused[text].status == "not_honored" and "February 2022" in refused[text].reason
+
+
+def test_real_estate_months_are_calendar_months():
+    t, warned = _generate("A real estate market with sales of $5M in January, doubled by December")
+    claims = _by_text(t.report)
+    target, doubled = claims["$5M in January"], claims["doubled"]
+    assert (target.status, target.actual) == ("honored", 5_000_000)
+    assert (doubled.status, doubled.actual) == ("honored", 2.0)
+    m = _monthly_totals(t, t.report)
+    assert m[1] == pytest.approx(5_000_000, abs=0.01)
+    assert not warned
 
 
 def test_curve_claims_are_deterministic():

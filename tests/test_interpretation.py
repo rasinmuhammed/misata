@@ -482,3 +482,25 @@ def test_measure_compares_the_first_period_with_the_one_after_it():
                          "orders.amount January × 0.7 of baseline (curve month 1)", 0.7)
     measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims[0]
     assert measured.status == "not_honored" and "curve month 2" in measured.reason
+
+
+def test_measure_needs_a_reading_to_clear_its_comparison_by_more_than_a_cent():
+    totals = [100.0] * 9 + [100.003] * 3
+    claim = _curve_claim("strong Q4", "qualitative",
+                         "orders.amount Q4 × 1.15 of baseline (curve months 10-12)", 1.15)
+    measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims[0]
+    assert measured.status == "not_honored"
+
+
+def test_measure_reports_a_ratio_without_float_noise():
+    totals = [3.0] + [5.0] * 10 + [6.0]
+    claim = _curve_claim("doubled", "target", "orders.amount curve month 12 / month 1 = 2", 2.0)
+    measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims[0]
+    assert measured.status == "honored" and measured.actual == 2.0
+
+
+def test_measure_reads_a_flat_reading_against_the_trend():
+    totals = [100.0] * 12
+    claim = _curve_claim("flat Q2", "qualitative", "orders.amount Q2 × 1 of trend (curve months 4-6)", 1.0)
+    measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims[0]
+    assert measured.status == "interpreted" and measured.actual == pytest.approx(300.0)

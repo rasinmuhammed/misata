@@ -20,7 +20,7 @@ from misata.exceptions import MisataInterpretationWarning, warn
 from misata.interpretation import Claim, ClaimStatus, Default, Interpretation
 from misata.story_attributes import apply_bindings, bind_attributes
 from misata.story_curve_claims import (
-    CurveAnchor, CurveMultiplier, CurveReading, aligned, curve_claims, month_name, months_period,
+    CurveAnchor, CurveMultiplier, CurveReading, CurveShape, aligned, curve_claims, month_name, months_period,
 )
 from misata.story_defaults import cascade_clause, collect_defaults
 from misata.story_claims import (
@@ -870,9 +870,12 @@ class StoryParser:
         if self.scale_params.get(table) or self.scale_params.get(f"{table}s"):
             avg_transaction_value = None
 
-        self._curve_claims = self._curve_sources_as_claims(
-            story, (table, column), sources, readings, multiplier, multiplier_applied,
-        )
+        pinned = {m: (story[a.span[0]:a.span[1]], a.value) for m, a in sources.items()}
+        if multiplier is not None and multiplier_applied:
+            for m in (multiplier.start, multiplier.end):
+                pinned.setdefault(m, (story[multiplier.span[0]:multiplier.span[1]], anchors[m]))
+        shape = CurveShape(sources, readings, multiplier, multiplier_applied, modifiers, pinned)
+        self._curve_claims = self._curve_sources_as_claims(story, (table, column), shape)
         return OutcomeCurve(
             table=table,
             column=column,
@@ -916,24 +919,21 @@ class StoryParser:
         months = sorted(anchors)
         return anchors, (months[0], months[-1])
 
-    def _curve_sources_as_claims(
-        self,
-        story: str,
-        where: Tuple[str, str],
-        anchors: Dict[int, CurveAnchor],
-        readings: List[CurveReading],
-        multiplier: Optional[CurveMultiplier],
-        multiplier_applied: bool,
-    ) -> List[Claim]:
+    def _curve_sources_as_claims(self, story: str, where: Tuple[str, str], shape: CurveShape) -> List[Claim]:
         """The claims behind a monthly outcome curve on ``where``.
 
         Records which of them name calendar periods, so they can be checked
-        against the curve's start once the curve is on the schema. The period
-        count is honoured exactly; a single month is widened to two, which is
-        a reading rather than the words.
+        against the curve's start once the curve is on the schema; a
+        multiplier counts as one when a calendar-named value fixes either of
+        its months. The period count is honoured exactly; a single month is
+        widened to two, which is a reading rather than the words.
         """
-        self._calendar_spans = {a.span for a in anchors.values() if a.calendar} | {r.span for r in readings}
-        claims = curve_claims(story, where, anchors, readings, multiplier, multiplier_applied)
+        calendar = {m for m, a in shape.anchors.items() if a.calendar}
+        self._calendar_spans = {shape.anchors[m].span for m in calendar} | {r.span for r in shape.readings}
+        multiplier = shape.multiplier
+        if multiplier is not None and calendar & {multiplier.start, multiplier.end}:
+            self._calendar_spans.add(multiplier.span)
+        claims = curve_claims(story, where, shape)
         period = self._PERIOD_COUNT_RE.search(story)
         if period:
             exact = int(period.group(1)) >= 2
@@ -3051,7 +3051,7 @@ class StoryParser:
                     # Real US DOM: median ~23 days, right-skewed
                     "distribution": "lognormal", "mu": 3.1, "sigma": 0.9, "min": 1, "max": 500, "decimals": 0,
                 }),
-                Column(name="close_date", type="date", distribution_params={"start": "2022-02-01", "end": "2025-01-31"}),
+                Column(name="close_date", type="date", distribution_params={"start": "2022-01-01", "end": "2025-01-31"}),
                 Column(name="commission_pct", type="float", distribution_params={
                     # Typical agent commission: 2.5-3% per side
                     "distribution": "beta", "a": 5.0, "b": 3.0, "min": 0.02, "max": 0.04, "decimals": 4,
