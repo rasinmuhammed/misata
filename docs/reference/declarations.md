@@ -461,6 +461,11 @@ window_labels:
   column. Datetimes compare as UTC instants, time of day included.
 - `where` selects the events: equality for a value, membership for a list,
   as in a relationship's `filters`. Leave it out and every row is an event.
+- A row with no time or no entity is labelled 0, and an event with no time
+  or no entity, or whose `where` value is missing, never counts, as in SQL.
+- The two entity keys must compare as the same kind of value
+  (`window_entity_type_mismatch`); a foreign key compares as the key it
+  references.
 - The label is computed after every other pass, from the timestamps that are
   written out, so it is exact whatever else rewrites those timestamps, and
   the same seed gives the same labels when streamed.
@@ -468,9 +473,12 @@ window_labels:
   (`window_label_unknown_column`), a number window on a date or datetime
   column, a duration on a numeric one, or times that are neither
   (`window_unit_mismatch`), a window that is not positive
-  (`window_not_positive`), and a label column that is a column the label
-  reads, declared unique, or written by another declaration
-  (`window_label_overwrites`).
+  (`window_not_positive`), a label column that is a column the label reads,
+  declared unique, or written by another declaration
+  (`window_label_overwrites`), and any declaration that reads the label
+  while the data is generated, such as a formula, a relationship filter, a
+  constraint or a missingness condition, since the label is written last
+  (`window_label_read_before_written`).
 - Certified by `misata attest` as a `window_label` invariant that recomputes
   every label in SQL, and audited as `window_label_mismatch`. A label whose
   `where` names one column also implies the

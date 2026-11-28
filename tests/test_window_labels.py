@@ -5,6 +5,8 @@ construction; the certificate recomputes it in SQL, and the audit recomputes
 it again with a different algorithm.
 """
 
+import copy
+
 import duckdb
 import numpy as np
 import pandas as pd
@@ -543,3 +545,76 @@ def test_a_window_label_is_part_of_the_spec_digest():
     without = misata.from_dict_schema({k: v for k, v in SESSIONS.items() if k != "window_labels"})
     assert '"window_labels"' not in without.spec_json()
     assert '"window_labels":[{' in with_label.spec_json().replace(" ", "")
+
+
+# --------------------------------------------------------------------------- #
+# Nothing generated reads a label: it is written last
+# --------------------------------------------------------------------------- #
+
+def _with_session_column(name: str, definition: dict) -> dict:
+    sessions = SESSIONS["tables"]["sessions"]
+    tables = {**SESSIONS["tables"], "sessions": {
+        **sessions, "columns": {**sessions["columns"], name: definition}}}
+    return {**SESSIONS, "tables": tables}
+
+
+READERS = {
+    "conditional missingness": {**SESSIONS, "missingness": [{
+        "table": "sessions", "column": "started_at", "rate": 0.5,
+        "when_column": "buys_within_7d", "when_value": 1}]},
+    "formula": _with_session_column(
+        "doubled", {"type": "int", "formula": "buys_within_7d * 2"}),
+    "relationship filter": {
+        **SESSIONS,
+        "tables": {**SESSIONS["tables"], "visits": {"rows": 50, "columns": {
+            "session_id": {"type": "foreign_key"}}}},
+        "relationships": [*SESSIONS["relationships"], {
+            "parent_table": "sessions", "child_table": "visits",
+            "parent_key": "session_id", "child_key": "session_id",
+            "filters": {"buys_within_7d": 1}}]},
+    "constraint": {**SESSIONS, "constraints": [{
+        "table": "sessions", "name": "late_if_buying", "type": "when_then",
+        "when_column": "buys_within_7d", "when_op": "==", "when_value": 1,
+        "then_column": "session_id", "then": "not_null"}]},
+    "scenario event": {**SESSIONS, "events": [{
+        "name": "promo", "table": "sessions", "column": "session_id",
+        "condition": "buys_within_7d == 1", "modifier_type": "add", "modifier_value": 1}]},
+    "column dependency": _with_session_column("tier", {
+        "type": "categorical", "choices": ["a", "b"], "depends_on": "buys_within_7d",
+        "mapping": {"0": ["a"], "1": ["b"]}}),
+}
+
+
+@pytest.mark.parametrize("schema", list(READERS.values()), ids=list(READERS))
+def test_a_declaration_reading_the_label_is_refused(schema):
+    # from_dict_schema routes envelope constraints into the table dicts it is
+    # given, so each case parses its own copy.
+    config = misata.from_dict_schema(copy.deepcopy(schema))
+    (conflict,) = [c for c in find_conflicts(config)
+                   if c.kind == "window_label_read_before_written"]
+    assert conflict.where == "sessions.buys_within_7d"
+    assert conflict.declarations[0] == "window_labels[0] on sessions.buys_within_7d"
+    assert len(conflict.declarations) >= 2
+
+
+def test_the_same_column_name_on_another_table_is_not_a_reader():
+    purchases = SESSIONS["tables"]["purchases"]
+    schema = {**SESSIONS, "tables": {**SESSIONS["tables"], "purchases": {
+        **purchases, "columns": {**purchases["columns"], "buys_within_7d": {
+            "type": "int", "min": 0, "max": 1}, "doubled": {
+            "type": "int", "formula": "buys_within_7d * 2"}}}}}
+    assert "window_label_read_before_written" not in _kinds(misata.from_dict_schema(schema))
+
+
+def test_entity_keys_of_different_types_are_refused():
+    purchases = SESSIONS["tables"]["purchases"]
+    schema = {**SESSIONS, "tables": {**SESSIONS["tables"], "purchases": {
+        **purchases, "columns": {**purchases["columns"],
+                                 "buyer": {"type": "categorical", "choices": ["1", "2"]}}}}}
+    event = {**SESSIONS["window_labels"][0]["event"], "entity_key": "buyer"}
+    schema["window_labels"] = [{**SESSIONS["window_labels"][0], "event": event}]
+    assert "window_entity_type_mismatch" in _kinds(misata.from_dict_schema(schema))
+
+
+def test_foreign_keys_compare_as_the_key_they_reference():
+    assert "window_entity_type_mismatch" not in _kinds(misata.from_dict_schema(SESSIONS))

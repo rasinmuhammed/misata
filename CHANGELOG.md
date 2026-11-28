@@ -122,8 +122,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   UTC instants. Feasibility refuses unknown tables and columns
   (`window_label_unknown_column`), windows in the wrong units or times that
   are neither numbers nor timestamps (`window_unit_mismatch`), windows that
-  are not positive (`window_not_positive`) and label columns another
-  declaration writes or the label reads (`window_label_overwrites`).
+  are not positive (`window_not_positive`), entity keys of different types
+  (`window_entity_type_mismatch`), label columns another declaration writes
+  or the label reads (`window_label_overwrites`), and declarations that
+  read the label during generation, such as formulas, relationship filters,
+  constraints or missingness conditions (`window_label_read_before_written`).
   Attestation certifies each label as a `window_label` invariant that
   recomputes it in SQL, the audit reports `window_label_mismatch`, a label
   whose `where` names one column implies

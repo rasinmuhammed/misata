@@ -1545,7 +1545,7 @@
     },
     "window_labels": {
       "type": "array",
-      "description": "Labels set exactly from when an entity's next event falls: label_column is 1 when an event of the same entity falls in the closed interval [t, t + window] after the row's time t, else 0, so the event row itself is labelled. Computed from the final timestamps after every other pass and certified by recomputing it in SQL.",
+      "description": "Labels set exactly from when an entity's next event falls: label_column is 1 when an event of the same entity falls in the closed interval [t, t + window] after the row's time t, else 0, so the event row itself is labelled. A row with no time or entity is labelled 0, and an event with no time or entity never counts. Computed from the final timestamps after every other pass and certified by recomputing it in SQL; no other declaration may read the label column.",
       "items": {
         "type": "object",
         "required": [

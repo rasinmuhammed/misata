@@ -20,8 +20,9 @@ replace, because they block work that was actually valid.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 from misata.exceptions import SchemaValidationError
 
@@ -1433,6 +1434,42 @@ def _window_extent_conflict(spec: Any, decl: str) -> List[Conflict]:
                      "declare a positive window")]
 
 
+def _key_class(config: Any, table: str, column: str, hops: int = 3) -> Optional[str]:
+    """``number``, ``time`` or ``text``: how an entity key compares; None when unknown.
+
+    A foreign key compares as the parent key it references.
+    """
+    declared = _columns_of(config, table).get(column)
+    if declared is None:
+        return "number" if column in _degradation_columns(config, table) else None
+    if declared.type == "foreign_key":
+        parent = next((r for r in getattr(config, "relationships", None) or []
+                       if (r.child_table, r.child_key) == (table, column)), None)
+        if parent is None or hops == 0:
+            return None
+        return _key_class(config, parent.parent_table, parent.parent_key, hops - 1)
+    if declared.type in _NUMERIC_TYPES:
+        return "number"
+    return "time" if declared.type in _TIME_TYPES else "text"
+
+
+def _window_entity_conflict(config: Any, spec: Any, decl: str) -> List[Conflict]:
+    """The row's and the event's entity keys compare as the same kind of value.
+
+    A text key never equals a numeric one in the generated rows, while SQL may
+    cast one to the other, so the label and its certificate could disagree.
+    """
+    row = _key_class(config, spec.table, spec.entity_key)
+    event = _key_class(config, spec.event.table, spec.event.entity_key)
+    if row is None or event is None or row == event:
+        return []
+    return [Conflict("window_entity_type_mismatch", f"{spec.table}.{spec.entity_key}", [decl],
+                     f"{spec.table}.{spec.entity_key} holds {row} values and "
+                     f"{spec.event.table}.{spec.event.entity_key} holds {event} values, so "
+                     f"no entity matches across them",
+                     "key both tables by columns of the same type")]
+
+
 def _window_label_overwrite(config: Any, spec: Any, decl: str) -> List[Conflict]:
     """The label column is the label's alone: no column it reads, and no other writer."""
     from misata.composition import column_writers
@@ -1462,6 +1499,81 @@ def _window_label_overwrite(config: Any, spec: Any, decl: str) -> List[Conflict]
                      "write the label to a column of its own")]
 
 
+#: Declaration lists that never read a window label during generation: the
+#: labels themselves, rule bindings (checked on the finished rows) and tables,
+#: whose own constraints are read separately with the table's name.
+_NOT_LABEL_READERS = frozenset({"window_labels", "rules", "tables"})
+
+
+def _strings(value: Any, skip: frozenset = frozenset({"description"})) -> Iterator[str]:
+    """Every string in ``value``, dictionary keys included, except under ``skip`` keys."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if key in skip:
+                continue
+            if isinstance(key, str):
+                yield key
+            yield from _strings(item, skip)
+    elif isinstance(value, (list, tuple, set)):
+        for item in value:
+            yield from _strings(item, skip)
+
+
+def _mentions(texts: Iterable[str], name: str) -> bool:
+    """Whether ``name`` appears in ``texts`` as a whole identifier, alone or in an expression."""
+    pattern = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])")
+    return any(pattern.search(text) for text in texts)
+
+
+def _label_readers(config: Any, table: str, column: str) -> List[str]:
+    """Every declaration that reads ``table.column`` while the data is generated.
+
+    A declaration reads it when it names the table and the column, as a
+    field, a key (a relationship's filters, a cascade's overrides) or an
+    identifier inside an expression (a scenario event's condition). A
+    column's parameters (formulas, dependencies, conditional profiles,
+    templates) read it when they name it on its own table, or name both
+    the table and the column on another.
+    """
+    readers: List[str] = []
+    for name in type(config).model_fields:
+        specs = getattr(config, name, None)
+        if name in _NOT_LABEL_READERS or not isinstance(specs, list):
+            continue
+        for index, spec in enumerate(specs):
+            texts = list(_strings(spec.model_dump(mode="json"))) if hasattr(spec, "model_dump") \
+                else []
+            if table in texts and _mentions(texts, column):
+                readers.append(f"{name}[{index}]")
+    for owner in config.tables:
+        for index, constraint in enumerate(owner.constraints or []):
+            if owner.name == table and _mentions(_strings(constraint.model_dump(mode="json")),
+                                                 column):
+                readers.append(f"constraint {constraint.name or index} on {owner.name}")
+    for owner, columns in (config.columns or {}).items():
+        for declared in columns:
+            texts = list(_strings(declared.distribution_params or {},
+                                  frozenset({"description", "choices"})))
+            if _mentions(texts, column) and (owner == table or _mentions(texts, table)):
+                readers.append(f"column {owner}.{declared.name}")
+    return readers
+
+
+def _window_label_read(config: Any, spec: Any, decl: str) -> List[Conflict]:
+    """Nothing generated reads the label: it is written last, after every reader has run."""
+    readers = _label_readers(config, spec.table, spec.label_column)
+    if not readers:
+        return []
+    return [Conflict("window_label_read_before_written", f"{spec.table}.{spec.label_column}",
+                     [decl, *readers],
+                     f"{', '.join(readers)} read {spec.label_column}, which is written after "
+                     f"every other pass, so they would read it before it holds the label",
+                     "derive nothing from the label during generation; compute it from the "
+                     "event columns instead, or label from the finished data")]
+
+
 def _check_window_labels(config: Any) -> List[Conflict]:
     """A window label reads declared columns, in matching units, and writes a column of its own.
 
@@ -1476,8 +1588,10 @@ def _check_window_labels(config: Any) -> List[Conflict]:
         out += unknown
         if not unknown:
             out += _window_unit_conflict(config, spec, decl)
+            out += _window_entity_conflict(config, spec, decl)
         out += _window_extent_conflict(spec, decl)
-        out += _window_label_overwrite(config, spec, decl)
+        overwritten = _window_label_overwrite(config, spec, decl)
+        out += overwritten or _window_label_read(config, spec, decl)
     return out
 
 

@@ -4,10 +4,10 @@ A rule's ``enforce`` entries say how a Misata schema makes the rule true by
 construction: a constraint, fields on a relationship, a lifecycle, a stock
 flow, the floor and ceiling of a sensor response, or a window label. Before
 generation each declared or template binding renders its entries with the
-bound names and compiles each into the schema, either adding the declaration or finding it
-already declared. A rule that no declaration can make hold, or whose
-declaration contradicts one the schema already has, is refused with the rule
-named: a declaration is honoured or refused, never quietly replaced.
+bound names and compiles each into the schema, either adding the declaration
+or finding it already declared. A rule that no declaration can make hold, or
+whose declaration contradicts one the schema already has, is refused with the
+rule named: a declaration is honoured or refused, never quietly replaced.
 
 Implied bindings are never compiled. They are read off declarations that
 already make their rule hold, so they certify and never refuse.

@@ -181,9 +181,9 @@ rule:
   quantities declared non-negative) applied before rounding, and
   normalisation of `-0.0` to `0.0` on every float column at write.
 - **Window labels**: a derived column set exactly from event timestamps
-  (`label = 1` when the entity's next event falls in `(t, t + window]`,
-  including the event row when the window is declared closed), so the
-  label is true by construction.
+  (`label = 1` when an event of the entity falls in the closed interval
+  `[t, t + window]`, so the event row itself is labelled), so the label is
+  true by construction.
 - **Conditional child requirement**: `min_children` with a parent filter,
   so "every inpatient encounter has at least one claim" is expressible.
 - **Fee posting into balances**: a stock-flow variant whose flows include
