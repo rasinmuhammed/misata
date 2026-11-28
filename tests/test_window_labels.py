@@ -24,7 +24,13 @@ from misata.rules.binding import implied_bindings
 from misata.rules.enforce import COMPILERS, compile_rules
 from misata.schema import Degradation, SensorResponse, WindowEvent, WindowLabel
 from misata.simulator import DataSimulator
-from misata.windowlabels import apply_window_labels, same_window_label, window_delta
+from misata.sqlutil import quote_literal
+from misata.windowlabels import (
+    apply_window_labels,
+    event_mask,
+    same_window_label,
+    window_delta,
+)
 
 # Every window label with one ``where`` column implies event_labels.window_label_agrees,
 # which the support pack provides.
@@ -194,6 +200,22 @@ def test_window_delta(window, delta):
 def test_a_malformed_window_is_refused_at_parse(window):
     with pytest.raises(ValidationError, match="window"):
         _spec(window)
+
+
+@pytest.mark.parametrize("column,wanted", [
+    (["0", "1"], 1), (["0", "1"], 1.0), (["0", "1"], [1, 2]), (["false", "true"], True),
+    (["False", "True"], True), ([0, 1], "1"), ([False, True], "true"),
+], ids=["int-on-text", "float-on-text", "list-on-text", "bool-on-text", "bool-on-titled-text",
+        "text-on-int", "text-on-bool"])
+def test_a_where_value_matches_a_column_of_another_type_as_sql_does(column, wanted):
+    events = pd.DataFrame({"k": column})
+    assert event_mask(events, {"k": wanted}).tolist() == [False, True]
+    con = duckdb.connect()
+    con.register("events", events)
+    literal = wanted if isinstance(wanted, list) else [wanted]
+    sql = " OR ".join(f"k = {quote_literal(v)}" for v in literal)
+    assert [row[0] for row in con.execute(f"SELECT {sql} FROM events").fetchall()] == \
+        [False, True]
 
 
 def test_equal_declarations_spelled_differently_are_the_same():

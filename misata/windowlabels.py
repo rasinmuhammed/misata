@@ -99,11 +99,33 @@ def _as_column_value(column: pd.Series, value: Any) -> Any:
     return value
 
 
+def _text_as(column: pd.Series, accepted: list[Any]) -> np.ndarray:
+    """Rows of a text ``column`` equal to a number or boolean of ``accepted``, read as that type.
+
+    SQL compares a text column with a number or boolean literal by reading
+    the text as the literal's type, so ``"1"`` equals ``1`` and ``"True"``
+    equals ``true``; text that does not read as one matches nothing.
+    """
+    hit = np.zeros(len(column), dtype=bool)
+    flags = [item for item in accepted if isinstance(item, (bool, np.bool_))]
+    numbers = [item for item in accepted if isinstance(item, (int, float, np.number))
+               and not isinstance(item, (bool, np.bool_))]
+    if numbers:
+        hit |= pd.to_numeric(column, errors="coerce").isin(numbers).to_numpy()
+    if flags:
+        read = column.astype("string").str.strip().str.lower().map(_BOOLEAN_TEXT)
+        hit |= read.isin(flags).to_numpy(dtype=bool)
+    return hit
+
+
 def event_mask(events: pd.DataFrame, where: Optional[Mapping[str, Any]]) -> np.ndarray:
     """The rows of ``events`` that count as events: equality for a scalar, membership for a list.
 
-    A ``where`` column the table lacks matches no row, and a missing value
-    matches nothing, as ``= NULL`` matches nothing in SQL.
+    Each value is compared as SQL compares it with the column: text against
+    a number or boolean column reads as that type, and a number or boolean
+    against a text column reads the text as the value's type. A ``where``
+    column the table lacks matches no row, and a missing value matches
+    nothing, as ``= NULL`` matches nothing in SQL.
     """
     mask = np.ones(len(events), dtype=bool)
     for column, wanted in where_values(where).items():
@@ -111,7 +133,10 @@ def event_mask(events: pd.DataFrame, where: Optional[Mapping[str, Any]]) -> np.n
             return np.zeros(len(events), dtype=bool)
         values = events[column]
         accepted = [_as_column_value(values, item) for item in wanted if item is not None]
-        mask &= values.isin(accepted).to_numpy()
+        matched = values.isin(accepted).to_numpy(dtype=bool, copy=True)
+        if not (pd.api.types.is_bool_dtype(values) or pd.api.types.is_numeric_dtype(values)):
+            matched |= _text_as(values, accepted)
+        mask &= matched
     return mask
 
 
