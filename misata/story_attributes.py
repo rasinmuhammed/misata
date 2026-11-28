@@ -22,7 +22,7 @@ from misata.story_claims import NUMBER_TOKEN, lowered
 Span = tuple[int, int]
 Target = tuple[str, str]
 
-#: How many words, labels, adjectives and connectors together, may modify a noun.
+#: How many words, labels and adjectives together, may modify a noun; the connectors between them do not count.
 WINDOW_WORDS = 4
 
 #: Words that end the run modifying a noun: determiners, prepositions,
@@ -47,10 +47,10 @@ COUNT_PER_LABEL_REASON = ("a count per label needs an exact category split, whic
                           "path cannot express; declare the counts in a schema")
 
 #: Labels that are also everyday function words ("a", "in", "us", "other").
-#: As words in a sentence they almost never name a choice, so they are not
-#: read as labels. Single characters and purely numeric labels are skipped
-#: for the same reason: a lone letter is an initial, and a figure belongs to
-#: the number ledger.
+#: Written in lower case they almost never name a choice, so they are read as
+#: labels only when the sentence capitalises them ("US", "IN"). Single
+#: characters and purely numeric labels are never read: a lone letter is an
+#: initial, and a figure belongs to the number ledger.
 FUNCTION_WORDS = frozenset({
     "a", "an", "and", "as", "at", "be", "by", "do", "for", "he", "i", "if", "in", "is", "it",
     "me", "my", "no", "none", "not", "of", "on", "or", "other", "so", "the", "to", "up", "us",
@@ -102,8 +102,12 @@ def normalise(label: Any) -> str:
     return " ".join(re.sub(r"[_-]", " ", str(label).lower()).split())
 
 
+#: How many of a column's values a reason lists before eliding the rest.
+_VALUES_SHOWN = 8
+
+
 def _readable(label: str) -> bool:
-    return len(label) > 1 and label not in FUNCTION_WORDS and any(ch.isalpha() for ch in label)
+    return len(label) > 1 and any(ch.isalpha() for ch in label)
 
 
 def choice_labels(schema: SchemaConfig) -> dict[str, list[Choice]]:
@@ -126,14 +130,21 @@ def _label_pattern(label: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w){words}(?!\w)")
 
 
-def _occurrences(text: str, labels: Iterable[str], excluded: Sequence[Span]) -> list[_Occurrence]:
-    """Each label occurrence in ``text``, longest label first, none overlapping."""
+def _occurrences(story: str, text: str, labels: Iterable[str],
+                 excluded: Sequence[Span]) -> list[_Occurrence]:
+    """Each label occurrence in ``text``, longest label first, none overlapping.
+
+    A function-word label counts only where ``story`` does not write it in
+    lower case: "US" names a country, "us" does not.
+    """
     taken: list[Span] = list(excluded)
     found: list[_Occurrence] = []
     for label in sorted(labels, key=lambda lab: (-len(lab), lab)):
         for match in _label_pattern(label).finditer(text):
             start, end = match.span()
             if any(s < end and start < e for s, e in taken):
+                continue
+            if label in FUNCTION_WORDS and story[start:end].islower():
                 continue
             taken.append((start, end))
             found.append(_Occurrence(label, (start, end)))
@@ -184,54 +195,87 @@ def _ends_run(word: str, noun_table: Callable[[str], str | None]) -> bool:
     return word in BREAKERS or word[0].isdigit() or noun_table(word) is not None
 
 
+@dataclass
+class _Run:
+    """The words modifying one noun: its labels, and list members that are not labels."""
+
+    members: list[_Occurrence] = field(default_factory=list)
+    strays: list[tuple[Span, str]] = field(default_factory=list)
+
+
 def _modifiers(text: str, noun_start: int, by_end: dict[int, _Occurrence],
-               noun_table: Callable[[str], str | None]) -> list[_Occurrence]:
+               noun_table: Callable[[str], str | None]) -> _Run:
     """The labels among the words directly modifying a noun.
 
-    Walking back from the noun, the run takes at most ``WINDOW_WORDS`` words:
-    labels, other modifiers ("monthly paid subscriptions") and the
-    connectors "and", "or" and commas, after each of which the next word must
-    be a label ("monthly and annual subscriptions"). A determiner,
-    preposition, relative word or verb, a figure or another table's noun ends
-    the run.
+    Walking back from the noun, the run takes at most ``WINDOW_WORDS`` words,
+    labels and other modifiers ("monthly paid subscriptions"), joined by the
+    connectors "and", "or" and commas, which do not count. The words on either side of a
+    connector are a list ("monthly and annual subscriptions"); a list member
+    that is not a label ("motor and home policies") is kept as a stray. A
+    determiner, preposition, relative word or verb, a figure or another
+    table's noun ends the run.
     """
-    members: list[_Occurrence] = []
+    run = _Run()
     words, pos, joined = 0, noun_start, False
+    last_plain: tuple[Span, str] | None = None
     while words < WINDOW_WORDS:
         end, comma = _step_back(text, pos)
         if comma and not words:
             break
+        if comma and last_plain is not None:
+            run.strays.append(last_plain)
         joined = joined or comma
         occurrence = by_end.get(end)
         if occurrence is not None:
             words += len(occurrence.label.split())
             if words > WINDOW_WORDS:
                 break
-            members.append(occurrence)
-            pos, joined = occurrence.span[0], False
+            run.members.append(occurrence)
+            pos, joined, last_plain = occurrence.span[0], False, None
             continue
         word = _LAST_WORD.search(text, 0, end)
-        if word is None or joined or _ends_run(word.group(1), noun_table):
+        if word is None or _ends_run(word.group(1), noun_table):
             break
         if word.group(1) in _CONNECTORS:
             if not words:
                 break
-            joined = True
-        words += 1
+            if last_plain is not None:
+                run.strays.append(last_plain)
+            joined, last_plain = True, None
+        else:
+            last_plain = (word.span(1), word.group(1))
+            if joined:
+                run.strays.append(last_plain)
+                joined = False
+            words += 1
         pos = word.start(1)
-    return members
+    run.strays = list(dict.fromkeys(run.strays))
+    return run
 
 
-def _windows(text: str, occurrences: list[_Occurrence],
-             noun_table: Callable[[str], str | None]) -> dict[Span, tuple[str, str]]:
-    """For each occurrence that modifies a noun: the noun's table and the noun."""
+@dataclass(frozen=True)
+class _MixedList:
+    """Labels listed with words that are not values of the column, modifying one table's noun."""
+
+    table: str
+    members: tuple[_Occurrence, ...]
+    strays: tuple[tuple[Span, str], ...]
+
+
+def _windows(text: str, occurrences: list[_Occurrence], noun_table: Callable[[str], str | None]
+             ) -> tuple[dict[Span, tuple[str, str]], list[_MixedList]]:
+    """For each occurrence that modifies a noun, the noun's table and the noun; and the mixed lists."""
     by_end = {o.span[1]: o for o in occurrences}
     windows: dict[Span, tuple[str, str]] = {}
+    mixed: list[_MixedList] = []
     for table, start in _nouns(text, noun_table):
         noun = _TOKEN.match(text, start)
-        for occurrence in _modifiers(text, start, by_end, noun_table):
+        run = _modifiers(text, start, by_end, noun_table)
+        for occurrence in run.members:
             windows.setdefault(occurrence.span, (table, noun.group(0) if noun else table))
-    return windows
+        if run.members and run.strays:
+            mixed.append(_MixedList(table, tuple(run.members), tuple(run.strays)))
+    return windows, mixed
 
 
 def _with_counts(text: str, occurrences: list[_Occurrence]) -> list[_Occurrence]:
@@ -298,21 +342,31 @@ def bind_attributes(story: str, schema: SchemaConfig, noun_table: Callable[[str]
     ("an HR dataset"), so it is not reported. A label written after its own
     count ("300 monthly") asks for an exact split by category and restricts
     nothing. Labels of one column named in separate places ("monthly
-    subscriptions and annual subscriptions") restrict it to all of them.
+    subscriptions and annual subscriptions") restrict it to all of them. A
+    list that mixes labels with words that are not values of their column
+    ("motor and home policies") restricts nothing, and each of its members
+    is reported.
     """
     domain = {normalise(w) for w in domain_words}
     labels = choice_labels(schema)
     text = lowered(story)
-    occurrences = _with_counts(text, _occurrences(text, labels, excluded))
-    windows = _windows(text, occurrences, noun_table)
+    occurrences = _with_counts(text, _occurrences(story, text, labels, excluded))
+    windows, mixed = _windows(text, occurrences, noun_table)
+    unlisted, stray_claims = _mixed_list_claims(story, schema, labels, mixed)
     binding = AttributeBinding()
     decided: list[tuple[_Occurrence, Choice | None, str | None]] = []
     for occurrence in occurrences:
         window = windows.get(occurrence.span)
         if window is None and occurrence.label in domain and occurrence.counted_from is None:
             continue
-        choice, reason = (None, COUNT_PER_LABEL_REASON) if occurrence.counted_from is not None \
-            else _decide(occurrence.label, labels[occurrence.label], window, locked)
+        choice: Choice | None
+        reason: str | None
+        if occurrence.counted_from is not None:
+            choice, reason = None, COUNT_PER_LABEL_REASON
+        elif occurrence.span in unlisted:
+            choice, reason = None, unlisted[occurrence.span]
+        else:
+            choice, reason = _decide(occurrence.label, labels[occurrence.label], window, locked)
         decided.append((occurrence, choice, reason))
         if choice is not None:
             named = binding.restricted.setdefault(choice.target, [])
@@ -321,8 +375,41 @@ def bind_attributes(story: str, schema: SchemaConfig, noun_table: Callable[[str]
     for target, named in binding.restricted.items():
         binding.restricted[target] = _in_template_order(schema, target, named)
     binding.claims = [_claim(story, occurrence, choice, reason, binding.restricted)
-                      for occurrence, choice, reason in decided]
+                      for occurrence, choice, reason in decided] + stray_claims
     return binding
+
+
+def _values_text(schema: SchemaConfig, target: Target) -> str:
+    values = [str(v) for v in _column(schema, target).distribution_params.get("choices") or []]
+    shown = ", ".join(values[:_VALUES_SHOWN])
+    return shown + (", …" if len(values) > _VALUES_SHOWN else "")
+
+
+def _mixed_list_claims(story: str, schema: SchemaConfig, labels: dict[str, list[Choice]],
+                       mixed: list[_MixedList]) -> tuple[dict[Span, str], list[Claim]]:
+    """Why each label of a mixed list binds nothing, and a claim for each word that is not a value.
+
+    The list's column is the one its labels name in the noun's table; a list
+    whose labels name no column of that table is not a list of choices.
+    """
+    unlisted: dict[Span, str] = {}
+    claims: list[Claim] = []
+    for run in mixed:
+        named = [(o, c) for o in run.members for c in labels.get(o.label, []) if c.table == run.table]
+        if not named:
+            continue
+        target = named[0][1].target
+        where = f"{target[0]}.{target[1]}"
+        first_stray = story[run.strays[0][0][0]:run.strays[0][0][1]]
+        for occurrence, choice in named:
+            if choice.target == target:
+                unlisted[occurrence.span] = (f"not bound: listed with {first_stray!r}, which is not "
+                                             f"a value of {where}")
+        for (start, end), _ in run.strays:
+            claims.append(Claim(text=story[start:end], span=(start, end), kind="attribute",
+                                status="not_honored",
+                                reason=f"not a value of {where} (values: {_values_text(schema, target)})"))
+    return unlisted, claims
 
 
 def _claim(story: str, occurrence: _Occurrence, choice: Choice | None, reason: str | None,

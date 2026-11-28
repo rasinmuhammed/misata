@@ -60,12 +60,18 @@ def test_every_number_is_covered(sentence):
 @pytest.mark.parametrize("sentence, table", [
     ("A freelance marketplace with 500 sellers and 2000 buyers", "buyers"),
     ("A logistics company with 2024 drivers", "drivers"),
+    ("An edtech platform with 2000 students", "students"),
+    ("A CRM with 2000 companies", "companies"),
+    ("A food delivery app with 2000 restaurants", "restaurants"),
+    ("A crypto platform with 2000 wallets", "wallets"),
 ])
 def test_a_count_in_the_year_range_still_sizes_its_table(sentence, table):
     p, schema, _ = _parse(sentence)
-    [claim] = [c for c in p.interpretation().claims if c.table == table]
+    claims = p.interpretation().claims
+    [claim] = [c for c in claims if c.table == table]
     assert claim.kind == "count" and claim.status == "honored"
     assert next(t for t in schema.tables if t.name == table).row_count == claim.stated
+    assert not any(c.kind == "period" for c in claims)
     assert p.interpretation().not_honored == ()
 
 
@@ -1007,3 +1013,98 @@ def test_curve_claims_are_deterministic():
     second, _ = _generate("SaaS mrr $50k in January, doubled by December", seed=7)
     assert misata.fingerprint(first)["__all__"] == misata.fingerprint(second)["__all__"]
     assert first.report == second.report
+
+
+# ── trends the data cannot carry ──────────────────────────────────────────
+
+@pytest.mark.parametrize("sentence, phrase, domain", [
+    ("An edtech platform with 5k students: back to school surge, New Year spike", "back to school surge", "edtech"),
+    ("An edtech platform with 5k students: back to school surge, New Year spike", "New Year spike", "edtech"),
+    ("Social media app with 5k users: follower spike in March", "spike in March", "social"),
+    ("CRM with 500 companies: strong Q4 push, Q4 slump", "strong Q4 push", "crm"),
+    ("CRM with 500 companies: strong Q4 push, Q4 slump", "Q4 slump", "crm"),
+    ("Streaming platform with 5k subscribers: summer slump", "summer slump", "streaming"),
+    ("Edtech platform with 5k students: enrollments doubled by December", "doubled", "edtech"),
+    ("Travel platform with 5k users: summer peak, winter slump", "summer peak", "travel"),
+    ("Travel platform with 5k users: summer peak, winter slump", "winter slump", "travel"),
+    ("Insurance company with 2k customers: claims surge after hurricane in September",
+     "surge after hurricane in September", "insurance"),
+])
+def test_a_trend_without_an_outcome_curve_is_not_honoured(sentence, phrase, domain):
+    p, schema, caught = _parse(sentence)
+    assert not schema.outcome_curves
+    claim = _by_text(p.interpretation())[phrase]
+    assert (claim.kind, claim.status) == ("qualitative", "not_honored")
+    assert claim.reason == (f"a trend needs an outcome curve, and the {domain} template builds none; "
+                            "declare outcome_curves in a schema")
+    assert sentence[claim.span[0]:claim.span[1]] == phrase
+    assert _interpretation_warnings(caught)
+
+
+def test_a_trend_the_template_curve_cannot_read_names_the_curve():
+    p, schema, _ = _parse("Tech company with 1000 employees: hiring spree in Q2")
+    assert not schema.outcome_curves
+    claim = _by_text(p.interpretation())["spree in Q2"]
+    assert claim.status == "not_honored" and "payroll.gross_pay curve" in claim.reason
+
+
+@pytest.mark.parametrize("sentence", ["A SaaS company with 5k users and high churn",
+                                      "A SaaS company with 5k users and low churn"])
+def test_a_level_of_churn_is_not_read_as_a_curve(sentence):
+    p, _, _ = _parse(sentence)
+    [claim] = p.interpretation().not_honored
+    assert claim.text.endswith(" churn") and claim.kind == "qualitative"
+    assert claim.reason == "'churn' is not subscriptions.mrr, the only curve this template builds"
+
+
+@pytest.mark.parametrize("sentence, phrase, subject, where, month", [
+    ("SaaS company: MRR from $50k in Jan to $100k in Dec, churn spikes in Q3", "spikes in Q3", "churn",
+     "subscriptions.mrr", 8),
+    ("Logistics company with 500 drivers: shipping cost surge in Q4, delays spike in December",
+     "spike in December", "delays", "shipments.cost", 12),
+])
+def test_a_trend_about_another_measure_stays_off_the_curve(sentence, phrase, subject, where, month):
+    p, schema, _ = _parse(sentence)
+    [curve] = schema.outcome_curves
+    claim = _by_text(p.interpretation())[phrase]
+    assert (claim.kind, claim.status) == ("qualitative", "not_honored")
+    assert claim.reason == f"{subject!r} is not {where}, the only curve this template builds"
+    _, bare, _ = _parse(sentence.replace(f", {subject} {phrase}", ""))
+    assert curve.curve_points[month - 1] == bare.outcome_curves[0].curve_points[month - 1]
+
+
+def test_a_trend_on_the_curve_is_still_applied():
+    p, schema, _ = _parse("SaaS company: MRR from $50k in Jan to $100k in Dec, Q3 slump")
+    assert schema.outcome_curves
+    assert _by_text(p.interpretation())["Q3 slump"].status == "interpreted"
+    assert p.interpretation().not_honored == ()
+
+
+# ── lists that mix labels with other words ────────────────────────────────
+
+@pytest.mark.parametrize("sentence, strays, labels, where", [
+    ("A global SaaS with US, UK, India and Germany users", ["US", "UK"], ["India", "Germany"], "users.country"),
+    ("UK insurance company with 1k customers and motor and home policies", ["motor"], ["home"],
+     "policies.policy_type"),
+    ("Asian streaming platform with K-drama and anime content", ["anime"], ["drama"], "content.genre"),
+    ("A SaaS company with 1000 users and monthly and quarterly subscriptions", ["quarterly"], ["monthly"],
+     "subscriptions.billing_cycle"),
+])
+def test_a_list_mixing_labels_with_other_words_binds_nothing(sentence, strays, labels, where):
+    p, schema, _ = _parse(sentence)
+    claims = _by_text(p.interpretation())
+    for word in strays:
+        assert claims[word].status == "not_honored"
+        assert claims[word].reason.startswith(f"not a value of {where} (values: ")
+    for label in labels:
+        assert claims[label].status == "not_honored"
+        assert claims[label].reason.startswith("not bound: listed with ")
+        assert claims[label].reason.endswith(f"which is not a value of {where}")
+    table, column = where.split(".")
+    assert len(_column(schema, table, column).distribution_params["choices"]) > len(labels)
+
+
+def test_a_capitalised_function_word_label_is_read():
+    p, _, _ = _parse("Travel platform with 500 users: US users")
+    claims = [c for c in p.interpretation().claims if c.kind == "attribute"]
+    assert [(c.text, c.status, c.stated) for c in claims] == [("US", "honored", "US")]

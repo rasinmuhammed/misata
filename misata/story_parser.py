@@ -19,6 +19,7 @@ from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relations
 from misata.exceptions import MisataInterpretationWarning, warn
 from misata.interpretation import Claim, ClaimStatus, Default, Interpretation
 from misata.story_attributes import apply_bindings, bind_attributes
+from misata.story_trends import level_with_subject, subject_of, trend_spans
 from misata.story_curve_claims import (
     CurveAnchor, CurveMultiplier, CurveReading, CurveShape, aligned, curve_claims, month_name, months_period,
 )
@@ -573,17 +574,27 @@ class StoryParser:
         replace a month's factor; a named event raises a month to its factor
         or, for a slump, lowers it.
         """
-        readings = [*self._month_readings(story), *self._quarter_readings(story)]
+        readings = self._on_curve([*self._month_readings(story), *self._quarter_readings(story)], story)
         modifiers: Dict[int, float] = {}
         for reading in readings:
             for m in reading.months:
                 modifiers[m] = reading.factor
-        events = self._event_readings(story)
+        events = self._on_curve(self._event_readings(story), story)
         for reading in events:
             keep = min if reading.factor < 1.0 else max
             for m in reading.months:
                 modifiers[m] = keep(modifiers.get(m, 1.0), reading.factor)
         return modifiers, readings + events
+
+    def _trend_subjects(self) -> frozenset[str]:
+        """Rate nouns a trend phrase can be about instead of the curve's measure."""
+        forms = {form for spec in self.RATE_NOUN_MAP.values() for form in spec["forms"]}
+        return frozenset(forms | {f"{form}s" for form in forms if not form.endswith("s")})
+
+    def _on_curve(self, readings: list[CurveReading], story: str) -> list[CurveReading]:
+        """The readings about the curve's measure; "churn spikes in Q3" is about churn."""
+        text, subjects = lowered(story), self._trend_subjects()
+        return [r for r in readings if subject_of(text, r.span, subjects) is None]
 
     def _month_readings(self, story: str) -> List[CurveReading]:
         """``dip in September``, ``peak in Dec``: a word applied to one month."""
@@ -717,7 +728,12 @@ class StoryParser:
         r"\s+(?:customers?|users?|orders?|rows?|records?|transactions?|"
         r"subscribers?|patients?|employees?|items?|products?|sessions?|"
         r"players?|accounts?|clients?|people|listings?|deals?|policies|"
-        r"claims?|trips?|bookings?|shipments?|drivers?|sellers?|buyers?)",
+        r"claims?|trips?|bookings?|shipments?|drivers?|sellers?|buyers?|"
+        r"students?|courses?|instructors?|enrollments?|compan(?:y|ies)|contacts?|"
+        r"activities|restaurants?|couriers?|wallets?|tokens?|merchants?|hotels?|"
+        r"flights?|match(?:es)?|achievements?|propert(?:y|ies)|agents?|doctors?|"
+        r"appointments?|departments?|vehicles?|routes?|posts?|comments?|"
+        r"subscriptions?|payments?|invoices?|tickets?|reviews?)\b",
         re.IGNORECASE,
     )
 
@@ -778,6 +794,7 @@ class StoryParser:
         - Mixed:          "$50k in Jan, peak in November"
         - Qualitative:    "sales peak in November, dip in March"
         """
+        self._curve_target: tuple[str, str] | None = (table, column)
         story_lower = story.lower()
         # Extend the trigger set with multiplier + quarter + named event signals
         extended_signals = list(self.CURVE_SIGNAL_TOKENS) + list(self.WORD_MULTIPLIERS) + [
@@ -791,6 +808,9 @@ class StoryParser:
         sources = self._month_point_sources(story, period_count)
         modifiers, readings = self._qualitative_month_sources(story)
         multiplier_source = self._multiplier_source(story)
+        if multiplier_source is not None and subject_of(
+                lowered(story), multiplier_source[1], self._trend_subjects()) is not None:
+            multiplier_source = None
 
         # Merge in quarter-level anchors (lower priority than explicit month anchors)
         for m, source in self._quarter_anchor_sources(story).items():
@@ -1479,6 +1499,7 @@ class StoryParser:
         self._ledger = ClaimLedger()
         self._cascaded_rates = {}
         self._curve_claims = []
+        self._curve_target = None
         self._calendar_spans = set()
         self._defaults: tuple[Default, ...] = ()
         if looks_like_spec(story):
@@ -1738,10 +1759,9 @@ class StoryParser:
         """Every "N <things>" that names a table: the table, N and the span read.
 
         A two-word noun ("order items") is tried before its first word, and
-        the span ends at whichever word named the table. A bare four-digit
-        number in the calendar range is a year, not a count, unless a count
-        noun follows it: the same rule that keeps "2000 buyers" from dating
-        the dataset, so both readings of a sentence agree.
+        the span ends at whichever word named the table. A four-digit number
+        in the calendar range followed by a table's noun ("2000 students") is
+        a count like any other.
         """
         if not story or not schema.tables:
             return []
@@ -1750,8 +1770,7 @@ class StoryParser:
         for m in self._EXPLICIT_COUNT_RE.finditer(lowered(story)):
             raw, kilo, w1, w2 = m.groups()
             n = int(raw.replace(",", "")) * (1000 if kilo else 1)
-            if n <= 0 or (1900 <= n <= 2100 and "," not in raw and not kilo
-                          and not self._YEAR_COUNT_NOUN.match(story, m.end(1))):
+            if n <= 0:
                 continue
             nouns = ([(f"{w1}_{w2}", m.end(4))] if w2 else []) + [(w1, m.end(3))]
             for noun, end in nouns:
@@ -1940,6 +1959,7 @@ class StoryParser:
             self._ledger.record(claim)
         self._record_temporal_claims(story)
         self._record_curve_claims(schema)
+        self._record_trend_claims(story, schema)
         self._record_year_claim(story, schema)
         self._record_unsupported_mentions(story, schema)
         self._record_missing_entities(story, schema)
@@ -2034,10 +2054,43 @@ class StoryParser:
         for claim in aligned(built, sorted(self._calendar_spans), schema):
             self._ledger.record(claim)
 
+    def _record_trend_claims(self, story: str, schema: "SchemaConfig") -> None:
+        """Trend phrases the data cannot carry, each reported as not honoured.
+
+        Without an outcome curve no trend phrase has anything to shape. With
+        one, a phrase about a rate noun ("churn spikes in Q3") is about a
+        different measure and was kept off the curve.
+        """
+        text, subjects = lowered(story), self._trend_subjects()
+        known = [r.span for r in (*self._month_readings(story), *self._quarter_readings(story),
+                                  *self._event_readings(story))]
+        multiplier = self._multiplier_source(story)
+        known += [multiplier[1]] if multiplier is not None else []
+        known += level_with_subject(text, subjects)
+        built = bool(schema.outcome_curves)
+        for span in trend_spans(text, known):
+            subject = subject_of(text, span, subjects)
+            if (built and subject is None) or self._ledger.overlaps(span):
+                continue
+            self._ledger.record(Claim(text=story[span[0]:span[1]], span=span, kind="qualitative",
+                                      status="not_honored", reason=self._trend_reason(subject)))
+
+    def _trend_reason(self, subject: str | None) -> str:
+        """Why a trend phrase was not applied."""
+        target = getattr(self, "_curve_target", None)
+        if target is not None:
+            where = f"{target[0]}.{target[1]}"
+            if subject is not None:
+                return f"{subject!r} is not {where}, the only curve this template builds"
+            return (f"a trend needs an outcome curve, and the parser has no reading of it for the "
+                    f"{where} curve, so none was built; declare outcome_curves in a schema")
+        return (f"a trend needs an outcome curve, and the {self.detected_domain or 'generic'} "
+                f"template builds none; declare outcome_curves in a schema")
+
     def _record_year_claim(self, story: str, schema: "SchemaConfig") -> None:
         """A named year is honoured when a curve or a rate anchor is dated by it."""
         match = self._explicit_year_match(story)
-        if match is None:
+        if match is None or self._ledger.overlaps(match.span()):
             return
         year = match.group(1)
         # A date written as 2024-01 or 2024/01/15 is one period claim.

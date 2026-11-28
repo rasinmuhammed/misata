@@ -1,0 +1,80 @@
+"""Trend phrases in a sentence, and what they are about.
+
+A trend phrase ("Q4 spike", "summer slump", "doubled by December", "high
+churn") shapes an outcome curve. When the template builds no curve, or the
+phrase is about a measure the curve does not carry ("churn spikes in Q3" on
+a revenue curve), the phrase cannot be applied. This module finds such
+phrases and the subject each names, so the parser can report them instead of
+dropping them or applying them to the wrong column.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Sequence
+
+Span = tuple[int, int]
+
+_MONTHS = (r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+           r"|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?")
+_PERIOD = rf"(?:{_MONTHS}|q[1-4]|summer|winter|spring|autumn|fall|year[- ]end)"
+
+#: Words that describe a change over time wherever they stand.
+_TREND = (r"spik(?:e|es|ed|ing)|surg(?:e|es|ed|ing)|peak(?:s|ed|ing)?|slump(?:s|ed|ing)?"
+          r"|dip(?:s|ped|ping)?|boom(?:s|ed|ing)?|crash(?:es|ed|ing)?|declin(?:e|es|ed|ing)"
+          r"|drop(?:s|ped|ping)?|spree|lull|bump")
+#: Words that describe a change over time only next to a period or a rate noun:
+#: "strong Q4" and "high churn" are trends, "high-value customers" is not.
+_LEVEL = r"high|low|strong|weak|slow|flat|push"
+
+_AFTER = rf"(?:(?:\s+[a-z-]+){{0,2}}?\s+(?:in|during|through|by)\s+{_PERIOD}\b)"
+_STANDALONE = re.compile(rf"(?:\b{_PERIOD}\s+)?\b(?:{_TREND})\b{_AFTER}?")
+_ANCHORED = re.compile(
+    rf"\b{_PERIOD}\s+(?:{_LEVEL})\b"
+    rf"|\b(?:{_LEVEL})\s+{_PERIOD}\b"
+    rf"|\b(?:{_LEVEL})\b{_AFTER}"
+)
+_WORD_BEFORE = re.compile(r"([a-z]+)[\s-]+$")
+
+
+def _merged(spans: Iterable[Span]) -> list[Span]:
+    merged: list[Span] = []
+    for start, end in sorted(spans):
+        # Phrases one space apart are one phrase: "back to school surge".
+        if merged and start <= merged[-1][1] + 1:
+            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def trend_spans(text: str, known: Sequence[Span] = ()) -> list[Span]:
+    """Every trend phrase in ``text`` (lower case), merged with the ``known`` spans.
+
+    A level word ("high", "strong") counts only beside a period; callers add
+    the level-and-rate-noun phrases of :func:`level_with_subject` through
+    ``known``, together with the readings the curve extractors made.
+    """
+    spans = [m.span() for m in _STANDALONE.finditer(text)]
+    spans += [m.span() for m in _ANCHORED.finditer(text)]
+    return _merged([*spans, *known])
+
+
+def level_with_subject(text: str, subjects: Iterable[str]) -> list[Span]:
+    """``high churn``, ``low fraud``: a level word directly before a rate noun."""
+    nouns = "|".join(sorted((re.escape(s) for s in subjects), key=len, reverse=True))
+    if not nouns:
+        return []
+    return [m.span() for m in re.finditer(rf"\b(?:{_LEVEL})\s+(?:{nouns})\b", text)]
+
+
+def subject_of(text: str, span: Span, subjects: Iterable[str]) -> str | None:
+    """The rate noun a trend phrase is about: inside the phrase or the word just before it."""
+    words = set(subjects)
+    inside: list[str] = [w for w in re.findall(r"[a-z]+", text[span[0]:span[1]]) if w in words]
+    if inside:
+        return inside[0]
+    before = _WORD_BEFORE.search(text, 0, span[0])
+    if before is not None and before.group(1) in words:
+        return str(before.group(1))
+    return None

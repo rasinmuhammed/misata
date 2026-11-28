@@ -40,6 +40,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   quantity * products.price`, `derived: count of posts per user_id`).
   Identifier, key and
   structural text columns are not listed.
+- A trend phrase ("summer slump", "Q4 spike", "doubled by December", "high
+  churn") on a template that builds no outcome curve, or that no curve
+  reading applies, is a `qualitative` claim reported as not honoured, with
+  the reason that a trend needs an outcome curve.
 - A choice label of a categorical column anywhere in a sentence is an
   `attribute` claim. Labels outside the words directly before a table's
   noun are reported as unbound, and a label naming several columns as
@@ -129,6 +133,26 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   churn"). A column a stated rate declares is not restricted. Affected:
   sentences that put a choice label before a table noun; the golden story
   cases are unchanged.
+- A trend phrase about a rate noun is kept off the outcome curve: "churn
+  spikes in Q3" on a SaaS MRR curve, or "delays spike in December" on a
+  logistics cost curve, no longer multiplies those months of the curve; the
+  phrase is reported as not honoured, naming the noun and the curve's
+  column. Affected: curve sentences that put a churn, fraud, delay, default,
+  cancellation or return word directly before a trend phrase.
+- A list before a table's noun that mixes choice labels with words that are
+  not values of their column ("motor and home policies", "US, UK, India and
+  Germany users") binds nothing: the column keeps its template distribution,
+  where before the recognised labels alone restricted it (every policy was
+  "home"). Each member of the list is reported as not honoured. Connectors
+  and commas no longer count toward the four-word window, so a list of four
+  labels binds. A function-word label ("US" and "IN" in some country and
+  state columns) is read when the sentence capitalises it. Affected:
+  sentences with such lists or capitalised codes.
+- A four-digit number from 1900 to 2100 before a table's noun is a count:
+  "2000 students", "2000 companies", "2000 restaurants" and "2000 wallets"
+  size their tables, where before they were read as years (dating curves to
+  that year) and the count was dropped. Affected: sentences stating a count
+  in that range; the golden story cases are unchanged.
 
 ## [0.9.8.1] - 2026-11-01
 
