@@ -41,9 +41,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   Identifier, key and
   structural text columns are not listed.
 - A trend phrase ("summer slump", "Q4 spike", "doubled by December", "high
-  churn") on a template that builds no outcome curve, or that no curve
-  reading applies, is a `qualitative` claim reported as not honoured, with
-  the reason that a trend needs an outcome curve.
+  churn") is a `qualitative` claim reported as not honoured when no outcome
+  curve was built, with the reason that a trend needs one, and when a curve
+  was built but no reading covers the phrase ("winter slump", "end-of-year
+  rush", "autumn dip"), with the reason "no reading for '<phrase>'". A named
+  event and a trend word later in its clause are one claim ("Black Friday
+  GMV spike"), and a multiplier's claim covers the period it names
+  ("doubled by December").
 - A choice label of a categorical column anywhere in a sentence is an
   `attribute` claim. Labels outside the words directly before a table's
   noun are reported as unbound, and a label naming several columns as
@@ -143,11 +147,19 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   not values of their column ("motor and home policies", "US, UK, India and
   Germany users") binds nothing: the column keeps its template distribution,
   where before the recognised labels alone restricted it (every policy was
-  "home"). Each member of the list is reported as not honoured. Connectors
-  and commas no longer count toward the four-word window, so a list of four
-  labels binds. A function-word label ("US" and "IN" in some country and
+  "home"). Each member of the list is reported as not honoured. A word
+  another claim read ("12% churn, monthly and annual subscriptions"), a word
+  right after a figure ("500 accounts and monthly subscriptions") and a
+  qualifier ("mostly") are not list members. Connectors and commas no longer
+  count toward the four-word window, so a list of four labels binds. A function-word label ("US" and "IN" in some country and
   state columns) is read when the sentence capitalises it. Affected:
   sentences with such lists or capitalised codes.
+- A count before one choice label and a table noun ("500 US users",
+  "300 monthly subscriptions") sizes the table and binds the label; before,
+  it was refused as a count per label. A split by category is still refused
+  when two or more labels carry their own counts ("300 monthly and 200
+  annual subscriptions"). Affected: sentences with a count before a single
+  label.
 - A four-digit number from 1900 to 2100 before a table's noun is a count:
   "2000 students", "2000 companies", "2000 restaurants" and "2000 wallets"
   size their tables, where before they were read as years (dating curves to

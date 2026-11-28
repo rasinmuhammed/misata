@@ -889,7 +889,7 @@ def test_stated_month_targets_are_exact():
     m = _monthly_totals(t, t.report)
     assert m[1] == pytest.approx(50_000, abs=0.01) and m[12] == pytest.approx(100_000, abs=0.01)
     claims = _by_text(t.report)
-    target, doubled = claims["$50k in January"], claims["doubled"]
+    target, doubled = claims["$50k in January"], claims["doubled by December"]
     assert (target.kind, target.status) == ("target", "honored")
     assert target.declaration == "subscriptions.mrr curve month 1 = 50000"
     assert target.stated == 50_000 and target.actual == pytest.approx(50_000, abs=0.01)
@@ -991,14 +991,14 @@ def test_a_multiplier_pivoting_on_a_misplaced_month_is_refused_with_it():
         if col.name == curve.time_column:
             col.distribution_params["start"] = "2022-02-01"
     refused = {c.text: c for c in aligned(p._curve_claims, sorted(p._calendar_spans), schema)}
-    for text in ("$50k in January", "doubled"):
+    for text in ("$50k in January", "doubled by December"):
         assert refused[text].status == "not_honored" and "February 2022" in refused[text].reason
 
 
 def test_real_estate_months_are_calendar_months():
     t, warned = _generate("A real estate market with sales of $5M in January, doubled by December")
     claims = _by_text(t.report)
-    target, doubled = claims["$5M in January"], claims["doubled"]
+    target, doubled = claims["$5M in January"], claims["doubled by December"]
     assert (target.status, target.actual) == ("honored", 5_000_000)
     assert (doubled.status, doubled.actual) == ("honored", 2.0)
     m = _monthly_totals(t, t.report)
@@ -1024,7 +1024,7 @@ def test_curve_claims_are_deterministic():
     ("CRM with 500 companies: strong Q4 push, Q4 slump", "strong Q4 push", "crm"),
     ("CRM with 500 companies: strong Q4 push, Q4 slump", "Q4 slump", "crm"),
     ("Streaming platform with 5k subscribers: summer slump", "summer slump", "streaming"),
-    ("Edtech platform with 5k students: enrollments doubled by December", "doubled", "edtech"),
+    ("Edtech platform with 5k students: enrollments doubled by December", "doubled by December", "edtech"),
     ("Travel platform with 5k users: summer peak, winter slump", "summer peak", "travel"),
     ("Travel platform with 5k users: summer peak, winter slump", "winter slump", "travel"),
     ("Insurance company with 2k customers: claims surge after hurricane in September",
@@ -1041,11 +1041,13 @@ def test_a_trend_without_an_outcome_curve_is_not_honoured(sentence, phrase, doma
     assert _interpretation_warnings(caught)
 
 
-def test_a_trend_the_template_curve_cannot_read_names_the_curve():
+def test_a_trend_on_a_template_that_built_no_curve_from_the_sentence():
     p, schema, _ = _parse("Tech company with 1000 employees: hiring spree in Q2")
     assert not schema.outcome_curves
     claim = _by_text(p.interpretation())["spree in Q2"]
-    assert claim.status == "not_honored" and "payroll.gross_pay curve" in claim.reason
+    assert claim.status == "not_honored"
+    assert claim.reason == ("a trend needs an outcome curve, and the hr template built none from this "
+                            "sentence; declare outcome_curves in a schema")
 
 
 @pytest.mark.parametrize("sentence", ["A SaaS company with 5k users and high churn",
@@ -1054,7 +1056,8 @@ def test_a_level_of_churn_is_not_read_as_a_curve(sentence):
     p, _, _ = _parse(sentence)
     [claim] = p.interpretation().not_honored
     assert claim.text.endswith(" churn") and claim.kind == "qualitative"
-    assert claim.reason == "'churn' is not subscriptions.mrr, the only curve this template builds"
+    assert claim.reason == ("a trend needs an outcome curve, and the saas template built none from this "
+                            "sentence; declare outcome_curves in a schema")
 
 
 @pytest.mark.parametrize("sentence, phrase, subject, where, month", [
@@ -1108,3 +1111,64 @@ def test_a_capitalised_function_word_label_is_read():
     p, _, _ = _parse("Travel platform with 500 users: US users")
     claims = [c for c in p.interpretation().claims if c.kind == "attribute"]
     assert [(c.text, c.status, c.stated) for c in claims] == [("US", "honored", "US")]
+
+
+@pytest.mark.parametrize("sentence, table, column, labels", [
+    ("Streaming platform with 1000 users and drama content", "content", "genre", {"drama"}),
+    ("SaaS company with 500 accounts and monthly subscriptions", "subscriptions", "billing_cycle", {"monthly"}),
+    ("SaaS startup with 500 users, 12% churn, monthly and annual subscriptions", "subscriptions",
+     "billing_cycle", {"monthly", "annual"}),
+])
+def test_words_before_a_list_are_not_its_members(sentence, table, column, labels):
+    p, schema, _ = _parse(sentence)
+    attributes = _attribute_claims(p)
+    assert {c.text for c in attributes} == labels
+    assert all(c.status == "honored" and (c.table, c.column) == (table, column) for c in attributes)
+    assert set(_column(schema, table, column).distribution_params["choices"]) == labels
+
+
+def test_a_list_qualifier_is_not_a_member():
+    p, _, _ = _parse("A SaaS company with 500 users, mostly US and UK users")
+    assert "mostly" not in {c.text for c in p.interpretation().claims}
+
+
+def test_a_count_before_one_label_counts_the_table_and_binds_the_label():
+    p, schema, _ = _parse("Travel booking site with 500 US users")
+    claims = p.interpretation().claims
+    [count] = [c for c in claims if c.kind == "count"]
+    assert (count.text, count.table, count.stated, count.status) == ("500 US users", "users", 500, "honored")
+    assert next(t for t in schema.tables if t.name == "users").row_count == 500
+    [label] = _attribute_claims(p)
+    assert (label.text, label.status, label.declaration) == ("US", "honored", "users.country = US")
+    assert p.interpretation().not_honored == ()
+
+
+@pytest.mark.parametrize("sentence, phrase", [
+    ("SaaS mrr $50k in January, doubled by December, winter slump", "winter slump"),
+    ("Ecommerce store with 10k orders: revenue from $10k in Jan to $120k in Dec, end-of-year rush",
+     "end-of-year rush"),
+    ("Ecommerce orders: Black Friday spike, autumn dip", "autumn dip"),
+])
+def test_a_trend_word_no_reading_covers_is_reported(sentence, phrase):
+    p, schema, _ = _parse(sentence)
+    assert schema.outcome_curves
+    claim = _by_text(p.interpretation())[phrase]
+    assert (claim.kind, claim.status, claim.reason) == ("qualitative", "not_honored", f"no reading for {phrase!r}")
+
+
+def test_an_event_and_its_trend_word_are_one_reading():
+    p, _, _ = _parse("Marketplace with 1k sellers: Black Friday GMV spike, slow Q1")
+    claim = _by_text(p.interpretation())["Black Friday GMV spike"]
+    assert claim.status == "interpreted" and "November × 1.55" in claim.declaration
+    assert p.interpretation().not_honored == ()
+
+
+def test_a_multiplier_claim_covers_the_period_it_names():
+    p, _, _ = _parse("SaaS mrr $50k in January, doubled by December")
+    assert _by_text(p.interpretation())["doubled by December"].status == "honored"
+
+
+def test_a_level_beside_a_time_of_day_is_a_trend():
+    p, _, _ = _parse("Food delivery app with 3k customers and low overnight volume")
+    claim = _by_text(p.interpretation())["low overnight"]
+    assert (claim.kind, claim.status) == ("qualitative", "not_honored")

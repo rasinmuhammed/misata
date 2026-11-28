@@ -191,8 +191,38 @@ def _step_back(text: str, pos: int) -> tuple[int, bool]:
     return end, False
 
 
+#: Words that qualify a list rather than belong to it: "mostly US and UK users".
+LIST_QUALIFIERS = frozenset({
+    "mostly", "mainly", "largely", "primarily", "chiefly", "predominantly", "partly", "only",
+    "also", "plus", "especially", "either", "both", "many", "few", "several", "most", "mixed",
+})
+
+
 def _ends_run(word: str, noun_table: Callable[[str], str | None]) -> bool:
     return word in BREAKERS or word[0].isdigit() or noun_table(word) is not None
+
+
+@dataclass(frozen=True)
+class _Context:
+    """What a run of modifiers cannot cross: table nouns, other claims' words and counted nouns."""
+
+    noun_table: Callable[[str], str | None]
+    claimed: Sequence[Span]
+    figure_ends: frozenset[int]
+
+    def stops(self, text: str, word: re.Match[str]) -> bool:
+        """Whether ``word`` ends the run instead of joining it.
+
+        A word another claim read ("12% churn"), a word written right after a
+        figure ("500 accounts") and a list qualifier ("mostly") are not
+        modifiers of the noun the run walks back from.
+        """
+        token, (start, end) = word.group(1), word.span(1)
+        if _ends_run(token, self.noun_table) or token in LIST_QUALIFIERS:
+            return True
+        if any(s < end and start < e for s, e in self.claimed):
+            return True
+        return len(text[:start].rstrip()) in self.figure_ends
 
 
 @dataclass
@@ -203,8 +233,7 @@ class _Run:
     strays: list[tuple[Span, str]] = field(default_factory=list)
 
 
-def _modifiers(text: str, noun_start: int, by_end: dict[int, _Occurrence],
-               noun_table: Callable[[str], str | None]) -> _Run:
+def _modifiers(text: str, noun_start: int, by_end: dict[int, _Occurrence], context: _Context) -> _Run:
     """The labels among the words directly modifying a noun.
 
     Walking back from the noun, the run takes at most ``WINDOW_WORDS`` words,
@@ -234,7 +263,7 @@ def _modifiers(text: str, noun_start: int, by_end: dict[int, _Occurrence],
             pos, joined, last_plain = occurrence.span[0], False, None
             continue
         word = _LAST_WORD.search(text, 0, end)
-        if word is None or _ends_run(word.group(1), noun_table):
+        if word is None or context.stops(text, word):
             break
         if word.group(1) in _CONNECTORS:
             if not words:
@@ -262,15 +291,16 @@ class _MixedList:
     strays: tuple[tuple[Span, str], ...]
 
 
-def _windows(text: str, occurrences: list[_Occurrence], noun_table: Callable[[str], str | None]
-             ) -> tuple[dict[Span, tuple[str, str]], list[_MixedList]]:
+def _windows(text: str, occurrences: list[_Occurrence], noun_table: Callable[[str], str | None],
+             claimed: Sequence[Span] = ()) -> tuple[dict[Span, tuple[str, str]], list[_MixedList]]:
     """For each occurrence that modifies a noun, the noun's table and the noun; and the mixed lists."""
     by_end = {o.span[1]: o for o in occurrences}
+    context = _Context(noun_table, claimed, frozenset(m.end() for m in NUMBER_TOKEN.finditer(text)))
     windows: dict[Span, tuple[str, str]] = {}
     mixed: list[_MixedList] = []
     for table, start in _nouns(text, noun_table):
         noun = _TOKEN.match(text, start)
-        run = _modifiers(text, start, by_end, noun_table)
+        run = _modifiers(text, start, by_end, context)
         for occurrence in run.members:
             windows.setdefault(occurrence.span, (table, noun.group(0) if noun else table))
         if run.members and run.strays:
@@ -293,6 +323,35 @@ def _with_counts(text: str, occurrences: list[_Occurrence]) -> list[_Occurrence]
         marked.append(_Occurrence(occurrence.label, occurrence.span, figure.start())
                       if is_count and figure is not None else occurrence)
     return marked
+
+
+def _counted_targets(occurrences: Iterable[_Occurrence], labels: dict[str, list[Choice]]) -> dict[Target, int]:
+    counted: dict[Target, int] = {}
+    for occurrence in occurrences:
+        if occurrence.counted_from is not None:
+            for target in {c.target for c in labels.get(occurrence.label, [])}:
+                counted[target] = counted.get(target, 0) + 1
+    return counted
+
+
+def _single_counts_cleared(occurrences: list[_Occurrence],
+                           labels: dict[str, list[Choice]]) -> list[_Occurrence]:
+    """The occurrences with a count kept only where two or more labels of a column carry one.
+
+    "500 US users" counts the table and names its label; only "300 monthly
+    and 200 annual subscriptions" asks for a split by category.
+    """
+    counted = _counted_targets(occurrences, labels)
+    return [o if o.counted_from is None or any(counted.get(c.target, 0) > 1 for c in labels.get(o.label, []))
+            else _Occurrence(o.label, o.span) for o in occurrences]
+
+
+def split_columns(story: str, schema: SchemaConfig) -> set[Target]:
+    """The columns two or more of whose labels the sentence gives their own count."""
+    labels = choice_labels(schema)
+    text = lowered(story)
+    counted = _counted_targets(_with_counts(text, _occurrences(story, text, labels, ())), labels)
+    return {target for target, n in counted.items() if n > 1}
 
 
 def _names(choices: Iterable[Choice]) -> str:
@@ -350,8 +409,9 @@ def bind_attributes(story: str, schema: SchemaConfig, noun_table: Callable[[str]
     domain = {normalise(w) for w in domain_words}
     labels = choice_labels(schema)
     text = lowered(story)
-    occurrences = _with_counts(text, _occurrences(story, text, labels, excluded))
-    windows, mixed = _windows(text, occurrences, noun_table)
+    occurrences = _single_counts_cleared(
+        _with_counts(text, _occurrences(story, text, labels, excluded)), labels)
+    windows, mixed = _windows(text, occurrences, noun_table, excluded)
     unlisted, stray_claims = _mixed_list_claims(story, schema, labels, mixed)
     binding = AttributeBinding()
     decided: list[tuple[_Occurrence, Choice | None, str | None]] = []

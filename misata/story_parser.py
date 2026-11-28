@@ -18,8 +18,8 @@ import numpy as np
 from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relationship, ScenarioEvent, SchemaConfig, Table
 from misata.exceptions import MisataInterpretationWarning, warn
 from misata.interpretation import Claim, ClaimStatus, Default, Interpretation
-from misata.story_attributes import apply_bindings, bind_attributes
-from misata.story_trends import level_with_subject, subject_of, trend_spans
+from misata.story_attributes import apply_bindings, bind_attributes, choice_labels, normalise, split_columns
+from misata.story_trends import level_with_subject, subject_of, through_trend_word, trend_spans
 from misata.story_curve_claims import (
     CurveAnchor, CurveMultiplier, CurveReading, CurveShape, aligned, curve_claims, month_name, months_period,
 )
@@ -188,6 +188,9 @@ def _mentions(text: str, phrase: str) -> bool:
 # magnitude suffix: "Feb 140000, Mar 160000" made February 140,000,000,000.
 # The thousands groups must be well formed, and a k/m/b has to be attached to
 # the digits and not be the first letter of a longer word.
+#: A calendar month as a sentence writes it, as a whole word.
+_MONTH_NAMES = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+                r"|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b")
 _STORY_VALUE = r"\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s?[kmb](?![a-z]))?"
 
 
@@ -635,7 +638,8 @@ class StoryParser:
             # A summer slump lowers July and August; every other event raises one month.
             month, factor = effect if effect is not None else (None, 0.75)
             months = (month,) if month is not None else (7, 8)
-            readings.append(CurveReading((start, start + len(event)), factor, months, months_period(months)))
+            span = through_trend_word(story_lower, (start, start + len(event)))
+            readings.append(CurveReading(span, factor, months, months_period(months)))
         return readings
 
     def _extract_multiplier_growth(self, story: str) -> Optional[float]:
@@ -659,7 +663,7 @@ class StoryParser:
         for word, factor in self.WORD_MULTIPLIERS.items():
             word_match = re.search(rf"\b{re.escape(word)}\b", story_lower)
             if word_match:
-                return factor, word_match.span()
+                return factor, self._through_period(story_lower, word_match.span())
 
         # Nx patterns (e.g. "10x growth", "3x increase", "5x in Q4")
         nx_match = re.search(
@@ -667,7 +671,7 @@ class StoryParser:
             story_lower,
         )
         if nx_match:
-            return float(nx_match.group(1)), nx_match.span()
+            return float(nx_match.group(1)), self._through_period(story_lower, nx_match.span())
 
         # "grew / increased / jumped N%" where N > 100 implies multiplicative factor
         pct_match = re.search(
@@ -680,6 +684,16 @@ class StoryParser:
                 return 1.0 + pct / 100.0, pct_match.span()  # 300% growth → 4× total
 
         return None
+
+    _MULTIPLIER_PERIOD = re.compile(
+        rf"\s+(?:by|in|over|within|through)\s+(?:the\s+)?(?:{_MONTH_NAMES}|q[1-4]\b|year[- ]end\b"
+        rf"|end\s+of\s+(?:the\s+)?year\b|(?:one|a|the)\s+year\b|year\b)",
+    )
+
+    def _through_period(self, story_lower: str, span: Span) -> Span:
+        """``span`` widened over the period a multiplier names: "doubled by December"."""
+        match = self._MULTIPLIER_PERIOD.match(story_lower, span[1])
+        return (span[0], match.end()) if match is not None else span
 
     def _extract_quarter_anchors(self, story: str) -> Dict[int, float]:
         """Extract quarter-level numeric anchors like ``"$100k in Q2"`` or ``"Q3: $150k"``.
@@ -1759,13 +1773,18 @@ class StoryParser:
         """Every "N <things>" that names a table: the table, N and the span read.
 
         A two-word noun ("order items") is tried before its first word, and
-        the span ends at whichever word named the table. A four-digit number
-        in the calendar range followed by a table's noun ("2000 students") is
-        a count like any other.
+        the span ends at whichever word named the table. A choice label
+        between the count and the noun ("500 US users") is skipped, unless
+        two or more labels of its column carry their own counts, which asks
+        for a split by category instead. A four-digit number in the calendar
+        range followed by a table's noun ("2000 students") is a count like
+        any other.
         """
         if not story or not schema.tables:
             return []
         by_name = {t.name.lower(): t for t in schema.tables}
+        labels = choice_labels(schema)
+        split = split_columns(story, schema)
         found: List[Tuple[Table, int, Span]] = []
         for m in self._EXPLICIT_COUNT_RE.finditer(lowered(story)):
             raw, kilo, w1, w2 = m.groups()
@@ -1773,6 +1792,9 @@ class StoryParser:
             if n <= 0:
                 continue
             nouns = ([(f"{w1}_{w2}", m.end(4))] if w2 else []) + [(w1, m.end(3))]
+            choices = labels.get(normalise(w1), [])
+            if w2 and choices and not any(c.target in split for c in choices):
+                nouns.append((w2, m.end(4)))
             for noun, end in nouns:
                 table = self._noun_table(noun, by_name)
                 if table is not None:
@@ -1934,7 +1956,9 @@ class StoryParser:
             return table.name if table is not None else None
 
         excluded = [c.span for c in rate_claims + self._curve_claims]
-        excluded += [span for *_, span in self._explicit_count_matches(story, schema)]
+        # Only a count's figure: a label between it and the noun ("500 US users") is still read.
+        excluded += [(span[0], span[0] + len(raw.group(0))) for *_, span in self._explicit_count_matches(story, schema)
+                     if (raw := NUMBER_TOKEN.match(story, span[0])) is not None]
         excluded += [m.span() for *_, m in (*self._scale_matches(story), *self._temporal_matches(story))]
         locked = {(c.table, c.column): c.text for c in rate_claims
                   if c.table and c.column and c.status != "not_honored"}
@@ -2057,9 +2081,12 @@ class StoryParser:
     def _record_trend_claims(self, story: str, schema: "SchemaConfig") -> None:
         """Trend phrases the data cannot carry, each reported as not honoured.
 
-        Without an outcome curve no trend phrase has anything to shape. With
-        one, a phrase about a rate noun ("churn spikes in Q3") is about a
-        different measure and was kept off the curve.
+        Runs after every other claim is recorded, so a trend phrase inside a
+        recorded claim is accounted for. Without an outcome curve no trend
+        phrase has anything to shape. With one, a phrase about a rate noun
+        ("churn spikes in Q3") is about a different measure and was kept off
+        the curve, and any other trend phrase no reading covers ("winter
+        slump") had no effect on it.
         """
         text, subjects = lowered(story), self._trend_subjects()
         known = [r.span for r in (*self._month_readings(story), *self._quarter_readings(story),
@@ -2069,23 +2096,25 @@ class StoryParser:
         known += level_with_subject(text, subjects)
         built = bool(schema.outcome_curves)
         for span in trend_spans(text, known):
-            subject = subject_of(text, span, subjects)
-            if (built and subject is None) or self._ledger.overlaps(span):
+            if self._ledger.overlaps(span):
                 continue
-            self._ledger.record(Claim(text=story[span[0]:span[1]], span=span, kind="qualitative",
-                                      status="not_honored", reason=self._trend_reason(subject)))
+            phrase = story[span[0]:span[1]]
+            subject = subject_of(text, span, subjects) if built else None
+            self._ledger.record(Claim(text=phrase, span=span, kind="qualitative", status="not_honored",
+                                      reason=self._trend_reason(phrase, subject, built)))
 
-    def _trend_reason(self, subject: str | None) -> str:
+    def _trend_reason(self, phrase: str, subject: str | None, built: bool) -> str:
         """Why a trend phrase was not applied."""
         target = getattr(self, "_curve_target", None)
-        if target is not None:
-            where = f"{target[0]}.{target[1]}"
-            if subject is not None:
-                return f"{subject!r} is not {where}, the only curve this template builds"
-            return (f"a trend needs an outcome curve, and the parser has no reading of it for the "
-                    f"{where} curve, so none was built; declare outcome_curves in a schema")
-        return (f"a trend needs an outcome curve, and the {self.detected_domain or 'generic'} "
-                f"template builds none; declare outcome_curves in a schema")
+        domain = self.detected_domain or "generic"
+        if not built:
+            made = "builds none" if target is None else "built none from this sentence"
+            return (f"a trend needs an outcome curve, and the {domain} template {made}; "
+                    f"declare outcome_curves in a schema")
+        where = f"{target[0]}.{target[1]}" if target is not None else "the outcome curve"
+        if subject is not None:
+            return f"{subject!r} is not {where}, the only curve this template builds"
+        return f"no reading for {phrase!r}"
 
     def _record_year_claim(self, story: str, schema: "SchemaConfig") -> None:
         """A named year is honoured when a curve or a rate anchor is dated by it."""

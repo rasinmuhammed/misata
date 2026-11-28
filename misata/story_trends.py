@@ -17,12 +17,14 @@ Span = tuple[int, int]
 
 _MONTHS = (r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
            r"|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?")
-_PERIOD = rf"(?:{_MONTHS}|q[1-4]|summer|winter|spring|autumn|fall|year[- ]end)"
+_PERIOD = (rf"(?:{_MONTHS}|q[1-4]|summer|winter|spring|autumn|fall|year[- ]end|end[- ]of[- ](?:the[- ])?year"
+           r"|holidays?|overnight|night|mornings?|evenings?|weekends?|weekdays?|lunchtime)")
 
 #: Words that describe a change over time wherever they stand.
 _TREND = (r"spik(?:e|es|ed|ing)|surg(?:e|es|ed|ing)|peak(?:s|ed|ing)?|slump(?:s|ed|ing)?"
           r"|dip(?:s|ped|ping)?|boom(?:s|ed|ing)?|crash(?:es|ed|ing)?|declin(?:e|es|ed|ing)"
-          r"|drop(?:s|ped|ping)?|spree|lull|bump")
+          r"|drop(?:s|ped|ping)?|spree|lulls?|bumps?|rush(?:es|ed)?|slowdowns?|jump(?:s|ed)?"
+          r"|plung(?:e|es|ed)|soar(?:s|ed|ing)?")
 #: Words that describe a change over time only next to a period or a rate noun:
 #: "strong Q4" and "high churn" are trends, "high-value customers" is not.
 _LEVEL = r"high|low|strong|weak|slow|flat|push"
@@ -35,6 +37,7 @@ _ANCHORED = re.compile(
     rf"|\b(?:{_LEVEL})\b{_AFTER}"
 )
 _WORD_BEFORE = re.compile(r"([a-z]+)[\s-]+$")
+_TREND_AFTER = re.compile(rf"(?:\s+[a-z$-]+){{0,2}}?\s+(?:{_TREND})\b")
 
 
 def _merged(spans: Iterable[Span]) -> list[Span]:
@@ -46,6 +49,15 @@ def _merged(spans: Iterable[Span]) -> list[Span]:
         else:
             merged.append((start, end))
     return merged
+
+
+def through_trend_word(text: str, span: Span) -> Span:
+    """``span`` widened over a trend word later in its clause: "Black Friday" in "Black Friday GMV spike".
+
+    At most two words may stand between, and no comma or full stop.
+    """
+    match = _TREND_AFTER.match(text, span[1])
+    return (span[0], match.end()) if match is not None else span
 
 
 def trend_spans(text: str, known: Sequence[Span] = ()) -> list[Span]:

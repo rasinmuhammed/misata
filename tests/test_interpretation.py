@@ -173,7 +173,7 @@ def test_strict_raises_before_generating(monkeypatch):
 def test_strict_raises_before_generating_for_an_unbound_label(monkeypatch):
     called = []
     monkeypatch.setattr(misata, "generate_from_schema", lambda *a, **k: called.append(1))
-    sentence = "SaaS startup with 500 users and 300 monthly subscriptions"
+    sentence = "SaaS startup with 500 users and 300 monthly and 200 annual subscriptions"
     with pytest.raises(MisataInterpretationError) as e:
         _quiet(misata.generate, sentence, strict=True)
     assert not called
