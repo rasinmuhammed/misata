@@ -202,16 +202,22 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   writes and reads, and `misata.conditions.rows_matching` is the row filter
   that relationship conditions and posting `where` share.
 - Rule packs `banking` and `healthcare`. Banking: `sign_matches_side`
-  (direction from category, sign from account side; the signed amount must
-  be a formula column), `reg_e_overdraft_opt_in` (no overdraft fee on a
-  one-time card or ATM transaction of an account that has not opted in;
-  cites Regulation E, 12 CFR 1005.17), `overdraft_fee_only_when_overdrawn`
-  (every overdraft fee follows a posted debit that left the replayed balance
-  below the floor), `eod_includes_fees`, `no_activity_after_close`,
+  (direction from category, sign from account side, for transactions with a
+  category; the signed amount must be a formula column),
+  `reg_e_overdraft_opt_in` (no overdraft fee on a one-time card or ATM
+  transaction of an account that has not opted in; cites Regulation E, 12
+  CFR 1005.17; a schema binding it declares the transaction's overdraft
+  eligibility as a formula column, which the ledger's fee `where` reads),
+  `overdraft_fee_only_when_overdrawn` (every overdraft fee follows a posted
+  debit that left the replayed balance below the floor, on the debit's
+  account and no earlier than it), `eod_includes_fees`, `no_activity_after_close`,
   `balance_equals_opening_plus_posted` and `statement_totals_include_fees`
   (statement totals with fees among the debits, for ledgers that post fees).
   Healthcare: `claim_after_discharge`, `outcome_after_submission` and
-  `admitted_has_no_discharge`. A stock flow enforce entry that names no
+  `admitted_has_no_discharge`; binding `claim_after_discharge` is refused
+  when claims may point at an encounter whose discharge a declaration can
+  leave empty and the relationship declares no `filters` (a relationship
+  enforce entry's `parent_required`). A stock flow enforce entry that names no
   ledger table is held by the one sourced ledger posting the tables it names
   (narrowed by the entity and fee values it names), and refused when there
   is none or more than one; `where` conditions compare a value and a list
@@ -221,6 +227,16 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `accounting.journal_balanced`, `trial_balance_zero` and
   `statement_totals_match` now count a NaN or unparsable amount once and
   leave its entry, ledger or statement unchecked for the imbalance.
+- Containment (`parent_time`/`parent_end`) of a child moment that a ledger
+  posted from sources reads runs just before the ledger is posted
+  (`posted_containment` in `misata.composition.PASS_ORDER`), so postings
+  fall in the periods of the final, contained times and a relationship
+  with `parent_end` can contain the transactions a ledger posts. Every other
+  relationship is contained where it was. A pass rewriting the parent's
+  span after it is refused as `stock_flow_source_rewritten`. Changes rows
+  only in schemas combining both on this branch; none of the golden cases,
+  conformance suites or example specs do (`python tools/output_diff.py
+  --base origin/main`: 20 specs, 0 changed).
 
 ### Changed
 

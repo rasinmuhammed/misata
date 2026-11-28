@@ -331,15 +331,62 @@ def _relationship_conflict(where: str, link: str, field: str, current: Any,
         f"bind the rule's roles to {current!r}, or change the relationship's {field}")
 
 
+def _null_source(schema: SchemaConfig, table: str, column: str) -> str | None:
+    """What can leave ``table.column`` empty, or ``None`` when nothing declared does."""
+    declared = next((c for c in schema.columns.get(table, []) if c.name == column), None)
+    if declared is not None and (declared.nullable
+                                 or (declared.distribution_params or {}).get("null_rate")):
+        return "it is nullable"
+    for constraint in next((t.constraints for t in schema.tables if t.name == table), []):
+        if (constraint.type == "when_then" and constraint.then_column == column
+                and constraint.then == "null"):
+            return f"constraint {constraint.name} empties it"
+    for lifecycle in schema.lifecycles:
+        if lifecycle.table == table and any(state.timestamp == column
+                                            for state in lifecycle.states):
+            return f"lifecycle {lifecycle.state_column} leaves it empty off its route"
+    return None
+
+
+def _parent_required_conflict(schema: SchemaConfig, spec: dict[str, Any]) -> \
+        EnforcementConflict | None:
+    """Why a relationship entry's ``parent_required`` column may be empty on a child's parent.
+
+    The entry names a parent column the rule needs set on every parent a
+    child points at. When a declaration of the finished schema (nullability,
+    a ``when_then`` emptying it, a lifecycle timestamp) can leave it empty,
+    the relationship must declare ``filters`` choosing the parents children
+    may point at; otherwise the rule would fail on generated data, so the
+    entry is refused.
+    """
+    required = spec.get("parent_required")
+    where = str(spec.get("child_table"))
+    if not required:
+        return None
+    current = schema.relationships[_relationship_index(schema, spec, where)]
+    reason = _null_source(schema, current.parent_table, str(required))
+    if current.filters or reason is None:
+        return None
+    link = f"{current.parent_table} -> {current.child_table}"
+    return _unenforceable(
+        where, f"the rule needs every {current.child_table} row's parent to have {required}, "
+        f"and {current.parent_table}.{required} can be empty ({reason}) while relationship "
+        f"{link} lets a child point at any parent",
+        f"declare filters on relationship {link} that admit only parents with {required} "
+        f"set (such as their status), or make {current.parent_table}.{required} always set")
+
+
 def _compile_relationship(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[str, str]:
     """Set each field of ``spec["set"]`` on the relationship it locates.
 
     A field at its default is set, one already equal is declared, and one
     holding anything else is a conflict; nothing is changed unless every
-    field fits.
+    field fits. ``parent_required`` is checked once every binding has
+    compiled (see ``_parent_required_conflict``).
     """
     where = str(spec.get("child_table"))
-    _known_fields((*_RELATIONSHIP_LOCATORS, "set"), spec, "relationship", where)
+    _known_fields((*_RELATIONSHIP_LOCATORS, "set", "parent_required"), spec, "relationship",
+                  where)
     updates = dict(spec.get("set") or {})
     _known_fields(Relationship.model_fields, updates, "relationship", where)
     index = _relationship_index(schema, spec, where)
@@ -516,7 +563,24 @@ def _posting_ledger(schema: SchemaConfig, spec: dict[str, Any]) -> str:
                              "with a ledger table to post into")
     raise _unenforceable(where, f"its stock_flow entry names no ledger, and {len(found)} stock "
                          f"flows post {wanted} ({', '.join(found)})",
-                         "bind the rule to tables only one ledger posts")
+                         f"single out one ledger: declare on it alone the values the rule "
+                         f"names ({_named_values(spec)}); as declared, "
+                         f"{'; '.join(_declared_values(flow, spec) for flow in posting)}")
+
+
+def _named_values(spec: dict[str, Any]) -> str:
+    """The entity and fee values an entry names, as ``entity.balance_column=balance``."""
+    return ", ".join(f"{field}.{key}={_text(value)}" for field in ("entity", "fee")
+                     if isinstance(spec.get(field), dict)
+                     for key, value in spec[field].items()) or "none"
+
+
+def _declared_values(flow: StockFlowIdentity, spec: dict[str, Any]) -> str:
+    """What ``flow`` declares for each entity and fee field the entry names."""
+    values = [f"{field}.{key}={_text(getattr(getattr(flow, field), key, None))}"
+              for field in ("entity", "fee") if isinstance(spec.get(field), dict)
+              for key in spec[field]]
+    return f"{flow.table} has {', '.join(values) or 'no entity or fee'}"
 
 
 def _compile_stock_flow(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[str, str]:
@@ -722,7 +786,31 @@ def compile_rules(schema: SchemaConfig) -> Compilation:
         result, found = _compile_binding(compiled, rule, completed)
         results.append(result)
         conflicts += found
+    for result in results:
+        conflicts += _finished_schema_conflicts(compiled, result)
     return Compilation(compiled, tuple(results), tuple(conflicts))
+
+
+def _finished_schema_conflicts(schema: SchemaConfig, result: CompiledRule) -> list[Conflict]:
+    """What a compiled rule needs of the finished schema, after every binding compiled.
+
+    A relationship entry's ``parent_required`` is judged here, so a
+    declaration another binding added (a ``when_then`` emptying the column)
+    counts whatever the order of the bindings.
+    """
+    out: list[Conflict] = []
+    for entry in result.rule.enforce:
+        if entry.kind != "relationship" or "parent_required" not in entry.spec:
+            continue
+        try:
+            found = _parent_required_conflict(
+                schema, render_enforce_spec(entry, result.rule, result.binding))
+        except (RuleError, EnforcementConflict):
+            continue
+        if found is not None:
+            out.append(Conflict(found.kind, found.where, [f"rules: {result.rule.key}"],
+                                f"{result.rule.key}: {found.arithmetic}", found.remedy))
+    return out
 
 
 def enforce_rules(schema: SchemaConfig) -> SchemaConfig:

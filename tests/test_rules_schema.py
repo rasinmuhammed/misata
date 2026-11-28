@@ -312,3 +312,33 @@ def test_a_signed_formula_lets_the_sign_rule_hold(tmp_path):
     result = attest(tmp_path, config)
     assert result.passed, result.summary()
     assert [r["status"] for r in result.rules] == ["passed"]
+
+
+def _signed_spec(**category) -> dict:
+    spec = copy.deepcopy(SIGN_SPEC)
+    columns = spec["tables"]["transactions"]["columns"]
+    columns["signed_amount"] = {
+        "type": "float", "formula": "where(direction == 'credit', amount, -amount)"}
+    columns["category"].update(category)
+    return spec
+
+
+def test_an_uncategorised_transaction_makes_no_direction_claim(tmp_path):
+    from misata.attestation import attest
+
+    config = misata.from_dict_schema(_signed_spec(nullable=True, null_rate=0.2))
+    tables = misata.generate_from_schema(config)
+    transactions = tables["transactions"]
+    assert transactions["category"].isna().sum() > 0
+    for name, frame in tables.items():
+        frame.to_csv(tmp_path / f"{name}.csv", index=False)
+    result = attest(tmp_path, config)
+    assert result.passed, result.summary()
+    (entry,) = result.rules
+    assert entry["exercised"]["observed"] == str(int(transactions["category"].notna().sum()))
+
+    categorised = transactions.index[transactions["category"].notna()][0]
+    transactions.loc[categorised, "signed_amount"] *= -1
+    transactions.to_csv(tmp_path / "transactions.csv", index=False)
+    failed = attest(tmp_path, config, write=False)
+    assert [r["status"] for r in failed.rules] == ["failed"]

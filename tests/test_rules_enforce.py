@@ -678,8 +678,10 @@ BALANCE = {"rule": "banking.balance_equals_opening_plus_posted", "roles": {
     "fee_time": "fee_date", "fee_amount": "amount"}}
 REG_E = {"rule": "banking.reg_e_overdraft_opt_in", "roles": {
     "fees": "fees", "fee_type": "fee_type", "transactions": "transactions",
-    "channel": "channel", "recurring": "is_recurring", "accounts": "accounts",
-    "opted_in": "overdraft_opt_in"}}
+    "channel": "channel", "recurring": "is_recurring", "eligible": "overdraft_eligible",
+    "accounts": "accounts", "opted_in": "overdraft_opt_in"}}
+ELIGIBLE = ("((channel != 'card') & (channel != 'atm')) | is_recurring "
+            "| @accounts.overdraft_opt_in")
 
 
 def test_an_entry_naming_no_ledger_is_held_by_the_one_posting_its_tables():
@@ -723,13 +725,29 @@ def test_an_entry_naming_no_ledger_is_refused_when_two_post_its_tables():
                  if c.kind.startswith("rule_")]
     assert [c.kind for c in conflicts] == ["rule_unenforceable"]
     assert "daily_balances, monthly" in conflicts[0].arithmetic
+    assert "entity.balance_column=balance" in conflicts[0].remedy
+    assert "monthly has entity.table=accounts" in conflicts[0].remedy
 
 
-def test_the_overdraft_opt_in_holds_on_a_fee_charged_only_to_opted_in_accounts():
+def test_the_overdraft_opt_in_holds_on_a_fee_charged_only_on_eligible_debits():
     spec = _bank(REG_E)
-    spec["tables"]["transactions"]["columns"]["is_recurring"] = {"type": "boolean"}
+    spec["tables"]["transactions"]["columns"].update({
+        "is_recurring": {"type": "boolean"},
+        "overdraft_eligible": {"type": "boolean", "formula": ELIGIBLE}})
+    fee = spec["stock_flows"][0]["fee"]
+    fee.pop("entity_where")
+    fee["where"] = {"overdraft_eligible": True}
     assert compile_rules(misata.from_dict_schema(spec)).conflicts == ()
-    spec["stock_flows"][0]["fee"].pop("entity_where")
+    fee["where"] = {"channel": "card"}
     conflicts = find_conflicts(misata.from_dict_schema(spec))
     assert [c.kind for c in conflicts] == ["rule_enforcement_conflict"]
-    assert "entity_where" in conflicts[0].arithmetic
+    assert "overdraft_eligible" in conflicts[0].arithmetic
+
+
+def test_the_overdraft_eligibility_must_be_a_formula():
+    spec = _bank(REG_E)
+    spec["tables"]["transactions"]["columns"].update({
+        "is_recurring": {"type": "boolean"}, "overdraft_eligible": {"type": "boolean"}})
+    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    assert [c.kind for c in conflicts] == ["rule_role_unbound"]
+    assert "transactions.overdraft_eligible" in conflicts[0].remedy

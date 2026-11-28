@@ -54,6 +54,7 @@ rules:
           parent_table: "{encounters}"
           child_table: "{claims}"
           set: {parent_time: "{discharged}", child_time: "{submitted}"}
+          parent_required: "{discharged}"
     fixtures:
       positive:
         # Submitted at the instant of discharge and a day later; an outpatient

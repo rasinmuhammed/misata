@@ -33,7 +33,7 @@ NEGATIVE_COUNTS = {
     "insurance.paid_le_claimed@1": 2, "insurance.resolved_after_filed@1": 1,
     "insurance.filed_within_policy@1": 2,
     "banking.sign_matches_side@1": 3, "banking.reg_e_overdraft_opt_in@1": 2,
-    "banking.overdraft_fee_only_when_overdrawn@1": 3, "banking.eod_includes_fees@1": 2,
+    "banking.overdraft_fee_only_when_overdrawn@1": 5, "banking.eod_includes_fees@1": 2,
     "banking.no_activity_after_close@1": 1, "banking.balance_equals_opening_plus_posted@1": 2,
     "banking.statement_totals_include_fees@1": 2,
     "healthcare.claim_after_discharge@1": 2, "healthcare.outcome_after_submission@1": 1,
@@ -624,7 +624,8 @@ BANK_RULES = [
                "side": "account_side"}},
     {"rule": "banking.reg_e_overdraft_opt_in", "params": {"card_channels": ["card", "atm"]},
      "roles": {"fees": "fees", "fee_type": "fee_type", "transactions": "transactions",
-               "channel": "channel", "recurring": "is_recurring", "accounts": "accounts",
+               "channel": "channel", "recurring": "is_recurring",
+               "eligible": "overdraft_eligible", "accounts": "accounts",
                "opted_in": "overdraft_opt_in"}},
     {"rule": "banking.overdraft_fee_only_when_overdrawn",
      "roles": {"fees": "fees", "fee_reference": "transaction_id", "fee_type": "fee_type", **FEES,
@@ -635,6 +636,9 @@ BANK_RULES = [
      "roles": {"balances": "daily_balances", "entity": "account_id", "day": "balance_date",
                "opening": "opening_balance", "closing": "closing_balance",
                "postings": "transactions", **POSTINGS, "fees": "fees", **FEES}},
+    {"rule": "banking.no_activity_after_close",
+     "roles": {"transactions": "transactions", "time": "transaction_date",
+               "accounts": "accounts", "closed_at": "closed_at"}},
     {"rule": "banking.balance_equals_opening_plus_posted",
      "roles": {"accounts": "accounts", "account_key": "account_id", "balance": "balance",
                "opening": "opening_balance", "postings": "transactions", **POSTINGS,
@@ -653,7 +657,8 @@ def _bank_spec() -> dict:
     tables = spec["tables"]
     tables["accounts"]["columns"].update({
         "account_side": {"type": "categorical", "choices": ["deposit"]},
-})
+        "opened_at": {"type": "datetime", "start": "2023-01-01", "end": "2023-12-31"},
+        "closed_at": {"type": "date", "start": "2024-02-01", "end": "2024-12-31"}})
     tables["transactions"]["columns"].update({
         "transaction_date": {"type": "datetime", "start": "2024-01-01", "end": "2024-03-31"},
         "category": {"type": "categorical",
@@ -662,11 +667,18 @@ def _bank_spec() -> dict:
         "amount": {"type": "float", "min": 1, "max": 260, "decimals": 2},
         "signed_amount": {"type": "float",
                           "formula": "where(direction == 'credit', amount, -amount)"},
-        "is_recurring": {"type": "boolean"}})
+        "is_recurring": {"type": "boolean"},
+        "overdraft_eligible": {"type": "boolean", "formula": (
+            "((channel != 'card') & (channel != 'atm')) | is_recurring "
+            "| @accounts.overdraft_opt_in")}})
     tables["statements"] = {"rows": 1, "columns": {
         "account_id": {"type": "integer"}, "period": {"type": "string"},
         "opening_balance": {"type": "float"}, "credits": {"type": "float"},
         "debits": {"type": "float"}, "closing_balance": {"type": "float"}}}
+    spec["relationships"][0]["parent_time"] = "opened_at"
+    fee = spec["stock_flows"][0]["fee"]
+    fee.pop("entity_where")
+    fee["where"] = {"overdraft_eligible": True}
     spec["relationships"].append({"parent_table": "accounts", "child_table": "statements",
                                   "parent_key": "account_id", "child_key": "account_id"})
     monthly = copy.deepcopy(spec["stock_flows"][0])
@@ -704,8 +716,15 @@ def test_every_banking_rule_holds_on_a_generated_bank(bank_certificate):
     implied = {(r["rule"], r["table"]) for r in result.rules if r["source"] == "implied"}
     assert implied == {("accounting.opening_equals_prior_closing", "daily_balances"),
                        ("accounting.opening_equals_prior_closing", "statements")}
-    assert len(tables["fees"]) > 0
     assert tables["transactions"]["direction"].isin(["credit", "debit"]).all()
+    charged = (tables["fees"][["transaction_id"]].merge(tables["transactions"], on="transaction_id")
+               .merge(tables["accounts"], on="account_id"))
+    declined = ~charged["overdraft_opt_in"].astype(bool)
+    one_time_card = charged["channel"].isin(["card", "atm"]) & ~charged["is_recurring"].astype(bool)
+    assert (declined & charged["channel"].eq("ach")).any()
+    assert not (declined & one_time_card).any()
+    closed = pd.to_datetime(charged["closed_at"]) + pd.Timedelta(days=1)
+    assert (pd.to_datetime(charged["transaction_date"]) < closed).all()
 
 
 def _attested(spec: dict, tmp_path):
@@ -805,7 +824,8 @@ def test_banking_and_healthcare_rules_are_suggested_from_column_names():
                          ("transaction_date", "temporal"), ("amount", "numeric"),
                          ("signed_amount", "numeric"), ("direction", "string"),
                          ("category", "string"), ("channel", "string"),
-                         ("is_recurring", "boolean"), ("status", "string")],
+                         ("is_recurring", "boolean"), ("overdraft_eligible", "boolean"),
+                         ("status", "string")],
         "fees": [("fee_id", "integer"), ("account_id", "integer"),
                  ("transaction_id", "integer"), ("fee_date", "temporal"),
                  ("amount", "numeric"), ("fee_type", "string")],
@@ -829,3 +849,17 @@ def test_banking_and_healthcare_rules_are_suggested_from_column_names():
         "healthcare.admitted_has_no_discharge"}
     overdraft = found["banking.overdraft_fee_only_when_overdrawn"].roles
     assert (overdraft["posting_amount"], overdraft["fee_amount"]) == ("signed_amount", "amount")
+
+
+def test_claims_that_may_attach_to_an_undischarged_stay_are_refused():
+    import misata
+    from misata.feasibility import find_conflicts
+
+    spec = copy.deepcopy(HOSPITAL)
+    spec["relationships"][0].pop("filters")
+    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    assert [c.kind for c in conflicts] == ["rule_unenforceable"]
+    (conflict,) = conflicts
+    assert conflict.declarations == ["rules: healthcare.claim_after_discharge@1"]
+    assert "encounters.discharged_at can be empty" in conflict.arithmetic
+    assert "filters on relationship encounters -> claims" in conflict.remedy
