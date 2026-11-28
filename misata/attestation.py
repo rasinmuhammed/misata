@@ -25,7 +25,9 @@ and observed values are written as decimal strings at a fixed precision, so
 float formatting can never decide equality. ``result`` is ``PASSED`` only when
 every invariant holds.
 
-Domain rules bound with ``rules=`` are certified by name. Each exercised rule
+Domain rules are certified by name: those the schema binds, those its
+declarations imply (a stock flow implies that each period opens at the prior
+closing) and any passed with ``rules=``. Each exercised rule
 adds an invariant of kind ``domain_rule`` that counts its violations and must
 observe ``0``, and every bound rule adds one entry to the predicate's
 optional ``rules`` list, in binding order:
@@ -930,8 +932,11 @@ def attest(
         extra_invariants: Checks beyond what the schema implies, appended after
                      the derived ones; :func:`misata.solve` adds its solved
                      targets here.
-        rules:       Domain rules bound to the data, certified by name in the
-                     predicate's ``rules`` section, in this order.
+        rules:       Domain rules bound to the data beyond those the schema
+                     binds. The schema's own bindings (joins completed from
+                     its relationships), then the rules its declarations
+                     imply, then these are certified by name in the
+                     predicate's ``rules`` section, in that order.
         require_exercised: Fail the certificate when a bound rule applies to
                      no row of the data, instead of only listing it.
 
@@ -941,17 +946,21 @@ def attest(
     Raises:
         AttestationError: a schema table has no file, or the schema declares
             nothing that can be checked and no rule is bound.
-        RuleError: a binding names an unknown rule or version, or does not fit
-            the rule's roles and params.
+        RuleError: a binding names an unknown rule or version, does not fit
+            the rule's roles and params, or leaves a join role that the
+            schema's relationships cannot complete.
     """
+    from misata.rules.binding import bound_rules
+
     invariants = derive_invariants(schema) + list(extra_invariants)
-    if not invariants and not rules:
+    bindings = bound_rules(schema) + list(rules)
+    if not invariants and not bindings:
         raise AttestationError(
             "the schema declares nothing to attest: add a relationship, a unique "
             "column, an outcome curve, a rate curve, group shares, a ledger or a "
             "domain rule"
         )
-    return _certify(Path(data_dir), [t.name for t in schema.tables], invariants, rules,
+    return _certify(Path(data_dir), [t.name for t in schema.tables], invariants, bindings,
                     spec=spec_reference(schema, spec_path), seed=schema.seed,
                     require_exercised=require_exercised, write=write, script_name=script_name)
 

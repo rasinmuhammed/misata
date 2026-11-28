@@ -1420,11 +1420,16 @@ def _check_rule_bindings(config: Any) -> List[Conflict]:
     written is refused before generation rather than reported later as a rule
     that never ran: an unknown rule or version, a role left unbound or bound
     to a table or column the schema lacks, a param the rule does not accept,
-    or a derived value the rule checks with no formula to derive it.
+    or a derived value the rule checks with no formula to derive it. A join
+    role left unbound is completed from the schema's relationships first, and
+    refused when none or more than one links its two tables. Bindings the
+    schema's declarations imply are never checked here: they certify, they
+    never refuse.
     """
     bindings = getattr(config, "rules", None) or []
     if not bindings:
         return []
+    from misata.rules.binding import complete_joins
     from misata.rules.loader import get_rule
     from misata.rules.model import RuleError
 
@@ -1436,6 +1441,14 @@ def _check_rule_bindings(config: Any) -> List[Conflict]:
             out.append(Conflict("rule_unknown", _binding_where(config, binding),
                                 [f"rules: {_binding_label(binding)}"], str(exc),
                                 "bind one of the known rules, or remove the binding"))
+            continue
+        try:
+            binding = complete_joins(config, rule, binding)
+        except RuleError as exc:
+            out.append(Conflict("rule_role_unbound", _binding_where(config, binding),
+                                [f"rules: {rule.key}"], str(exc),
+                                "bind the join role with explicit keys, or declare the one "
+                                "relationship it follows"))
             continue
         out += _binding_conflicts(config, rule, binding)
     return out
