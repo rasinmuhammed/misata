@@ -24,11 +24,23 @@ EnforceKind = Literal["constraint", "relationship", "lifecycle", "stock_flow", "
                       "window_label"]
 
 ENFORCE_KINDS = get_args(EnforceKind)
-RULE_ID_PATTERN = r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$"
-PACK_NAME_PATTERN = r"^[a-z][a-z0-9_]*$"
+# The patterns are shared with the published rule-pack JSON Schema, whose
+# validators search for a match rather than match the whole string. ``(?!\n)``
+# before ``$`` stops ``$`` matching ahead of a trailing newline in Python while
+# staying valid ECMA-262, so both validators refuse ``"name\n"``.
+RULE_ID_PATTERN = r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*(?!\n)$"
+PACK_NAME_PATTERN = r"^[a-z][a-z0-9_]*(?!\n)$"
 # Role and parameter names appear as ``{name}`` placeholders in rule SQL.
-NAME_PATTERN = r"^[a-z_][a-z0-9_]*$"
+NAME_PATTERN = r"^[a-z_][a-z0-9_]*(?!\n)$"
+_RULE_ID = re.compile(RULE_ID_PATTERN)
+_PACK_NAME = re.compile(PACK_NAME_PATTERN)
 _NAME = re.compile(NAME_PATTERN)
+
+
+def _require_name(value: str, pattern: re.Pattern[str]) -> str:
+    if not pattern.fullmatch(value):
+        raise ValueError(f"{value!r} does not match {pattern.pattern}")
+    return value
 
 
 class RuleError(MisataError):
@@ -110,7 +122,8 @@ class EnforceEntry(_Strict):
                              f"got {sorted(data)}")
         (kind, spec), = data.items()
         if kind not in ENFORCE_KINDS:
-            raise ValueError(f"unknown enforce kind {kind!r}; expected one of {list(ENFORCE_KINDS)}")
+            raise ValueError(f"unknown enforce kind {kind!r}; "
+                             f"expected one of {list(ENFORCE_KINDS)}")
         return {"kind": kind, "spec": spec}
 
 
@@ -132,7 +145,7 @@ class Rule(_Strict):
     roles, ``$params`` and ``applies_when``.
     """
 
-    id: str = Field(pattern=RULE_ID_PATTERN)
+    id: str
     version: int = Field(ge=1)
     title: str
     statement: str
@@ -148,10 +161,15 @@ class Rule(_Strict):
     citation: Optional[str] = None
     fixtures: Dict[Literal["positive", "negative"], RuleFixture]
 
+    @field_validator("id")
+    @classmethod
+    def _id_is_namespaced(cls, value: str) -> str:
+        return _require_name(value, _RULE_ID)
+
     @field_validator("roles", "params")
     @classmethod
     def _names_are_placeholders(cls, value: Dict[str, Any]) -> Dict[str, Any]:
-        bad = [name for name in value if not _NAME.match(name)]
+        bad = [name for name in value if not _NAME.fullmatch(name)]
         if bad:
             raise ValueError(f"names {bad} do not match {NAME_PATTERN}")
         return value
@@ -214,9 +232,14 @@ def rule_problems(rule: Rule) -> List[str]:
 class RulePack(_Strict):
     """A file of rules sharing one namespace: every rule id is ``<pack>.<name>``."""
 
-    pack: str = Field(pattern=PACK_NAME_PATTERN)
+    pack: str
     description: str
     rules: List[Rule]
+
+    @field_validator("pack")
+    @classmethod
+    def _pack_is_a_name(cls, value: str) -> str:
+        return _require_name(value, _PACK_NAME)
 
     @model_validator(mode="after")
     def _rules_are_consistent(self) -> "RulePack":

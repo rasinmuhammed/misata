@@ -202,6 +202,10 @@ MALFORMED = {
     "pack-name": lambda d: d.update(pack="Demo"),
     "rule-id": lambda d: d["rules"][0].update(id="demo.Paid"),
     "enforce-kind": lambda d: d["rules"][0]["enforce"].append({"teleport": {}}),
+    "role-name-newline": lambda d: d["rules"][0]["roles"].update({"extra\n": {"kind": "table"}}),
+    "param-name-newline": lambda d: d["rules"][0].update(params={"window\n": {"kind": "number"}}),
+    "pack-name-newline": lambda d: d.update(pack="demo\n"),
+    "rule-id-newline": lambda d: d["rules"][0].update(id="demo.paid_le_claimed\n"),
 }
 
 
@@ -225,6 +229,26 @@ def test_json_schema_patterns_are_the_model_patterns():
     assert rule["roles"]["propertyNames"]["pattern"] == NAME_PATTERN
     assert rule["params"]["propertyNames"]["pattern"] == NAME_PATTERN
     assert rule["requires_formula"]["items"]["pattern"] == NAME_PATTERN
+
+
+@pytest.mark.parametrize("pattern", ["NAME_PATTERN", "PACK_NAME_PATTERN", "RULE_ID_PATTERN"])
+def test_name_patterns_refuse_a_trailing_newline_under_search(pattern):
+    """JSON Schema validators search for ``pattern``; a trailing newline must not slip past."""
+    import re
+
+    from misata.rules import model
+
+    regex = getattr(model, pattern)
+    valid = "demo.ok" if pattern == "RULE_ID_PATTERN" else "ok"
+    assert re.search(regex, valid)
+    assert re.search(regex, valid + "\n") is None
+
+
+def test_param_name_with_a_trailing_newline_is_named(tmp_path):
+    data = yaml.safe_load(PACK)
+    MALFORMED["param-name-newline"](data)
+    with pytest.raises(RuleError, match="window"):
+        load_pack(_write(tmp_path, yaml.safe_dump(data)))
 
 
 def test_invalid_role_name_is_named(tmp_path):

@@ -13,7 +13,7 @@
   "properties": {
     "pack": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9_]*$",
+      "pattern": "^[a-z][a-z0-9_]*(?!\\n)$",
       "description": "Namespace of the pack; every rule id starts with '<pack>.'."
     },
     "description": {
@@ -43,7 +43,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$",
+          "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*(?!\\n)$",
           "description": "Stable '<pack>.<name>' id, never reused."
         },
         "version": {
@@ -63,7 +63,7 @@
           "type": "object",
           "propertyNames": {
             "type": "string",
-            "pattern": "^[a-z_][a-z0-9_]*$"
+            "pattern": "^[a-z_][a-z0-9_]*(?!\\n)$"
           },
           "additionalProperties": {
             "$ref": "#/$defs/role"
@@ -81,7 +81,7 @@
           "type": "object",
           "propertyNames": {
             "type": "string",
-            "pattern": "^[a-z_][a-z0-9_]*$"
+            "pattern": "^[a-z_][a-z0-9_]*(?!\\n)$"
           },
           "additionalProperties": {
             "$ref": "#/$defs/param"
@@ -123,7 +123,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^[a-z_][a-z0-9_]*$"
+            "pattern": "^[a-z_][a-z0-9_]*(?!\\n)$"
           },
           "description": "Column roles whose bound column must carry a formula."
         },
