@@ -137,7 +137,8 @@ demo_schema.py
 site/
 
 # Cursor/Claude specific config
-.claude/
+.claude/*
+!.claude/settings.json
 .agents/
 
 # research: internal process/strategy (kept local, never public)
