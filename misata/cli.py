@@ -3154,7 +3154,11 @@ def audit_cmd(data_dir: str, schema: Optional[str], strict: bool) -> None:
               help="Also write the invariants as an ODCS data contract "
                    "(datacontract.odcs.yaml, for `datacontract test`) or an OpenLineage "
                    "RunEvent (openlineage.json). Repeatable.")
-def attest_cmd(data_dir: str, schema_path: str, exports: tuple) -> None:
+@click.option("--require-exercised", is_flag=True, default=False,
+              help="Fail a bound rule that applies to no row of the data, instead of "
+                   "only warning about it.")
+def attest_cmd(data_dir: str, schema_path: str, exports: tuple,
+               require_exercised: bool) -> None:
     """Attest that a written dataset holds what its schema declared.
 
     Recomputes every declared invariant (curve totals, rates, shares, ledger
@@ -3164,8 +3168,9 @@ def attest_cmd(data_dir: str, schema_path: str, exports: tuple) -> None:
     verify.py (re-checks everything with only duckdb installed).
 
     Exit status is 0 when every invariant holds, 1 when one does not, and 2
-    when the dataset cannot be attested. With --json the envelope's data
-    carries the summary and the full Statement.
+    when the dataset cannot be attested. Bound domain rules that apply to no
+    row are listed as warnings; --require-exercised fails them. With --json
+    the envelope's data carries the summary and the full Statement.
 
     Examples:
 
@@ -3175,11 +3180,13 @@ def attest_cmd(data_dir: str, schema_path: str, exports: tuple) -> None:
             --bundle ./out/attestation.sigstore.json ./out/orders.parquet
     """
     from misata.attestation import AttestationError, attest, to_odcs, to_openlineage
+    from misata.rules.model import RuleError
 
     schema_config = _load_schema(schema_path)
     try:
-        result = attest(data_dir, schema_config, spec_path=schema_path)
-    except AttestationError as exc:
+        result = attest(data_dir, schema_config, spec_path=schema_path,
+                        require_exercised=require_exercised)
+    except (AttestationError, RuleError) as exc:
         fail(str(exc), EXIT_USAGE)
 
     directory = Path(data_dir)
@@ -3201,6 +3208,70 @@ def attest_cmd(data_dir: str, schema_path: str, exports: tuple) -> None:
     console.print(f"Re-verify with: [bold]python {directory / 'verify.py'}[/bold]")
     emit(attestation=_attestation_data(result), statement=result.statement)
     sys.exit(EXIT_OK if result.passed else EXIT_FAILED)
+
+
+def _run_check(data_dir: str, rules_path: str, *, require_exercised: bool, attest: bool,
+               examples: int) -> Any:
+    """``misata.check`` over the folder, stopping with exit 2 when its input cannot be read.
+
+    Unreadable input is a bindings file that cannot be read or does not bind
+    known rules, a data file DuckDB cannot read, or a rule whose query cannot
+    run on the columns the folder holds.
+    """
+    import duckdb
+
+    from misata.attestation import AttestationError
+    from misata.rules.check import check
+    from misata.rules.model import RuleError
+
+    try:
+        return check(data_dir, rules_path, require_exercised=require_exercised,
+                     attest=attest, examples=examples)
+    except (RuleError, AttestationError, OSError, ValueError, duckdb.Error) as exc:
+        fail(f"{rules_path}: {exc}" if isinstance(exc, OSError) else str(exc), EXIT_USAGE)
+
+
+@main.command("check")
+@click.argument("data_dir", type=click.Path(exists=True, file_okay=False))
+@click.option("--rules", "-r", "rules_path", type=click.Path(exists=True, dir_okay=False),
+              required=True, help="The rule bindings: a file with 'rules' (each join named "
+                                  "by explicit keys) or a misata.yaml that binds rules.")
+@click.option("--require-exercised", is_flag=True, default=False,
+              help="Fail a rule the data gives no row to check, instead of warning.")
+@click.option("--attest", is_flag=True, default=False,
+              help="Also write the certificate `misata attest` writes, with verify.py, "
+                   "into DATA_DIR.")
+@click.option("--examples", type=click.IntRange(min=0), default=5, show_default=True,
+              help="Violating rows to show for each failing rule.")
+def check_cmd(data_dir: str, rules_path: str, require_exercised: bool, attest: bool,
+              examples: int) -> None:
+    """Check domain rules against any data folder, whoever wrote it.
+
+    Reads CSV, JSON Lines or Parquet files (or data.duckdb) in DATA_DIR with
+    DuckDB and runs every rule the bindings file binds. Prints each rule's
+    title, its violations out of the rows it applies to, and a few violating
+    rows. A rule the folder lacks a table or column for, or that applies to
+    no row, is a warning unless --require-exercised. Nothing is written into
+    DATA_DIR unless --attest is given.
+
+    Exit status is 0 when every rule holds, 1 when one fails, and 2 when the
+    bindings or the data cannot be read. With --json the envelope's data
+    carries every rule's outcome (and the Statement, with --attest).
+
+    Examples:
+
+        misata check ./exports --rules rules.yaml
+
+        misata check ./exports -r misata.yaml --require-exercised --attest
+    """
+    report = _run_check(data_dir, rules_path, require_exercised=require_exercised,
+                        attest=attest, examples=examples)
+    console.print(report.summary(), markup=False, highlight=False, soft_wrap=True,
+                  style="green" if report.passed else "red")
+    emit(check=report.to_dict())
+    if report.attestation is not None:
+        emit(statement=report.attestation.statement)
+    sys.exit(EXIT_OK if report.passed else EXIT_FAILED)
 
 
 @main.command("realism")

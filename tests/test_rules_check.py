@@ -1,0 +1,367 @@
+"""Checking bound rules over data folders Misata did not write.
+
+``misata.check`` and ``misata check`` read CSV, JSON Lines, Parquet or a
+DuckDB file, run each bound rule with DuckDB and report its violations, the
+rows it applies to and a few violating rows. The insurance rules come from
+the support pack installed by the ``support_packs`` fixture.
+"""
+
+import hashlib
+import json
+import subprocess
+import sys
+from importlib import resources
+
+import duckdb
+import pandas as pd
+import pytest
+import yaml
+from click.testing import CliRunner
+from rules_support import support_packs  # noqa: F401
+
+import misata
+from misata.attestation import available_tables
+from misata.cli import main
+from misata.rules.check import CheckReport, check, load_bindings
+from misata.rules.model import RuleError
+from misata.schema import JoinBinding, RuleBinding
+
+jsonschema = pytest.importorskip("jsonschema")
+
+pytestmark = pytest.mark.usefixtures("support_packs")
+
+ENVELOPE = json.loads(resources.files("misata._schemas")
+                      .joinpath("cli-envelope.schema.json").read_text(encoding="utf-8"))
+
+ROLES = {"claims": "claims", "paid": "amount_paid", "claimed": "amount_claimed"}
+BINDING_DICT = {"rule": "insurance.paid_le_claimed", "roles": ROLES}
+TITLE = "A claim is never paid above the amount claimed"
+FILED = {"rule": "insurance.filed_within_policy", "roles": {
+    "claims": "claims", "filed": "filed_at", "policies": "policies",
+    "start": "start_date", "end": "end_date", "policy": {"keys": [["policy_id", "id"]]}}}
+
+
+def _claims(directory, paid=(10, 300, 5), claimed=(20, 200, 5)):
+    directory.mkdir(parents=True, exist_ok=True)
+    frame = pd.DataFrame({"amount_paid": list(paid), "amount_claimed": list(claimed)})
+    frame.to_csv(directory / "claims.csv", index=False)
+    return directory
+
+
+def _bindings_file(path, *entries):
+    path.write_text(yaml.safe_dump({"rules": list(entries) or [BINDING_DICT]}), encoding="utf-8")
+    return path
+
+
+def _listing(directory):
+    return sorted(p.relative_to(directory).as_posix() for p in directory.rglob("*"))
+
+
+# --------------------------------------------------------------------------- #
+# misata.check
+# --------------------------------------------------------------------------- #
+
+def test_check_runs_rules_over_csv_misata_did_not_make(tmp_path):
+    pd.DataFrame({"amount_paid": [10, 300, 5], "amount_claimed": [20, 200, 5]}).to_csv(
+        tmp_path / "claims.csv", index=False)
+    report = misata.check(tmp_path, [BINDING_DICT])
+    (o,) = report.outcomes
+    assert (o.status, o.violations, o.exercised) == ("failed", 1, 3)
+    assert o.examples == [{"amount_paid": 300, "amount_claimed": 200}]
+    assert not report.passed
+    assert report.failed == [o] and report.not_exercised == []
+
+
+def test_a_rule_that_holds_passes(tmp_path):
+    report = check(_claims(tmp_path, paid=(1, 2), claimed=(2, 2)), [BINDING_DICT])
+    (o,) = report.outcomes
+    assert (o.status, o.violations, o.exercised, o.examples) == ("passed", 0, 2, [])
+    assert report.passed and isinstance(report, CheckReport)
+
+
+def test_missing_column_is_not_exercised_with_reason(tmp_path):
+    pd.DataFrame({"amount_claimed": [1]}).to_csv(tmp_path / "claims.csv", index=False)
+    (o,) = misata.check(tmp_path, [BINDING_DICT]).outcomes
+    assert o.status == "not_exercised" and o.reason == "column claims.amount_paid not found"
+    assert misata.check(tmp_path, [BINDING_DICT]).passed
+    assert not misata.check(tmp_path, [BINDING_DICT], require_exercised=True).passed
+
+
+def test_missing_table_is_not_exercised_with_reason(tmp_path):
+    (o,) = check(tmp_path, [BINDING_DICT]).outcomes
+    assert (o.status, o.reason, o.violations, o.exercised) == (
+        "not_exercised", "table claims not found", None, None)
+
+
+def test_a_rule_applying_to_no_row_warns_unless_required(tmp_path):
+    pd.DataFrame({"amount_paid": [None, None], "amount_claimed": [1.0, 2.0]}).to_csv(
+        tmp_path / "claims.csv", index=False)
+    report = check(tmp_path, [BINDING_DICT])
+    (o,) = report.not_exercised
+    assert o.reason == "applies to no rows" and report.passed
+    assert not check(tmp_path, [BINDING_DICT], require_exercised=True).passed
+
+
+def test_examples_are_deterministic_and_bounded(tmp_path):
+    _claims(tmp_path, paid=(9, 7, 8, 1), claimed=(1, 1, 1, 5))
+    (o,) = check(tmp_path, [BINDING_DICT], examples=2).outcomes
+    assert o.violations == 3
+    assert o.examples == [{"amount_paid": 7, "amount_claimed": 1},
+                          {"amount_paid": 8, "amount_claimed": 1}]
+    (none,) = check(tmp_path, [BINDING_DICT], examples=0).outcomes
+    assert none.examples == [] and none.violations == 3
+
+
+def test_a_join_rule_runs_on_its_explicit_keys(tmp_path):
+    pd.DataFrame({"id": [1, 2], "start_date": ["2024-01-01", "2024-06-01"],
+                  "end_date": ["2024-12-31", "2024-12-31"]}).to_csv(
+        tmp_path / "policies.csv", index=False)
+    pd.DataFrame({"claim_id": [1, 2, 3], "policy_id": [1, 2, 2],
+                  "filed_at": ["2024-03-01", "2024-02-01", "2024-07-01"]}).to_csv(
+        tmp_path / "claims.csv", index=False)
+    (o,) = check(tmp_path, [FILED]).outcomes
+    assert (o.status, o.violations, o.exercised) == ("failed", 1, 3)
+    assert o.examples[0]["claim_id"] == 2
+
+
+def test_check_writes_nothing_into_the_folder(tmp_path):
+    _claims(tmp_path)
+    before = _listing(tmp_path)
+    report = check(tmp_path, [BINDING_DICT])
+    assert _listing(tmp_path) == before and report.attestation is None
+
+
+def test_check_attest_writes_a_verifiable_certificate(tmp_path):
+    data = _claims(tmp_path / "data", paid=(1, 2), claimed=(2, 2))
+    bindings = _bindings_file(tmp_path / "rules.yaml")
+    report = check(data, bindings, attest=True)
+    assert report.passed and report.attestation.passed
+    predicate = report.attestation.statement["predicate"]
+    assert predicate["seed"] is None
+    assert predicate["spec"] == {"name": "rules.yaml", "digest": {
+        "sha256": hashlib.sha256(bindings.read_bytes()).hexdigest()}}
+    assert [rule["status"] for rule in predicate["rules"]] == ["passed"]
+    done = subprocess.run([sys.executable, str(data / "verify.py")], capture_output=True,
+                          text=True, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_attest_in_memory_bindings_digests_their_canonical_json(tmp_path):
+    report = check(_claims(tmp_path), [BINDING_DICT], attest=True)
+    canonical = json.dumps({"rules": [BINDING_DICT]}, sort_keys=True, separators=(",", ":"))
+    assert report.attestation.statement["predicate"]["spec"] == {
+        "name": "rules.json",
+        "digest": {"sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest()}}
+    assert not report.passed and not report.attestation.passed
+
+
+def test_attest_requiring_exercised_fails_an_unexercised_rule(tmp_path):
+    pd.DataFrame({"amount_claimed": [1]}).to_csv(tmp_path / "claims.csv", index=False)
+    report = check(tmp_path, [BINDING_DICT], attest=True, require_exercised=True)
+    assert not report.passed and not report.attestation.passed
+    assert report.attestation.statement["predicate"]["requireExercised"] is True
+
+
+def test_parquet_and_duckdb_layouts_are_found(tmp_path):
+    frame = pd.DataFrame({"amount_paid": [10, 300, 5], "amount_claimed": [20, 200, 5]})
+    parquet = tmp_path / "pq"
+    (parquet / "tables").mkdir(parents=True)
+    frame.to_parquet(parquet / "tables" / "claims.parquet", index=False)
+    database = tmp_path / "db"
+    database.mkdir()
+    with duckdb.connect(str(database / "data.duckdb")) as con:
+        con.register("frame", frame)
+        con.execute("CREATE TABLE claims AS SELECT * FROM frame")
+    parts = tmp_path / "parts" / "claims"
+    parts.mkdir(parents=True)
+    frame.iloc[:2].to_parquet(parts / "part-0.parquet", index=False)
+    frame.iloc[2:].to_parquet(parts / "part-1.parquet", index=False)
+    for folder in (parquet, database, parts.parent):
+        (o,) = check(folder, [BINDING_DICT]).outcomes
+        assert (o.status, o.violations, o.exercised) == ("failed", 1, 3), folder
+        assert o.examples == [{"amount_paid": 300, "amount_claimed": 200}]
+
+
+def test_available_tables_lists_every_layout(tmp_path):
+    (tmp_path / "tables" / "events").mkdir(parents=True)
+    pd.DataFrame({"a": [1]}).to_csv(tmp_path / "orders.csv", index=False)
+    pd.DataFrame({"a": [1]}).to_json(tmp_path / "logs.jsonl", orient="records", lines=True)
+    pd.DataFrame({"a": [1]}).to_parquet(tmp_path / "tables" / "items.parquet")
+    pd.DataFrame({"a": [1]}).to_parquet(tmp_path / "tables" / "events" / "p.parquet")
+    (tmp_path / "notes.txt").write_text("x")
+    (tmp_path / "attestation.intoto.json").write_text("{}")
+    with duckdb.connect(str(tmp_path / "data.duckdb")) as con:
+        con.execute("CREATE TABLE accounts (a INTEGER)")
+    assert available_tables(tmp_path) == ["accounts", "events", "items", "logs", "orders"]
+
+
+def test_table_names_match_without_regard_to_case(tmp_path):
+    _claims(tmp_path)
+    binding = {"rule": "insurance.paid_le_claimed", "roles": {**ROLES, "claims": "Claims"}}
+    (o,) = check(tmp_path, [binding]).outcomes
+    assert (o.status, o.violations) == ("failed", 1)
+
+
+def test_check_needs_a_folder_and_a_rule(tmp_path):
+    with pytest.raises(NotADirectoryError):
+        check(tmp_path / "absent", [BINDING_DICT])
+    with pytest.raises(RuleError, match="bind no rule"):
+        check(tmp_path, [])
+
+
+# --------------------------------------------------------------------------- #
+# Bindings
+# --------------------------------------------------------------------------- #
+
+def test_load_bindings_reads_a_bindings_file(tmp_path):
+    (binding,) = load_bindings(_bindings_file(tmp_path / "rules.yaml", FILED))
+    assert binding.roles["policy"] == JoinBinding(keys=[("policy_id", "id")])
+    assert load_bindings([RuleBinding(**BINDING_DICT)]) == [RuleBinding(**BINDING_DICT)]
+
+
+def test_a_join_role_without_keys_is_refused_by_name(tmp_path):
+    roles = {k: v for k, v in FILED["roles"].items() if k != "policy"}
+    entry = {"rule": FILED["rule"], "roles": roles}
+    with pytest.raises(RuleError, match="join role 'policy'"):
+        load_bindings([entry])
+    with pytest.raises(RuleError, match="join role 'policy'"):
+        load_bindings(_bindings_file(tmp_path / "rules.yaml", entry))
+
+
+def test_load_bindings_reads_a_schema_with_joins_completed(tmp_path):
+    spec = {"name": "pc", "tables": {
+        "policies": {"rows": 2, "columns": {"id": {"type": "int", "unique": True},
+                                            "start_date": {"type": "date"},
+                                            "end_date": {"type": "date"}}},
+        "claims": {"rows": 3, "columns": {"policy_id": {"type": "int"},
+                                          "filed_at": {"type": "date"}}}},
+        "relationships": ["policies.id -> claims.policy_id"],
+        "rules": [{"rule": FILED["rule"], "roles": {
+            k: v for k, v in FILED["roles"].items() if k != "policy"}}]}
+    path = tmp_path / "misata.yaml"
+    path.write_text(yaml.safe_dump(spec), encoding="utf-8")
+    (binding,) = load_bindings(path)
+    assert binding.roles["policy"] == JoinBinding(keys=[("policy_id", "id")])
+
+
+@pytest.mark.parametrize("text,match", [
+    ("- just a list\n", "mapping with 'rules'"),
+    ("rules: nope\n", "mapping with 'rules'"),
+    ("rules: [{rule: insurance.paid_le_claimed, roles: {claims: c}, bogus: 1}]\n", "bogus"),
+    ("rules: [{rule: nobody.nothing, roles: {}}]\n", "unknown rule"),
+    ("rules: [{rule: insurance.paid_le_claimed, roles: {claims: c}}]\n", "does not bind"),
+    ("rules: [\n", "cannot read"),
+])
+def test_unreadable_bindings_are_rule_errors(tmp_path, text, match):
+    path = tmp_path / "rules.yaml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(RuleError, match=match):
+        load_bindings(path)
+
+
+# --------------------------------------------------------------------------- #
+# Reporting
+# --------------------------------------------------------------------------- #
+
+def test_summary_lists_each_rule_and_its_examples(tmp_path):
+    _claims(tmp_path)
+    lines = check(tmp_path, [BINDING_DICT]).summary().splitlines()
+    assert lines[0] == (f"FAIL  {TITLE}  [insurance.paid_le_claimed@1 on claims]  "
+                        f"violations 1 of 3")
+    assert lines[1] == "      amount_paid=300, amount_claimed=200"
+
+
+def test_summary_warns_on_unexercised_and_fails_them_when_required(tmp_path):
+    pd.DataFrame({"amount_claimed": [1]}).to_csv(tmp_path / "claims.csv", index=False)
+    warn = check(tmp_path, [BINDING_DICT]).summary().splitlines()[0]
+    assert warn == (f"WARN  {TITLE}  [insurance.paid_le_claimed@1 on claims]  "
+                    f"not exercised: column claims.amount_paid not found")
+    strict = check(tmp_path, [BINDING_DICT], require_exercised=True).summary()
+    assert strict.startswith("FAIL  ")
+
+
+def test_to_dict_is_plain_json(tmp_path):
+    data = check(_claims(tmp_path), [BINDING_DICT]).to_dict()
+    assert json.loads(json.dumps(data)) == data
+    assert data["passed"] is False and data["require_exercised"] is False
+    assert data["counts"] == {"passed": 0, "failed": 1, "not_exercised": 0}
+    assert data["rules"][0]["examples"] == [{"amount_paid": 300, "amount_claimed": 200}]
+    assert data["attestation"] is None
+
+
+# --------------------------------------------------------------------------- #
+# The command
+# --------------------------------------------------------------------------- #
+
+def test_cli_check_envelope_and_exit_codes(tmp_path):
+    good = _claims(tmp_path / "good", paid=(1, 2), claimed=(2, 2))
+    bad = _claims(tmp_path / "bad")
+    bindings = _bindings_file(tmp_path / "rules.yaml")
+    runner = CliRunner()
+    assert runner.invoke(main, ["check", str(good), "-r", str(bindings)]).exit_code == 0
+    assert runner.invoke(main, ["check", str(bad), "-r", str(bindings)]).exit_code == 1
+    assert runner.invoke(main, ["check", str(good), "-r", str(tmp_path / "missing.yaml")]).exit_code == 2
+    env = json.loads(runner.invoke(main, ["check", str(bad), "-r", str(bindings), "--json"]).output)
+    jsonschema.validate(env, ENVELOPE)
+    assert env["exit_code"] == 1 and env["data"]["check"]["rules"][0]["violations"] == 1
+    assert env["command"].endswith(" check") and "violations 1 of 3" in env["text"]
+
+
+def test_cli_check_prints_rules_and_writes_nothing(tmp_path):
+    bad = _claims(tmp_path / "bad")
+    before = _listing(bad)
+    result = CliRunner().invoke(main, ["check", str(bad), "--rules",
+                                       str(_bindings_file(tmp_path / "rules.yaml"))])
+    assert "FAIL  " + TITLE in result.output and "amount_paid=300" in result.output
+    assert _listing(bad) == before
+
+
+def test_cli_check_usage_errors_are_enveloped(tmp_path):
+    good = _claims(tmp_path / "good")
+    unknown = tmp_path / "unknown.yaml"
+    unknown.write_text("rules: [{rule: nobody.nothing, roles: {}}]\n", encoding="utf-8")
+    runner = CliRunner()
+    env = json.loads(runner.invoke(main, ["check", str(good), "-r", str(unknown),
+                                          "--json"]).output)
+    jsonschema.validate(env, ENVELOPE)
+    assert (env["exit_code"], env["code"]) == (2, "usage") and "unknown rule" in env["message"]
+    missing_dir = runner.invoke(main, ["check", str(tmp_path / "nope"), "-r", str(unknown)])
+    assert missing_dir.exit_code == 2
+
+
+def test_cli_check_require_exercised_and_attest(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    pd.DataFrame({"amount_claimed": [1]}).to_csv(data / "claims.csv", index=False)
+    bindings = _bindings_file(tmp_path / "rules.yaml")
+    runner = CliRunner()
+    assert runner.invoke(main, ["check", str(data), "-r", str(bindings)]).exit_code == 0
+    assert not (data / "verify.py").exists()
+    strict = runner.invoke(main, ["check", str(data), "-r", str(bindings),
+                                  "--require-exercised", "--attest", "--json"])
+    env = json.loads(strict.output)
+    jsonschema.validate(env, ENVELOPE)
+    assert env["exit_code"] == 1
+    assert env["data"]["check"]["attestation"]["result"] == "FAILED"
+    assert env["data"]["statement"]["predicate"]["requireExercised"] is True
+    assert (data / "verify.py").is_file()
+
+
+def test_cli_attest_require_exercised_fails_an_unexercised_rule(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    pd.DataFrame({"claim_id": [1, 2], "amount_paid": [None, None],
+                  "amount_claimed": [1.0, 2.0]}, dtype="float64").to_parquet(
+        data / "claims.parquet", index=False)
+    schema = tmp_path / "misata.yaml"
+    schema.write_text(yaml.safe_dump({"name": "c", "tables": {"claims": {"rows": 2, "columns": {
+        "claim_id": {"type": "int"}, "amount_paid": {"type": "float"},
+        "amount_claimed": {"type": "float"}}}}, "rules": [BINDING_DICT]}), encoding="utf-8")
+    runner = CliRunner()
+    plain = runner.invoke(main, ["attest", str(data), "-s", str(schema)])
+    assert plain.exit_code == 0, plain.output
+    strict = runner.invoke(main, ["attest", str(data), "-s", str(schema),
+                                  "--require-exercised", "--json"])
+    env = json.loads(strict.output)
+    assert env["exit_code"] == 1
+    assert env["data"]["statement"]["predicate"]["requireExercised"] is True

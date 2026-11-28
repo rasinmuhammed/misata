@@ -37,8 +37,8 @@ exactly one JSON document on stdout:
 ```
 
 `data` holds the command's result (`generate` lists each table's rows and
-files, `attest` the summary and the Statement, `explain` the plan, `lint` the
-findings). `warnings` collects every warning raised during the run. The JSON
+files, `attest` the summary and the Statement, `check` every rule's outcome,
+`explain` the plan, `lint` the findings). `warnings` collects every warning raised during the run. The JSON
 Schema ships in the package at `misata/_schemas/cli-envelope.schema.json`.
 
 The exit code means the same thing with or without `--json`:
@@ -170,7 +170,69 @@ misata attest out --schema misata.yaml --json        # envelope; data.statement 
 
 Writes `attestation.intoto.json`, `attestation.dsse.json` and `verify.py`
 into the folder. Exits 0 when every invariant holds, 1 when one does not,
-and 2 when the folder cannot be attested.
+and 2 when the folder cannot be attested or a rule binding is invalid.
+Bound domain rules that apply to no row are listed as warnings and leave
+the result alone; `--require-exercised` fails them (exit 1) and records
+`requireExercised` in the certificate.
+
+---
+
+## `misata check`
+
+Run domain rules over any data folder, whoever wrote it: CSV, JSON Lines
+or Parquet files (directly or under `tables/`, a `<table>/` folder of
+Parquet parts) or a `data.duckdb` file, read with DuckDB.
+
+```bash
+misata check ./exports --rules rules.yaml
+misata check ./exports -r misata.yaml --require-exercised
+misata check ./exports -r rules.yaml --attest --json   # envelope; data.check, data.statement
+```
+
+`--rules` is a bindings file or a `misata.yaml` that binds rules. A
+bindings file lists each binding under `rules` and names every join as
+explicit column pairs, since a data folder carries no relationships:
+
+```yaml
+rules:
+  - rule: insurance.filed_within_policy
+    roles:
+      claims: claims
+      filed: filed_at
+      policies: policies
+      start: start_date
+      end: end_date
+      policy: {keys: [[policy_id, id]]}
+```
+
+Each rule prints one line, then up to `--examples` (default 5) violating
+rows in a fixed order:
+
+```text
+FAIL  A claim is never paid above the amount claimed  [insurance.paid_le_claimed@1 on claims]  violations 1 of 3
+      claim_id=2, policy_id=1, filed_at="2024-02-01", amount_paid=300, amount_claimed=200
+WARN  A claim is filed within its policy's coverage window  [insurance.filed_within_policy@1 on claims]  not exercised: table policies not found
+2 rule(s) on exports: 0 passed, 1 failed, 1 not exercised
+```
+
+A rule is `WARN` (not exercised) when the folder lacks a bound table or
+column, or nothing in it falls under the rule; `--require-exercised` makes
+it `FAIL`. Nothing is written into the folder unless `--attest` is given,
+which writes the certificate `misata attest` writes, with `verify.py`; its
+`spec` is the bindings file's digest and its `seed` is null.
+
+| Exit | Meaning |
+|---|---|
+| 0 | every rule holds (unexercised rules only warn, without `--require-exercised`) |
+| 1 | a rule fails, an unexercised rule is required, or the certificate fails |
+| 2 | the folder or bindings file is missing or unreadable, a binding names an unknown rule, leaves a join without `keys` or does not fit its rule, or a rule cannot run on the columns found |
+
+With `--json`, `data.check` holds `passed`, `require_exercised`, `counts`
+and `rules` (one outcome per binding: `key`, `rule`, `version`, `title`,
+`status`, `violations`, `exercised`, `reason`, `examples`, `sql`, ...), and
+`data.check.attestation` the certificate's result and files; `--attest`
+also puts the Statement in `data.statement`. The same report is
+`misata.check(folder, rules)` in Python.
 
 ---
 

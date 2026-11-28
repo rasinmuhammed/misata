@@ -99,6 +99,7 @@ __all__ = [
     "Attestation",
     "Invariant",
     "attest",
+    "available_tables",
     "derive_invariants",
     "exercised_invariant",
     "rule_invariant",
@@ -837,6 +838,51 @@ def _rule_entry(con: Any, binding: "RuleBinding", taken: Set[str]
 # The Statement
 # --------------------------------------------------------------------------- #
 
+def _duckdb_tables(database: Path) -> list[str]:
+    """The tables a DuckDB file holds, read without changing it."""
+    import duckdb
+
+    with duckdb.connect(str(database), read_only=True) as con:
+        rows = con.execute("SELECT table_name FROM duckdb_tables()").fetchall()
+    return [str(row[0]) for row in rows]
+
+
+def _folder_tables(folder: Path, *, layout_folder: str | None = None) -> set[str]:
+    """Stems of the table files and Parquet-part folders directly inside ``folder``.
+
+    ``layout_folder`` names a sub-folder that holds tables rather than being
+    one, so it is not listed itself.
+    """
+    if not folder.is_dir():
+        return set()
+    names: set[str] = set()
+    for entry in folder.iterdir():
+        if entry.name.startswith(".") or entry.name == layout_folder:
+            continue
+        if entry.is_file() and entry.suffix in TABLE_SUFFIXES:
+            names.add(entry.stem)
+        elif entry.is_dir() and next(entry.rglob("*.parquet"), None) is not None:
+            names.add(entry.name)
+    return names
+
+
+def available_tables(directory: Path) -> list[str]:
+    """Every table a data folder holds, in the layouts ``attest`` reads, sorted by name.
+
+    A table is ``<table>.parquet``, ``.csv`` or ``.jsonl``, or a ``<table>/``
+    folder of Parquet parts, in ``directory`` or its ``tables/`` folder, or a
+    table inside ``data.duckdb``.
+    """
+    from misata.sinks import DUCKDB_FILE
+
+    directory = Path(directory)
+    names = _folder_tables(directory, layout_folder="tables") | _folder_tables(directory / "tables")
+    database = directory / DUCKDB_FILE
+    if database.is_file():
+        names.update(_duckdb_tables(database))
+    return sorted(names)
+
+
 def _table_sources(directory: Path, tables: List[str]) -> List[Tuple[Path, List[str]]]:
     """Every file holding a schema table, with the tables it holds.
 
@@ -865,10 +911,7 @@ def _table_sources(directory: Path, tables: List[str]) -> List[Tuple[Path, List[
             found.add(name)
     database = directory / DUCKDB_FILE
     if database.is_file() and len(found) < len(tables):
-        import duckdb
-
-        with duckdb.connect(str(database), read_only=True) as con:
-            held = {row[0] for row in con.execute("SELECT table_name FROM duckdb_tables()").fetchall()}
+        held = set(_duckdb_tables(database))
         inside = [name for name in tables if name not in found and name in held]
         if inside:
             sources.append((database, inside))
