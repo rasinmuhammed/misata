@@ -1,0 +1,180 @@
+pack: physical
+description: >-
+  Physical bounds on sensor and process readings: quantities that cannot be
+  negative, temperatures above absolute zero, machines that draw power while
+  they run, and zeros written without a sign.
+rules:
+  - id: physical.non_negative
+    version: 1
+    title: A non-negative quantity is never below zero
+    statement: >-
+      Every recorded value of a quantity that cannot be negative (a wear
+      depth, an energy, a mass, a count) is zero or greater. Missing values
+      are not checked.
+    roles:
+      table: {kind: table, hints: [".*"]}
+      quantity:
+        kind: column
+        table: table
+        type: numeric
+        hints: ["wear|energy|mass|weight|volume|count|quantity|qty|distance|duration|length|depth"]
+    applies_when: "{quantity} IS NOT NULL"
+    violations: SELECT COUNT(*) FROM {table} WHERE {applies_when} AND {quantity} < 0
+    examples: SELECT * FROM {table} WHERE {applies_when} AND {quantity} < 0
+    enforce:
+      - sensor_bound: {table: "{table}", column: "{quantity}", floor: 0}
+    fixtures:
+      positive:
+        roles: {table: readings, quantity: wear_mm}
+        tables:
+          readings:
+            - {unit: 1, wear_mm: 0.0}
+            - {unit: 1, wear_mm: 0.42}
+            - {unit: 2, wear_mm: null}
+            - {unit: 2, wear_mm: 3.5}
+        violations: 0
+      negative:
+        # -0.0 is zero, not a negative quantity; physical.no_negative_zero covers its sign.
+        roles: {table: readings, quantity: wear_mm}
+        tables:
+          readings:
+            - {unit: 1, wear_mm: -0.13}
+            - {unit: 1, wear_mm: 0.2}
+            - {unit: 2, wear_mm: -4.0}
+            - {unit: 2, wear_mm: -0.0}
+            - {unit: 3, wear_mm: null}
+        violations: 2
+
+  - id: physical.kelvin_positive
+    version: 1
+    title: An absolute temperature is above absolute zero
+    statement: >-
+      Every temperature recorded in kelvin is strictly greater than zero:
+      0 K is absolute zero, which the third law of thermodynamics makes
+      unattainable, and no temperature lies below it. Missing values are not
+      checked.
+    roles:
+      table: {kind: table, hints: [".*"]}
+      temperature:
+        kind: column
+        table: table
+        type: numeric
+        hints: ["kelvin|_k$"]
+    applies_when: "{temperature} IS NOT NULL"
+    violations: SELECT COUNT(*) FROM {table} WHERE {applies_when} AND {temperature} <= 0
+    examples: SELECT * FROM {table} WHERE {applies_when} AND {temperature} <= 0
+    enforce:
+      - sensor_bound: {table: "{table}", column: "{temperature}", floor: 0.001}
+    fixtures:
+      positive:
+        roles: {table: readings, temperature: process_temp_k}
+        tables:
+          readings:
+            - {machine: 1, process_temp_k: 308.6}
+            - {machine: 2, process_temp_k: 4.2}
+            - {machine: 3, process_temp_k: null}
+        violations: 0
+      negative:
+        roles: {table: readings, temperature: process_temp_k}
+        tables:
+          readings:
+            - {machine: 1, process_temp_k: 298.15}
+            - {machine: 2, process_temp_k: 0.0}
+            - {machine: 3, process_temp_k: 0.01}
+        violations: 1
+
+  - id: physical.running_draws_power
+    version: 1
+    title: A running machine draws current and turns
+    statement: >-
+      Every row whose state is one of the running values records both a
+      current and a speed, and neither is zero: a machine that is running
+      draws power and moves. Rows in any other state are not checked.
+    roles:
+      table: {kind: table, hints: [".*"]}
+      state:
+        kind: column
+        table: table
+        type: string
+        hints: ["state|status|mode"]
+      current:
+        kind: column
+        table: table
+        type: numeric
+        hints: ["current|amps?|amperage"]
+      speed:
+        kind: column
+        table: table
+        type: numeric
+        hints: ["speed|rpm|velocity|rotation"]
+    params:
+      running_values:
+        kind: string_list
+        default: [running]
+        description: The state values that mean the machine is running.
+    applies_when: "{state} IN ({$running_values})"
+    violations: >-
+      SELECT COUNT(*) FROM {table} WHERE {applies_when}
+      AND ({current} IS NULL OR {current} = 0 OR {speed} IS NULL OR {speed} = 0)
+    examples: >-
+      SELECT * FROM {table} WHERE {applies_when}
+      AND ({current} IS NULL OR {current} = 0 OR {speed} IS NULL OR {speed} = 0)
+    fixtures:
+      positive:
+        roles: {table: telemetry, state: machine_state, current: current_a, speed: spindle_rpm}
+        params: {running_values: [running, under_load]}
+        tables:
+          telemetry:
+            - {machine_state: running, current_a: 5.2, spindle_rpm: 1480}
+            - {machine_state: under_load, current_a: 7.9, spindle_rpm: 1210}
+            - {machine_state: idle, current_a: 0.0, spindle_rpm: 0}
+            - {machine_state: fault, current_a: null, spindle_rpm: null}
+        violations: 0
+      negative:
+        roles: {table: telemetry, state: machine_state, current: current_a, speed: spindle_rpm}
+        tables:
+          telemetry:
+            - {machine_state: running, current_a: 5.2, spindle_rpm: 1480}
+            - {machine_state: running, current_a: 0.0, spindle_rpm: 1475}
+            - {machine_state: running, current_a: 4.8, spindle_rpm: null}
+            - {machine_state: stopped, current_a: 0.0, spindle_rpm: 0}
+        violations: 2
+
+  - id: physical.no_negative_zero
+    version: 1
+    title: A zero is written without a sign
+    statement: >-
+      No numeric value is stored as negative zero (-0.0). It equals zero, so
+      no comparison sees it, but it prints and exports as "-0.0" and splits
+      any grouping of the column by its text.
+    roles:
+      table: {kind: table, hints: [".*"]}
+      value:
+        kind: column
+        table: table
+        type: numeric
+        hints: [".*"]
+    applies_when: "{value} IS NOT NULL"
+    violations: >-
+      SELECT COUNT(*) FROM {table} WHERE {applies_when}
+      AND {value} = 0 AND CAST({value} AS VARCHAR) LIKE '-%'
+    examples: >-
+      SELECT * FROM {table} WHERE {applies_when}
+      AND {value} = 0 AND CAST({value} AS VARCHAR) LIKE '-%'
+    fixtures:
+      positive:
+        roles: {table: readings, value: delta_c}
+        tables:
+          readings:
+            - {sensor: 1, delta_c: 0.0}
+            - {sensor: 2, delta_c: -1.25}
+            - {sensor: 3, delta_c: 2.5}
+        violations: 0
+      negative:
+        roles: {table: readings, value: delta_c}
+        tables:
+          readings:
+            - {sensor: 1, delta_c: -0.0}
+            - {sensor: 2, delta_c: 0.0}
+            - {sensor: 3, delta_c: -0.5}
+        violations: 1

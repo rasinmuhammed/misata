@@ -10,7 +10,7 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 import click
 import numpy as np
@@ -2936,6 +2936,79 @@ def capsule_install(name: str) -> None:
         fail(f"Unknown capsule {name!r}. Available: {', '.join(registry_names())}", EXIT_USAGE)
     console.print(f"[green]✓[/green] Installed to [cyan]{dest}[/cyan]")
     console.print(f"Use it with: [bold]misata generate --story ... --capsule {dest}[/bold]")
+
+
+@main.group("rules")
+def rules_group() -> None:
+    """Work with domain rule packs.
+
+    A rule pack is a YAML file of named, versioned domain rules, each with
+    the SQL that checks it and two fixtures that prove the SQL.
+
+    Example:
+
+        misata rules validate                   # every shipped pack
+        misata rules validate my_rules.yaml physical
+    """
+
+
+def _rule_pack_source(target: str) -> Tuple[str, Any]:
+    """The pack ``target`` names, as ``(name, RulePack or the reason it does not load)``.
+
+    A path to a file is read as a pack; any other argument names a shipped
+    pack. Input that is not a YAML mapping, or names nothing, stops the
+    command as unreadable.
+    """
+    from misata.rules import RuleError, builtin_packs, load_pack
+
+    path = Path(target)
+    if not path.is_file():
+        shipped = builtin_packs()
+        if target not in shipped:
+            fail(f"{target}: no such file and no shipped pack of that name; shipped packs: "
+                 f"{', '.join(shipped) or 'none'}", EXIT_USAGE)
+        return target, shipped[target]
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        fail(f"{path}: cannot read rule pack: {exc}", EXIT_USAGE)
+    if not isinstance(raw, dict):
+        fail(f"{path}: a rule pack is a mapping with 'pack', 'description' and 'rules'",
+             EXIT_USAGE)
+    name = raw["pack"] if isinstance(raw.get("pack"), str) else path.stem
+    try:
+        return name, load_pack(path)
+    except RuleError as exc:
+        return name, str(exc)
+
+
+@rules_group.command("validate")
+@click.argument("packs", nargs=-1)
+def rules_validate(packs: Tuple[str, ...]) -> None:
+    """Prove every rule in each PACK on its fixtures and dry-run its SQL.
+
+    PACK is a rule-pack file or the name of a shipped pack; with none, every
+    shipped pack is validated. Exits 1 when any pack has a problem.
+    """
+    from misata.rules import builtin_packs
+    from misata.rules.evaluate import validate_pack
+
+    sources = [_rule_pack_source(target) for target in packs] or list(builtin_packs().items())
+    report = []
+    for name, pack in sources:
+        problems = [pack] if isinstance(pack, str) else validate_pack(pack)
+        rules = 0 if isinstance(pack, str) else len(pack.rules)
+        report.append({"pack": name, "rules": rules, "problems": problems})
+        if problems:
+            console.print(f"[red]✗[/red] [bold]{name}[/bold]: {len(problems)} problem(s)")
+            for problem in problems:
+                console.print(f"    {problem}", markup=False, highlight=False)
+        else:
+            console.print(f"[green]✓[/green] [bold]{name}[/bold]: {rules} rule(s) valid")
+    emit(packs=report)
+    failing = sum(1 for entry in report if entry["problems"])
+    if failing:
+        fail(f"{failing} of {len(report)} rule pack(s) have problems")
 
 
 @main.command("evalpack")
