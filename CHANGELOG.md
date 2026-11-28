@@ -105,6 +105,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   None of the shipped specs changes: the golden cases, the Gauntlet, Warren,
   Ledger and Borough suites and every YAML spec under `examples/` fingerprint
   the same as before (`python tools/output_diff.py --base <ref>` lists them).
+  The Python scripts under `examples/` are programs rather than specs and are
+  not fingerprinted, so a change in their output is not listed here.
 - A flat rate in a sentence on a boolean column ("12% churn", "a 2% fraud
   rate") is an exact count: it declares `exact_incidence` (`mode: exact`) on
   the column, so the table holds `round_half_up(rows * rate)` true rows (ties
