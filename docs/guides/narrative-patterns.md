@@ -13,10 +13,10 @@ Describe a growth trajectory in plain English and Misata builds an exact per-mon
 import misata
 
 # These all produce precisely shaped data:
-tables = misata.generate("SaaS company: MRR from $50k in Jan to $200k in Dec, Q3 slump")
+tables = misata.generate("SaaS company: MRR from $50k in Jan to $100k in Dec, Q3 slump")
 tables = misata.generate("Ecommerce orders: Black Friday spike, Christmas peak, Q1 slump")
 tables = misata.generate("SaaS startup: MRR 10x growth over the year")
-tables = misata.generate("Fintech payments: strong Q4, flat Q2, dip in March")
+tables = misata.generate("Fintech transactions: strong Q4, flat Q2, dip in March")
 ```
 
 ---
@@ -174,17 +174,20 @@ misata.generate("SaaS revenue halved after the pivot")
 
 | Phrase | Factor |
 |:--|:--|
-| `halved` | 0.5× |
-| `doubled` / `2x increase` | 2× |
-| `tripled` / `3x growth` | 3× |
-| `quadrupled` / `4x jump` | 4× |
+| `halved` / `halves` | 0.5× |
+| `doubled` / `doubles` / `twice` / `2x increase` | 2× |
+| `tripled` / `triples` / `3x growth` | 3× |
+| `quadrupled` / `quadruples` / `4x jump` | 4× |
 | `5x` | 5× |
 | `10x growth` | 10× |
-| `grew 200%` | 3× (1 + 2.0) |
+| `grew 200%` / `rose by 200%` | 3× (1 + 2.0) |
 | `grew 300%` | 4× (1 + 3.0) |
 
 !!! note "Percentage vs. multiplier"
-    `"grew 200%"` means the value is **3×** the starting point (started at 1, added 2, ended at 3). This matches the business meaning of "200% growth."
+    `"grew 200%"` means the value is **3×** the starting point (started at 1, added 2, ended at 3). This matches the business meaning of "200% growth." A growth percentage of 100% or less ("MRR grows 50%") could be per period or overall, so it is reported as not honoured rather than guessed; write `"grows 1.5x"` for an overall factor.
+
+!!! note "Comparisons are not multipliers"
+    A multiplier word that compares two things ("Q4 revenue is double Q3", "twice as fast") relates two periods, not the curve's start and end. It is reported as not honoured; state each period's value instead (`"$100k in Q3, $200k in Q4"`). A multiplier word before a frequency is not growth either: "twice a week" is how often something happens, and "doubling every quarter" compounds per period; both are reported as not honoured.
 
 ---
 
@@ -292,8 +295,7 @@ Curve: subscriptions.mrr
 
 ```python
 tables = misata.generate(
-    "SaaS startup with 2k users: MRR $5k in January, 10x growth over the year, "
-    "strong Q4 push, slow Q1 next year",
+    "SaaS startup with 2k users: MRR $5k in January, 10x growth over the year",
     rows=2000, seed=42
 )
 ```
@@ -304,7 +306,7 @@ tables = misata.generate(
 tables = misata.generate(
     "Ecommerce store with 10k customers: "
     "revenue from $200k in Jan to $350k in Sep, "
-    "Black Friday spike, Christmas peak, Q1 slump after holidays",
+    "Black Friday spike, Christmas peak",
     rows=10_000, seed=42
 )
 ```
@@ -314,7 +316,7 @@ tables = misata.generate(
 ```python
 tables = misata.generate(
     "Fintech with 5k customers: transaction volume strong Q4, "
-    "flat Q2, tax season bump in April, Q1 slow start",
+    "tax season bump in April, Q1 slow start",
     rows=5000, seed=42
 )
 ```
@@ -323,20 +325,9 @@ tables = misata.generate(
 
 ```python
 tables = misata.generate(
-    "B2B SaaS platform with 1k enterprise customers: "
+    "B2B SaaS platform with 1k customers: "
     "ARR $500k in Jan, doubled by December, summer slump",
     rows=1000, seed=42
-)
-```
-
-### Streaming service with content drops
-
-```python
-tables = misata.generate(
-    "Netflix-like streaming with 20k subscribers: "
-    "watch hours spike in Q4 holiday season, summer slump, "
-    "watch volume from $1M in Jan to $2.5M in Dec",
-    rows=20_000, seed=42
 )
 ```
 

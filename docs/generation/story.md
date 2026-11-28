@@ -18,6 +18,8 @@ tables = misata.generate(
 # Returns: {"customers": DataFrame, "accounts": DataFrame, "transactions": DataFrame}
 ```
 
+The result also carries `tables.report`, which lists what each phrase of the sentence did and what was assumed; see [Reading a sentence](interpretation.md).
+
 ---
 
 ## What the parser extracts
@@ -106,10 +108,10 @@ Name the domain explicitly and it always wins:
 
 ```python
 # Ambiguous
-misata.generate("A platform with subscription payments and crypto wallets")
+misata.generate("A platform with subscription transactions and crypto wallets")
 
 # Unambiguous: fintech wins because the word "fintech" scores +5
-misata.generate("A fintech platform with subscription payments and crypto wallets")
+misata.generate("A fintech platform with subscription transactions and crypto wallets")
 ```
 
 ---
@@ -175,7 +177,7 @@ misata.generate("SaaS mrr: $100k in Q1, $150k in Q2, $200k in Q3, $250k in Q4")
 
 ```python
 misata.generate("Ecommerce orders: Black Friday spike, Christmas peak")
-misata.generate("EdTech enrollments: back to school surge")
+misata.generate("Ecommerce orders: back to school surge")
 misata.generate("SaaS signups: New Year spike, summer slump")
 ```
 

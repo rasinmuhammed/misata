@@ -66,6 +66,32 @@ across every MINOR and PATCH release of the same MAJOR:
   defaults improve. Declare it to make it a guarantee.
 - **Warnings and messages.** Wording is not API.
 
+## Sentences
+
+A sentence given to `misata.generate()` is read by a rule parser, and what it
+recognises is a guarantee:
+
+- **Recognised counts, rates and attributes hold exactly.** "500 users" gives
+  500 rows, "12% churn" gives `round_half_up(500 x 0.12)` churned users (ties
+  round up), and "monthly subscriptions" makes every subscription monthly.
+  Each is measured against the generated rows, not assumed.
+- **The report lists everything else.** `result.report` names each claim the
+  sentence made as `honored`, `interpreted` (a qualitative phrase, with how it
+  was read) or `not_honored` (with the reason), and every choice the template
+  made because the sentence did not say. A claim that is not honoured also
+  emits a `MisataInterpretationWarning`.
+- **`strict` defaults to `False` until 1.0**, so a not-honoured claim warns and
+  the data is still returned. From 1.0 it defaults to `True`: a sentence that
+  is not honoured exactly raises `MisataInterpretationError`. Pass `strict`
+  explicitly if your code must behave the same on both sides of 1.0.
+
+What the parser recognises may grow, and the defaults the report lists may
+improve: a phrase reported as not honoured may become honoured in a later
+release. `SentenceResult`, `Interpretation`, `MisataInterpretationWarning` and
+`MisataInterpretationError` are imported from `misata.interpretation` and
+`misata.exceptions`, not from the top-level `misata` namespace; which names are
+public at 1.0 is the checklist item below.
+
 ## Deprecation
 
 A public name, CLI flag or schema key that is going away first emits a
@@ -79,6 +105,7 @@ under **Deprecated**.
 - [x] Three-part versions (0.9.7) and batched releases.
 - [x] Changelog notes carry **Output changes** and **Breaking** sections.
 - [x] Duplicate exports removed from `misata.__all__`.
+- [ ] Flip `misata.generate(strict=...)` to `True` and update the examples that rely on the warning.
 - [ ] Decide which of the ~160 names in `misata.__all__` are public at 1.0;
       deprecate the rest with a warning first.
 - [ ] Re-check the `Development Status` classifier against this policy at 1.0.

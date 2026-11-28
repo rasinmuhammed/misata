@@ -306,6 +306,10 @@ class FactEngine:
         """Remove internal helper columns before yielding results."""
         return df.drop(columns=[PERIOD_INDEX_COLUMN], errors="ignore")
 
+    def period_buckets(self, curve: Any, columns: List[Any]) -> List[PeriodBucket]:
+        """The time windows ``curve`` generates rows into, one per period, in order."""
+        return self._resolve_curve(curve, columns).buckets
+
     def _resolve_curve(self, curve: Any, columns: List[Any]) -> ResolvedCurve:
         points = getattr(curve, "curve_points", []) or []
         time_column = getattr(curve, "time_column", "date")

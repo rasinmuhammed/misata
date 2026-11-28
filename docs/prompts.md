@@ -247,12 +247,11 @@ Nouns with counts, in one clause:
 misata.generate("A SaaS company with 800 customers and 1200 subscriptions", seed=11)
 ```
 
-Put a rate in its own sentence rather than in a relative clause:
+Put a rate directly before the word it counts, as in `1.5% fraud rate`:
 
 ```python
 misata.generate(
-    "A payments processor with 500 merchants and 20000 transactions. "
-    "The dispute rate is 1.5%.",
+    "A fintech with 500 customers and 20000 transactions and a 1.5% fraud rate",
     seed=11,
 )
 ```
@@ -265,8 +264,8 @@ It handles what it knows well and returns nothing for the rest.
 - **An entity you named may produce no table.** `"800 customers, 1200
   subscriptions and 5000 invoices"` builds customers and subscriptions only. The
   SaaS template has no invoices table, so the count is dropped. It is *not*
-  silent: the parser raises `ConformanceWarning: This parser could not turn '5000
-  invoices' into a declaration`, so do not run it with warnings suppressed.
+  silent: the parser raises `MisataInterpretationWarning: The sentence claim '5000
+  invoices' was not honoured`, so do not run it with warnings suppressed.
 - **A count is sized for you when you did not state one.** If your sentence
   declares a revenue curve but no count for the table that carries it, the
   template's assumed average transaction value sizes that table, which is

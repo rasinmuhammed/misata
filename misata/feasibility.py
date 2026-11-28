@@ -52,15 +52,14 @@ class InfeasibleSchema(SchemaValidationError):
     not only the first, because fixing them one run at a time is miserable.
     """
 
-    def __init__(self, conflicts: List[Conflict]):
+    def __init__(self, conflicts: List[Conflict], *, headline: str | None = None):
+        """``headline`` replaces the opening line, which by default counts the clashing declarations."""
         self.conflicts = conflicts
         n = len(conflicts)
         body = "\n".join(f"  {i}. {c}" for i, c in enumerate(conflicts, 1))
-        message = (
-            f"{n} declaration{'s' if n != 1 else ''} cannot be satisfied "
-            f"together:\n{body}"
-        )
-        super().__init__(message)
+        if headline is None:
+            headline = f"{n} declaration{'s' if n != 1 else ''} cannot be satisfied together"
+        super().__init__(f"{headline}:\n{body}")
 
     def __str__(self) -> str:   # the base class prefixes with [field]; not wanted here
         return self.message

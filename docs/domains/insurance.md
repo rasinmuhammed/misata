@@ -71,17 +71,6 @@ print(tables["payments"]["method"].value_counts(normalize=True))
 - **Billing system QA**: test payment processing, reminder workflows, and lapse detection against payments with varied methods and statuses
 - **Regulatory compliance testing**: validate data masking and anonymization pipelines against realistic PII-containing insurance records
 
-## Advanced: catastrophe event claims
-
-```python
-tables = misata.generate(
-    "Home insurance portfolio with a hurricane claims surge in Q3: "
-    "claim rate spikes to 25% in August-September, average claim amount doubles",
-    rows=3000,
-    seed=42,
-)
-```
-
 ## Advanced: locale-aware generation
 
 ```python
@@ -89,14 +78,14 @@ tables = misata.generate(
 tables = misata.generate("US personal lines insurance with auto and home policies", rows=2000)
 
 # UK insurance: GBP premiums, UK cities, British names
-tables = misata.generate("UK motor and home insurance company with 1k customers", rows=1000)
+tables = misata.generate("UK insurance company with 1k customers and auto and home policies", rows=1000)
 ```
 
 ## Advanced: quality-guaranteed generation
 
 ```python
 tables = misata.generate(
-    "Insurance company with 2k policyholders",
+    "Insurance company with 2k customers",
     min_quality_score=85,
     smart_correlations=True,  # auto-adds credit_score↔premium, coverage↔premium
     rows=2000,

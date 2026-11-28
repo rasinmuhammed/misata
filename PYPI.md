@@ -250,7 +250,7 @@ each with its tables, keys and calibrated distributions.
 
 | You have | Call | Notes |
 |---|---|---|
-| A sentence | `misata.generate("A SaaS company with 1,000 customers", seed=42)` | fastest start; print the tables or `misata explain` to see what it built |
+| A sentence | `misata.generate("A SaaS company with 1,000 customers", seed=42)` | fastest start; `print(result)` shows what each phrase did and what was assumed, and `strict=True` raises if any phrase is not honoured |
 | YAML or a dict | `misata.generate_from_schema(schema)` | every declaration holds, or it refuses |
 | SQL DDL | `misata.from_ddl(ddl)` or `misata generate -c schema.sql` | NOT NULL, UNIQUE, composite keys, CHECK ranges and enums, self-references |
 | A live database | `misata seed postgresql://...` | introspects, inserts in one transaction, never truncates unless you pass `--truncate` |

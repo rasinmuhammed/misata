@@ -72,17 +72,6 @@ print(f"On-time rate: {on_time/total:.1%}")
 - **Driver scoring algorithm testing**: generate driver histories with varied ratings and delivery completion rates
 - **Logistics ERP integration testing**: seed test databases with full driver-vehicle-route-shipment hierarchies for API validation
 
-## Advanced: delay scenario modeling
-
-```python
-tables = misata.generate(
-    "Logistics company with 500 drivers: delivery delays in December due to holiday volume surge, "
-    "on-time rate drops to 70% in December, back to 90% in January",
-    rows=2000,
-    seed=42,
-)
-```
-
 ## Advanced: locale-aware generation
 
 ```python

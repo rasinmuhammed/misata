@@ -35,7 +35,7 @@ import misata
 
 tables = misata.generate(
     "An ecommerce store with 10k orders: revenue from $10k in January "
-    "to $120k in December, with a Black Friday spike and an August dip"
+    "to $120k in December, with a Black Friday spike and a dip in August"
 )
 ```
 

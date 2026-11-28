@@ -110,20 +110,19 @@ Describe a growth trajectory in plain English, Misata builds exact per-month tar
 tables = misata.generate(
     "Ecommerce store with 10k customers: "
     "revenue from $200k in Jan to $350k in Sep, "
-    "Black Friday spike, Christmas peak, Q1 slump after holidays",
+    "Black Friday spike, Christmas peak",
     rows=10_000, seed=42
 )
 
 # SaaS hockey-stick
 tables = misata.generate(
-    "SaaS startup with 2k users: MRR $5k in January, 10x growth over the year, "
-    "strong Q4 push",
+    "SaaS startup with 2k users: MRR $5k in January, 10x growth over the year",
     rows=2000, seed=42
 )
 
 # B2B with summer slump
 tables = misata.generate(
-    "B2B SaaS platform with 1k enterprise customers: "
+    "B2B SaaS platform with 1k customers: "
     "ARR $500k in Jan, doubled by December, summer slump",
     rows=1000, seed=42
 )
@@ -136,7 +135,7 @@ All three pattern types compose freely:
 | Monthly anchor | `"MRR $50k in January"` | Pins exact value for that month |
 | Quarter modifier | `"Q4 spike"` | Boosts Oct/Nov/Dec by 1.3× |
 | Named event | `"Black Friday spike"` | November +1.55× |
-| Multiplier | `"doubled by December"` | End value = 2× start |
+| Multiplier | `"doubled by December"`, `"triples over the year"` | End value = 2× (3×) start |
 | From–to | `"from $50k to $200k"` | Linear interpolation across the year |
 
 [Full narrative patterns reference →](guides/narrative-patterns.md)

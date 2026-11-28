@@ -31,11 +31,11 @@ Misata detects your domain from the story and applies a pre-built schema with re
 import misata
 
 # Basic
-tables = misata.generate("A SaaS company with 5k users and 20% monthly churn")
+tables = misata.generate("A SaaS company with 5k users and 20% churn")
 
 # With narrative curve
 tables = misata.generate(
-    "SaaS startup: MRR from $50k in Jan to $200k in Dec, Q3 slump, doubled by year end",
+    "SaaS startup: MRR $50k in Jan, Q3 slump, doubled by year end",
     rows=5000, seed=42
 )
 print(tables["subscriptions"][["mrr", "start_date"]].head())
@@ -85,7 +85,7 @@ tables = misata.generate(
 
 ```python
 tables = misata.generate(
-    "Brazilian fintech with 2k customers, R$ payments, CPF verification, 3% fraud rate",
+    "Brazilian fintech with 2k customers, R$ transactions, CPF verification, 3% fraud rate",
     rows=2000, seed=42
 )
 print(tables["customers"][["name", "credit_score", "country"]].head())
@@ -201,7 +201,7 @@ print(tables["employees"][["role", "salary", "tenure_years"]].describe())
 **Distributions:** Follower counts follow a Pareto (power-law), a small fraction of accounts captures most reach. Engagement rates beta-distributed (~1–5%). Captions are realistic social media text with hashtags and emoji, not lorem ipsum.
 
 ```python
-tables = misata.generate("A social media app with 10k creators, posts, and viral content")
+tables = misata.generate("A social media app with 10k users, posts, and viral content")
 ```
 
 ---
@@ -241,7 +241,7 @@ print(tables["properties"][["price", "bedrooms", "status"]].describe())
 | `timesheets` | `timesheet_id`, `researcher_id`, `project_id`, `week_start`, `hours_logged`, `task_type` |
 
 ```python
-tables = misata.generate("A pharma research company with 200 researchers and clinical trials")
+tables = misata.generate("A pharma research company with 200 employees and clinical trials")
 ```
 
 ---
@@ -284,11 +284,11 @@ tables = misata.generate(
 | `enrollments` | `enrollment_id`, `student_id`, `course_id`, `enrolled_at`, `completion_pct`, `completed_at`, `certificate_issued` |
 | `quiz_attempts` | `attempt_id`, `enrollment_id`, `quiz_name`, `score`, `passed`, `attempted_at` |
 
-**Narrative support:** Enrollment curves support `back to school` surge (August) and `New Year` spike (January).
+**Narrative support:** none yet. The EdTech template declares no outcome curve, so a seasonal phrase such as `back to school surge` is reported as not honoured, with the reason that a trend needs an outcome curve.
 
 ```python
 tables = misata.generate(
-    "An edtech platform with 5k students, 200 courses: back to school surge, New Year spike"
+    "An edtech platform with 5k students and 200 courses"
 )
 ```
 
@@ -354,7 +354,7 @@ print(tables["deals"][["stage", "value", "probability"]].groupby("stage").mean()
 
 ```python
 tables = misata.generate(
-    "A crypto exchange with wallets, blockchain transactions, and token prices",
+    "A crypto trading platform with wallets, blockchain transactions, and token prices",
     rows=2000, seed=42
 )
 print(tables["wallets"][["chain", "balance_usd"]].groupby("chain").describe())
@@ -469,12 +469,11 @@ Every domain supports outcome curves on its primary metric column:
 | Marketplace | `amount` | `orders` |
 | Logistics | `cost` | `shipments` |
 | Real estate | `sale_price` | `transactions` |
-| EdTech | revenue signals | `enrollments` |
 
 ```python
 # SaaS with a full growth narrative
 tables = misata.generate(
-    "SaaS company with 5k users: MRR from $50k in Jan, strong Q4, doubled by December",
+    "SaaS company with 5k users: MRR from $50k in Jan, doubled by December",
     rows=5000, seed=42
 )
 ```

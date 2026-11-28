@@ -71,15 +71,12 @@ Circular dependencies are detected before generation starts and raise a clear er
 
 ```python
 tables = misata.generate(
-    "A large retail company with 50000 customers, 5000 products, and 1 million orders.",
+    "A large retail company with 50000 customers, 5000 products, and 1M orders.",
     seed=42,
 )
-# Generates in ~2 seconds
-# regions:   10 rows
-# categories: 20 rows
-# customers: 50,000 rows
-# products:   5,000 rows
-# orders:  1,000,000 rows
+# customers:    50,000 rows
+# products:      5,000 rows
+# orders:    1,000,000 rows
 # All FK edges intact
 ```
 

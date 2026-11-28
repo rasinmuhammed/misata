@@ -74,6 +74,7 @@ nav:
     - Ways to Describe Data:
       - generation/index.md
       - Plain English: generation/story.md
+      - Reading a Sentence: generation/interpretation.md
       - From a Database: generation/database.md
       - Python Dict: generation/dict.md
       - LLM-Assisted: generation/llm.md

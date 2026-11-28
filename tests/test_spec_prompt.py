@@ -372,7 +372,9 @@ def test_refined_coupling_holds_in_generated_data():
 def test_story_parser_short_circuits():
     from misata.story_parser import StoryParser
 
-    with pytest.warns(UserWarning, match="Structured spec parsed deterministically"):
+    from misata.exceptions import MisataInterpretationWarning
+
+    with pytest.warns(MisataInterpretationWarning, match="sentiment must match rating"):
         schema = StoryParser().parse(FRIEND_PROMPT)
     assert {t.name for t in schema.tables} == set(EXPECTED_ROWS)
 

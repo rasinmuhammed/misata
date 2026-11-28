@@ -97,9 +97,13 @@ class SpecReport:
             )
         return line
 
-    def emit(self) -> None:
-        """Report the parse: a warning when a rule was left out, a log line otherwise."""
-        if self.untranslated:
+    def emit(self, warn_untranslated: bool = True) -> None:
+        """Report the parse: a warning when a rule was left out, a log line otherwise.
+
+        A caller that reports each untranslated rule itself passes
+        ``warn_untranslated=False`` and the summary is only logged.
+        """
+        if self.untranslated and warn_untranslated:
             from misata.exceptions import ConformanceWarning, warn
 
             warn(self.summary(), ConformanceWarning)
@@ -113,6 +117,22 @@ class _TableSpec:
     rows: int
     columns: List[str] = field(default_factory=list)
     body: str = ""
+
+
+def stated_row_counts(text: str) -> List[Tuple[str, int, Tuple[int, int]]]:
+    """Each table block's stated row count with the span of the words stating it.
+
+    Only blocks that state a count are listed; a block without one takes the
+    default row count, which the spec did not ask for.
+    """
+    matches = list(_TABLE_HEADER_RE.finditer(text))
+    counts: List[Tuple[str, int, Tuple[int, int]]] = []
+    for i, m in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        rows_m = _ROWS_RE.search(text, m.end(), end)
+        if rows_m:
+            counts.append((m.group(1), int(rows_m.group(1).replace(",", "")), rows_m.span()))
+    return counts
 
 
 def _split_tables(text: str, default_rows: int) -> List[_TableSpec]:
@@ -280,7 +300,8 @@ _CURVE_HEAD_RE = re.compile(
     r"(?im)^\s*(?:revenue\s+)?curve\s+on\s+([a-z_]\w*)\.([a-z_]\w*)\s+by\s+([a-z_]\w*)\s*:\s*$"
 )
 _CURVE_POINT_RE = re.compile(
-    r"(?i)\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+"
+    r"(?i)\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\s+"
     r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\b"
 )
 

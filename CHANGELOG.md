@@ -5,6 +5,245 @@ All notable changes to Misata will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and versions follow [STABILITY.md](STABILITY.md): batched releases with Output changes and Breaking notes now, [Semantic Versioning](https://semver.org/spec/v2.0.0.html) from 1.0.
 
+## Unreleased
+
+### Added
+
+- `misata.generate()` returns a `SentenceResult`: still a `dict` of table name
+  to DataFrame, with `SentenceResult.report` holding how the sentence was
+  read. `print(result)` shows the report. Every count, rate and attribute
+  claim in it is measured from the generated rows (`actual`); a claim the rows
+  contradict is `not_honored`, with the measurement as its reason. The new
+  types are imported from `misata.interpretation` and `misata.exceptions`,
+  not from the top-level `misata`. `misata.interpretation.measure()` measures
+  any report against a set of tables.
+- The report (`misata.interpretation.Interpretation`) has three parts. Its
+  `claims` are each phrase the sentence made, with its character span, a
+  `kind` (`count`, `rate`, `target`, `attribute`, `qualitative`, `period`,
+  `unrecognized`) and a status: `honored` (measured against the rows),
+  `interpreted` (a qualitative phrase, with the direction checked) or
+  `not_honored` (with the reason). Any figure in the sentence that no
+  extractor consumed is an `unrecognized` claim that was not honoured. Its
+  `defaults` list what the template chose because the sentence did not say:
+  each table's row count unless a stated count was honoured, each categorical,
+  boolean and numeric distribution (as `monthly 35% / annual 65%`,
+  `true 15%`, `lognormal mu=4.6 sigma=0.9, min 0`), each date window
+  (`2022-01-01 to 2024-12-31`), a numeric column's domain prior, and a column
+  rewritten by its derivation (`derived: quantity * products.price`).
+  Identifier, key and structural text columns are not listed. `summary()`
+  renders the report with the words underlined, and `to_dict()` is its JSON
+  form. `StoryParser.interpretation()` returns the same report as parsed.
+- Curve phrases are reported with what they declare: stated month values and
+  multipliers as `target` claims measured against each month's total, and
+  qualitative words ("Q4 spike") as `qualitative` claims with their factor,
+  refused when a later phrase replaced that factor. A trend phrase ("summer
+  slump", "churn spikes", "high churn") is reported as not honoured when no
+  outcome curve was built, and when no reading covers it ("winter slump",
+  "autumn dip"), with the reason. A named event and the trend word completing
+  it are one claim ("Black Friday GMV spike"), a multiplier's claim covers the
+  period it names ("doubled by December"), and a word that names a thing
+  ("surge pricing", "peak hours") is not a trend; "peak season" is.
+- A choice label of a categorical column anywhere in a sentence is an
+  `attribute` claim. Labels outside the words directly before a table's noun
+  are reported as unbound, and a label naming several columns as ambiguous.
+- `misata.generate(..., strict=True)` raises `MisataInterpretationError` when
+  the sentence is not honoured exactly: before generating when the parse
+  already shows an unhonoured claim, after generating when the rows contradict
+  one. The error carries the report as `interpretation`, and `str(error)`
+  points at each unhonoured phrase and gives its reason. `strict` defaults to
+  `False`, and becomes `True` at 1.0 ([STABILITY.md](STABILITY.md)).
+- Each `Claim` carries `params`, an immutable mapping of the declaration it
+  produced in structured form (`exact_rate`; `rate_points` and `true_value`;
+  `labels`; curve `months` with `value` or `factor`; `end_month`,
+  `start_month` and `ratio`). `measure()` reads it, so a label containing a
+  comma is measured correctly, and `to_dict()` includes it as JSON. A claim
+  with no position in the sentence is shown without carets by `located()`.
+- `MisataInterpretationWarning`, emitted once per claim that was not honoured,
+  naming its words and the reason, and suggesting a misata.yaml schema for it.
+- `misata generate --story` prints the interpretation before the write
+  summary and carries it as `data.interpretation` in the `--json` envelope,
+  measured against the rows it wrote. `--strict` refuses instead, exiting 3
+  (`infeasible`) with one `interpretation` conflict per claim and writing
+  nothing, and exits 2 (`usage`) when the source is not a sentence read by the
+  rule parser (`--config`, `--sqlalchemy`, `--db-url` without `--story`,
+  `--use-llm`). Strict mode holds the rows in memory until they are measured,
+  with `--db-url` too: the rows are measured before any is inserted, and a
+  refusal rolls back the seed. The refusal's message counts phrases of the
+  sentence ("1 phrase in the sentence was not honoured"), not declarations.
+- `seed_database(..., review=...)` receives the generated batches before any
+  is inserted; an exception it raises rolls the seed back.
+- `InfeasibleSchema(conflicts, headline=...)` replaces the message's opening
+  line.
+- The MCP `preview_story` tool returns the sentence's `interpretation` as
+  parsed, and `generate_dataset` returns it measured against the generated
+  rows.
+
+### Changed
+
+- `MisataInterpretationWarning` subclasses `MisataWarning`, as
+  `ConformanceWarning` does, and is its sibling: a filter on
+  `ConformanceWarning` does not catch it.
+- Unrecognised sentence claims warn with `MisataInterpretationWarning` instead
+  of `ConformanceWarning`, one warning per claim naming its words and the
+  reason. This covers figures no extractor used, counts and entities with no
+  table, and declaration types a sentence cannot express. A structured spec's
+  untranslated rules, and a stated row count that was not met, each warn the
+  same way instead of the single `ConformanceWarning` summary from
+  `SpecReport.emit()`; `emit()` still warns as before for other callers, and
+  `emit(warn_untranslated=False)` only logs.
+
+### Output changes
+
+- Flat rates are exact over the whole table. A rate curve whose only anchor is
+  `period: all`, and an `exact_incidence` column with `mode: exact`, now yield
+  exactly `round_half_up(rows * rate)` true rows (per group for `rates`),
+  whatever the batch size; ties round up, so 0.5 becomes 1. The total is split
+  over batches, and over months within a batch, by largest remainder, so each
+  part is within one of `rate * part_rows`. Before, each month or batch was
+  rounded on its own and the error accumulated. Affected: any schema declaring
+  either; the true-row count (and which rows are true) can change by a few rows.
+  None of the shipped specs changes: the golden cases, the Gauntlet, Warren,
+  Ledger and Borough suites and every YAML spec under `examples/` fingerprint
+  the same as before (`python tools/output_diff.py --base <ref>` lists them).
+  The Python scripts under `examples/` are programs rather than specs and are
+  not fingerprinted, so a change in their output is not listed here.
+- A flat rate in a sentence on a boolean column ("12% churn", "a 2% fraud
+  rate") is an exact count: it declares `exact_incidence` (`mode: exact`) on
+  the column, so the table holds `round_half_up(rows * rate)` true rows (ties
+  round up), and no flat rate curve. "SaaS startup with 500 users, monthly
+  subscriptions, and 12% churn" now has exactly 60 churned users. A flat rate
+  on a categorical column (`status = "cancelled"`) stays a flat rate curve.
+  A rate stated per period ("20% monthly churn", "churn of 5% a week") and
+  two different values for one rate ("12% churn, and churn of 15%") are
+  refused with a `MisataInterpretationWarning`, and the column keeps its
+  template distribution; before, the first was read as overall churn and the
+  first value of the second won. Affected: sentences that state a rate.
+- A decimal SaaS growth or churn rate in a sentence is read whole: "2.5%
+  growth" declares 2.5% growth (`MRR_Growth` multiplies by 1.025) and "2.5%
+  churn" declares a churn rate of 0.025, where both were read as 5%.
+  Affected: sentences with a decimal percentage before "growth" or "churn" on
+  the SaaS template; whole-number percentages are unchanged.
+- A SaaS sentence's subscriptions are `cancelled` exactly when their user
+  churned: `subscriptions.status` no longer draws "cancelled" on its own (the
+  rest is active 83% / paused 10% / trialing 7%), and the churn cascade runs
+  whether or not a churn rate was stated. A SaaS "cancellation rate" is now
+  the churn rate: "15% cancellation rate" declares `users.churned` exact at 15%
+  (cancelled subscriptions follow their user) instead of a rate curve on
+  `subscriptions.status`, which cancelled other users' subscriptions as well;
+  stated together with a different churn rate it is reported as not honoured.
+  Affected: SaaS-template sentences (status values, the cancelled share and
+  the churn count under a cancellation rate change); the golden case
+  `story_saas_seed3` changed and its fingerprints are updated in the same commit.
+- Choice labels written before a table's noun bind: "monthly subscriptions"
+  makes every `subscriptions.billing_cycle` monthly, and "auto and home
+  policies" restricts `policy_type` to those two, keeping their template
+  weights renormalised. The window is up to four words directly before the
+  noun: labels, other modifiers ("monthly paid subscriptions") and "and",
+  "or" or commas joining labels; a preposition, determiner, verb, figure or
+  another table noun ends it. A label after its own count ("300 monthly and
+  200 annual subscriptions") is refused rather than bound. Before, the label
+  was ignored and the template split applied (382 of 600 subscriptions were
+  annual for "SaaS startup with 500 users, monthly subscriptions, and 12%
+  churn"). A column a stated rate declares is not restricted. Affected:
+  sentences that put a choice label before a table noun; the golden story
+  cases are unchanged.
+- A list before a table's noun that mixes choice labels with words that are
+  not values of their column ("motor and home policies", "US, UK, India and
+  Germany users") binds nothing: the column keeps its template distribution,
+  where before the recognised labels alone restricted it (every policy was
+  "home"). Each member of the list is reported as not honoured. A word
+  another claim read ("12% churn, monthly and annual subscriptions"), a word
+  right after a figure ("500 accounts and monthly subscriptions") and a
+  qualifier ("mostly") are not list members. A list with an ambiguous member
+  ("drama, comedy and documentary content") binds none of them, and a word
+  listed with an unbound label ("the US and Germany") is reported as not a
+  value of the label's column. Connectors and commas no longer count toward
+  the four-word window, so a list of four labels binds. A function-word label
+  ("US" and "IN" in some country and state columns) is read when the sentence
+  capitalises it. Affected: sentences with such lists or capitalised codes.
+- A count before one choice label and a table noun ("500 US users",
+  "300 monthly subscriptions") sizes the table and binds the label; before,
+  it was refused as a count per label. A split by category is still refused
+  when two or more labels carry their own counts ("300 monthly and 200
+  annual subscriptions", "500 US and 300 UK users"). A count before a list
+  opening with a label ("500 free and premium users") sizes the table too,
+  and the list's words are read by the list rules. Affected: sentences with
+  a count before a single label or a label list.
+- A four-digit number from 1900 to 2100 before a table's noun is a count:
+  "2000 students", "2000 companies", "2000 restaurants" and "2000 wallets"
+  size their tables, where before they were read as years (dating curves to
+  that year) and the count was dropped. Affected: sentences stating a count
+  in that range; the golden story cases are unchanged.
+- A trend phrase about a rate noun is kept off the outcome curve: "churn
+  spikes in Q3" on a SaaS MRR curve, or "delays spike in December" on a
+  logistics cost curve, no longer multiplies those months of the curve; the
+  phrase is reported as not honoured, naming the noun and the curve's
+  column. Affected: curve sentences that put a churn, fraud, delay, default,
+  cancellation or return word directly before a trend phrase.
+- A month written before a curve word ("January dip") shapes that month as
+  "dip in January" does; before, it had no effect. "May" is not read this
+  way, since "sales may peak" uses the verb. Affected: curve sentences with
+  such phrases.
+- Month and quarter names match as whole words: "markets", "decline", "mayor"
+  and "junior" no longer anchor a month inside a rate or curve phrase. Affected:
+  curve and rate sentences containing such words, whose curve months and rates
+  change.
+- A rate's period qualifier binds only to its own rate. "12% churn in a year"
+  and "12% churn over a year" are an overall rate, and "80% active and 20%
+  inactive" no longer reads as two conflicting values for one rate. A
+  percentage read from part of a larger figure ("1,500%") is refused rather
+  than taken as 500%. Affected: sentences that state more than one rate, or a
+  year or other period near a rate.
+- A real-estate sentence's `transactions.close_date` window starts in January
+  2022 instead of February, so a revenue curve's month 1 is January and "$5M in
+  January" or "strong Q4" land in the calendar month they name. Affected:
+  real-estate-template sentences (close dates, and with a curve every month's
+  rows, move by one month); no shipped spec changes
+  (`python tools/output_diff.py --base origin/main`).
+- A percentage directly before a choice label and a table's noun is a share
+  of that label: "30% premium players" declares a flat rate curve counting
+  "premium" in `players.account_type`, so exactly `round_half_up(rows * 0.3)`
+  players are premium, as "8% cancelled orders" already did; before, every
+  player was premium. "40% annual subscriptions" is such a share, not a
+  per-period rate. A share is refused, and the column left alone, when its
+  table has no date or datetime column or the sentence gives shares of two
+  labels of one column. Affected: sentences with a percentage before a label.
+- A rate curve's time column falls back to the table's first date or datetime
+  column; before, only a date column, so a curve on a table timed by a
+  datetime (`players.registered_at`) was skipped with a warning.
+- A rate stated for a quarter ("20% churn in Q3 2023") is declared in each of
+  the quarter's three months, each exact, where before only its middle month
+  carried the rate. Affected: sentences with a rate in a quarter.
+- A rate curve anchored on single months is exact per calendar month across
+  batches: a month whose rows arrive in several batches holds
+  `round_half_up(rows * rate)` true rows in total, where before each batch's
+  share was rounded on its own and a month could carry a few rows too many or
+  too few. Affected: schemas and sentences with dated or monthly rate anchors
+  on tables larger than one batch; of the shipped specs,
+  `examples/usecases/agent-sandbox/misata.yaml` changes (its 12,000 tickets
+  span two batches) and the golden cases and suites do not
+  (`python tools/output_diff.py --base origin/main`).
+- "0% churn" (any rate of 0%) declares exactly zero true rows instead of
+  being unrecognised, and "12 percent churn", "12 per cent" and "12 pct" read
+  as "12%". Affected: sentences with those phrasings.
+- Every form of a multiplier word is applied like "doubled": "revenue doubles
+  by December", "triples over the year", "halves", "quadruples", "grows
+  twice". A multiplier comparing two things ("Q4 revenue is double Q3",
+  "twice as fast") is reported as not honoured instead of read as overall
+  growth, and so is one before a frequency: "log in twice a week" is how
+  often something happens, and "doubling every quarter" compounds per period.
+  One naming a thing ("double rooms") is not a trend. A growth
+  percentage over 100% is a multiplier after any growth verb ("rose 300%",
+  "surges by 150%"), and one of 100% or less ("MRR grows 50%") is reported
+  with why it is not applied. Affected: curve sentences with those words.
+- A count whose noun names no table built from the sentence ("400 patients"
+  on a template that builds `employees`) is `interpreted`, with "read as the
+  employees table", instead of `honored`. A label describing the business ("a
+  mobile game", "a crypto exchange", "an enterprise SaaS platform") is an
+  `interpreted` attribute claim, "describes the business, not a column",
+  instead of an unbound one, so strict mode accepts it. The report changes;
+  the rows do not.
+
 ## [0.9.8.1] - 2026-11-01
 
 ### Intervals
