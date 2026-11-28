@@ -57,6 +57,18 @@ def test_every_number_is_covered(sentence):
     assert p._ledger.uncovered_numbers(sentence) == []
 
 
+@pytest.mark.parametrize("sentence, table", [
+    ("A freelance marketplace with 500 sellers and 2000 buyers", "buyers"),
+    ("A logistics company with 2024 drivers", "drivers"),
+])
+def test_a_count_in_the_year_range_still_sizes_its_table(sentence, table):
+    p, schema, _ = _parse(sentence)
+    [claim] = [c for c in p.interpretation().claims if c.table == table]
+    assert claim.kind == "count" and claim.status == "honored"
+    assert next(t for t in schema.tables if t.name == table).row_count == claim.stated
+    assert p.interpretation().not_honored == ()
+
+
 def test_a_year_is_a_period_claim():
     p = StoryParser()
     with warnings.catch_warnings():

@@ -1739,7 +1739,9 @@ class StoryParser:
 
         A two-word noun ("order items") is tried before its first word, and
         the span ends at whichever word named the table. A bare four-digit
-        number in the calendar range is a year, not a count.
+        number in the calendar range is a year, not a count, unless a count
+        noun follows it: the same rule that keeps "2000 buyers" from dating
+        the dataset, so both readings of a sentence agree.
         """
         if not story or not schema.tables:
             return []
@@ -1748,7 +1750,8 @@ class StoryParser:
         for m in self._EXPLICIT_COUNT_RE.finditer(lowered(story)):
             raw, kilo, w1, w2 = m.groups()
             n = int(raw.replace(",", "")) * (1000 if kilo else 1)
-            if n <= 0 or (1900 <= n <= 2100 and "," not in raw and not kilo):
+            if n <= 0 or (1900 <= n <= 2100 and "," not in raw and not kilo
+                          and not self._YEAR_COUNT_NOUN.match(story, m.end(1))):
                 continue
             nouns = ([(f"{w1}_{w2}", m.end(4))] if w2 else []) + [(w1, m.end(3))]
             for noun, end in nouns:
