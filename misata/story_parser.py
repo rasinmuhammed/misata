@@ -17,11 +17,12 @@ import numpy as np
 
 from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relationship, ScenarioEvent, SchemaConfig, Table
 from misata.exceptions import MisataInterpretationWarning, warn
-from misata.interpretation import Claim, Interpretation
+from misata.interpretation import Claim, ClaimStatus, Interpretation
 from misata.story_claims import (
     NUMBER_TOKEN,
     UNRECOGNISED_REASON,
     ClaimLedger,
+    clause_bounds,
     locate,
     lowered,
     record_unrecognised_numbers,
@@ -32,6 +33,30 @@ Span = Tuple[int, int]
 # A rate pattern's reading: whether to interpolate, a description, the rate
 # points and the span of the words it read.
 _RatePoints = Optional[Tuple[bool, str, List[Dict[str, Any]], Span]]
+
+# A period unit next to a rate makes it a per-period hazard ("20% monthly
+# churn", "churn of 5% a week"), not a share of the table's rows.
+# A unit phrase ("per month", "a week", "/year") qualifies the rate anywhere
+# in its clause; an adjective ("monthly") only when it touches the rate, so
+# "12% churn on annual plans" stays an overall rate.
+_PERIOD_UNIT = r"(?:day|week|month|quarter|year)"
+_PER_UNIT_RE = re.compile(rf"\b(?:per|a|an|each|every)\s+{_PERIOD_UNIT}\b|/\s*{_PERIOD_UNIT}\b",
+                          re.IGNORECASE)
+_PER_PERIOD_ADJECTIVE_RE = re.compile(r"\b(?:monthly|weekly|daily|quarterly|annual(?:ly)?|yearly)\b",
+                                      re.IGNORECASE)
+_PER_PERIOD_REASON = ("a per-period rate needs a churn-hazard declaration, which the sentence path "
+                      "cannot express; state an overall rate or declare rate_curves")
+
+
+@dataclass
+class _RateResolution:
+    """The declarations the stated rates produce and a claim for each statement."""
+
+    curves: list[RateCurve] = field(default_factory=list)
+    exact: dict[tuple[str, str], float] = field(default_factory=dict)
+    claims: list[Claim] = field(default_factory=list)
+    # The words that declared each column, for statements refused in its favour.
+    declared: dict[tuple[str, str], str] = field(default_factory=dict)
 
 
 @dataclass
@@ -978,14 +1003,15 @@ class StoryParser:
         Recognises three pattern families:
 
         1. **Flat rate**: ``"2% fraud rate"`` → single anchor covering all periods.
+           On a boolean column it is declared as ``exact_incidence`` instead
+           and is not returned here.
         2. **Period-specific**: ``"3% fraud in Q1"`` → one anchor at month 2 (Q1 midpoint).
         3. **Rising / falling range**: ``"3% fraud in Q1 rising to 8% by Q4"`` →
            two anchor points with ``interpolate=True``.
 
-        The method is deliberately conservative — it only emits a RateCurve when
-        the rate noun maps to a known boolean column that exists (or will exist) in
-        the schema, and the detected rate is in (0, 1).  Ambiguous or unparseable
-        patterns are silently skipped.
+        A curve is only emitted when the rate noun maps to a candidate column
+        that exists in the schema and the detected rate is in (0, 1]. Per-period
+        and contradictory rates produce no curve; :meth:`parse` reports them.
 
         Args:
             story:  Raw user story text.
@@ -994,8 +1020,7 @@ class StoryParser:
         Returns:
             List of ``RateCurve`` objects to attach to ``schema.rate_curves``.
         """
-        kept, _ = self._dedupe_rate_curves(self._rate_curve_candidates(story, schema))
-        return [curve for curve, _ in kept]
+        return self._resolve_rates(story, schema, self._rate_curve_candidates(story, schema)).curves
 
     # Quarter → representative month index for rate anchor points.
     _RATE_Q_MID = {"q1": 2, "q2": 5, "q3": 8, "q4": 11}
@@ -1022,7 +1047,13 @@ class StoryParser:
         return self.MONTHS.get(tok[:3], self.MONTHS.get(tok, 12))
 
     def _rate_curve_candidates(self, story: str, schema: SchemaConfig) -> List[Tuple[RateCurve, Span]]:
-        """One rate curve per rate concept the story states, with the span it read."""
+        """Every rate curve the story states, with the span it read.
+
+        A concept stated with a range or a period anchor gives one curve. A
+        concept stated as flat rates gives one curve per statement, so a
+        sentence that states the same rate twice with different values can be
+        reported as a conflict.
+        """
         story_lower = lowered(story)
         # Only attach a real calendar year when the story literally names
         # one ("churn rises... in 2024"), the same "only when explicit,
@@ -1034,11 +1065,9 @@ class StoryParser:
         # inventing a year here (e.g. defaulting to "now") would instead
         # pin the curve to a year that may not intersect the data at all.
         explicit_year = self._extract_explicit_year(story)
-        candidates = []
+        candidates: list[tuple[RateCurve, Span]] = []
         for noun, spec in self.RATE_NOUN_MAP.items():
-            found = self._rate_curve_for_noun(noun, spec, story_lower, schema, explicit_year)
-            if found is not None:
-                candidates.append(found)
+            candidates.extend(self._rate_curve_for_noun(noun, spec, story_lower, schema, explicit_year))
         return candidates
 
     def _rate_target(self, spec: Dict[str, Any], schema: SchemaConfig) -> Optional[Tuple[str, str]]:
@@ -1072,16 +1101,20 @@ class StoryParser:
         story_lower: str,
         schema: SchemaConfig,
         explicit_year: Optional[int],
-    ) -> Optional[Tuple[RateCurve, Span]]:
-        """The rate curve the story states for one rate concept, if any."""
+    ) -> list[tuple[RateCurve, Span]]:
+        """The rate curves the story states for one rate concept.
+
+        A range or a period anchor wins over flat statements of the same
+        concept, which may then be read from the same words.
+        """
         forms = spec.get("forms", [noun])
         # The concept counts as stated when any of its word forms appears
         # ("cancellation" states the "cancelled" concept).
         if not any(re.search(rf"\b{re.escape(f)}\b", story_lower) for f in forms):
-            return None
+            return []
         target = self._rate_target(spec, schema)
         if target is None:
-            return None  # noun present but column not in schema — skip
+            return []  # noun present but column not in schema — skip
         target_table, target_col = target
         # Alternation of every form, for the proximity regexes below
         # that need to match whichever form actually appeared.
@@ -1092,28 +1125,27 @@ class StoryParser:
                 return f"{explicit_year}-{month:02d}"
             return str(month)
 
-        for build in (self._rate_range_points, self._rate_period_points, self._rate_flat_points):
+        readings: list[tuple[bool, str, list[dict[str, Any]], Span]] = []
+        for build in (self._rate_range_points, self._rate_period_points):
             found = build(noun, noun_alt, story_lower, period_str)
-            if found is None:
-                continue
-            interpolate, description, rate_points, span = found
-            # Most candidate columns are genuinely boolean (is_cancelled,
-            # is_churned, ...) and share the concept's one true_value. A
-            # categorical fallback like "status" needs its OWN true_value
-            # (the actual category string, e.g. "cancelled") or enforcement
-            # would overwrite every real category with a bare True/False.
-            true_value = spec.get("column_true_values", {}).get(target_col, spec["true_value"])
-            curve = RateCurve(
-                table=target_table,
-                column=target_col,
-                time_column=self._resolve_rate_time_column(schema, target_table),
-                true_value=true_value,
-                interpolate=interpolate,
-                description=description,
-                rate_points=rate_points,
-            )
-            return curve, span
-        return None
+            if found is not None:
+                readings = [found]
+                break
+        else:
+            readings = self._rate_flat_points(noun, noun_alt, story_lower)
+        # Most candidate columns are genuinely boolean (is_cancelled,
+        # is_churned, ...) and share the concept's one true_value. A
+        # categorical fallback like "status" needs its OWN true_value
+        # (the actual category string, e.g. "cancelled") or enforcement
+        # would overwrite every real category with a bare True/False.
+        true_value = spec.get("column_true_values", {}).get(target_col, spec["true_value"])
+        time_column = self._resolve_rate_time_column(schema, target_table)
+        return [
+            (RateCurve(table=target_table, column=target_col, time_column=time_column,
+                       true_value=true_value, interpolate=interpolate, description=description,
+                       rate_points=rate_points), span)
+            for interpolate, description, rate_points, span in readings
+        ]
 
     def _rate_range_points(self, noun: str, noun_alt: str, story_lower: str,
                            period_str: Callable[[int], str]) -> _RatePoints:
@@ -1172,48 +1204,144 @@ class StoryParser:
         points = [{"period": period_str(p), "rate": round(r, 6)}]
         return False, f"NL-extracted: {noun} {r*100:.1f}% at period {p}", points, match.span()
 
-    def _rate_flat_points(self, noun: str, noun_alt: str, story_lower: str,
-                           period_str: Callable[[int], str]) -> _RatePoints:
-        """A flat rate with no period: "2% fraud rate" / "fraud rate of 2%"."""
-        match = re.search(
+    def _rate_flat_points(self, noun: str, noun_alt: str,
+                          story_lower: str) -> list[tuple[bool, str, list[dict[str, Any]], Span]]:
+        """Every flat rate with no period: "2% fraud rate" / "fraud rate of 2%".
+
+        The two phrasings can read the same figure; it is one statement.
+        """
+        patterns = (
             rf"(\d+(?:\.\d+)?)%\s*(?:[\w]{{0,15}}\s*){{0,3}}{noun_alt}",
-            story_lower,
-            re.IGNORECASE,
-        ) or re.search(
             rf"{noun_alt}\s+(?:rate\s+)?(?:of\s+)?(\d+(?:\.\d+)?)%",
-            story_lower,
-            re.IGNORECASE,
         )
-        if not match:
-            return None
-        r = float(match.group(1)) / 100.0
-        if not 0 < r <= 1:
-            return None
-        points = [{"period": "all", "rate": round(r, 6)}]
-        return False, f"NL-extracted: flat {noun} rate {r*100:.1f}%", points, match.span()
+        by_figure: dict[int, tuple[bool, str, list[dict[str, Any]], Span]] = {}
+        for pattern in patterns:
+            for match in re.finditer(pattern, story_lower, re.IGNORECASE):
+                r = float(match.group(1)) / 100.0
+                if not 0 < r <= 1 or match.start(1) in by_figure:
+                    continue
+                points = [{"period": "all", "rate": round(r, 6)}]
+                by_figure[match.start(1)] = (False, f"NL-extracted: flat {noun} rate {r*100:.1f}%",
+                                             points, match.span())
+        return [by_figure[at] for at in sorted(by_figure)]
+
+    def _resolve_rates(self, story: str, schema: SchemaConfig,
+                       candidates: list[tuple[RateCurve, Span]]) -> _RateResolution:
+        """Turn the stated rates into declarations and a claim for each statement.
+
+        A flat rate on a boolean column becomes ``exact_incidence``, so the
+        table holds exactly ``round_half_up(rows × rate)`` true rows; any other
+        rate stays a rate curve. A flat rate qualified by a period unit is a
+        per-period hazard, which no declaration expresses, and statements of
+        one quantity with different values contradict each other; both are
+        refused and the column keeps its template distribution.
+        """
+        resolution = _RateResolution()
+        groups: dict[tuple[str, str, Any], list[tuple[RateCurve, Span]]] = {}
+        for curve, span in candidates:
+            per_period = self._per_period_span(story, span) if self._is_flat(curve) else None
+            if per_period is not None:
+                resolution.claims.append(self._rate_claim(
+                    story, per_period, curve, "not_honored", reason=_PER_PERIOD_REASON))
+                continue
+            category = None if self._is_boolean(schema, curve) else curve.true_value
+            groups.setdefault((curve.table, curve.column, category), []).append((curve, span))
+        for members in groups.values():
+            self._resolve_rate_group(story, schema, members, resolution)
+        return resolution
+
+    def _resolve_rate_group(self, story: str, schema: SchemaConfig,
+                            members: list[tuple[RateCurve, Span]], resolution: _RateResolution) -> None:
+        """Declare one stated quantity, or refuse every statement of it."""
+        values = [self._rate_value(schema, curve) for curve, _ in members]
+        first = members[0][0]
+        key = (first.table, first.column)
+        if len(set(values)) > 1:
+            for (curve, span), value in zip(members, values, strict=True):
+                others = [story[s[0]:s[1]] for (_, s), v in zip(members, values, strict=True) if v != value]
+                resolution.claims.append(self._rate_claim(
+                    story, span, curve, "not_honored",
+                    reason=f"the sentence also gives {curve.table}.{curve.column} as "
+                           + " and ".join(repr(o) for o in others)))
+            return
+        if key in resolution.declared:
+            for curve, span in members:
+                resolution.claims.append(self._rate_claim(
+                    story, span, curve, "not_honored",
+                    reason=f"{curve.table}.{curve.column} already carries the rate in "
+                           f"{resolution.declared[key]!r}"))
+            return
+        resolution.declared[key] = story[members[0][1][0]:members[0][1][1]]
+        kind, rate = values[0][0], values[0][1]
+        if kind == "exact":
+            resolution.exact[key] = rate
+            declaration = f"{first.table}.{first.column} exact_incidence rate={rate:g}"
+        else:
+            resolution.curves.append(first)
+            declaration = f"{first.table}.{first.column} rate_curve " + ", ".join(
+                f"{p['period']}={p['rate']:g}" for p in first.rate_points or [])
+        for curve, span in members:
+            resolution.claims.append(self._rate_claim(story, span, curve, "honored",
+                                                      declaration=declaration))
 
     @staticmethod
-    def _dedupe_rate_curves(
-        candidates: List[Tuple[RateCurve, Span]],
-    ) -> Tuple[List[Tuple[RateCurve, Span]], List[Tuple[RateCurve, Span]]]:
-        """Keep the curve with the most anchor points per (table, column).
+    def _is_flat(curve: RateCurve) -> bool:
+        points = curve.rate_points or []
+        return len(points) == 1 and points[0].get("period") == "all"
 
-        Two concepts can land on one column ("active" and "inactive" both
-        resolve to ``is_active``); the earlier one wins a tie. Returns the
-        kept and the dropped candidates.
+    @staticmethod
+    def _is_boolean(schema: SchemaConfig, curve: RateCurve) -> bool:
+        return any(c.name == curve.column and c.type == "boolean" for c in schema.get_columns(curve.table))
+
+    def _rate_value(self, schema: SchemaConfig, curve: RateCurve) -> tuple[Any, ...]:
+        """What a statement asks of its column, comparable across statements.
+
+        A flat rate on a boolean column is the share of true rows, so "20%
+        inactive" and "80% active" ask the same of ``is_active``.
         """
-        seen: Dict[Tuple[str, str], Tuple[RateCurve, Span]] = {}
-        dropped: List[Tuple[RateCurve, Span]] = []
-        for curve, span in candidates:
-            key = (curve.table, curve.column)
-            existing = seen.get(key)
-            if existing is None or len(curve.rate_points) > len(existing[0].rate_points):
-                if existing is not None:
-                    dropped.append(existing)
-                seen[key] = (curve, span)
-            else:
-                dropped.append((curve, span))
-        return list(seen.values()), dropped
+        points = curve.rate_points or []
+        if self._is_flat(curve) and self._is_boolean(schema, curve):
+            rate = float(points[0]["rate"])
+            return ("exact", rate if curve.true_value else round(1.0 - rate, 6))
+        return ("curve", curve.true_value, tuple((str(p["period"]), float(p["rate"])) for p in points))
+
+    @staticmethod
+    def _per_period_span(story: str, span: Span) -> Span | None:
+        """The rate and its period qualifier, when the rate is stated per period.
+
+        A unit phrase counts anywhere in the rest of the rate's clause; an
+        adjective counts in the rate's own words or the word on either side.
+        So "monthly subscriptions, and 12% churn" stays an overall rate while
+        "monthly churn of 3%" and "churn of 5% a week" do not.
+        """
+        clause_start, clause_end = clause_bounds(story, *span)
+        before = re.search(r"\w+\W*$", story[clause_start:span[0]])
+        after = re.match(r"\W*\w+", story[span[1]:clause_end])
+        qualifier = _PER_UNIT_RE.search(story, span[0], clause_end) or _PER_PERIOD_ADJECTIVE_RE.search(
+            story,
+            clause_start + before.start() if before else span[0],
+            span[1] + after.end() if after else span[1],
+        )
+        if qualifier is None:
+            return None
+        return min(span[0], qualifier.start()), max(span[1], qualifier.end())
+
+    @staticmethod
+    def _rate_claim(story: str, span: Span, curve: RateCurve, status: ClaimStatus,
+                    declaration: str | None = None, reason: str | None = None) -> Claim:
+        points = curve.rate_points or []
+        return Claim(text=story[span[0]:span[1]], span=span, kind="rate", status=status,
+                     declaration=declaration, table=curve.table, column=curve.column,
+                     stated=points[0]["rate"] if len(points) == 1 else None, reason=reason)
+
+    @staticmethod
+    def _apply_exact_rates(schema: SchemaConfig, exact: dict[tuple[str, str], float]) -> None:
+        """Declare each exact rate on its boolean column, replacing the template's probability."""
+        for (table, column), rate in exact.items():
+            col = next(c for c in schema.get_columns(table) if c.name == column)
+            params = {k: v for k, v in (col.distribution_params or {}).items() if k != "probability"}
+            params["exact_incidence"] = {"mode": "exact", "rate": rate}
+            col.distribution_params = params
 
     # The template builder for each domain this parser recognises.
     _DOMAIN_BUILDERS: Dict[str, str] = {
@@ -1301,8 +1429,9 @@ class StoryParser:
         # Extract RateCurve constraints from the story and attach them to the
         # schema. This runs AFTER the domain builder so it can resolve
         # column names against the produced table definitions.
-        kept_rates, dropped_rates = self._dedupe_rate_curves(self._rate_curve_candidates(story, schema))
-        detected_rate_curves = [curve for curve, _ in kept_rates]
+        rates = self._resolve_rates(story, schema, self._rate_curve_candidates(story, schema))
+        self._apply_exact_rates(schema, rates.exact)
+        detected_rate_curves = rates.curves
         if detected_rate_curves:
             existing = list(getattr(schema, "rate_curves", []) or [])
             # Use model_copy to stay immutable; fall back to object.__setattr__
@@ -1317,7 +1446,7 @@ class StoryParser:
 
         # Account for every claim, so a story whose counts, splits or rates
         # produced no declaration never looks like a complete success.
-        self._account_for_claims(story, schema, kept_rates, dropped_rates)
+        self._account_for_claims(story, schema, rates.claims)
         self._warn_not_honoured()
 
         # Cache the produced schema so detection_report() can preview tables
@@ -1663,12 +1792,12 @@ class StoryParser:
         self,
         story: str,
         schema: "SchemaConfig",
-        kept_rates: List[Tuple[RateCurve, Span]],
-        dropped_rates: List[Tuple[RateCurve, Span]],
+        rate_claims: list[Claim],
     ) -> None:
         """Record every claim the story makes, honoured or not."""
         self._record_count_claims(story, schema)
-        self._record_rate_claims(story, kept_rates, dropped_rates)
+        for claim in rate_claims:
+            self._ledger.record(claim)
         self._record_temporal_claims(story)
         self._record_curve_claims(schema)
         self._record_year_claim(story, schema)
@@ -1716,52 +1845,24 @@ class StoryParser:
         return Claim(text=text, span=span, kind="count", status="not_honored",
                      table=table.name if table is not None else None, stated=n, reason=reason)
 
-    def _record_rate_claims(
-        self,
-        story: str,
-        kept: List[Tuple[RateCurve, Span]],
-        dropped: List[Tuple[RateCurve, Span]],
-    ) -> None:
-        """Each extracted rate; one that lost its column to another rate is not honoured."""
-        winners = {(curve.table, curve.column): span for curve, span in kept}
-        for curve, span in kept:
-            points = curve.rate_points or []
-            self._ledger.record(Claim(
-                text=story[span[0]:span[1]], span=span, kind="rate", status="honored",
-                declaration=f"rate curve on {curve.table}.{curve.column}",
-                table=curve.table, column=curve.column,
-                stated=points[0]["rate"] if len(points) == 1 else None,
-            ))
-        for curve, span in dropped:
-            win = winners[(curve.table, curve.column)]
-            self._ledger.record(Claim(
-                text=story[span[0]:span[1]], span=span, kind="rate", status="not_honored",
-                table=curve.table, column=curve.column,
-                reason=f"{curve.table}.{curve.column} already carries the rate in "
-                       f"{story[win[0]:win[1]]!r}",
-            ))
-
-    # What the SaaS builder declares from each temporal rate it reads.
+    # What the SaaS builder declares from each temporal rate it reads. Churn
+    # is a rate on users.churned and is declared with the other rates.
     _TEMPORAL_DECLARATIONS = {
-        "churn": ("users", "churned", "churn probability on users.churned"),
         "growth": ("subscriptions", "mrr", "growth event on subscriptions.mrr"),
     }
 
     def _record_temporal_claims(self, story: str) -> None:
-        """"N% churn" and "N% growth", which only the SaaS builder declares.
+        """"N% growth", which only the SaaS builder declares.
 
-        The builder reads the first churn rate and every growth rate. A match
-        that starts inside a larger figure ("1,500% growth" read as 500%) was
-        applied at the wrong value, so it is recorded over the whole figure
-        as not honoured.
+        A match that starts inside a larger figure ("1,500% growth" read as
+        500%) was applied at the wrong value, so it is recorded over the whole
+        figure as not honoured.
         """
         if self.detected_domain != "saas":
             return
-        churn_seen = False
         for event_type, value, match in self._temporal_matches(story):
-            if event_type not in self._TEMPORAL_DECLARATIONS or (event_type == "churn" and churn_seen):
+            if event_type not in self._TEMPORAL_DECLARATIONS:
                 continue
-            churn_seen = churn_seen or event_type == "churn"
             start, end = match.span()
             if self._ledger.covers((start, end)):
                 continue
@@ -2049,34 +2150,25 @@ class StoryParser:
             ),
         ]
 
-        # Wire any declared churn rate directly into the churned column's
-        # probability, so "20% churn" yields about 20% churned rows.
-        churn_rate = next((v for et, v in self.temporal_events if et == "churn"), None)
-        if churn_rate is not None:
-            for col in columns.get("users", []):
-                if col.name == "churned":
-                    col.distribution_params["probability"] = float(churn_rate)
-
-        # Build scenario events from temporal patterns
+        # Build scenario events from temporal patterns. A stated churn rate is
+        # declared on users.churned with the other rates; the cascade only
+        # makes every subscription of a churned user cancelled.
         events = []
-        for event_type, value in self.temporal_events:
-            if event_type == "churn":
-                # The proportion is now controlled by the churned column's probability
-                # (set above). We keep a cascade so cancelled subscriptions track churn,
-                # but condition it on the churned flag rather than an arbitrary date.
-                events.append(
-                    ScenarioEvent(
-                        name="Churn_Cascade",
-                        table="users",
-                        column="churned",
-                        condition="churned == True",
-                        modifier_type="set",
-                        modifier_value=True,
-                        description=f"Churn rate of {value*100:.0f}%",
-                        propagate_to={"subscriptions": {"status": "cancelled"}},
-                    )
+        if any(event_type == "churn" for event_type, _ in self.temporal_events):
+            events.append(
+                ScenarioEvent(
+                    name="Churn_Cascade",
+                    table="users",
+                    column="churned",
+                    condition="churned == True",
+                    modifier_type="set",
+                    modifier_value=True,
+                    description="Subscriptions of churned users are cancelled",
+                    propagate_to={"subscriptions": {"status": "cancelled"}},
                 )
-            elif event_type == "growth":
+            )
+        for event_type, value in self.temporal_events:
+            if event_type == "growth":
                 events.append(
                     ScenarioEvent(
                         name="MRR_Growth",

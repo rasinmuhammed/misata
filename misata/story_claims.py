@@ -102,6 +102,15 @@ def clause_span(sentence: str, start: int, end: int, ledger: ClaimLedger) -> Spa
     return start, stop
 
 
+def clause_bounds(sentence: str, start: int, end: int) -> Span:
+    """The clause containing ``start:end``, between the nearest clause boundaries."""
+    clause_start = 0
+    for boundary in _CLAUSE_END.finditer(sentence, 0, start):
+        clause_start = boundary.end()
+    after = _CLAUSE_END.search(sentence, end)
+    return clause_start, after.start() if after else len(sentence)
+
+
 def record_unrecognised_numbers(sentence: str, ledger: ClaimLedger) -> None:
     """Record every figure no claim covers as an ``unrecognized`` claim.
 

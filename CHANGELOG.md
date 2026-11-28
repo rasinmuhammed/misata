@@ -43,9 +43,20 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   the same as before (`python tools/output_diff.py --base <ref>` lists them).
 - A decimal SaaS growth or churn rate in a sentence is read whole: "2.5%
   growth" declares 2.5% growth (`MRR_Growth` multiplies by 1.025) and "2.5%
-  churn" sets a churn probability of 0.025, where both were read as 5%.
+  churn" declares a churn rate of 0.025, where both were read as 5%.
   Affected: sentences with a decimal percentage before "growth" or "churn" on
   the SaaS template; whole-number percentages are unchanged.
+- A flat rate in a sentence on a boolean column ("12% churn", "a 2% fraud
+  rate") is an exact count: it declares `exact_incidence` (`mode: exact`) on
+  the column, so the table holds `round_half_up(rows * rate)` true rows (ties
+  round up), and no flat rate curve. "SaaS startup with 500 users, monthly
+  subscriptions, and 12% churn" now has exactly 60 churned users. A flat rate
+  on a categorical column (`status = "cancelled"`) stays a flat rate curve.
+  A rate stated per period ("20% monthly churn", "churn of 5% a week") and
+  two different values for one rate ("12% churn, and churn of 15%") are
+  refused with a `MisataInterpretationWarning`, and the column keeps its
+  template distribution; before, the first was read as overall churn and the
+  first value of the second won. Affected: sentences that state a rate.
 
 ## [0.9.8.1] - 2026-11-01
 

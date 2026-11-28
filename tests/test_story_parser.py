@@ -507,8 +507,9 @@ class TestRateCurvePeriodsCarryTheRightYear:
             "rate across all periods.",
             default_rows=5000,
         )
-        assert schema.rate_curves
-        assert schema.rate_curves[0].rate_points[0]["period"] == "all"
+        assert not [rc for rc in schema.rate_curves if rc.column == "is_fraud"]
+        fraud = next(c for c in schema.get_columns("transactions") if c.name == "is_fraud")
+        assert fraud.distribution_params["exact_incidence"] == {"mode": "exact", "rate": 0.02}
 
     def test_single_period_anchored_rate_still_works(self):
         parser = StoryParser()

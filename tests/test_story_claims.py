@@ -327,3 +327,104 @@ def test_a_written_date_is_one_period_claim(period):
 ])
 def test_number_token_reads_calendar_dates_whole(text, tokens):
     assert [m.group(0) for m in NUMBER_TOKEN.finditer(text)] == tokens
+
+
+# ── flat rates are exact; per-period and conflicting rates are refused ────
+
+README_CHURN = "SaaS startup with 500 users, monthly subscriptions, and 12% churn"
+
+
+def test_twelve_percent_churn_is_exactly_sixty_of_five_hundred():
+    import misata
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        t = misata.generate(README_CHURN, seed=42)
+    assert int(t["users"]["churned"].sum()) == 60
+
+
+def test_the_readme_churn_sentence_is_honoured():
+    p, _, _ = _parse(README_CHURN)
+    [rate] = [c for c in p.interpretation().claims if c.kind == "rate"]
+    assert (rate.status, rate.text, rate.stated) == ("honored", "12% churn", 0.12)
+    assert rate.declaration == "users.churned exact_incidence rate=0.12"
+
+
+def test_flat_churn_uses_exact_incidence_not_a_rate_curve():
+    schema = StoryParser().parse("A SaaS company with 500 users and 12% churn")
+    col = next(c for c in schema.get_columns("users") if c.name == "churned")
+    assert col.distribution_params["exact_incidence"] == {"mode": "exact", "rate": 0.12}
+    assert "probability" not in col.distribution_params
+    assert not [rc for rc in schema.rate_curves if rc.column == "churned"]
+
+
+def test_a_flat_rate_on_any_boolean_column_is_exact_incidence():
+    p, schema, _ = _parse("A fintech company with 5000 transactions and a 2% fraud rate")
+    col = next(c for c in schema.get_columns("transactions") if c.name == "is_fraud")
+    assert col.distribution_params["exact_incidence"] == {"mode": "exact", "rate": 0.02}
+    assert not [rc for rc in schema.rate_curves if rc.column == "is_fraud"]
+    [rate] = [c for c in p.interpretation().claims if c.kind == "rate"]
+    assert rate.declaration == "transactions.is_fraud exact_incidence rate=0.02"
+
+
+def test_a_flat_rate_on_a_categorical_column_stays_a_rate_curve():
+    p, schema, _ = _parse("A SaaS company with 500 users and a 10% cancellation rate")
+    [curve] = [rc for rc in schema.rate_curves if rc.column == "status"]
+    assert curve.true_value == "cancelled" and curve.rate_points == [{"period": "all", "rate": 0.1}]
+    [rate] = [c for c in p.interpretation().claims if c.kind == "rate"]
+    assert rate.status == "honored" and rate.declaration == "subscriptions.status rate_curve all=0.1"
+
+
+@pytest.mark.parametrize("phrase", ["20% monthly churn", "20% churn per month", "churn of 5% a week"])
+def test_per_period_rate_is_refused_not_misread(phrase):
+    p, schema, caught = _parse(f"A SaaS company with 5k users and {phrase}")
+    [c] = p.interpretation().not_honored
+    assert c.kind == "rate" and "per-period" in c.reason
+    assert c.text == phrase
+    col = next(c for c in schema.get_columns("users") if c.name == "churned")
+    assert "exact_incidence" not in col.distribution_params
+    assert col.distribution_params["probability"] == 0.15
+    assert not [rc for rc in schema.rate_curves if rc.column == "churned"]
+    assert len(_interpretation_warnings(caught)) == 1
+
+
+def test_conflicting_rates_are_refused():
+    p, schema, _ = _parse("A SaaS company with 500 users, 12% churn, and churn of 15%")
+    refused = p.interpretation().not_honored
+    assert {c.stated for c in refused} == {0.12, 0.15}
+    assert all(c.kind == "rate" for c in refused)
+    by_value = {c.stated: c.reason for c in refused}
+    assert "15%" in by_value[0.12] and "12%" in by_value[0.15]
+    col = next(c for c in schema.get_columns("users") if c.name == "churned")
+    assert "exact_incidence" not in col.distribution_params
+    assert not [rc for rc in schema.rate_curves if rc.column == "churned"]
+
+
+def test_a_repeated_rate_is_one_declaration():
+    p, schema, _ = _parse("A SaaS company with 500 users, 12% churn, and churn of 12%")
+    rates = [c for c in p.interpretation().claims if c.kind == "rate"]
+    assert [c.status for c in rates] == ["honored", "honored"]
+    col = next(c for c in schema.get_columns("users") if c.name == "churned")
+    assert col.distribution_params["exact_incidence"] == {"mode": "exact", "rate": 0.12}
+
+
+def test_period_anchored_rate_stays_a_rate_curve():
+    schema = StoryParser().parse("A fintech with 2000 customers and 3% fraud in Q1 rising to 8% by Q4")
+    assert any(rc.column == "is_fraud" and rc.interpolate for rc in schema.rate_curves)
+
+
+def test_a_sentence_with_a_rate_is_deterministic():
+    import misata
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        first = misata.fingerprint(misata.generate(README_CHURN, seed=42))["__all__"]
+        second = misata.fingerprint(misata.generate(README_CHURN, seed=42))["__all__"]
+    assert first == second
+
+
+@pytest.mark.parametrize("sentence", [README_CHURN, "A SaaS company with 500 users, 12% churn on annual plans"])
+def test_a_period_word_outside_the_rate_leaves_it_overall(sentence):
+    p, schema, _ = _parse(sentence)
+    [rate] = [c for c in p.interpretation().claims if c.kind == "rate"]
+    assert (rate.status, rate.text) == ("honored", "12% churn")
+    col = next(c for c in schema.get_columns("users") if c.name == "churned")
+    assert col.distribution_params["exact_incidence"] == {"mode": "exact", "rate": 0.12}

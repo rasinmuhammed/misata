@@ -495,8 +495,8 @@ class TestStreamingExactness:
 class TestNLRateCurveExtraction:
     """Gap A: StoryParser must extract RateCurve from natural-language stories."""
 
-    def test_flat_fraud_rate_produces_rate_curve(self):
-        """\"2% fraud rate\" in a fintech story must produce a RateCurve on is_fraud."""
+    def test_flat_fraud_rate_is_exact_incidence(self):
+        """\"2% fraud rate\" in a fintech story declares exactly 2% of rows on is_fraud."""
         from misata.story_parser import StoryParser
         parser = StoryParser()
         schema = parser.parse(
@@ -504,15 +504,9 @@ class TestNLRateCurveExtraction:
             "and a 2% fraud rate across all periods.",
             default_rows=5000,
         )
-        assert schema.rate_curves, "StoryParser should produce at least one RateCurve"
-        rc = schema.rate_curves[0]
-        assert rc.column in ("is_fraud", "is_fraudulent"), (
-            f"Expected is_fraud column, got '{rc.column}'"
-        )
-        assert any(
-            abs(float(p.get("rate", 0)) - 0.02) < 1e-4
-            for p in rc.rate_points
-        ), f"Expected ~0.02 rate, got rate_points={rc.rate_points}"
+        fraud = next(c for c in schema.get_columns("transactions") if c.name == "is_fraud")
+        assert fraud.distribution_params["exact_incidence"] == {"mode": "exact", "rate": 0.02}
+        assert not [rc for rc in schema.rate_curves if rc.column == "is_fraud"]
 
     def test_rising_fraud_rate_produces_interpolated_curve(self):
         """\"3% fraud in Q1 rising to 8% by Q4\" must produce a 2-anchor interpolated RateCurve."""
@@ -534,56 +528,35 @@ class TestNLRateCurveExtraction:
         assert abs(rates[0] - 0.03) < 0.005, f"Start rate should be ~0.03, got {rates[0]}"
         assert abs(rates[1] - 0.08) < 0.005, f"End rate should be ~0.08, got {rates[1]}"
 
-    def test_churn_rate_in_saas_story(self):
-        """SaaS story with churn rate must produce a RateCurve on the churned column."""
+    def test_monthly_churn_rate_in_saas_story_is_refused(self):
+        """A per-month churn rate is refused rather than read as overall churn."""
         from misata.story_parser import StoryParser
         parser = StoryParser()
-        schema = parser.parse(
-            "A SaaS startup with 10K subscribers. Monthly churn rate of 3%.",
-            default_rows=10000,
-        )
-        churn_curves = [
-            rc for rc in (schema.rate_curves or [])
-            if rc.column in ("is_churned", "churned")
-        ]
-        assert churn_curves, (
-            "Expected at least one RateCurve targeting a churn column in SaaS story. "
-            f"Got rate_curves={schema.rate_curves}"
-        )
-        rc = churn_curves[0]
-        assert any(
-            abs(float(p.get("rate", 0)) - 0.03) < 0.005
-            for p in rc.rate_points
-        ), f"Expected ~0.03 churn rate, got {rc.rate_points}"
+        with pytest.warns(Warning):
+            schema = parser.parse(
+                "A SaaS startup with 10K subscribers. Monthly churn rate of 3%.",
+                default_rows=10000,
+            )
+        assert not [rc for rc in schema.rate_curves if rc.column in ("is_churned", "churned")]
+        churned = next(c for c in schema.get_columns("users") if c.name == "churned")
+        assert "exact_incidence" not in churned.distribution_params
+        [refused] = [c for c in parser.interpretation().not_honored if c.kind == "rate"]
+        assert refused.stated == 0.03 and "per-period" in refused.reason
 
-    def test_extracted_rate_curve_is_enforced_on_generation(self):
-        """End-to-end: NL story → RateCurve → generation enforces exact rate."""
+    def test_extracted_flat_rate_is_exact_on_generation(self):
+        """End-to-end: NL story → exact_incidence → exactly round_half_up(rows × rate) frauds."""
         from misata.story_parser import StoryParser
         parser = StoryParser()
         schema = parser.parse(
             "A fintech with 10K transactions and a flat 5% fraud rate.",
             default_rows=3000,
         )
-        # Must have produced a rate curve
-        fraud_curves = [rc for rc in (schema.rate_curves or []) if "fraud" in rc.column]
-        if not fraud_curves:
-            pytest.skip("Story parser did not extract a fraud RateCurve (pattern miss)")
+        fraud = next(c for c in schema.get_columns("transactions") if c.name == "is_fraud")
+        assert fraud.distribution_params["exact_incidence"] == {"mode": "exact", "rate": 0.05}
 
-        sim = DataSimulator(schema)
-        tables = {t: df for t, df in sim.generate_all()}
-
-        # Find the table containing the fraud column
-        rc = fraud_curves[0]
-        df = tables.get(rc.table)
-        if df is None or rc.column not in df.columns:
-            pytest.skip(f"Table '{rc.table}' or column '{rc.column}' not in output")
-
-        # Overall realized rate should be close to declared rate
-        realized = df[rc.column].sum() / len(df)
-        # Loose tolerance because rate may only be declared for specific periods
-        assert abs(realized - 0.05) < 0.03, (
-            f"End-to-end NL rate enforcement: realized={realized:.4f}, target=0.05"
-        )
+        tables = {t: df for t, df in DataSimulator(schema).generate_all()}
+        df = tables["transactions"]
+        assert int(df["is_fraud"].sum()) == int(len(df) * 0.05 + 0.5)
 
 
 # ---------------------------------------------------------------------------
