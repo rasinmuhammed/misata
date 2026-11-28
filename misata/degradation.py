@@ -133,6 +133,15 @@ def _respond(damage: np.ndarray, spec: SensorResponse,
     the one worth having: a vibration RMS sits near its healthy value for most
     of the life and then climbs steeply, which is why a health indicator looks
     flat until it does not.
+
+    A declared floor or ceiling is applied after the noise and the monotonic
+    pass and before rounding. A reading lands exactly on a bound only when
+    its noisy value fell past it, so the share of readings at the floor is
+    the share of the noise tail below it, and no reading inside the bounds
+    moves. The bounds are first moved inward onto the rounding grid, so
+    rounding cannot carry a clipped reading back across them; clipping and
+    rounding both preserve order, so a monotonic response stays monotonic.
+    Zero is returned without a sign.
     """
     if spec.shape == "linear":
         frac = damage
@@ -168,7 +177,11 @@ def _respond(damage: np.ndarray, spec: SensorResponse,
             values if spec.at_failure >= spec.baseline else -values)
         if spec.at_failure < spec.baseline:
             values = -values
-    return np.round(values, spec.decimals)
+    low, high = spec.rounded_bounds()
+    if low is not None or high is not None:
+        values = np.clip(values, low, high)
+    rounded: np.ndarray = np.round(values, spec.decimals)
+    return rounded + 0.0
 
 
 def _simulate_damage(spec: Degradation, life_nominal: float,

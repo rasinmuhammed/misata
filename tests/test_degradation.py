@@ -20,7 +20,7 @@ def spec(**kw):
         life_min=60, life_max=300,
         responses=[
             SensorResponse(column="tool_wear_min", baseline=0, at_failure=250,
-                           noise=1.0, decimals=0, monotonic=True),
+                           noise=1.0, decimals=0, monotonic=True, floor=0),
             SensorResponse(column="vibration_mm_s", baseline=0.8, at_failure=5.2,
                            shape="exponential", noise=0.05),
         ],
@@ -182,7 +182,7 @@ degradations:
     failure_mode_column: failure_mode
     failure_modes: {TWF: 0.6, HDF: 0.4}
     responses:
-      - {column: tool_wear_min, baseline: 0, at_failure: 200, monotonic: true, decimals: 0}
+      - {column: tool_wear_min, baseline: 0, at_failure: 200, monotonic: true, decimals: 0, floor: 0}
 """)
         schema = misata.load_yaml_schema(path)
         assert len(schema.degradations) == 1
@@ -212,7 +212,7 @@ degradations:
                 "table": "readings", "units": 6,
                 "life_mean": 40, "life_std": 5, "life_min": 20, "life_max": 80,
                 "responses": [{"column": "wear", "baseline": 0, "at_failure": 100,
-                               "monotonic": True, "decimals": 0}],
+                               "monotonic": True, "decimals": 0, "floor": 0}],
             }],
         })
         assert len(cfg.degradations) == 1, "envelope key registered but inert"

@@ -65,6 +65,8 @@ Nothing below is an invented shape. Each one traces to a specific, checkable cla
 
 **Sideband amplitude and AE energy.** Both grow with damage severity the same way vibration RMS does, so they are declared as ordinary sensor responses (`shape="exponential"`) rather than a second bespoke growth model. The example above does exactly this for `mcsa_sideband_amplitude_db` and `ae_energy_mv2s`.
 
+**Physical bounds.** Measurement noise on a near-zero healthy reading would carry a wear depth or an acoustic energy below zero. A response declares `floor` (and `ceiling`) for a quantity that cannot cross it; the bound is applied after the noise and before rounding, so a reading sits at the floor only when its noisy value fell past it. Bounds are unset by default, because a signed sensor such as a temperature delta must keep its sign. A floor of zero or above certifies `physical.non_negative` for that column in `misata attest`, and binding that rule explicitly sets the floor.
+
 **Bearing temperature.** Rises due to increased friction as damage accumulates, typically lagging vibration as an indicator, modelled with `shape="sqrt"`, which moves early relative to the exponential vibration climb and then flattens.
 
 ## Maintenance history

@@ -1352,6 +1352,20 @@
                 "monotonic": {
                   "type": "boolean",
                   "description": "A cumulative measurement never falls."
+                },
+                "floor": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Lowest reading, applied before rounding. Unset by default; set it for a quantity that cannot fall below it, such as 0 for wear or energy."
+                },
+                "ceiling": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Highest reading, applied before rounding. Unset by default."
                 }
               }
             }

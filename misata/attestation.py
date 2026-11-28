@@ -289,11 +289,19 @@ def _unique_invariants(schema: "SchemaConfig") -> List[Invariant]:
 _ROW_RULE_OPERATORS = {">", ">=", "<", "<="}
 
 
-def _disturbed_columns(schema: "SchemaConfig") -> Optional[set]:
+def _written_columns(schema: SchemaConfig, table: str) -> set[str]:
+    """The columns of ``table``: those it declares and the sensor responses a degradation writes."""
+    declared = {c.name for c in schema.get_columns(table)}
+    return declared | {response.column for spec in schema.degradations if spec.table == table
+                       for response in spec.responses}
+
+
+def disturbed_columns(schema: "SchemaConfig") -> Optional[set]:
     """Columns a dirt declaration is meant to break; None when noise touches every column.
 
     Typos, outliers, missingness and late arrivals plant values outside a
     column's rules on purpose, so row-level rules are not attested there.
+    Returned as ``(table, column)`` pairs.
     """
     noise = schema.noise_config
     if noise is not None and noise.mode != "off" and (
@@ -304,7 +312,7 @@ def _disturbed_columns(schema: "SchemaConfig") -> Optional[set]:
                                      *schema.late_arrivals]
     for declaration in declarations:
         table = getattr(declaration, "table", None)
-        names = {c.name for c in schema.get_columns(table)} if table else set()
+        names = _written_columns(schema, table) if table else set()
         for value in declaration.model_dump().values():
             for name in value if isinstance(value, list) else [value]:
                 if isinstance(name, str) and name in names:
@@ -320,7 +328,7 @@ def _row_rule_invariants(schema: "SchemaConfig") -> List[Invariant]:
     NOT NULL. A column's ``nullable`` counts only when it was set: the
     model's default of False is not a declaration.
     """
-    disturbed = _disturbed_columns(schema)
+    disturbed = disturbed_columns(schema)
     if disturbed is None:
         return []
     # A lifecycle's states are its state column's domain, attested with its
@@ -495,7 +503,7 @@ def _lifecycle_invariants(schema: "SchemaConfig") -> List[Invariant]:
     share of the table, which is what largest-remainder allocation
     guarantees whatever the table's final size.
     """
-    disturbed = _disturbed_columns(schema)
+    disturbed = disturbed_columns(schema)
     if disturbed is None:
         return []
     out = []
@@ -564,7 +572,7 @@ def _cross_table_bound_invariants(schema: "SchemaConfig") -> List[Invariant]:
     from misata.crosstable import collect_cross_table_constraints
     from misata.shares import measure_decimals
 
-    disturbed = _disturbed_columns(schema)
+    disturbed = disturbed_columns(schema)
     if disturbed is None:
         return []
     out = []
@@ -631,7 +639,7 @@ def _stock_flow_invariants(schema: "SchemaConfig") -> List[Invariant]:
 def _time_grid_invariants(schema: "SchemaConfig") -> List[Invariant]:
     """Declared clocks: every value on its minute grid, in its hours, with no
     seconds when the grid says so."""
-    disturbed = _disturbed_columns(schema)
+    disturbed = disturbed_columns(schema)
     if disturbed is None:
         return []
     out = []
@@ -657,7 +665,7 @@ def _time_grid_invariants(schema: "SchemaConfig") -> List[Invariant]:
 def _temporal_invariants(schema: "SchemaConfig") -> List[Invariant]:
     """Temporal relationships: no child before its parent existed, and none
     after the parent's declared end."""
-    disturbed = _disturbed_columns(schema)
+    disturbed = disturbed_columns(schema)
     if disturbed is None:
         return []
     out = []
@@ -730,6 +738,33 @@ def _interval_invariants(schema: "SchemaConfig") -> List[Invariant]:
     return out
 
 
+def _sensor_bound_invariants(schema: SchemaConfig) -> list[Invariant]:
+    """Bounded sensor responses: no reading below its floor or above its ceiling.
+
+    A column a declared disturbance is meant to break is not attested, as
+    for every row-level rule.
+    """
+    disturbed = disturbed_columns(schema)
+    if disturbed is None:
+        return []
+    out = []
+    for spec in schema.degradations:
+        for response in spec.responses:
+            if (spec.table, response.column) in disturbed:
+                continue
+            col = quote_ident(response.column)
+            for kind, bound, operator in (("sensor_floor", response.floor, "<"),
+                                          ("sensor_ceiling", response.ceiling, ">")):
+                if bound is None:
+                    continue
+                out.append(Invariant(
+                    id=f"{spec.table}.{response.column}.{kind}", kind=kind,
+                    sql=(f"SELECT COUNT(*) FROM {quote_ident(spec.table)} "
+                         f"WHERE {col} {operator} {float(bound)!r}"),
+                    expected="0", value_type="integer", table=spec.table))
+    return out
+
+
 def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     """Every invariant the schema's declarations imply, before any data exists.
 
@@ -766,6 +801,7 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     invariants += _time_grid_invariants(schema)
     invariants += _temporal_invariants(schema)
     invariants += _interval_invariants(schema)
+    invariants += _sensor_bound_invariants(schema)
 
     seen: Dict[str, int] = {}
     unique_ids = []

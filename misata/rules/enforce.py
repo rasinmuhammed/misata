@@ -1,13 +1,13 @@
 """Compiling bound rules into the declarations that make them hold.
 
 A rule's ``enforce`` entries say how a Misata schema makes the rule true by
-construction: a constraint, fields on a relationship, a lifecycle or a stock
-flow. Before generation each declared or template binding renders its
-entries with the bound names and compiles each into the schema, either
-adding the declaration or finding it already declared. A rule that no
-declaration can make hold, or whose declaration contradicts one the schema
-already has, is refused with the rule named: a declaration is honoured or
-refused, never quietly replaced.
+construction: a constraint, fields on a relationship, a lifecycle, a stock
+flow, or the floor and ceiling of a sensor response. Before generation each
+declared or template binding renders its entries with the bound names and
+compiles each into the schema, either adding the declaration or finding it
+already declared. A rule that no declaration can make hold, or whose
+declaration contradicts one the schema already has, is refused with the rule
+named: a declaration is honoured or refused, never quietly replaced.
 
 Implied bindings are never compiled. They are read off declarations that
 already make their rule hold, so they certify and never refuse.
@@ -32,6 +32,7 @@ from misata.schema import (
     Relationship,
     RuleBinding,
     SchemaConfig,
+    SensorResponse,
     StockFlowIdentity,
     Table,
 )
@@ -382,6 +383,64 @@ _compile_lifecycle = _declaration_compiler("lifecycles", Lifecycle, "lifecycle",
 _compile_stock_flow = _declaration_compiler("stock_flows", StockFlowIdentity, "stock_flow",
                                             ("table",))
 
+_SENSOR_BOUNDS = ("floor", "ceiling")
+
+
+def _sensor_response(schema: SchemaConfig, table: str, column: Any) -> tuple[Any, int]:
+    """The degradation writing ``table.column`` as a sensor response, and the response's index."""
+    for degradation in schema.degradations:
+        if degradation.table != table:
+            continue
+        for index, response in enumerate(degradation.responses):
+            if response.column == column:
+                return degradation, index
+    raise _unenforceable(table, f"its sensor_bound entry bounds {table}.{column}, and no "
+                         f"degradation declares {column} as a sensor response of {table}",
+                         f"declare {column} as a sensor response of the degradation on "
+                         f"{table}, or check the data with `misata check`")
+
+
+def _compile_sensor_bound(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[str, str]:
+    """Set the floor or ceiling the entry names on the sensor response it locates.
+
+    A bound left unset is set, one already equal is declared, and one holding
+    any other value is a conflict. A bound that would exclude the response's
+    own baseline or failure reading is a conflict too, since the response
+    could no longer run between them.
+    """
+    where = str(spec.get("table"))
+    _known_fields(("table", "column", *_SENSOR_BOUNDS), spec, "sensor_bound", where)
+    bounds = {name: spec[name] for name in _SENSOR_BOUNDS if name in spec}
+    if not bounds:
+        raise _unenforceable(where, "its sensor_bound entry sets neither floor nor ceiling",
+                             "check the data against the rule with `misata check`")
+    column = spec.get("column")
+    degradation, index = _sensor_response(schema, where, column)
+    current: SensorResponse = degradation.responses[index]
+    wanted: SensorResponse = _validated(SensorResponse, {**current.model_dump(), **bounds},
+                                        "sensor_bound", where)
+    differing = [name for name in bounds if getattr(current, name) is not None
+                 and getattr(current, name) != getattr(wanted, name)]
+    if differing:
+        listed = ", ".join(f"{name}={getattr(current, name):g} (the rule needs "
+                           f"{name}={getattr(wanted, name):g})" for name in differing)
+        raise EnforcementConflict(ENFORCEMENT_CONFLICT, where,
+                                  f"the sensor response {column} on {where} declares {listed}",
+                                  f"bind the rule to another quantity, or change the "
+                                  f"response's {' and '.join(differing)} to what the rule needs")
+    text = _describe("sensor_bound", spec)
+    if all(getattr(current, name) is not None for name in bounds):
+        return SATISFIED, text
+    outside = wanted.readings_outside_bounds()
+    if outside:
+        raise EnforcementConflict(ENFORCEMENT_CONFLICT, where,
+                                  f"the sensor response {column} on {where}: {'; '.join(outside)}",
+                                  "bind the rule to a quantity whose readings it admits, or "
+                                  "change the response's baseline and at_failure")
+    degradation.responses[index] = wanted
+    return ADDED, text
+
+
 #: Enforce kinds and the compilers that declare them; a kind with no entry
 #: here is refused as unenforceable.
 COMPILERS: dict[str, Compiler] = {
@@ -389,6 +448,7 @@ COMPILERS: dict[str, Compiler] = {
     "relationship": _compile_relationship,
     "lifecycle": _compile_lifecycle,
     "stock_flow": _compile_stock_flow,
+    "sensor_bound": _compile_sensor_bound,
 }
 
 #: Kinds whose declarations carry a ``name``; compiled ones are named after the rule.

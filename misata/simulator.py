@@ -286,6 +286,12 @@ def _with_rules_compiled(config: SchemaConfig, strict: bool) -> SchemaConfig:
     return compilation.schema
 
 
+def _has_negative_zero(column: pd.Series) -> bool:
+    """Whether a float column holds ``-0.0``; NaN and missing values are not zero."""
+    values = column.to_numpy(dtype=float, na_value=np.nan)
+    return bool((np.signbit(values) & (values == 0)).any())
+
+
 class DataSimulator:
     """
     High-performance synthetic data simulator.
@@ -7036,6 +7042,25 @@ class DataSimulator:
                 apply_dynamics(buffered, config, self.rng)
         return process_tables
 
+    @staticmethod
+    def _normalise_float_zeros(df: pd.DataFrame) -> pd.DataFrame:
+        """``df`` with every negative zero in a float column written as zero.
+
+        ``-0.0`` equals ``0.0`` in every comparison, but prints and exports
+        with its sign and splits any grouping of the column by its text.
+        Adding ``0.0`` clears the sign and changes no other value: NaN stays
+        NaN and every non-float column is left as it is. A frame with no
+        negative zero is returned as it is; otherwise a copy is.
+        """
+        signed = [name for name, column in df.items()
+                  if pd.api.types.is_float_dtype(column.dtype) and _has_negative_zero(column)]
+        if not signed:
+            return df
+        out = df.copy(deep=False)
+        for name in signed:
+            out[name] = out[name] + 0.0
+        return out
+
     def generate_all(self, bounded_memory: bool = False):
         """
         Generate all tables in dependency order, then cascade story events
@@ -7099,7 +7124,7 @@ class DataSimulator:
                 for batch in self.generate_batches(table_name):
                     if rollup_acc is not None:
                         rollup_acc.update(table_name, batch)
-                    yield table_name, batch
+                    yield table_name, self._normalise_float_zeros(batch)
 
         # Phase 2: cascades, then identities, then roll-ups, over the buffered
         # tables. Group shares run before roll-ups so parent summary columns
@@ -7114,9 +7139,9 @@ class DataSimulator:
         # Phase 3: yield buffered tables in original dependency order.
         for table_name in sorted_tables:
             if table_name in buffered:
-                yield table_name, buffered[table_name]
+                yield table_name, self._normalise_float_zeros(buffered[table_name])
         for table_name in process_tables:
-            yield table_name, buffered[table_name]
+            yield table_name, self._normalise_float_zeros(buffered[table_name])
 
     def generate_with_reports(
         self,

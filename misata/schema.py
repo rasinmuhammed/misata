@@ -905,6 +905,12 @@ class SensorResponse(BaseModel):
         noise: Standard deviation of the measurement noise on top.
         decimals: Rounding, so a column reads like an instrument rather than
             like a float.
+        floor / ceiling: Physical bounds on the reading, unset by default. A
+            reading the noise carries past a bound is held at the bound
+            before rounding, so the bound holds in every row. Set one only
+            for a quantity that cannot cross it (a wear depth or an energy
+            cannot be negative); a signed sensor such as a temperature delta
+            is left unbounded.
     """
 
     column: str
@@ -918,6 +924,56 @@ class SensorResponse(BaseModel):
     # wear decrease on a third of consecutive readings, which is the exact
     # criticism levelled at AI4I, so a cumulative quantity has to say it is one.
     monotonic: bool = False
+    floor: float | None = Field(None, allow_inf_nan=False)
+    ceiling: float | None = Field(None, allow_inf_nan=False)
+
+    def rounded_bounds(self) -> tuple[float | None, float | None]:
+        """The floor and ceiling moved inward onto the ``decimals`` grid.
+
+        A reading is rounded to ``decimals`` places, so the bounds it is held
+        to are the nearest rounded values on the inside of each bound: a
+        floor of 0.001 at 0 decimals holds readings at 1, since 0 would
+        cross it. Either is ``None`` when that bound is unset.
+        """
+        step = 10.0 ** -self.decimals
+        low = high = None
+        if self.floor is not None:
+            low = round(self.floor, self.decimals)
+            if low < self.floor:
+                low = round(low + step, self.decimals)
+        if self.ceiling is not None:
+            high = round(self.ceiling, self.decimals)
+            if high > self.ceiling:
+                high = round(high - step, self.decimals)
+        return low, high
+
+    def readings_outside_bounds(self) -> list[str]:
+        """The declared readings, ``baseline`` and ``at_failure``, that the bounds exclude.
+
+        Each is described with the bound it crosses; the list is empty when
+        both lie within the floor and ceiling or no bound is set.
+        """
+        out: list[str] = []
+        for name in ("baseline", "at_failure"):
+            value = float(getattr(self, name))
+            if self.floor is not None and value < self.floor:
+                out.append(f"{name} {value:g} lies below the floor {self.floor:g}")
+            if self.ceiling is not None and value > self.ceiling:
+                out.append(f"{name} {value:g} lies above the ceiling {self.ceiling:g}")
+        return out
+
+    @model_validator(mode="after")
+    def _bounds_admit_a_reading(self) -> "SensorResponse":
+        if self.floor is None or self.ceiling is None:
+            return self
+        if self.floor > self.ceiling:
+            raise ValueError(f"{self.column}: floor {self.floor:g} is above ceiling "
+                             f"{self.ceiling:g}, so no reading is admissible")
+        low, high = self.rounded_bounds()
+        if low is not None and high is not None and low > high:
+            raise ValueError(f"{self.column}: no reading rounded to {self.decimals} decimals "
+                             f"lies between floor {self.floor:g} and ceiling {self.ceiling:g}")
+        return self
 
 
 class FailureMode(BaseModel):

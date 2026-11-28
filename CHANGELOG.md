@@ -77,6 +77,16 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - The MCP `preview_story` tool returns the sentence's `interpretation` as
   parsed, and `generate_dataset` returns it measured against the generated
   rows.
+- A degradation's sensor response takes `floor` and `ceiling`, unset by
+  default. The bound is applied after the noise and the monotonic pass and
+  before rounding, so it holds in every row and a reading sits on it only
+  when its noisy value fell past it. A bound that excludes the response's
+  `baseline` or `at_failure` is refused as `sensor_bound_excludes_baseline`.
+  Attestation certifies each bound as a `sensor_floor` or `sensor_ceiling`
+  invariant, and a floor of zero or above implies `physical.non_negative`
+  for the column. Binding `physical.non_negative` or
+  `physical.kelvin_positive` to a sensor response sets its floor; a response
+  that declares a different floor is refused as `rule_enforcement_conflict`.
 
 ### Changed
 
@@ -93,6 +103,21 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `emit(warn_untranslated=False)` only logs.
 
 ### Output changes
+
+- Every float column is written without negative zero: a `-0.0` produced by
+  rounding or a formula is written as `0.0`. The values compare equal, so
+  fingerprints do not change, but a CSV or text export no longer prints
+  `-0.0`. Affected: any schema whose float columns produced `-0.0`, such as
+  a degradation sensor response with noise around a zero reading
+  (`examples/predictive_maintenance_full.py` wrote 9 such cells in
+  `ae_energy_mv2s`). None of the golden cases, the four conformance suites
+  or the YAML specs under `examples/` held a `-0.0` cell, and all fingerprint
+  the same (`python tools/output_diff.py --base origin/main`: 20 specs, 0
+  changed).
+- Sensor floors and ceilings change readings only in schemas that set them.
+  `examples/predictive_maintenance_full.py` now floors `ae_energy_mv2s` at
+  zero: its 237 negative readings (of 81,323) read `0.0`, and every other
+  reading is unchanged.
 
 - Flat rates are exact over the whole table. A rate curve whose only anchor is
   `period: all`, and an `exact_incidence` column with `mode: exact`, now yield

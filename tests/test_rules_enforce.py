@@ -160,7 +160,8 @@ def test_a_schema_without_bindings_compiles_to_itself():
 
 
 def test_every_engine_compiler_is_registered():
-    assert {"constraint", "relationship", "lifecycle", "stock_flow"} <= set(COMPILERS)
+    assert {"constraint", "relationship", "lifecycle", "stock_flow",
+            "sensor_bound"} <= set(COMPILERS)
 
 
 # --------------------------------------------------------------------------- #

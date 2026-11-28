@@ -791,16 +791,46 @@ def _check_injected_counts(config: Any) -> List[Conflict]:
     return out
 
 
+def _sensor_bound_conflicts(spec: Any) -> list[Conflict]:
+    """Sensor responses whose floor or ceiling excludes their own declared readings.
+
+    A response runs from ``baseline`` to ``at_failure``; a bound that excludes
+    either would hold the trajectory flat at the bound instead of describing
+    it, so the declarations contradict each other.
+    """
+    out: list[Conflict] = []
+    where = str(getattr(spec, "table", "") or "schema")
+    for response in getattr(spec, "responses", None) or []:
+        outside = response.readings_outside_bounds()
+        if not outside:
+            continue
+        bounds = [f"{name} = {value:g}" for name, value in
+                  (("floor", response.floor), ("ceiling", response.ceiling)) if value is not None]
+        out.append(Conflict(
+            kind="sensor_bound_excludes_baseline",
+            where=where,
+            declarations=[f"{response.column}: baseline = {response.baseline:g}",
+                          f"{response.column}: at_failure = {response.at_failure:g}",
+                          *(f"{response.column}: {bound}" for bound in bounds)],
+            arithmetic=f"{response.column}: {'; '.join(outside)}",
+            remedy="move the bound outside the response's range, or change the baseline "
+                   "and at_failure readings to lie within it",
+        ))
+    return out
+
+
 def _check_wear_envelope(config: Any) -> List[Conflict]:
-    """A life distribution whose bounds exclude its own mean.
+    """A life distribution whose bounds exclude its own mean, or a bounded sensor its readings.
 
     degradations declares how long units last: a mean, a spread, and a floor
     and ceiling. A mean outside the floor and ceiling describes no distribution
     at all, and a floor above the ceiling describes an empty one. Neither can
-    be resolved by sampling harder.
+    be resolved by sampling harder. The same holds for a sensor response
+    whose floor or ceiling excludes its baseline or failure reading.
     """
     out: List[Conflict] = []
     for spec in (getattr(config, "degradations", None) or []):
+        out += _sensor_bound_conflicts(spec)
         lo = getattr(spec, "life_min", None)
         hi = getattr(spec, "life_max", None)
         mean = getattr(spec, "life_mean", None)
@@ -1313,13 +1343,30 @@ def _binding_where(config: Any, binding: Any) -> str:
                 "rules")
 
 
+def _degradation_columns(config: Any, table: str) -> set[str]:
+    """Columns a degradation writes on ``table`` under names it declares.
+
+    A degraded table's rows come from its trajectory, so its labels and
+    sensor responses are columns of the table though no column entry
+    declares them.
+    """
+    out: set[str] = set()
+    for spec in getattr(config, "degradations", None) or []:
+        if spec.table != table:
+            continue
+        out |= {spec.unit_column, spec.cycle_column, spec.rul_column, spec.failure_column}
+        out |= {name for name in (spec.damage_column, spec.failure_mode_column) if name}
+        out |= {response.column for response in spec.responses}
+    return out
+
+
 def _column_role_problems(config: Any, rule: Any, role: str, table: Any,
                           column: str) -> List[_Problem]:
     """A column role binds a column of the table its table role is bound to."""
     tables = {t.name for t in config.tables}
     if not isinstance(table, str) or table not in tables:
         return []                       # the table role's own problem says why
-    if column in _columns_of(config, table):
+    if column in _columns_of(config, table) or column in _degradation_columns(config, table):
         return []
     return [(f"role {role!r} of {rule.key} is bound to {table}.{column}, and {table} has "
              f"no column {column!r}",

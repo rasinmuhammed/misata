@@ -428,7 +428,9 @@ time, which is what breaks naive incremental pipelines.
 
 `events` declares occurrences over a time axis. `degradations` declares that
 units wear out and when, producing remaining-useful-life and damage columns,
-optional bearing physics, and a maintenance policy. See
+optional bearing physics, and a maintenance policy. A sensor response may
+declare `floor` and `ceiling`, applied before rounding and certified as
+`sensor_floor` and `sensor_ceiling` invariants. See
 [Predictive maintenance](../domains/predictive-maintenance.md) and the
 [public RUL dataset](https://huggingface.co/datasets/rasinmuhammed/predictive-maintenance-remaining-useful-life).
 

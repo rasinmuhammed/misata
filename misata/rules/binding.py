@@ -21,12 +21,20 @@ from itertools import pairwise
 from typing import Any
 
 from misata.rules.model import Rule, RuleError
-from misata.schema import JoinBinding, RuleBinding, SchemaConfig, StockFlowIdentity
+from misata.schema import (
+    Degradation,
+    JoinBinding,
+    RuleBinding,
+    SchemaConfig,
+    SensorResponse,
+    StockFlowIdentity,
+)
 
 __all__ = ["ImpliedRule", "bindings_document", "bound_rules", "complete_joins", "covers",
            "implied_bindings", "implied_rules"]
 
 OPENING_EQUALS_PRIOR_CLOSING = "accounting.opening_equals_prior_closing"
+NON_NEGATIVE = "physical.non_negative"
 
 
 # --------------------------------------------------------------------------- #
@@ -158,8 +166,33 @@ def _stock_flow_rules(schema: SchemaConfig) -> list[ImpliedRule]:
     return [_stock_flow_rule(flow) for flow in schema.stock_flows]
 
 
+def _floor_rule(spec: Degradation, response: SensorResponse,
+                disturbed: set[tuple[str, str]] | None) -> ImpliedRule:
+    """A sensor response floored at zero or above is never negative, as the physical rule states.
+
+    A response whose column a declared disturbance (outliers, typos,
+    missingness or late arrivals) is meant to break is omitted: the rule
+    would fail on values planted there on purpose.
+    """
+    binding = RuleBinding(rule=NON_NEGATIVE, source="implied",
+                          roles={"table": spec.table, "quantity": response.column})
+    basis = f"{spec.table}: degradation response {response.column} floor={response.floor:g}"
+    planted = disturbed is None or (spec.table, response.column) in disturbed
+    return ImpliedRule(binding, basis, "declared noise disturbs the column" if planted else None)
+
+
+def _floor_rules(schema: SchemaConfig) -> list[ImpliedRule]:
+    from misata.attestation import disturbed_columns
+
+    disturbed = disturbed_columns(schema)
+    return [_floor_rule(spec, response, disturbed) for spec in schema.degradations
+            for response in spec.responses
+            if response.floor is not None and response.floor >= 0]
+
+
 _IMPLIED_SOURCES: tuple[Callable[[SchemaConfig], list[ImpliedRule]], ...] = (
     _stock_flow_rules,
+    _floor_rules,
 )
 
 
