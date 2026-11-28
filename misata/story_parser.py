@@ -11,12 +11,26 @@ This module provides rule-based pattern matching to extract:
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
 from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relationship, ScenarioEvent, SchemaConfig, Table
-from misata.exceptions import ConformanceWarning, warn
+from misata.exceptions import MisataInterpretationWarning, warn
+from misata.interpretation import Claim, Interpretation
+from misata.story_claims import (
+    UNRECOGNISED_REASON,
+    ClaimLedger,
+    locate,
+    lowered,
+    record_unrecognised_numbers,
+    spec_claims,
+)
+
+Span = Tuple[int, int]
+# A rate pattern's reading: whether to interpolate, a description, the rate
+# points and the span of the words it read.
+_RatePoints = Optional[Tuple[bool, str, List[Dict[str, Any]], Span]]
 
 
 @dataclass
@@ -300,9 +314,12 @@ class StoryParser:
         self._matched_keywords: List[str] = []
         self._near_misses: Dict[str, List[str]] = {}
         self._detection_warnings: List[str] = []
-        # Story fragments this parser could not express; surfaced by parse()
-        # and included in detection_report() so the caller sees them once.
-        self._unhandled: List[str] = []
+        # Every claim the most recent parse() read, with what became of it.
+        self._story = ""
+        self._ledger = ClaimLedger()
+        # Claims behind the outcome curve the domain builder asked for; they
+        # enter the ledger once the curve is known to be on the schema.
+        self._curve_claims: List[Claim] = []
         self._last_schema: Optional[SchemaConfig] = None
         self.detected_locale: Optional[str] = None
 
@@ -394,39 +411,42 @@ class StoryParser:
         self._literal_domain_hit = _mentions(story_lower, winner)
         return winner
 
-    def _extract_scale(self, story: str) -> Dict[str, int]:
-        """Extract scale parameters (number of records) from story."""
-        scale_params = {}
-
+    def _scale_matches(self, story: str) -> List[Tuple[str, int, "re.Match[str]"]]:
+        """The first match of each scale pattern: entity, count and the match."""
+        found = []
         for pattern, entity_type in self.SCALE_PATTERNS.items():
             match = re.search(pattern, story, re.IGNORECASE)
             if match:
-                num_str = match.group(1)
-                scale_params[entity_type] = self._parse_number(num_str)
+                found.append((entity_type, self._parse_number(match.group(1)), match))
+        return found
 
-        return scale_params
+    def _extract_scale(self, story: str) -> Dict[str, int]:
+        """Extract scale parameters (number of records) from story."""
+        return {entity: count for entity, count, _ in self._scale_matches(story)}
+
+    def _temporal_matches(self, story: str) -> List[Tuple[str, Any, "re.Match[str]"]]:
+        """Every temporal pattern match: event type, its value and the match."""
+        found: List[Tuple[str, Any, "re.Match[str]"]] = []
+        for pattern, (event_type, param_type) in self.TEMPORAL_PATTERNS.items():
+            for match in re.finditer(pattern, story, re.IGNORECASE):
+                if param_type == "rate":
+                    value: Any = int(match.group(1)) / 100  # a percentage
+                elif param_type == "date":
+                    value = match.group(1)
+                else:
+                    value = None
+                found.append((event_type, value, match))
+        return found
 
     def _extract_temporal_events(self, story: str) -> List[Tuple[str, Any]]:
         """Extract temporal patterns (growth, churn, crashes, etc.)."""
-        events: List[Tuple[str, Any]] = []
+        return [(event_type, value) for event_type, value, _ in self._temporal_matches(story)]
 
-        for pattern, (event_type, param_type) in self.TEMPORAL_PATTERNS.items():
-            matches = re.finditer(pattern, story, re.IGNORECASE)
-            for match in matches:
-                if param_type == "rate":
-                    value = int(match.group(1))
-                    events.append((event_type, value / 100))  # Convert percentage
-                elif param_type == "date":
-                    date_str = match.group(1)
-                    events.append((event_type, date_str))
-                else:
-                    events.append((event_type, None))
-
-        return events
+    _PERIOD_COUNT_RE = re.compile(r"over\s+(\d+)\s+months?", re.IGNORECASE)
 
     def _extract_period_count(self, story: str) -> int:
         """Infer how many monthly buckets the user is asking for."""
-        match = re.search(r"over\s+(\d+)\s+months?", story, re.IGNORECASE)
+        match = self._PERIOD_COUNT_RE.search(story)
         if match:
             return max(2, int(match.group(1)))
 
@@ -437,7 +457,11 @@ class StoryParser:
 
     def _extract_target_month_points(self, story: str, period_count: int) -> Dict[int, float]:
         """Extract explicit numeric control points such as 50k in Jan."""
-        anchors: Dict[int, float] = {}
+        return {m: v for m, (v, _) in self._month_point_sources(story, period_count).items()}
+
+    def _month_point_sources(self, story: str, period_count: int) -> Dict[int, Tuple[float, Span]]:
+        """Each month's explicit target value and the span of the words stating it."""
+        anchors: Dict[int, Tuple[float, Span]] = {}
 
         value_then_month = re.finditer(
             rf"(?P<value>{_STORY_VALUE})\s+(?:in|for|by|at)\s+(?P<month>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)",
@@ -462,7 +486,7 @@ class StoryParser:
             # the year range, it's a calendar year, not a target value.
             if _is_bare_year(match.group("value")):
                 continue
-            anchors[month_number] = self._parse_numeric_value(match.group("value"))
+            anchors[month_number] = (self._parse_numeric_value(match.group("value")), match.span())
 
         range_match = re.search(
             rf"from\s+(?P<start>{_STORY_VALUE})\s+to\s+(?P<end>{_STORY_VALUE})(?:\s+over\s+(?P<months>\d+)\s+months?)?",
@@ -470,9 +494,10 @@ class StoryParser:
             re.IGNORECASE,
         )
         if range_match and len(anchors) < 2:
-            anchors.setdefault(1, self._parse_numeric_value(range_match.group("start")))
+            span = range_match.span()
+            anchors.setdefault(1, (self._parse_numeric_value(range_match.group("start")), span))
             final_period = int(range_match.group("months") or period_count)
-            anchors.setdefault(final_period, self._parse_numeric_value(range_match.group("end")))
+            anchors.setdefault(final_period, (self._parse_numeric_value(range_match.group("end")), span))
 
         return anchors
 
@@ -489,7 +514,12 @@ class StoryParser:
         * ``"Q3 slump"`` / ``"strong Q4"`` — qualifier before or after a quarter
         * Named events: ``"Black Friday"`` → Nov ×1.55, ``"summer slump"`` → Jul+Aug ×0.75
         """
+        return self._qualitative_month_sources(story)[0]
+
+    def _qualitative_month_sources(self, story: str) -> Tuple[Dict[int, float], List[Span]]:
+        """The month modifiers and the span of every phrase that set one."""
         modifiers: Dict[int, float] = {}
+        spans: List[Span] = []
 
         # ── month-level keyword modifiers ──────────────────────────────────
         for keyword, factor in self.QUALITATIVE_MONTH_FACTORS.items():
@@ -501,6 +531,7 @@ class StoryParser:
                 m = self.MONTHS.get(month_token[:3], self.MONTHS.get(month_token))
                 if m is not None:
                     modifiers[m] = factor
+                    spans.append(match.span())
 
         # ── quarter-level keyword modifiers ────────────────────────────────
         for keyword, factor in self.QUALITATIVE_MONTH_FACTORS.items():
@@ -515,12 +546,15 @@ class StoryParser:
                     quarter = match.group(1).lower()
                     for m in self.QUARTER_MONTHS.get(quarter, []):
                         modifiers[m] = factor
+                    spans.append(match.span())
 
         # ── named commercial / seasonal events ─────────────────────────────
-        story_lower = story.lower()
+        story_lower = lowered(story)
         for event, effect in self.NAMED_EVENT_MODIFIERS.items():
             if event not in story_lower:
                 continue
+            start = story_lower.index(event)
+            spans.append((start, start + len(event)))
             if effect is None:
                 # summer slump / slow summer → July + August
                 modifiers[7] = min(modifiers.get(7, 1.0), 0.75)
@@ -529,7 +563,7 @@ class StoryParser:
                 month, factor = effect
                 modifiers[month] = max(modifiers.get(month, 1.0), factor)
 
-        return modifiers
+        return modifiers, spans
 
     def _extract_multiplier_growth(self, story: str) -> Optional[float]:
         """Return the overall end-of-period multiplier implied by the story.
@@ -541,12 +575,18 @@ class StoryParser:
 
         Returns ``None`` when no multiplier pattern is detected.
         """
-        story_lower = story.lower()
+        source = self._multiplier_source(story)
+        return source[0] if source else None
+
+    def _multiplier_source(self, story: str) -> Optional[Tuple[float, Span]]:
+        """The overall growth multiplier and the span of the words stating it."""
+        story_lower = lowered(story)
 
         # Word forms
         for word, factor in self.WORD_MULTIPLIERS.items():
-            if re.search(rf"\b{re.escape(word)}\b", story_lower):
-                return factor
+            word_match = re.search(rf"\b{re.escape(word)}\b", story_lower)
+            if word_match:
+                return factor, word_match.span()
 
         # Nx patterns (e.g. "10x growth", "3x increase", "5x in Q4")
         nx_match = re.search(
@@ -554,7 +594,7 @@ class StoryParser:
             story_lower,
         )
         if nx_match:
-            return float(nx_match.group(1))
+            return float(nx_match.group(1)), nx_match.span()
 
         # "grew / increased / jumped N%" where N > 100 implies multiplicative factor
         pct_match = re.search(
@@ -564,7 +604,7 @@ class StoryParser:
         if pct_match:
             pct = float(pct_match.group(1))
             if pct > 100:
-                return 1.0 + pct / 100.0  # 300% growth → 4× total
+                return 1.0 + pct / 100.0, pct_match.span()  # 300% growth → 4× total
 
         return None
 
@@ -574,7 +614,11 @@ class StoryParser:
         Expands each quarter anchor to its three constituent months, filling any
         gaps that ``_extract_target_month_points`` couldn't find.
         """
-        anchors: Dict[int, float] = {}
+        return {m: v for m, (v, _) in self._quarter_anchor_sources(story).items()}
+
+    def _quarter_anchor_sources(self, story: str) -> Dict[int, Tuple[float, Span]]:
+        """Each month's quarter-level target and the span of the words stating it."""
+        anchors: Dict[int, Tuple[float, Span]] = {}
 
         # "$50k in Q2", "Q1: $30k", "Q3 = $200k", "$100k for Q4"
         for pattern in (
@@ -592,7 +636,7 @@ class StoryParser:
                 months = self.QUARTER_MONTHS.get(quarter, [])
                 val = self._parse_numeric_value(match.group("value"))
                 for m in months:
-                    anchors.setdefault(m, val)
+                    anchors.setdefault(m, (val, match.span()))
 
         return anchors
 
@@ -604,16 +648,25 @@ class StoryParser:
         never silently date a dataset to the year 2000. Returns ``None`` when no real year
         is present, so callers can fall back to a column's own date range.
         """
-        count_noun = (r"(?:customers?|users?|orders?|rows?|records?|transactions?|"
-                      r"subscribers?|patients?|employees?|items?|products?|sessions?|"
-                      r"players?|accounts?|clients?|people|listings?|deals?|policies|"
-                      r"claims?|trips?|bookings?|shipments?|drivers?|sellers?|buyers?)")
-        cleaned = re.sub(r"\b(20\d{2})\s+" + count_noun, " ", story, flags=re.IGNORECASE)
+        match = self._explicit_year_match(story)
+        return int(match.group(1)) if match else None
+
+    _YEAR_COUNT_NOUN = re.compile(
+        r"\s+(?:customers?|users?|orders?|rows?|records?|transactions?|"
+        r"subscribers?|patients?|employees?|items?|products?|sessions?|"
+        r"players?|accounts?|clients?|people|listings?|deals?|policies|"
+        r"claims?|trips?|bookings?|shipments?|drivers?|sellers?|buyers?)",
+        re.IGNORECASE,
+    )
+
+    def _explicit_year_match(self, story: str) -> Optional["re.Match[str]"]:
+        """The first plausible calendar year the story names, as a match."""
         this_year = datetime.now().year
-        for m in re.finditer(r"\b(20\d{2})\b", cleaned):
-            y = int(m.group(1))
-            if 2000 <= y <= this_year + 1:
-                return y
+        for m in re.finditer(r"\b(20\d{2})\b", story):
+            if self._YEAR_COUNT_NOUN.match(story, m.end()):
+                continue
+            if 2000 <= int(m.group(1)) <= this_year + 1:
+                return m
         return None
 
     def _extract_reference_year(self, story: str) -> int:
@@ -673,13 +726,16 @@ class StoryParser:
             return None
 
         period_count = self._extract_period_count(story)
-        anchors = self._extract_target_month_points(story, period_count)
-        modifiers = self._extract_qualitative_month_modifiers(story)
+        sources = self._month_point_sources(story, period_count)
+        modifiers, modifier_spans = self._qualitative_month_sources(story)
         multiplier = self._extract_multiplier_growth(story)
 
         # Merge in quarter-level anchors (lower priority than explicit month anchors)
-        for m, v in self._extract_quarter_anchors(story).items():
-            anchors.setdefault(m, v)
+        for m, source in self._quarter_anchor_sources(story).items():
+            sources.setdefault(m, source)
+        anchors = {m: v for m, (v, _) in sources.items()}
+        anchor_spans = sorted({span for _, span in sources.values()})
+        multiplier_applied = len(anchors) < 2
 
         # Convert a multiplier into endpoint anchors so everything flows through
         # the same linear-interpolation path.
@@ -768,6 +824,9 @@ class StoryParser:
         if self.scale_params.get(table) or self.scale_params.get(f"{table}s"):
             avg_transaction_value = None
 
+        self._curve_claims = self._curve_sources_as_claims(
+            story, table, column, anchor_spans, modifier_spans, multiplier_applied,
+        )
         return OutcomeCurve(
             table=table,
             column=column,
@@ -781,6 +840,43 @@ class StoryParser:
             start_date=f"{explicit_year}-01-01" if explicit_year else None,
             curve_points=curve_points,
         )
+
+    def _curve_sources_as_claims(
+        self,
+        story: str,
+        table: str,
+        column: str,
+        anchor_spans: List[Span],
+        modifier_spans: List[Span],
+        multiplier_applied: bool,
+    ) -> List[Claim]:
+        """The claims behind a monthly outcome curve on ``table.column``.
+
+        Stated values and the period count are honoured exactly. Qualitative
+        words are applied as a factor this parser chose, so they are
+        interpreted. A multiplier is dropped when two or more stated values
+        already fix the curve.
+        """
+        declaration = f"outcome curve on {table}.{column}"
+
+        def claim(span: Span, kind: Any, status: Any, reason: Optional[str] = None) -> Claim:
+            return Claim(text=story[span[0]:span[1]], span=span, kind=kind, status=status,
+                         declaration=None if reason else declaration,
+                         table=table, column=column, reason=reason)
+
+        claims = [claim(span, "target", "honored") for span in anchor_spans]
+        claims += [claim(span, "qualitative", "interpreted") for span in modifier_spans]
+        period = self._PERIOD_COUNT_RE.search(story)
+        if period:
+            # A single month is widened to two, which is a reading, not the words.
+            exact = int(period.group(1)) >= 2
+            claims.append(claim(period.span(), "period", "honored" if exact else "interpreted"))
+        source = self._multiplier_source(story)
+        if source is not None:
+            claims.append(claim(source[1], "target", "honored") if multiplier_applied else claim(
+                source[1], "target", "not_honored",
+                "two or more stated values already fix the curve, so the multiplier was not applied"))
+        return claims
 
     # ── Rate-noun → (candidate column names, true_value) ──────────────────
     # Each entry maps a natural-language rate CONCEPT to the boolean column
@@ -897,36 +993,36 @@ class StoryParser:
         Returns:
             List of ``RateCurve`` objects to attach to ``schema.rate_curves``.
         """
-        story_lower = story.lower()
-        curves: List[RateCurve] = []
+        kept, _ = self._dedupe_rate_curves(self._rate_curve_candidates(story, schema))
+        return [curve for curve, _ in kept]
 
-        # Quarter → representative month index for anchor points.
-        _Q_MID = {"q1": 2, "q2": 5, "q3": 8, "q4": 11}
-        _Q_LAST = {"q1": 3, "q2": 6, "q3": 9, "q4": 12}
+    # Quarter → representative month index for rate anchor points.
+    _RATE_Q_MID = {"q1": 2, "q2": 5, "q3": 8, "q4": 11}
+    _RATE_Q_LAST = {"q1": 3, "q2": 6, "q3": 9, "q4": 12}
+    _RATE_MONTH_RE = (
+        r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?"
+        r"|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?"
+        r"|nov(?:ember)?|dec(?:ember)?"
+    )
+    _RATE_PERIOD_RE = rf"(?:{_RATE_MONTH_RE}|q[1-4])"
 
-        _MONTH_RE = (
-            r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?"
-            r"|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?"
-            r"|nov(?:ember)?|dec(?:ember)?"
-        )
-        _Q_RE = r"q[1-4]"
-        _PERIOD_RE = rf"(?:{_MONTH_RE}|{_Q_RE})"
+    def _rate_period_to_month(self, tok: str) -> int:
+        """The month a start period stands for; a quarter is its middle month."""
+        tok = tok.lower()
+        if tok in self._RATE_Q_MID:
+            return self._RATE_Q_MID[tok]
+        return self.MONTHS.get(tok[:3], self.MONTHS.get(tok, 1))
 
-        def _period_to_month(tok: str) -> int:
-            tok = tok.lower()
-            if tok in _Q_MID:
-                return _Q_MID[tok]
-            if tok in _Q_LAST:
-                return _Q_LAST[tok]
-            return self.MONTHS.get(tok[:3], self.MONTHS.get(tok, 1))
+    def _rate_end_period_to_month(self, tok: str) -> int:
+        """The month an end period stands for; a quarter is its last month."""
+        tok = tok.lower()
+        if tok in self._RATE_Q_LAST:
+            return self._RATE_Q_LAST[tok]
+        return self.MONTHS.get(tok[:3], self.MONTHS.get(tok, 12))
 
-        def _end_period_to_month(tok: str) -> int:
-            """Use the LAST month of a quarter as the end anchor."""
-            tok = tok.lower()
-            if tok in _Q_LAST:
-                return _Q_LAST[tok]
-            return self.MONTHS.get(tok[:3], self.MONTHS.get(tok, 12))
-
+    def _rate_curve_candidates(self, story: str, schema: SchemaConfig) -> List[Tuple[RateCurve, Span]]:
+        """One rate curve per rate concept the story states, with the span it read."""
+        story_lower = lowered(story)
         # Only attach a real calendar year when the story literally names
         # one ("churn rises... in 2024"), the same "only when explicit,
         # never invented" rule _extract_explicit_year already documents for
@@ -937,171 +1033,194 @@ class StoryParser:
         # inventing a year here (e.g. defaulting to "now") would instead
         # pin the curve to a year that may not intersect the data at all.
         explicit_year = self._extract_explicit_year(story)
+        candidates = []
+        for noun, spec in self.RATE_NOUN_MAP.items():
+            found = self._rate_curve_for_noun(noun, spec, story_lower, schema, explicit_year)
+            if found is not None:
+                candidates.append(found)
+        return candidates
 
-        def _period_str(month: int) -> str:
+    def _rate_target(self, spec: Dict[str, Any], schema: SchemaConfig) -> Optional[Tuple[str, str]]:
+        """The first table and candidate column in the schema that can carry the rate.
+
+        A candidate with a column_true_values override (a shared categorical
+        column like "status") only matches a column whose declared choices
+        include the override value. A column name alone is not enough:
+        fintech ``accounts.status`` (active/frozen/closed) cannot carry a
+        cancellation rate, and matching it would add a category the column
+        never declared.
+        """
+        column_overrides = spec.get("column_true_values", {})
+        for table in schema.tables:
+            cols_by_name = {c.name: c for c in schema.get_columns(table.name)}
+            for cand in spec["columns"]:
+                col = cols_by_name.get(cand)
+                if col is None:
+                    continue
+                if cand in column_overrides:
+                    choices = (col.distribution_params or {}).get("choices") or []
+                    if column_overrides[cand] not in choices:
+                        continue
+                return table.name, cand
+        return None
+
+    def _rate_curve_for_noun(
+        self,
+        noun: str,
+        spec: Dict[str, Any],
+        story_lower: str,
+        schema: SchemaConfig,
+        explicit_year: Optional[int],
+    ) -> Optional[Tuple[RateCurve, Span]]:
+        """The rate curve the story states for one rate concept, if any."""
+        forms = spec.get("forms", [noun])
+        # The concept counts as stated when any of its word forms appears
+        # ("cancellation" states the "cancelled" concept).
+        if not any(re.search(rf"\b{re.escape(f)}\b", story_lower) for f in forms):
+            return None
+        target = self._rate_target(spec, schema)
+        if target is None:
+            return None  # noun present but column not in schema — skip
+        target_table, target_col = target
+        # Alternation of every form, for the proximity regexes below
+        # that need to match whichever form actually appeared.
+        noun_alt = "(?:" + "|".join(re.escape(f) for f in forms) + ")"
+
+        def period_str(month: int) -> str:
             if explicit_year is not None:
                 return f"{explicit_year}-{month:02d}"
             return str(month)
 
-        # Try each known rate concept in the story
-        for noun, spec in self.RATE_NOUN_MAP.items():
-            forms = spec.get("forms", [noun])
-            # Must appear in the story, in ANY of its realistic word forms —
-            # not just the one the map happens to be keyed on. This is the
-            # actual fix for "cancellation" never matching a map keyed on
-            # "cancelled": that gap wasn't one bad regex, it was matching a
-            # single literal string per concept instead of the concept's
-            # whole word family.
-            if not any(re.search(rf"\b{re.escape(f)}\b", story_lower) for f in forms):
+        for build in (self._rate_range_points, self._rate_period_points, self._rate_flat_points):
+            found = build(noun, noun_alt, story_lower, period_str)
+            if found is None:
                 continue
-            # Alternation of every form, for the proximity regexes below
-            # that need to match whichever form actually appeared.
-            noun_alt = "(?:" + "|".join(re.escape(f) for f in forms) + ")"
-
-            # Find the target table and column in the schema. A candidate
-            # with a column_true_values override (a shared categorical
-            # column like "status") only counts as a match when its
-            # OVERRIDE VALUE is actually one of that column's own declared
-            # choices — column name alone is not enough. Without this, a
-            # fintech story asking about "cancellation" matched accounts.status
-            # (real choices: active/frozen/closed) purely because a column
-            # named "status" existed on the first table checked, and
-            # injected a "cancelled" category that column never declared.
-            column_overrides = spec.get("column_true_values", {})
-            target_table: Optional[str] = None
-            target_col: Optional[str] = None
-            for table in schema.tables:
-                cols_by_name = {c.name: c for c in schema.get_columns(table.name)}
-                for cand in spec["columns"]:
-                    col = cols_by_name.get(cand)
-                    if col is None:
-                        continue
-                    if cand in column_overrides:
-                        choices = (col.distribution_params or {}).get("choices") or []
-                        if column_overrides[cand] not in choices:
-                            continue
-                    target_table = table.name
-                    target_col = cand
-                    break
-                if target_col:
-                    break
-
-            if target_table is None or target_col is None:
-                continue  # noun present but column not in schema — skip
-
+            interpolate, description, rate_points, span = found
             # Most candidate columns are genuinely boolean (is_cancelled,
             # is_churned, ...) and share the concept's one true_value. A
             # categorical fallback like "status" needs its OWN true_value
             # (the actual category string, e.g. "cancelled") or enforcement
             # would overwrite every real category with a bare True/False.
             true_value = spec.get("column_true_values", {}).get(target_col, spec["true_value"])
-
-            time_col = self._resolve_rate_time_column(schema, target_table)
-
-            # ── Pattern 3: rising / falling range ─────────────────────────
-            # "3% fraud in Q1 rising/climbing/growing/dropping to 8% by Q4"
-            range_match = re.search(
-                rf"(\d+(?:\.\d+)?)%\s*(?:[\w\s]{{0,12}})?{noun_alt}[\w\s]{{0,30}}?"
-                rf"(?:in|during|at)?\s*({_PERIOD_RE})\s*"
-                rf"(?:rising|climbing|growing|increasing|falling|dropping|declining)\s*to\s*"
-                rf"(\d+(?:\.\d+)?)%\s*(?:by|in|at)?\s*({_PERIOD_RE})",
-                story_lower,
-                re.IGNORECASE,
+            curve = RateCurve(
+                table=target_table,
+                column=target_col,
+                time_column=self._resolve_rate_time_column(schema, target_table),
+                true_value=true_value,
+                interpolate=interpolate,
+                description=description,
+                rate_points=rate_points,
             )
-            if not range_match:
-                # Also try reversed noun-first form: "fraud rising from 3% in Q1 to 8% by Q4"
-                range_match = re.search(
-                    rf"{noun_alt}[\w\s]{{0,40}}?"
-                    rf"(?:from)?\s*(\d+(?:\.\d+)?)%\s*(?:in|at)?\s*({_PERIOD_RE})\s*"
-                    rf"(?:to|through|until)\s*(\d+(?:\.\d+)?)%\s*(?:by|in|at)?\s*({_PERIOD_RE})",
-                    story_lower,
-                    re.IGNORECASE,
-                )
+            return curve, span
+        return None
 
-            if range_match:
-                r1 = float(range_match.group(1)) / 100.0
-                p1 = _period_to_month(range_match.group(2))
-                r2 = float(range_match.group(3)) / 100.0
-                p2 = _end_period_to_month(range_match.group(4))
-                if 0 < r1 <= 1 and 0 < r2 <= 1 and p1 != p2:
-                    curves.append(RateCurve(
-                        table=target_table,
-                        column=target_col,
-                        time_column=time_col,
-                        true_value=true_value,
-                        interpolate=True,
-                        description=f"NL-extracted: {noun} {r1*100:.1f}%→{r2*100:.1f}%",
-                        rate_points=[
-                            {"period": _period_str(p1), "rate": round(r1, 6)},
-                            {"period": _period_str(p2), "rate": round(r2, 6)},
-                        ],
-                    ))
-                    continue  # Don't also add a flat anchor for the same noun
+    def _rate_range_points(self, noun: str, noun_alt: str, story_lower: str,
+                           period_str: Callable[[int], str]) -> _RatePoints:
+        """A rising or falling range: "3% fraud in Q1 rising to 8% by Q4"."""
+        period = self._RATE_PERIOD_RE
+        match = re.search(
+            rf"(\d+(?:\.\d+)?)%\s*(?:[\w\s]{{0,12}})?{noun_alt}[\w\s]{{0,30}}?"
+            rf"(?:in|during|at)?\s*({period})\s*"
+            rf"(?:rising|climbing|growing|increasing|falling|dropping|declining)\s*to\s*"
+            rf"(\d+(?:\.\d+)?)%\s*(?:by|in|at)?\s*({period})",
+            story_lower,
+            re.IGNORECASE,
+        ) or re.search(
+            # The noun-first form: "fraud rising from 3% in Q1 to 8% by Q4"
+            rf"{noun_alt}[\w\s]{{0,40}}?"
+            rf"(?:from)?\s*(\d+(?:\.\d+)?)%\s*(?:in|at)?\s*({period})\s*"
+            rf"(?:to|through|until)\s*(\d+(?:\.\d+)?)%\s*(?:by|in|at)?\s*({period})",
+            story_lower,
+            re.IGNORECASE,
+        )
+        if not match:
+            return None
+        r1 = float(match.group(1)) / 100.0
+        p1 = self._rate_period_to_month(match.group(2))
+        r2 = float(match.group(3)) / 100.0
+        p2 = self._rate_end_period_to_month(match.group(4))
+        if not (0 < r1 <= 1 and 0 < r2 <= 1 and p1 != p2):
+            return None
+        points = [
+            {"period": period_str(p1), "rate": round(r1, 6)},
+            {"period": period_str(p2), "rate": round(r2, 6)},
+        ]
+        return True, f"NL-extracted: {noun} {r1*100:.1f}%→{r2*100:.1f}%", points, match.span()
 
-            # ── Pattern 2: single period anchor ───────────────────────────
-            # "3% fraud in Q1" / "fraud rate of 5% in January"
-            period_match = re.search(
-                rf"(\d+(?:\.\d+)?)%\s*(?:[\w\s]{{0,12}})?{noun_alt}[\w\s]{{0,20}}?"
-                rf"(?:in|during|at|for)?\s*({_PERIOD_RE})",
-                story_lower,
-                re.IGNORECASE,
-            )
-            if not period_match:
-                period_match = re.search(
-                    rf"{noun_alt}[\w\s]{{0,40}}?"
-                    rf"(?:of|at|=)?\s*(\d+(?:\.\d+)?)%\s*(?:in|during|at)?\s*({_PERIOD_RE})",
-                    story_lower,
-                    re.IGNORECASE,
-                )
+    def _rate_period_points(self, noun: str, noun_alt: str, story_lower: str,
+                           period_str: Callable[[int], str]) -> _RatePoints:
+        """A single period anchor: "3% fraud in Q1" / "fraud rate of 5% in January"."""
+        period = self._RATE_PERIOD_RE
+        match = re.search(
+            rf"(\d+(?:\.\d+)?)%\s*(?:[\w\s]{{0,12}})?{noun_alt}[\w\s]{{0,20}}?"
+            rf"(?:in|during|at|for)?\s*({period})",
+            story_lower,
+            re.IGNORECASE,
+        ) or re.search(
+            rf"{noun_alt}[\w\s]{{0,40}}?"
+            rf"(?:of|at|=)?\s*(\d+(?:\.\d+)?)%\s*(?:in|during|at)?\s*({period})",
+            story_lower,
+            re.IGNORECASE,
+        )
+        if not match:
+            return None
+        r = float(match.group(1)) / 100.0
+        p = self._rate_period_to_month(match.group(2))
+        if not 0 < r <= 1:
+            return None
+        points = [{"period": period_str(p), "rate": round(r, 6)}]
+        return False, f"NL-extracted: {noun} {r*100:.1f}% at period {p}", points, match.span()
 
-            if period_match:
-                r = float(period_match.group(1)) / 100.0
-                p = _period_to_month(period_match.group(2))
-                if 0 < r <= 1:
-                    curves.append(RateCurve(
-                        table=target_table,
-                        column=target_col,
-                        time_column=time_col,
-                        true_value=true_value,
-                        interpolate=False,
-                        description=f"NL-extracted: {noun} {r*100:.1f}% at period {p}",
-                        rate_points=[{"period": _period_str(p), "rate": round(r, 6)}],
-                    ))
-                    continue
+    def _rate_flat_points(self, noun: str, noun_alt: str, story_lower: str,
+                           period_str: Callable[[int], str]) -> _RatePoints:
+        """A flat rate with no period: "2% fraud rate" / "fraud rate of 2%"."""
+        match = re.search(
+            rf"(\d+(?:\.\d+)?)%\s*(?:[\w]{{0,15}}\s*){{0,3}}{noun_alt}",
+            story_lower,
+            re.IGNORECASE,
+        ) or re.search(
+            rf"{noun_alt}\s+(?:rate\s+)?(?:of\s+)?(\d+(?:\.\d+)?)%",
+            story_lower,
+            re.IGNORECASE,
+        )
+        if not match:
+            return None
+        r = float(match.group(1)) / 100.0
+        if not 0 < r <= 1:
+            return None
+        points = [{"period": "all", "rate": round(r, 6)}]
+        return False, f"NL-extracted: flat {noun} rate {r*100:.1f}%", points, match.span()
 
-            # ── Pattern 1: flat rate — no period qualifier ─────────────────
-            # "2% fraud rate" / "fraud rate of 2%" / "2% fraudulent transactions"
-            flat_match = re.search(
-                rf"(\d+(?:\.\d+)?)%\s*(?:[\w]{{0,15}}\s*){{0,3}}{noun_alt}",
-                story_lower,
-                re.IGNORECASE,
-            ) or re.search(
-                rf"{noun_alt}\s+(?:rate\s+)?(?:of\s+)?(\d+(?:\.\d+)?)%",
-                story_lower,
-                re.IGNORECASE,
-            )
-            if flat_match:
-                r = float(flat_match.group(1)) / 100.0
-                if 0 < r <= 1:
-                    curves.append(RateCurve(
-                        table=target_table,
-                        column=target_col,
-                        time_column=time_col,
-                        true_value=true_value,
-                        interpolate=False,
-                        description=f"NL-extracted: flat {noun} rate {r*100:.1f}%",
-                        rate_points=[{"period": "all", "rate": round(r, 6)}],
-                    ))
+    @staticmethod
+    def _dedupe_rate_curves(
+        candidates: List[Tuple[RateCurve, Span]],
+    ) -> Tuple[List[Tuple[RateCurve, Span]], List[Tuple[RateCurve, Span]]]:
+        """Keep the curve with the most anchor points per (table, column).
 
-        # Deduplicate: keep the most complex curve (most anchor points) per
-        # (table, column) pair in case multiple patterns matched.
-        seen: Dict[tuple, RateCurve] = {}
-        for rc in curves:
-            key = (rc.table, rc.column)
+        Two concepts can land on one column ("active" and "inactive" both
+        resolve to ``is_active``); the earlier one wins a tie. Returns the
+        kept and the dropped candidates.
+        """
+        seen: Dict[Tuple[str, str], Tuple[RateCurve, Span]] = {}
+        dropped: List[Tuple[RateCurve, Span]] = []
+        for curve, span in candidates:
+            key = (curve.table, curve.column)
             existing = seen.get(key)
-            if existing is None or len(rc.rate_points) > len(existing.rate_points):
-                seen[key] = rc
-        return list(seen.values())
+            if existing is None or len(curve.rate_points) > len(existing[0].rate_points):
+                if existing is not None:
+                    dropped.append(existing)
+                seen[key] = (curve, span)
+            else:
+                dropped.append((curve, span))
+        return list(seen.values()), dropped
+
+    # The template builder for each domain this parser recognises.
+    _DOMAIN_BUILDERS: Dict[str, str] = {
+        domain: f"_build_{domain}_schema"
+        for domain in ("saas", "ecommerce", "pharma", "fintech", "healthcare", "marketplace",
+                       "logistics", "hr", "social", "realestate", "fooddelivery", "edtech",
+                       "gaming", "crm", "crypto", "insurance", "travel", "streaming")
+    }
 
     def parse(self, story: str, default_rows: int = 10000) -> SchemaConfig:
         """
@@ -1123,9 +1242,14 @@ class StoryParser:
         # A structured spec (explicit tables, rows, columns, FK rules) is
         # parsed deterministically, so "exactly 500 rows" means exactly 500.
         from misata.spec_prompt import looks_like_spec, parse_spec
+        self._story = story
+        self._ledger = ClaimLedger()
+        self._curve_claims = []
         if looks_like_spec(story):
             schema, report = parse_spec(story, default_rows=default_rows)
             report.emit()
+            for claim in spec_claims(story, schema, report):
+                self._ledger.record(claim)
             return schema
 
         # Extract information from story
@@ -1160,65 +1284,7 @@ class StoryParser:
         except Exception:  # noqa: BLE001 - locale detection is advisory and never blocks parsing
             self.detected_locale = None
 
-        # Build schema based on detected domain
-        if self.detected_domain == "saas":
-            schema = self._build_saas_schema(story, default_rows)
-        elif self.detected_domain == "ecommerce":
-            schema = self._build_ecommerce_schema(story, default_rows)
-        elif self.detected_domain == "pharma":
-            schema = self._build_pharma_schema(story, default_rows)
-        elif self.detected_domain == "fintech":
-            schema = self._build_fintech_schema(story, default_rows)
-        elif self.detected_domain == "healthcare":
-            schema = self._build_healthcare_schema(story, default_rows)
-        elif self.detected_domain == "marketplace":
-            schema = self._build_marketplace_schema(story, default_rows)
-        elif self.detected_domain == "logistics":
-            schema = self._build_logistics_schema(story, default_rows)
-        elif self.detected_domain == "hr":
-            schema = self._build_hr_schema(story, default_rows)
-        elif self.detected_domain == "social":
-            schema = self._build_social_schema(story, default_rows)
-        elif self.detected_domain == "realestate":
-            schema = self._build_realestate_schema(story, default_rows)
-        elif self.detected_domain == "fooddelivery":
-            schema = self._build_fooddelivery_schema(story, default_rows)
-        elif self.detected_domain == "edtech":
-            schema = self._build_edtech_schema(story, default_rows)
-        elif self.detected_domain == "gaming":
-            schema = self._build_gaming_schema(story, default_rows)
-        elif self.detected_domain == "crm":
-            schema = self._build_crm_schema(story, default_rows)
-        elif self.detected_domain == "crypto":
-            schema = self._build_crypto_schema(story, default_rows)
-        elif self.detected_domain == "insurance":
-            schema = self._build_insurance_schema(story, default_rows)
-        elif self.detected_domain == "travel":
-            schema = self._build_travel_schema(story, default_rows)
-        elif self.detected_domain == "streaming":
-            schema = self._build_streaming_schema(story, default_rows)
-        else:
-            # No built-in domain matched. Before collapsing to a single
-            # generic table, try compositional synthesis: plural noun phrases
-            # become tables, archetypes (person/asset/place/event/document)
-            # provide honest structural columns and FK wiring. It never
-            # invents domain semantics — the warning says exactly what it did.
-            from misata.composer import compose_schema
-            composed = compose_schema(story, default_rows)
-            if composed is not None and len(composed.tables) >= 2:
-                schema = composed
-                self._composed_structurally = True
-                warn(
-                    "StoryParser could not match a built-in domain, so it composed a "
-                    "structural schema from the story's entities: "
-                    f"{', '.join(t.name for t in composed.tables)}. "
-                    "Columns are structural (ids, names, dates, statuses, FKs), not "
-                    "domain-specific. For domain-specific columns, pass a schema dict "
-                    "to from_dict_schema or use LLMSchemaGenerator.",
-                )
-            else:
-                self._composed_structurally = False
-                schema = self._build_generic_schema(story, default_rows)
+        schema = self._build_domain_schema(story, default_rows)
 
         # Inject detected locale into realism config
         if self.detected_locale:
@@ -1227,32 +1293,13 @@ class StoryParser:
                 object.__setattr__(schema, "realism", RealismConfig())
             object.__setattr__(schema.realism, "locale", self.detected_locale)
 
-        # Build detection warnings (consumed by detection_report())
-        self._detection_warnings = []
-        if self.detected_domain is None:
-            if getattr(self, "_composed_structurally", False):
-                self._detection_warnings.append(
-                    "No built-in domain matched; composed a structural schema from the "
-                    f"story's entities ({', '.join(t.name for t in schema.tables)}). "
-                    "Columns are structural, not domain-specific — pass a schema dict "
-                    "or use LLMSchemaGenerator for domain-specific columns."
-                )
-            else:
-                self._detection_warnings.append(
-                    "No domain detected. Falling back to a generic single-table schema. "
-                    "Add a domain keyword (e.g. 'saas', 'fintech', 'ecommerce') for a richer schema."
-                )
-        if self._near_misses:
-            other_domains = ", ".join(self._near_misses.keys())
-            self._detection_warnings.append(
-                f"Story also matched: {other_domains}. The highest-scoring domain won; "
-                "name the desired domain literally (e.g. 'fintech') if you want a different one."
-            )
+        self._detection_warnings = self._domain_warnings(schema)
 
         # Extract RateCurve constraints from the story and attach them to the
         # schema. This runs AFTER the domain builder so it can resolve
         # column names against the produced table definitions.
-        detected_rate_curves = self._extract_rate_curves(story, schema)
+        kept_rates, dropped_rates = self._dedupe_rate_curves(self._rate_curve_candidates(story, schema))
+        detected_rate_curves = [curve for curve, _ in kept_rates]
         if detected_rate_curves:
             existing = list(getattr(schema, "rate_curves", []) or [])
             # Use model_copy to stay immutable; fall back to object.__setattr__
@@ -1265,29 +1312,65 @@ class StoryParser:
         self._apply_explicit_counts(story, schema)
         self._timestamps_for_moments(schema)
 
-        # Say what could not be used, so a story whose counts, splits or rates
+        # Account for every claim, so a story whose counts, splits or rates
         # produced no declaration never looks like a complete success.
-        self._unhandled = self.unhandled_claims(story, schema)
-        self._unhandled += self._unsupported_declaration_mentions(story, schema)
-        for claim in self._unhandled:
-            warn(
-                f"This parser could not turn {claim!r} into a declaration, so it "
-                f"had no effect. Set it on the schema directly, or use an LLM "
-                f"provider for a story this detailed.",
-                ConformanceWarning,
-            )
-
-        for entity in self._missing_entities(story, schema):
-            warn(
-                f"The story asks for {entity}, but this parser built no table for "
-                f"them ({', '.join(t.name for t in schema.tables)}). Add the table "
-                f"to the schema, or use an LLM provider for this story.",
-                ConformanceWarning,
-            )
+        self._account_for_claims(story, schema, kept_rates, dropped_rates)
+        self._warn_not_honoured()
 
         # Cache the produced schema so detection_report() can preview tables
         self._last_schema = schema
         return schema
+
+    def _build_domain_schema(self, story: str, default_rows: int) -> SchemaConfig:
+        """The detected domain's template, or a schema composed from the story."""
+        builder = self._DOMAIN_BUILDERS.get(self.detected_domain or "")
+        if builder is not None:
+            schema: SchemaConfig = getattr(self, builder)(story, default_rows)
+            return schema
+        # No built-in domain matched. Before collapsing to a single
+        # generic table, try compositional synthesis: plural noun phrases
+        # become tables, archetypes (person/asset/place/event/document)
+        # provide honest structural columns and FK wiring. It never
+        # invents domain semantics — the warning says exactly what it did.
+        from misata.composer import compose_schema
+        composed = compose_schema(story, default_rows)
+        if composed is not None and len(composed.tables) >= 2:
+            self._composed_structurally = True
+            warn(
+                "StoryParser could not match a built-in domain, so it composed a "
+                "structural schema from the story's entities: "
+                f"{', '.join(t.name for t in composed.tables)}. "
+                "Columns are structural (ids, names, dates, statuses, FKs), not "
+                "domain-specific. For domain-specific columns, pass a schema dict "
+                "to from_dict_schema or use LLMSchemaGenerator.",
+            )
+            return composed
+        self._composed_structurally = False
+        return self._build_generic_schema(story, default_rows)
+
+    def _domain_warnings(self, schema: SchemaConfig) -> List[str]:
+        """Detection warnings for detection_report(): fallbacks and near misses."""
+        warnings: List[str] = []
+        if self.detected_domain is None:
+            if getattr(self, "_composed_structurally", False):
+                warnings.append(
+                    "No built-in domain matched; composed a structural schema from the "
+                    f"story's entities ({', '.join(t.name for t in schema.tables)}). "
+                    "Columns are structural, not domain-specific — pass a schema dict "
+                    "or use LLMSchemaGenerator for domain-specific columns."
+                )
+            else:
+                warnings.append(
+                    "No domain detected. Falling back to a generic single-table schema. "
+                    "Add a domain keyword (e.g. 'saas', 'fintech', 'ecommerce') for a richer schema."
+                )
+        if self._near_misses:
+            other_domains = ", ".join(self._near_misses.keys())
+            warnings.append(
+                f"Story also matched: {other_domains}. The highest-scoring domain won; "
+                "name the desired domain literally (e.g. 'fintech') if you want a different one."
+            )
+        return warnings
 
     # Sub-entities people name in a story and expect as their own table.
     _ENTITY_WORDS = {
@@ -1387,31 +1470,8 @@ class StoryParser:
         products" is the user's count, so it wins over the builder's. Unique integer key ranges sized for the old
         count are widened to fit the new one.
         """
-        if not story or not schema.tables:
-            return
-        by_name = {t.name.lower(): t for t in schema.tables}
-        low = story.lower()
-        for m in re.finditer(r"(\d[\d,]*)\s*(k\b)?\s+([a-z][a-z_]+)(?:\s+([a-z][a-z_]+))?", low):
-            raw, kilo, w1, w2 = m.groups()
-            try:
-                n = int(raw.replace(",", "")) * (1000 if kilo else 1)
-            except ValueError:
-                continue
-            if n <= 0 or (1900 <= n <= 2100 and "," not in raw and not kilo):
-                continue
-            nouns = ([f"{w1}_{w2}"] if w2 else []) + [w1]
-            table = None
-            for noun in nouns:
-                stem = noun[:-3] + "y" if noun.endswith("ies") else noun.rstrip("s")
-                for cand in (noun, stem, stem + "s", stem + "es",
-                             (stem[:-1] + "ies") if stem.endswith("y") else None,
-                             *self._COUNT_SYNONYMS.get(stem, ())):
-                    if cand and cand in by_name:
-                        table = by_name[cand]
-                        break
-                if table is not None:
-                    break
-            if table is None or table.row_count == n:
+        for table, n, _ in self._explicit_count_matches(story, schema):
+            if table.row_count == n:
                 continue
             table.row_count = n
             for col in (schema.columns or {}).get(table.name, []):
@@ -1420,6 +1480,42 @@ class StoryParser:
                         and isinstance(p.get("max"), (int, float))
                         and p["max"] - p["min"] + 1 < n):
                     p["max"] = int(p["min"]) + n
+
+    _EXPLICIT_COUNT_RE = re.compile(r"(\d[\d,]*)\s*(k\b)?\s+([a-z][a-z_]+)(?:\s+([a-z][a-z_]+))?")
+
+    def _noun_table(self, noun: str, by_name: Dict[str, Table]) -> Optional[Table]:
+        """The table a story noun names, by its plural, singular or a synonym."""
+        stem = noun[:-3] + "y" if noun.endswith("ies") else noun.rstrip("s")
+        for cand in (noun, stem, stem + "s", stem + "es",
+                     (stem[:-1] + "ies") if stem.endswith("y") else None,
+                     *self._COUNT_SYNONYMS.get(stem, ())):
+            if cand and cand in by_name:
+                return by_name[cand]
+        return None
+
+    def _explicit_count_matches(self, story: str, schema: "SchemaConfig") -> List[Tuple[Table, int, Span]]:
+        """Every "N <things>" that names a table: the table, N and the span read.
+
+        A two-word noun ("order items") is tried before its first word, and
+        the span ends at whichever word named the table. A bare four-digit
+        number in the calendar range is a year, not a count.
+        """
+        if not story or not schema.tables:
+            return []
+        by_name = {t.name.lower(): t for t in schema.tables}
+        found: List[Tuple[Table, int, Span]] = []
+        for m in self._EXPLICIT_COUNT_RE.finditer(lowered(story)):
+            raw, kilo, w1, w2 = m.groups()
+            n = int(raw.replace(",", "")) * (1000 if kilo else 1)
+            if n <= 0 or (1900 <= n <= 2100 and "," not in raw and not kilo):
+                continue
+            nouns = ([(f"{w1}_{w2}", m.end(4))] if w2 else []) + [(w1, m.end(3))]
+            for noun, end in nouns:
+                table = self._noun_table(noun, by_name)
+                if table is not None:
+                    found.append((table, n, (m.start(), end)))
+                    break
+        return found
 
     def unhandled_claims(self, story: str, schema: "SchemaConfig") -> List[str]:
         """Fragments of the story carrying a number that reached no declaration."""
@@ -1527,17 +1623,199 @@ class StoryParser:
         """Jargon naming a declaration type this parser cannot extract at
         all, reported the same way unhandled_claims reports a dropped count
         -- loud, not silent, until real extraction exists for each."""
+        return [f"{label} ({m.group(0)!r})"
+                for label, m in self._unsupported_declaration_matches(story, schema)]
+
+    def _unsupported_declaration_matches(
+        self, story: str, schema: "SchemaConfig",
+    ) -> List[Tuple[str, "re.Match[str]"]]:
+        """Each unsupported declaration the story names: its label and the match."""
         if not story:
             return []
-        found: List[str] = []
+        found: List[Tuple[str, "re.Match[str]"]] = []
         for attr, pattern, label in self._UNSUPPORTED_DECLARATION_SIGNALS:
             m = pattern.search(story)
             if not m:
                 continue
             if getattr(schema, attr, None):
                 continue  # a real extractor for this landed after all -- nothing to report
-            found.append(f"{label} ({m.group(0)!r})")
+            found.append((label, m))
         return found
+
+    # ── The claim ledger ───────────────────────────────────────────────────
+    #
+    # Every phrase parse() consumed is recorded with its span and what became
+    # of it. Figures no extractor consumed are recorded last, as unrecognised,
+    # so nothing the sentence states goes unaccounted for.
+
+    def interpretation(self) -> Interpretation:
+        """How the most recent :meth:`parse` read its sentence.
+
+        ``actual`` is unset on every claim: it is measured from generated rows,
+        which parsing does not produce.
+        """
+        return Interpretation(sentence=self._story, claims=self._ledger.claims(), defaults=())
+
+    def _account_for_claims(
+        self,
+        story: str,
+        schema: "SchemaConfig",
+        kept_rates: List[Tuple[RateCurve, Span]],
+        dropped_rates: List[Tuple[RateCurve, Span]],
+    ) -> None:
+        """Record every claim the story makes, honoured or not."""
+        self._record_count_claims(story, schema)
+        self._record_rate_claims(story, kept_rates, dropped_rates)
+        self._record_temporal_claims(story)
+        self._record_curve_claims(schema)
+        self._record_year_claim(story, schema)
+        self._record_unsupported_mentions(story, schema)
+        self._record_missing_entities(story, schema)
+        record_unrecognised_numbers(story, self._ledger)
+        self._record_unhandled_fragments(story, schema)
+
+    def _warn_not_honoured(self) -> None:
+        """One warning per claim that had no effect on the data."""
+        for claim in self._ledger.claims():
+            if claim.status != "not_honored":
+                continue
+            warn(
+                f"The sentence claim {claim.text!r} was not honoured: {claim.reason}. "
+                f"Declare it on the schema directly, or use an LLM provider for this story.",
+                MisataInterpretationWarning,
+            )
+
+    def _record_count_claims(self, story: str, schema: "SchemaConfig") -> None:
+        """A stated count is honoured when its table has exactly that many rows."""
+        by_name = {t.name.lower(): t for t in schema.tables}
+        counts: Dict[int, Tuple[Optional[Table], int, Span]] = {
+            span[0]: (table, n, span) for table, n, span in self._explicit_count_matches(story, schema)
+        }
+        for entity, n, match in self._scale_matches(story):
+            if match.start() in counts:
+                continue
+            noun = match.group(0)[len(match.group(1)):].strip().lower()
+            sized = [t for t in schema.tables if t.row_count == n]
+            table = (self._noun_table(noun, by_name) or by_name.get(entity)
+                     or (sized[0] if len(sized) == 1 else None))
+            counts[match.start()] = (table, n, match.span())
+        for table, n, span in counts.values():
+            self._ledger.record(self._count_claim(story, table, n, span))
+
+    @staticmethod
+    def _count_claim(story: str, table: Optional[Table], n: int, span: Span) -> Claim:
+        text = story[span[0]:span[1]]
+        if table is not None and table.row_count == n:
+            return Claim(text=text, span=span, kind="count", status="honored",
+                         declaration=f"{table.name}.row_count = {n}", table=table.name, stated=n)
+        reason = (f"the {table.name} table has {table.row_count} rows" if table is not None
+                  else "no table was built for it")
+        return Claim(text=text, span=span, kind="count", status="not_honored",
+                     table=table.name if table is not None else None, stated=n, reason=reason)
+
+    def _record_rate_claims(
+        self,
+        story: str,
+        kept: List[Tuple[RateCurve, Span]],
+        dropped: List[Tuple[RateCurve, Span]],
+    ) -> None:
+        """Each extracted rate; one that lost its column to another rate is not honoured."""
+        winners = {(curve.table, curve.column): span for curve, span in kept}
+        for curve, span in kept:
+            points = curve.rate_points or []
+            self._ledger.record(Claim(
+                text=story[span[0]:span[1]], span=span, kind="rate", status="honored",
+                declaration=f"rate curve on {curve.table}.{curve.column}",
+                table=curve.table, column=curve.column,
+                stated=points[0]["rate"] if len(points) == 1 else None,
+            ))
+        for curve, span in dropped:
+            win = winners[(curve.table, curve.column)]
+            self._ledger.record(Claim(
+                text=story[span[0]:span[1]], span=span, kind="rate", status="not_honored",
+                table=curve.table, column=curve.column,
+                reason=f"{curve.table}.{curve.column} already carries the rate in "
+                       f"{story[win[0]:win[1]]!r}",
+            ))
+
+    # What the SaaS builder declares from each temporal rate it reads.
+    _TEMPORAL_DECLARATIONS = {
+        "churn": ("users", "churned", "churn probability on users.churned"),
+        "growth": ("subscriptions", "mrr", "growth event on subscriptions.mrr"),
+    }
+
+    def _record_temporal_claims(self, story: str) -> None:
+        """"N% churn" and "N% growth", which only the SaaS builder declares.
+
+        The builder reads the first churn rate and every growth rate. A match
+        that starts inside a larger figure ("2.5% growth" read as 5%) is left
+        for the unrecognised-figure pass.
+        """
+        if self.detected_domain != "saas":
+            return
+        churn_seen = False
+        for event_type, value, match in self._temporal_matches(story):
+            if event_type not in self._TEMPORAL_DECLARATIONS or (event_type == "churn" and churn_seen):
+                continue
+            churn_seen = churn_seen or event_type == "churn"
+            start, end = match.span()
+            if (start and story[start - 1] in "0123456789.,") or self._ledger.covers((start, end)):
+                continue
+            table, column, declaration = self._TEMPORAL_DECLARATIONS[event_type]
+            self._ledger.record(Claim(text=story[start:end], span=(start, end), kind="rate",
+                                      status="honored", declaration=declaration,
+                                      table=table, column=column, stated=value))
+
+    def _record_curve_claims(self, schema: "SchemaConfig") -> None:
+        """The words behind the outcome curve, once the curve is on the schema."""
+        curves = {(c.table, c.column) for c in schema.outcome_curves or []}
+        for claim in self._curve_claims:
+            if (claim.table, claim.column) in curves:
+                self._ledger.record(claim)
+
+    def _record_year_claim(self, story: str, schema: "SchemaConfig") -> None:
+        """A named year is honoured when a curve or a rate anchor is dated by it."""
+        match = self._explicit_year_match(story)
+        if match is None:
+            return
+        year = match.group(1)
+        used = any((c.start_date or "").startswith(f"{year}-") for c in schema.outcome_curves or []) or any(
+            str(p.get("period", "")).startswith(f"{year}-")
+            for rc in schema.rate_curves or [] for p in rc.rate_points or [])
+        self._ledger.record(Claim(
+            text=year, span=match.span(), kind="period",
+            status="honored" if used else "not_honored",
+            declaration=f"curves dated {year}" if used else None, stated=int(year),
+            reason=None if used else "no declaration is dated by the year, so table dates keep "
+                                     "their template ranges",
+        ))
+
+    def _record_unsupported_mentions(self, story: str, schema: "SchemaConfig") -> None:
+        for label, match in self._unsupported_declaration_matches(story, schema):
+            self._ledger.record(Claim(
+                text=match.group(0), span=match.span(), kind="unrecognized", status="not_honored",
+                reason=f"the parser cannot declare {label} from a sentence",
+            ))
+
+    def _record_missing_entities(self, story: str, schema: "SchemaConfig") -> None:
+        built = ", ".join(t.name for t in schema.tables)
+        for entity in self._missing_entities(story, schema):
+            span = locate(story, entity) or (0, 0)
+            self._ledger.record(Claim(
+                text=story[span[0]:span[1]] or entity, span=span, kind="unrecognized",
+                status="not_honored", reason=f"no table was built for it (built: {built})",
+            ))
+
+    def _record_unhandled_fragments(self, story: str, schema: "SchemaConfig") -> None:
+        """Fragments the older fragment check reports that no claim already explains."""
+        for fragment in self.unhandled_claims(story, schema):
+            span = locate(story, fragment) or (0, 0)
+            if self._ledger.overlaps(span):
+                continue
+            self._ledger.record(Claim(
+                text=story[span[0]:span[1]] or fragment, span=span, kind="unrecognized",
+                status="not_honored", reason=UNRECOGNISED_REASON,
+            ))
 
     def _enrich_schema_text_types(self, schema: "SchemaConfig") -> "SchemaConfig":
         """Post-processing: set text_type for any text column whose name
@@ -1632,7 +1910,7 @@ class StoryParser:
             table_preview=table_preview,
             total_rows=total_rows,
             warnings=list(self._detection_warnings) + [
-                f"not understood: {c}" for c in getattr(self, "_unhandled", [])
+                f"not understood: {c.text}" for c in self._ledger.claims() if c.status == "not_honored"
             ],
         )
 

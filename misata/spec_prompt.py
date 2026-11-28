@@ -115,6 +115,22 @@ class _TableSpec:
     body: str = ""
 
 
+def stated_row_counts(text: str) -> List[Tuple[str, int, Tuple[int, int]]]:
+    """Each table block's stated row count with the span of the words stating it.
+
+    Only blocks that state a count are listed; a block without one takes the
+    default row count, which the spec did not ask for.
+    """
+    matches = list(_TABLE_HEADER_RE.finditer(text))
+    counts: List[Tuple[str, int, Tuple[int, int]]] = []
+    for i, m in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        rows_m = _ROWS_RE.search(text, m.end(), end)
+        if rows_m:
+            counts.append((m.group(1), int(rows_m.group(1).replace(",", "")), rows_m.span()))
+    return counts
+
+
 def _split_tables(text: str, default_rows: int) -> List[_TableSpec]:
     matches = list(_TABLE_HEADER_RE.finditer(text))
     specs: List[_TableSpec] = []

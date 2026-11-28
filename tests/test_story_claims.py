@@ -1,0 +1,248 @@
+"""The story parser accounts for every claim it reads, with its position.
+
+Each phrase the parser consumes becomes a ``Claim`` carrying its character
+span. Any number the parser did not consume becomes an ``unrecognized`` claim,
+so a sentence never loses a figure without the report saying so.
+"""
+
+import warnings
+
+import pytest
+
+from misata.exceptions import ConformanceWarning, MisataInterpretationWarning
+from misata.interpretation import Interpretation
+from misata.story_claims import NUMBER_TOKEN, ClaimLedger
+from misata.interpretation import Claim
+from misata.story_parser import StoryParser
+
+
+def _parse(sentence: str, **kwargs):
+    parser = StoryParser()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        schema = parser.parse(sentence, **kwargs)
+    return parser, schema, caught
+
+
+# ── the brief's contract ──────────────────────────────────────────────────
+
+def test_counts_are_honoured_claims_with_spans():
+    p = StoryParser()
+    s = "A hospital with 500 patients and 50 doctors"
+    p.parse(s)
+    counts = [c for c in p.interpretation().claims if c.kind == "count"]
+    assert {(c.text, c.table, c.stated) for c in counts} == {("500 patients", "patients", 500), ("50 doctors", "doctors", 50)}
+    assert all(s[c.span[0]:c.span[1]] == c.text for c in counts)
+    assert all(c.status == "honored" for c in counts)
+
+
+def test_unrecognised_rate_is_reported_with_its_span():
+    p = StoryParser()
+    s = "SaaS startup with 500 users and 7% refund rate"
+    with pytest.warns(MisataInterpretationWarning):
+        p.parse(s)
+    [c] = p.interpretation().not_honored
+    assert c.kind == "unrecognized" and s[c.span[0]:c.span[1]].startswith("7%")
+    assert c.text == "7% refund rate"
+    assert c.reason
+
+
+@pytest.mark.parametrize("sentence", ["A SaaS company with 5k users", "A SaaS company with 1,000 customers",
+                                      "A fintech with 2.5% fraud", "A SaaS company with 12 % churn"])
+def test_every_number_is_covered(sentence):
+    p = StoryParser()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        p.parse(sentence)
+    assert p._ledger.uncovered_numbers(sentence) == []
+
+
+def test_a_year_is_a_period_claim():
+    p = StoryParser()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        p.parse("A SaaS company with 500 users in 2024")
+    assert any(c.kind == "period" and c.text == "2024" for c in p.interpretation().claims)
+
+
+# ── number tokens and the ledger ──────────────────────────────────────────
+
+@pytest.mark.parametrize("token", ["5k", "1,000", "2.5%", "12 %", "$50k", "10x", "1.5M", "500"])
+def test_number_token_matches_whole_figures(token):
+    match = NUMBER_TOKEN.search(f"with {token} of them")
+    assert match is not None and match.group(0) == token
+
+
+@pytest.mark.parametrize("text", ["Q3", "B2B", "H1", "covid19", "3rd"])
+def test_number_token_ignores_digits_inside_words(text):
+    assert NUMBER_TOKEN.search(text) is None
+
+
+def test_ledger_reports_numbers_outside_recorded_spans():
+    sentence = "500 users and 7% churn"
+    ledger = ClaimLedger()
+    ledger.record(Claim(text="500 users", span=(0, 9), kind="count", status="honored"))
+    assert ledger.uncovered_numbers(sentence) == [("7%", (14, 16))]
+    assert [c.text for c in ledger.claims()] == ["500 users"]
+
+
+def test_ledger_keeps_the_first_claim_for_a_span():
+    ledger = ClaimLedger()
+    ledger.record(Claim(text="500 users", span=(0, 9), kind="count", status="honored"))
+    ledger.record(Claim(text="500 users", span=(0, 9), kind="count", status="not_honored"))
+    assert [c.status for c in ledger.claims()] == ["honored"]
+
+
+def test_an_unrecognised_clause_stops_before_the_next_claim():
+    sentence = "SaaS startup with 7% refund rate on 500 users"
+    p, _, _ = _parse(sentence)
+    [c] = p.interpretation().not_honored
+    assert c.text == "7% refund rate on"
+    assert any(x.kind == "count" and x.text == "500 users" for x in p.interpretation().claims)
+
+
+def test_a_thousands_separator_does_not_end_the_clause():
+    sentence = "SaaS startup with 500 users and 7% discounts of 1,250 dollars, mostly in winter"
+    p, _, _ = _parse(sentence)
+    [c] = p.interpretation().not_honored
+    assert c.text == "7% discounts of 1,250 dollars"
+
+
+# ── extractors record what they consumed ──────────────────────────────────
+
+def test_a_flat_rate_is_an_honoured_rate_claim():
+    sentence = "A fintech company with 5000 transactions and a 2% fraud rate"
+    p, schema, _ = _parse(sentence)
+    [rate] = [c for c in p.interpretation().claims if c.kind == "rate"]
+    assert rate.status == "honored"
+    assert (rate.table, rate.column, rate.stated) == ("transactions", "is_fraud", 0.02)
+    assert sentence[rate.span[0]:rate.span[1]] == rate.text and "2%" in rate.text
+    assert p.interpretation().not_honored == ()
+
+
+def test_a_rate_range_is_one_claim_over_both_anchors():
+    sentence = "A fintech company with 5000 transactions where fraud rises from 3% in Q1 to 8% by Q4"
+    p, _, _ = _parse(sentence)
+    [rate] = [c for c in p.interpretation().claims if c.kind == "rate"]
+    assert rate.status == "honored" and "3%" in rate.text and "8%" in rate.text
+    assert p._ledger.uncovered_numbers(sentence) == []
+
+
+def test_saas_growth_is_an_honoured_rate_claim():
+    sentence = "A SaaS company with 500 users and 15% growth"
+    p, _, caught = _parse(sentence)
+    growth = [c for c in p.interpretation().claims if c.text == "15% growth"]
+    assert [c.status for c in growth] == ["honored"]
+    assert not [w for w in caught if issubclass(w.category, MisataInterpretationWarning)]
+
+
+def test_curve_targets_are_honoured_target_claims():
+    sentence = "An ecommerce store with revenue from $50k in Jan to $200k in Dec"
+    p, schema, _ = _parse(sentence)
+    targets = [c for c in p.interpretation().claims if c.kind == "target"]
+    assert {c.text for c in targets} == {"$50k in Jan", "$200k in Dec"}
+    curve = schema.outcome_curves[0]
+    assert all((c.table, c.column, c.status) == (curve.table, curve.column, "honored") for c in targets)
+    assert p._ledger.uncovered_numbers(sentence) == []
+
+
+def test_a_multiplier_on_a_built_curve_is_honoured():
+    sentence = "An ecommerce store with 4000 orders where revenue saw 10x growth"
+    p, schema, _ = _parse(sentence)
+    assert schema.outcome_curves
+    [mult] = [c for c in p.interpretation().claims if "10x" in c.text]
+    assert mult.status == "honored" and mult.kind == "target"
+
+
+def test_a_year_used_by_a_curve_is_honoured():
+    sentence = "An ecommerce store with revenue from $50k in Jan to $200k in Dec 2025"
+    p, _, _ = _parse(sentence)
+    [year] = [c for c in p.interpretation().claims if c.kind == "period" and c.text == "2025"]
+    assert year.status == "honored"
+
+
+def test_a_year_nothing_uses_is_not_honoured():
+    p, _, _ = _parse("A SaaS company with 500 users in 2024")
+    [year] = [c for c in p.interpretation().claims if c.text == "2024"]
+    assert year.status == "not_honored" and year.reason
+
+
+def test_a_count_with_no_table_is_not_honoured():
+    sentence = "A B2B SaaS company with 1,500 customers and 6,000 invoices."
+    p, _, caught = _parse(sentence, default_rows=1500)
+    [c] = p.interpretation().not_honored
+    assert c.text == "6,000 invoices"
+    messages = [str(w.message) for w in caught if issubclass(w.category, MisataInterpretationWarning)]
+    assert len(messages) == 1 and "6,000 invoices" in messages[0]
+
+
+def test_a_missing_entity_is_an_unrecognised_claim_naming_the_built_tables():
+    sentence = "A SaaS company with 500 users and their payments"
+    p, schema, _ = _parse(sentence)
+    [c] = p.interpretation().not_honored
+    assert (c.kind, c.text) == ("unrecognized", "payments")
+    assert sentence[c.span[0]:c.span[1]] == "payments"
+    assert all(t.name in c.reason for t in schema.tables)
+
+
+def test_unsupported_jargon_is_a_not_honoured_claim():
+    sentence = "An HR dataset with 5000 employees where age correlates with salary"
+    p, _, _ = _parse(sentence)
+    [c] = p.interpretation().not_honored
+    assert "correlat" in c.text and sentence[c.span[0]:c.span[1]] == c.text
+
+
+# ── warnings, reports and other surfaces ──────────────────────────────────
+
+def test_one_interpretation_warning_per_not_honoured_claim():
+    sentence = "SaaS startup with 500 users, 7% refund rate and 3% chargebacks"
+    p, _, caught = _parse(sentence)
+    interp = [w for w in caught if issubclass(w.category, MisataInterpretationWarning)]
+    not_honored = p.interpretation().not_honored
+    assert len(not_honored) == 2 and len(interp) == 2
+    for claim, w in zip(not_honored, interp, strict=True):
+        assert claim.text in str(w.message) and claim.reason in str(w.message)
+    assert not [w for w in caught if issubclass(w.category, ConformanceWarning)]
+
+
+def test_a_fully_honoured_sentence_is_quiet():
+    sentence = "A hospital with 500 patients and 50 doctors"
+    p, _, caught = _parse(sentence)
+    assert not [w for w in caught if issubclass(w.category, MisataInterpretationWarning)]
+    assert p.interpretation().not_honored == ()
+
+
+def test_detection_report_lists_not_honoured_claims():
+    p, _, _ = _parse("SaaS startup with 500 users and 7% refund rate")
+    assert "not understood: 7% refund rate" in p.detection_report().warnings
+
+
+def test_interpretation_is_reset_by_each_parse():
+    p = StoryParser()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        p.parse("SaaS startup with 500 users and 7% refund rate")
+        p.parse("A hospital with 500 patients and 50 doctors")
+    interp = p.interpretation()
+    assert isinstance(interp, Interpretation)
+    assert interp.sentence == "A hospital with 500 patients and 50 doctors"
+    assert interp.not_honored == ()
+    assert all(c.actual is None for c in interp.claims)
+
+
+def test_a_structured_spec_leaves_its_table_counts_as_claims():
+    spec = (
+        "Table 1: customers\n"
+        "Rows: exactly 500\n"
+        "Columns:\n  customer_id\n  name\n  email\n  signup_date\n\n"
+        "Table 2: orders\n"
+        "Rows: exactly 2,000\n"
+        "Columns:\n  order_id\n  customer_id\n  amount\n  order_date\n\n"
+        "Rules:\ncustomer_id must match values from customers table\n"
+    )
+    from misata.spec_prompt import looks_like_spec
+    assert looks_like_spec(spec)
+    p, schema, _ = _parse(spec)
+    counts = {(c.table, c.stated, c.status) for c in p.interpretation().claims if c.kind == "count"}
+    assert counts == {("customers", 500, "honored"), ("orders", 2000, "honored")}
+    assert all(spec[c.span[0]:c.span[1]] == c.text for c in p.interpretation().claims if c.kind == "count")

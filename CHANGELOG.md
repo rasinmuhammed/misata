@@ -12,6 +12,17 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - `MisataInterpretationWarning` (a sentence claim that was not honoured)
   subclasses `MisataWarning`; it is a sibling of `ConformanceWarning`, so a
   filter on `ConformanceWarning` does not catch it.
+- `StoryParser.interpretation()` returns the claims the last `parse()` read:
+  each counted, rate, curve and year phrase with its character span and what
+  became of it. Any figure in the sentence that no extractor consumed is
+  recorded as an `unrecognized` claim that was not honoured.
+
+### Changed
+
+- Unrecognised sentence claims now warn with `MisataInterpretationWarning`
+  instead of `ConformanceWarning`: one warning per claim, naming its words and
+  the reason. This covers figures no extractor used, counts and entities with
+  no table, and declaration types a sentence cannot express.
 
 ### Output changes
 
