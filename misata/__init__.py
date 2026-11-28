@@ -254,11 +254,18 @@ def generate(
     smart_correlations: bool = False,
     capsule: "Optional[str]" = None,
     verify: bool = False,
-) -> "Dict[str, Any]":
-    """One-liner: story → dict of DataFrames.
+    strict: bool = False,
+) -> "interpretation.GenerationResult":
+    """One-liner: story → dict of DataFrames, with a report on the story.
 
     Parses the story with the rule-based StoryParser, generates data, and
-    returns a ``{table_name: pd.DataFrame}`` dict.  No API key required.
+    returns a ``{table_name: pd.DataFrame}`` mapping.  No API key required.
+
+    The result's ``report`` is an :class:`misata.interpretation.Interpretation`
+    listing every claim the sentence makes. Each count, rate and attribute
+    claim is measured from the generated rows, so ``honored`` means the rows
+    carry it, not only that a declaration was written. Every claim that is not
+    honoured raises one :class:`misata.exceptions.MisataInterpretationWarning`.
 
     Args:
         story:             Plain-English description of the dataset.
@@ -273,9 +280,17 @@ def generate(
         smart_correlations: If True, automatically infer and apply Pearson
                             correlations between semantically related numeric
                             columns (e.g. age↔salary, price↔quantity).
+        strict:            If True, raise
+                           :class:`misata.exceptions.MisataInterpretationError`
+                           instead of returning data that leaves part of the
+                           sentence unhonoured: before generating when the
+                           parse already shows it, after generating when the
+                           rows contradict a claim.
 
     Returns:
-        Dict mapping table name → ``pd.DataFrame``.
+        :class:`misata.interpretation.GenerationResult`, a ``dict`` of table
+        name → ``pd.DataFrame`` whose ``report`` holds the measured
+        interpretation.
 
     Example::
 
@@ -287,16 +302,26 @@ def generate(
 
         # Auto-correlate numeric columns
         tables = misata.generate("An HR dataset", smart_correlations=True)
+
+        # Refuse a sentence that is not honoured exactly
+        tables = misata.generate("A SaaS company with 500 users and 12% churn", strict=True)
+        print(tables.report.summary())
     """
+    from misata.exceptions import MisataInterpretationError
+    from misata.interpretation import GenerationResult, measure
     from misata.story_parser import StoryParser
 
-    schema = StoryParser().parse(story, default_rows=rows)
+    parser = StoryParser()
+    schema = parser.parse(story, default_rows=rows)
     if seed is not None:
         schema.seed = seed
+    parsed = parser.interpretation()
+    if strict and parsed.not_honored:
+        raise MisataInterpretationError(parsed)
 
     # Delegate to generate_from_schema: one pipeline, so every feature wired
     # there (priors, coherence passes, verify) applies to the story path too.
-    return generate_from_schema(
+    tables = generate_from_schema(
         schema,
         min_quality_score=min_quality_score,
         max_retries=max_retries,
@@ -304,6 +329,26 @@ def generate(
         capsule=capsule,
         verify=verify,
     )
+    report = measure(parsed, tables, schema)
+    _warn_measured_downgrades(parsed, report)
+    if strict and report.not_honored:
+        raise MisataInterpretationError(report)
+    return GenerationResult(tables, report)
+
+
+def _warn_measured_downgrades(parsed: "interpretation.Interpretation",
+                              measured: "interpretation.Interpretation") -> None:
+    """One warning per claim the rows contradict that parsing had not already refused.
+
+    Parsing has warned about every claim it could not apply, so only claims
+    whose measurement turned them into ``not_honored`` are new to the caller.
+    """
+    from misata.exceptions import MisataInterpretationWarning, warn
+
+    for before, after in zip(parsed.claims, measured.claims, strict=True):
+        if before.status != "not_honored" and after.status == "not_honored":
+            warn(f"The sentence claim {after.text!r} does not hold in the generated rows: "
+                 f"{after.reason}.", MisataInterpretationWarning)
 
 
 def _attach_capsule(schema: "SchemaConfig", capsule_path: str) -> None:
@@ -769,6 +814,7 @@ _LAZY: Dict[str, Tuple[str, str]] = {
 }
 
 if TYPE_CHECKING:
+    from misata import interpretation
     from misata.schema import (
         Column, Constraint, NoiseConfig, GroupShares, WaterfallIdentity, OutcomeCurve,
         RateCurve, RealismConfig, Relationship, ScenarioEvent, SchemaConfig, Table, Process,

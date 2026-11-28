@@ -5,14 +5,22 @@ either becomes a declaration that holds in the data, becomes one that is
 approximated, or is not applied at all. This module holds the immutable
 records that describe those outcomes and the ``GenerationResult`` that carries
 them next to the generated tables.
+
+A status is only as good as the evidence behind it, so ``measure`` recomputes
+every measurable claim from the generated rows and records what they carry.
 """
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, replace
-from typing import Any, Dict, Iterable, Literal, Mapping, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Literal
 
 import pandas as pd
+
+if TYPE_CHECKING:
+    from misata.schema import RateCurve, SchemaConfig
 
 ClaimKind = Literal["count", "rate", "target", "attribute", "qualitative", "period", "unrecognized"]
 ClaimStatus = Literal["honored", "interpreted", "not_honored"]
@@ -29,15 +37,15 @@ class Claim:
     """
 
     text: str
-    span: Tuple[int, int]
+    span: tuple[int, int]
     kind: ClaimKind
     status: ClaimStatus
-    declaration: Optional[str] = None
-    table: Optional[str] = None
-    column: Optional[str] = None
-    stated: Optional[float | str] = None
-    actual: Optional[float | str] = None
-    reason: Optional[str] = None
+    declaration: str | None = None
+    table: str | None = None
+    column: str | None = None
+    stated: float | str | None = None
+    actual: float | str | None = None
+    reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -45,7 +53,7 @@ class Default:
     """A choice made without the sentence asking for it."""
 
     table: str
-    column: Optional[str]
+    column: str | None
     value: str
 
 
@@ -54,21 +62,21 @@ class Interpretation:
     """Every claim and default behind one generated dataset."""
 
     sentence: str
-    claims: Tuple[Claim, ...]
-    defaults: Tuple[Default, ...]
+    claims: tuple[Claim, ...]
+    defaults: tuple[Default, ...]
 
     @property
-    def declared(self) -> Tuple[Claim, ...]:
+    def declared(self) -> tuple[Claim, ...]:
         """Claims that hold exactly as written."""
         return tuple(c for c in self.claims if c.status == "honored")
 
     @property
-    def interpreted(self) -> Tuple[Claim, ...]:
+    def interpreted(self) -> tuple[Claim, ...]:
         """Claims applied with a reading or approximation of the phrase."""
         return tuple(c for c in self.claims if c.status == "interpreted")
 
     @property
-    def not_honored(self) -> Tuple[Claim, ...]:
+    def not_honored(self) -> tuple[Claim, ...]:
         """Claims that had no effect on the data."""
         return tuple(c for c in self.claims if c.status == "not_honored")
 
@@ -115,7 +123,7 @@ class Interpretation:
 
         return "\n\n".join(sections)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """A JSON-serialisable form of the report."""
         claims = []
         for c in self.claims:
@@ -133,7 +141,7 @@ class Interpretation:
         return replace(self, claims=tuple(claims))
 
 
-class GenerationResult(Dict[str, pd.DataFrame]):
+class GenerationResult(dict[str, pd.DataFrame]):
     """The tables ``misata.generate`` produced, plus how the sentence was read.
 
     Behaves as a plain ``dict`` of table name to DataFrame. ``report`` is the
@@ -151,8 +159,228 @@ class GenerationResult(Dict[str, pd.DataFrame]):
         summary = self.report.summary()
         return "\n".join(lines) + (f"\n\n{summary}" if summary else "")
 
-    def __reduce__(self) -> Tuple[Any, ...]:
+    def __reduce__(self) -> tuple[Any, ...]:
         return (GenerationResult, (dict(self), self.report))
 
     def __copy__(self) -> GenerationResult:
         return GenerationResult(self, self.report)
+
+
+# ---------------------------------------------------------------------------
+# Measurement
+# ---------------------------------------------------------------------------
+
+Tables = Mapping[str, pd.DataFrame]
+
+_EXACT_RATE_RE = re.compile(r"\bexact_incidence rate=(\S+)")
+_RATE_CURVE_RE = re.compile(r"^\S+ rate_curve ")
+_ONE_LABEL_RE = re.compile(r"^\S+ = (.+)$")
+_LABEL_SET_RE = re.compile(r"^\S+ in \{(.*)\}$")
+
+
+def measure(interpretation: Interpretation, tables: Tables,
+            schema: SchemaConfig | None = None) -> Interpretation:
+    """``interpretation`` with each measurable claim checked against ``tables``.
+
+    Counts, rates and attribute labels are recomputed from the rows and the
+    measured value is stored in ``actual``. A claim the rows contradict
+    becomes ``not_honored``, with the measurement in ``reason``; a claim that
+    was not honoured to begin with keeps its reason and gains its ``actual``.
+    Rates declared as rate curves need ``schema`` to know which value counts
+    and how rows fall into periods. Claims nothing in the rows can confirm
+    (periods, qualitative readings, unrecognised phrases, claims without a
+    table) are returned unchanged. Neither the rows nor any random state is
+    touched.
+    """
+    return interpretation.with_claims(_measured(c, tables, schema) for c in interpretation.claims)
+
+
+def _measured(claim: Claim, tables: Tables, schema: SchemaConfig | None) -> Claim:
+    measurer = _MEASURERS.get(claim.kind)
+    if measurer is None or claim.table is None:
+        return claim
+    if claim.declaration is None and claim.kind != "count":
+        return claim
+    df = tables.get(claim.table)
+    if df is None:
+        return _refuted(claim, None, f"no {claim.table} table was generated")
+    return measurer(claim, df, schema)
+
+
+def _confirmed(claim: Claim, actual: Any) -> Claim:
+    return replace(claim, actual=actual)
+
+
+def _refuted(claim: Claim, actual: Any, reason: str) -> Claim:
+    if claim.status == "not_honored":
+        return replace(claim, actual=actual)
+    return replace(claim, status="not_honored", actual=actual, reason=reason)
+
+
+def _measure_count(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | None) -> Claim:
+    n = len(df)
+    if claim.stated is not None and n == int(float(claim.stated)):
+        return _confirmed(claim, n)
+    return _refuted(claim, n, f"the {claim.table} table has {n} rows")
+
+
+# A rate is checked as whole rows: over ``rows`` rows, ``rate`` asks for
+# exactly round_half_up(rate × rows) of them to carry the counted value.
+@dataclass(frozen=True)
+class _RateCheck:
+    label: str
+    rate: float
+    hits: int
+    rows: int
+
+    @property
+    def expected(self) -> int:
+        # The generator's own rounding, so a check can never disagree with it by arithmetic.
+        from misata.simulator import round_half_up
+
+        return round_half_up(self.rate * self.rows)
+
+    def holds(self) -> bool:
+        return self.hits == self.expected
+
+    def describe(self, where: str) -> str:
+        scope = "" if self.label == "all" else f" in {self.label}"
+        return (f"{self.hits} of {self.rows} rows{scope} carry the counted value of {where}, "
+                f"where {self.rate:g} of {self.rows} rows is {self.expected}")
+
+
+def _measure_rate(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | None) -> Claim:
+    if claim.column not in df.columns or claim.declaration is None:
+        return _refuted(claim, None, f"the {claim.table} table has no {claim.column} column")
+    exact = _measure_exact_rate(claim, df, schema)
+    return exact if exact is not None else _measure_rate_curve(claim, df, schema)
+
+
+def _measure_exact_rate(claim: Claim, df: pd.DataFrame,
+                        schema: SchemaConfig | None) -> Claim | None:
+    """A flat rate on a boolean column: the share of true rows over the whole table."""
+    rate = _exact_rate(claim, schema)
+    if rate is None:
+        return None
+    check = _RateCheck("all", rate, int(df[claim.column].eq(True).sum()), len(df))
+    share = check.hits / check.rows if check.rows else None
+    # "20% inactive" declares 80% true rows; report the share the sentence named.
+    if share is not None and _states_complement(claim, rate):
+        share = 1.0 - share
+    return _judged(claim, [check], share)
+
+
+def _exact_rate(claim: Claim, schema: SchemaConfig | None) -> float | None:
+    match = _EXACT_RATE_RE.search(claim.declaration or "")
+    if match is None:
+        return None
+    if schema is not None:
+        for col in schema.get_columns(claim.table or ""):
+            spec = (col.distribution_params or {}).get("exact_incidence") if col.name == claim.column else None
+            if isinstance(spec, dict) and "rate" in spec:
+                return float(spec["rate"])
+    return float(match.group(1))
+
+
+def _states_complement(claim: Claim, rate: float) -> bool:
+    if not isinstance(claim.stated, (int, float)):
+        return False
+    return abs(float(claim.stated) - (1.0 - rate)) < abs(float(claim.stated) - rate)
+
+
+def _measure_rate_curve(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | None) -> Claim:
+    """A rate curve, checked in every period of the claim the rows can be placed in."""
+    curve = _curve_for(claim, schema)
+    if curve is None or not _RATE_CURVE_RE.match(claim.declaration or ""):
+        return claim
+    hit = df[claim.column] == curve.true_value
+    periods = _period_labels(df, curve)
+    checks = [c for c in (_period_check(p, hit, periods) for p in curve.rate_points or []) if c]
+    share: float | None = float(hit.mean()) if len(df) else None
+    if len(checks) == 1:
+        share = checks[0].hits / checks[0].rows
+    if not checks:
+        return _confirmed(claim, share)
+    return _judged(claim, checks, share)
+
+
+def _curve_for(claim: Claim, schema: SchemaConfig | None) -> RateCurve | None:
+    """The schema's rate curve whose declaration the claim names."""
+    curves: list[RateCurve] = list(schema.rate_curves or []) if schema is not None else []
+    for curve in curves:
+        rendered = f"{curve.table}.{curve.column} rate_curve " + ", ".join(
+            f"{p['period']}={p['rate']:g}" for p in curve.rate_points or [])
+        if (claim.declaration or "").startswith(rendered):
+            return curve
+    return None
+
+
+def _period_labels(df: pd.DataFrame, curve: RateCurve) -> pd.Series | None:
+    """Each row's period as ``2024-01`` or ``2024Q1``, or None when rows carry no time."""
+    if curve.time_column not in df.columns:
+        return None
+    stamps = pd.to_datetime(df[curve.time_column], errors="coerce")
+    if stamps.isna().all():
+        return None
+    return stamps.dt.to_period("Q" if curve.time_unit == "quarter" else "M").astype(str)
+
+
+def _period_check(point: Mapping[str, Any], hit: pd.Series,
+                  periods: pd.Series | None) -> _RateCheck | None:
+    """The rows of one anchor's period, or None when the anchor cannot be placed."""
+    label, rate = str(point.get("period", "")), point.get("rate")
+    if rate is None:
+        return None
+    if label == "all":
+        return _RateCheck(label, float(rate), int(hit.sum()), len(hit))
+    if periods is None or not re.fullmatch(r"\d{4}-(\d{2}|Q[1-4])", label):
+        return None
+    mask = periods == label.replace("-Q", "Q")
+    if not mask.any():
+        return None
+    return _RateCheck(label, float(rate), int(hit[mask].sum()), int(mask.sum()))
+
+
+def _judged(claim: Claim, checks: list[_RateCheck], share: float | None) -> Claim:
+    failed = [c for c in checks if not c.holds()]
+    if not failed:
+        return _confirmed(claim, share)
+    where = f"{claim.table}.{claim.column}"
+    return _refuted(claim, share, "; ".join(c.describe(where) for c in failed))
+
+
+def _measure_attribute(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | None) -> Claim:
+    """Every value of the column is one of the labels the declaration names."""
+    labels = _declared_labels(claim.declaration or "")
+    if labels is None:
+        return claim
+    if claim.column not in df.columns:
+        return _refuted(claim, None, f"the {claim.table} table has no {claim.column} column")
+    from misata.story_attributes import normalise
+
+    named = {normalise(label) for label in labels}
+    values = df[claim.column]
+    seen = [str(v) if pd.notna(v) else "null" for v in pd.unique(values)]
+    outside = [v for v in seen if v == "null" or normalise(v) not in named]
+    actual = seen[0] if len(seen) == 1 else "{" + ", ".join(seen) + "}"
+    if not outside:
+        return _confirmed(claim, actual)
+    stray = int((values.isna() | ~values.map(lambda v: normalise(v) in named)).sum())
+    shown = ", ".join(repr(v) for v in outside[:3]) + (", ..." if len(outside) > 3 else "")
+    return _refuted(claim, actual, f"{stray} of {len(df)} rows of {claim.table}.{claim.column} "
+                                   f"hold {shown}, outside the named labels")
+
+
+def _declared_labels(declaration: str) -> list[str] | None:
+    one = _ONE_LABEL_RE.match(declaration)
+    if one is not None:
+        return [one.group(1)]
+    several = _LABEL_SET_RE.match(declaration)
+    return several.group(1).split(", ") if several is not None else None
+
+
+_MEASURERS: dict[str, Callable[[Claim, pd.DataFrame, SchemaConfig | None], Claim]] = {
+    "count": _measure_count,
+    "rate": _measure_rate,
+    "attribute": _measure_attribute,
+}

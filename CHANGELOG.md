@@ -30,6 +30,20 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `attribute` claim. Labels outside the words directly before a table's
   noun are reported as unbound, and a label naming several columns as
   ambiguous, each with a `MisataInterpretationWarning`.
+- `misata.generate()` returns a `GenerationResult`: still a `dict` of table
+  name to DataFrame, with `GenerationResult.report` holding the sentence's
+  interpretation. Every count, rate and attribute claim in it is measured
+  from the generated rows (`actual`); a claim the rows contradict is
+  `not_honored`, with the measurement as its reason and one
+  `MisataInterpretationWarning`. `misata.interpretation.measure()` does the
+  same for any report and set of tables.
+- `misata.generate(..., strict=True)` raises `MisataInterpretationError`
+  when the sentence is not honoured exactly: before generating when the
+  parse already shows an unhonoured claim, after generating when the rows
+  contradict one.
+- `MisataInterpretationError` carries the full report as `interpretation`;
+  `str(error)` points at each unhonoured phrase in the sentence and gives
+  its reason.
 
 ### Changed
 
