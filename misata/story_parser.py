@@ -19,6 +19,9 @@ from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relations
 from misata.exceptions import MisataInterpretationWarning, warn
 from misata.interpretation import Claim, ClaimStatus, Default, Interpretation
 from misata.story_attributes import apply_bindings, bind_attributes
+from misata.story_curve_claims import (
+    CurveAnchor, CurveMultiplier, CurveReading, aligned, curve_claims, month_name, months_period,
+)
 from misata.story_defaults import cascade_clause, collect_defaults
 from misata.story_claims import (
     NUMBER_TOKEN,
@@ -358,6 +361,8 @@ class StoryParser:
         # Claims behind the outcome curve the domain builder asked for; they
         # enter the ledger once the curve is known to be on the schema.
         self._curve_claims: List[Claim] = []
+        # Spans of curve claims that name a calendar month or quarter.
+        self._calendar_spans: set[Span] = set()
         self._last_schema: Optional[SchemaConfig] = None
         self.detected_locale: Optional[str] = None
 
@@ -495,11 +500,15 @@ class StoryParser:
 
     def _extract_target_month_points(self, story: str, period_count: int) -> Dict[int, float]:
         """Extract explicit numeric control points such as 50k in Jan."""
-        return {m: v for m, (v, _) in self._month_point_sources(story, period_count).items()}
+        return {m: a.value for m, a in self._month_point_sources(story, period_count).items()}
 
-    def _month_point_sources(self, story: str, period_count: int) -> Dict[int, Tuple[float, Span]]:
-        """Each month's explicit target value and the span of the words stating it."""
-        anchors: Dict[int, Tuple[float, Span]] = {}
+    def _month_point_sources(self, story: str, period_count: int) -> Dict[int, CurveAnchor]:
+        """Each month's explicit target value and the span of the words stating it.
+
+        ``from $50k to $200k`` states two values with no month named, so each
+        is its own anchor on the curve's first and last month.
+        """
+        anchors: Dict[int, CurveAnchor] = {}
 
         value_then_month = re.finditer(
             rf"(?P<value>{_STORY_VALUE})\s+(?:in|for|by|at)\s+\b(?P<month>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b",
@@ -524,18 +533,21 @@ class StoryParser:
             # the year range, it's a calendar year, not a target value.
             if _is_bare_year(match.group("value")):
                 continue
-            anchors[month_number] = (self._parse_numeric_value(match.group("value")), match.span())
+            anchors[month_number] = CurveAnchor(self._parse_numeric_value(match.group("value")),
+                                                match.span(), calendar=True)
 
         range_match = re.search(
-            rf"from\s+(?P<start>{_STORY_VALUE})\s+to\s+(?P<end>{_STORY_VALUE})(?:\s+over\s+(?P<months>\d+)\s+months?)?",
+            rf"from\s+(?P<start>{_STORY_VALUE})\s+(?P<to>to)\s+(?P<end>{_STORY_VALUE})(?:\s+over\s+(?P<months>\d+)\s+months?)?",
             story,
             re.IGNORECASE,
         )
         if range_match and len(anchors) < 2:
-            span = range_match.span()
-            anchors.setdefault(1, (self._parse_numeric_value(range_match.group("start")), span))
-            final_period = int(range_match.group("months") or period_count)
-            anchors.setdefault(final_period, (self._parse_numeric_value(range_match.group("end")), span))
+            start = CurveAnchor(self._parse_numeric_value(range_match.group("start")),
+                                (range_match.start(), range_match.end("start")), calendar=False)
+            end = CurveAnchor(self._parse_numeric_value(range_match.group("end")),
+                              (range_match.start("to"), range_match.end("end")), calendar=False)
+            anchors.setdefault(1, start)
+            anchors.setdefault(int(range_match.group("months") or period_count), end)
 
         return anchors
 
@@ -554,24 +566,39 @@ class StoryParser:
         """
         return self._qualitative_month_sources(story)[0]
 
-    def _qualitative_month_sources(self, story: str) -> Tuple[Dict[int, float], List[Span]]:
-        """The month modifiers and the span of every phrase that set one."""
-        modifiers: Dict[int, float] = {}
-        spans: List[Span] = []
+    def _qualitative_month_sources(self, story: str) -> Tuple[Dict[int, float], List[CurveReading]]:
+        """The month modifiers and the reading behind each phrase that set one.
 
-        # ── month-level keyword modifiers ──────────────────────────────────
+        Month-level words are applied first, then quarter-level words, which
+        replace a month's factor; a named event raises a month to its factor
+        or, for a slump, lowers it.
+        """
+        readings = [*self._month_readings(story), *self._quarter_readings(story)]
+        modifiers: Dict[int, float] = {}
+        for reading in readings:
+            for m in reading.months:
+                modifiers[m] = reading.factor
+        events = self._event_readings(story)
+        for reading in events:
+            keep = min if reading.factor < 1.0 else max
+            for m in reading.months:
+                modifiers[m] = keep(modifiers.get(m, 1.0), reading.factor)
+        return modifiers, readings + events
+
+    def _month_readings(self, story: str) -> List[CurveReading]:
+        """``dip in September``, ``peak in Dec``: a word applied to one month."""
+        readings = []
         for keyword, factor in self.QUALITATIVE_MONTH_FACTORS.items():
-            # "dip in September", "peak in Dec"
-            for match in re.finditer(
-                rf"\b{keyword}\s+in\s+\b({self._MONTH_RE})\b", story, re.IGNORECASE
-            ):
+            for match in re.finditer(rf"\b{keyword}\s+in\s+\b({self._MONTH_RE})\b", story, re.IGNORECASE):
                 month_token = match.group(1).lower()
                 m = self.MONTHS.get(month_token[:3], self.MONTHS.get(month_token))
                 if m is not None:
-                    modifiers[m] = factor
-                    spans.append(match.span())
+                    readings.append(CurveReading(match.span(), factor, (m,), month_name(m)))
+        return readings
 
-        # ── quarter-level keyword modifiers ────────────────────────────────
+    def _quarter_readings(self, story: str) -> List[CurveReading]:
+        """``strong Q4``, ``Q3 slump``, ``peaks in Q4``: a word applied to a quarter's months."""
+        readings = []
         for keyword, factor in self.QUALITATIVE_MONTH_FACTORS.items():
             for pattern in (
                 rf"\b{keyword}\s+in\s+(q[1-4])\b",   # "dip in Q3"
@@ -582,26 +609,23 @@ class StoryParser:
             ):
                 for match in re.finditer(pattern, story, re.IGNORECASE):
                     quarter = match.group(1).lower()
-                    for m in self.QUARTER_MONTHS.get(quarter, []):
-                        modifiers[m] = factor
-                    spans.append(match.span())
+                    months = tuple(self.QUARTER_MONTHS[quarter])
+                    readings.append(CurveReading(match.span(), factor, months, quarter.upper()))
+        return readings
 
-        # ── named commercial / seasonal events ─────────────────────────────
+    def _event_readings(self, story: str) -> List[CurveReading]:
+        """Named commercial and seasonal events: ``Black Friday``, ``summer slump``."""
+        readings = []
         story_lower = lowered(story)
         for event, effect in self.NAMED_EVENT_MODIFIERS.items():
             if event not in story_lower:
                 continue
             start = story_lower.index(event)
-            spans.append((start, start + len(event)))
-            if effect is None:
-                # summer slump / slow summer → July + August
-                modifiers[7] = min(modifiers.get(7, 1.0), 0.75)
-                modifiers[8] = min(modifiers.get(8, 1.0), 0.75)
-            else:
-                month, factor = effect
-                modifiers[month] = max(modifiers.get(month, 1.0), factor)
-
-        return modifiers, spans
+            # A summer slump lowers July and August; every other event raises one month.
+            month, factor = effect if effect is not None else (None, 0.75)
+            months = (month,) if month is not None else (7, 8)
+            readings.append(CurveReading((start, start + len(event)), factor, months, months_period(months)))
+        return readings
 
     def _extract_multiplier_growth(self, story: str) -> Optional[float]:
         """Return the overall end-of-period multiplier implied by the story.
@@ -652,11 +676,11 @@ class StoryParser:
         Expands each quarter anchor to its three constituent months, filling any
         gaps that ``_extract_target_month_points`` couldn't find.
         """
-        return {m: v for m, (v, _) in self._quarter_anchor_sources(story).items()}
+        return {m: a.value for m, a in self._quarter_anchor_sources(story).items()}
 
-    def _quarter_anchor_sources(self, story: str) -> Dict[int, Tuple[float, Span]]:
+    def _quarter_anchor_sources(self, story: str) -> Dict[int, CurveAnchor]:
         """Each month's quarter-level target and the span of the words stating it."""
-        anchors: Dict[int, Tuple[float, Span]] = {}
+        anchors: Dict[int, CurveAnchor] = {}
 
         # "$50k in Q2", "Q1: $30k", "Q3 = $200k", "$100k for Q4"
         for pattern in (
@@ -674,7 +698,7 @@ class StoryParser:
                 months = self.QUARTER_MONTHS.get(quarter, [])
                 val = self._parse_numeric_value(match.group("value"))
                 for m in months:
-                    anchors.setdefault(m, (val, match.span()))
+                    anchors.setdefault(m, CurveAnchor(val, match.span(), calendar=True))
 
         return anchors
 
@@ -765,39 +789,23 @@ class StoryParser:
 
         period_count = self._extract_period_count(story)
         sources = self._month_point_sources(story, period_count)
-        modifiers, modifier_spans = self._qualitative_month_sources(story)
-        multiplier = self._extract_multiplier_growth(story)
+        modifiers, readings = self._qualitative_month_sources(story)
+        multiplier_source = self._multiplier_source(story)
 
         # Merge in quarter-level anchors (lower priority than explicit month anchors)
         for m, source in self._quarter_anchor_sources(story).items():
             sources.setdefault(m, source)
-        anchors = {m: v for m, (v, _) in sources.items()}
-        anchor_spans = sorted({span for _, span in sources.values()})
+        anchors = {m: a.value for m, a in sources.items()}
+        multiplier: Optional[CurveMultiplier] = None
         multiplier_applied = len(anchors) < 2
 
         # Convert a multiplier into endpoint anchors so everything flows through
         # the same linear-interpolation path.
-        if multiplier is not None:
-            if not anchors:
-                # No anchors at all: derive a baseline and create start→end anchors
-                baseline = (avg_transaction_value or 1.0) * max(
-                    self.scale_params.get(
-                        "orders", self.scale_params.get("users", 1000)
-                    ) / period_count,
-                    1.0,
-                )
-                anchors = {1: baseline, period_count: baseline * multiplier}
-            elif len(anchors) == 1:
-                # One explicit anchor: use it as the pivot point.
-                pivot_month, pivot_val = next(iter(sorted(anchors.items())))
-                if pivot_month <= period_count // 2:
-                    # Anchor is early → treat as start, derive end
-                    anchors = {pivot_month: pivot_val, period_count: pivot_val * multiplier}
-                else:
-                    # Anchor is late → treat as end, back-derive start
-                    anchors = {1: pivot_val / multiplier, pivot_month: pivot_val}
-            # With >= 2 explicit anchors the user has been precise — honour those.
-            multiplier = None  # absorbed
+        if multiplier_source is not None:
+            factor, span = multiplier_source
+            anchors, (start_month, end_month) = self._multiplied_anchors(
+                anchors, factor, period_count, avg_transaction_value)
+            multiplier = CurveMultiplier(factor, span, start_month, end_month)
 
         # If we still have no anchors and no modifiers, nothing to shape
         if len(anchors) < 2 and not modifiers:
@@ -863,7 +871,7 @@ class StoryParser:
             avg_transaction_value = None
 
         self._curve_claims = self._curve_sources_as_claims(
-            story, table, column, anchor_spans, modifier_spans, multiplier_applied,
+            story, (table, column), sources, readings, multiplier, multiplier_applied,
         )
         return OutcomeCurve(
             table=table,
@@ -879,41 +887,60 @@ class StoryParser:
             curve_points=curve_points,
         )
 
+    def _multiplied_anchors(
+        self,
+        anchors: Dict[int, float],
+        factor: float,
+        period_count: int,
+        avg_transaction_value: Optional[float],
+    ) -> Tuple[Dict[int, float], Tuple[int, int]]:
+        """The anchors a growth multiplier implies, and the start and end months it relates.
+
+        With no stated value the multiplier runs from a derived baseline in the
+        first month to the last; with one stated value that value is the start
+        when it falls in the first half of the curve and the end otherwise.
+        Two or more stated values already fix the curve and are kept as they
+        are.
+        """
+        if not anchors:
+            baseline = (avg_transaction_value or 1.0) * max(
+                self.scale_params.get("orders", self.scale_params.get("users", 1000)) / period_count,
+                1.0,
+            )
+            return {1: baseline, period_count: baseline * factor}, (1, period_count)
+        if len(anchors) == 1:
+            pivot_month, pivot_val = next(iter(anchors.items()))
+            if pivot_month <= period_count // 2:
+                return {pivot_month: pivot_val, period_count: pivot_val * factor}, (pivot_month, period_count)
+            return {1: pivot_val / factor, pivot_month: pivot_val}, (1, pivot_month)
+        months = sorted(anchors)
+        return anchors, (months[0], months[-1])
+
     def _curve_sources_as_claims(
         self,
         story: str,
-        table: str,
-        column: str,
-        anchor_spans: List[Span],
-        modifier_spans: List[Span],
+        where: Tuple[str, str],
+        anchors: Dict[int, CurveAnchor],
+        readings: List[CurveReading],
+        multiplier: Optional[CurveMultiplier],
         multiplier_applied: bool,
     ) -> List[Claim]:
-        """The claims behind a monthly outcome curve on ``table.column``.
+        """The claims behind a monthly outcome curve on ``where``.
 
-        Stated values and the period count are honoured exactly. Qualitative
-        words are applied as a factor this parser chose, so they are
-        interpreted. A multiplier is dropped when two or more stated values
-        already fix the curve.
+        Records which of them name calendar periods, so they can be checked
+        against the curve's start once the curve is on the schema. The period
+        count is honoured exactly; a single month is widened to two, which is
+        a reading rather than the words.
         """
-        declaration = f"outcome curve on {table}.{column}"
-
-        def claim(span: Span, kind: Any, status: Any, reason: Optional[str] = None) -> Claim:
-            return Claim(text=story[span[0]:span[1]], span=span, kind=kind, status=status,
-                         declaration=None if reason else declaration,
-                         table=table, column=column, reason=reason)
-
-        claims = [claim(span, "target", "honored") for span in anchor_spans]
-        claims += [claim(span, "qualitative", "interpreted") for span in modifier_spans]
+        self._calendar_spans = {a.span for a in anchors.values() if a.calendar} | {r.span for r in readings}
+        claims = curve_claims(story, where, anchors, readings, multiplier, multiplier_applied)
         period = self._PERIOD_COUNT_RE.search(story)
         if period:
-            # A single month is widened to two, which is a reading, not the words.
             exact = int(period.group(1)) >= 2
-            claims.append(claim(period.span(), "period", "honored" if exact else "interpreted"))
-        source = self._multiplier_source(story)
-        if source is not None:
-            claims.append(claim(source[1], "target", "honored") if multiplier_applied else claim(
-                source[1], "target", "not_honored",
-                "two or more stated values already fix the curve, so the multiplier was not applied"))
+            claims.append(Claim(text=period.group(0), span=period.span(), kind="period",
+                                status="honored" if exact else "interpreted",
+                                declaration=f"outcome curve on {where[0]}.{where[1]}",
+                                table=where[0], column=where[1]))
         return claims
 
     # ── Rate-noun → (candidate column names, true_value) ──────────────────
@@ -1452,6 +1479,7 @@ class StoryParser:
         self._ledger = ClaimLedger()
         self._cascaded_rates = {}
         self._curve_claims = []
+        self._calendar_spans = set()
         self._defaults: tuple[Default, ...] = ()
         if looks_like_spec(story):
             schema, report = parse_spec(story, default_rows=default_rows)
@@ -1999,9 +2027,9 @@ class StoryParser:
     def _record_curve_claims(self, schema: "SchemaConfig") -> None:
         """The words behind the outcome curve, once the curve is on the schema."""
         curves = {(c.table, c.column) for c in schema.outcome_curves or []}
-        for claim in self._curve_claims:
-            if (claim.table, claim.column) in curves:
-                self._ledger.record(claim)
+        built = [c for c in self._curve_claims if (c.table, c.column) in curves]
+        for claim in aligned(built, sorted(self._calendar_spans), schema):
+            self._ledger.record(claim)
 
     def _record_year_claim(self, story: str, schema: "SchemaConfig") -> None:
         """A named year is honoured when a curve or a rate anchor is dated by it."""

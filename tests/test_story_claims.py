@@ -811,3 +811,131 @@ def test_the_churn_rule_is_listed_when_a_label_claims_the_status_column():
     p.parse("A SaaS company with 500 users, active subscriptions and a 10% cancellation rate")
     [rule] = [d.value for d in p.interpretation().defaults if (d.table, d.column) == ("subscriptions", "status")]
     assert rule.startswith("cancelled exactly when the user churned")
+
+
+# ── curve targets and qualitative readings ────────────────────────────────
+
+def _curve_frame(t, rep):
+    """The rows of the curve the report's curve claims name, with their month."""
+    import pandas as pd
+
+    [curve] = StoryParser().parse(rep.sentence).outcome_curves
+    claimed = {(c.table, c.column) for c in rep.claims if c.kind in ("target", "qualitative")}
+    assert claimed == {(curve.table, curve.column)}
+    df = t[curve.table]
+    months = pd.to_datetime(df[curve.time_column]).dt.month
+    return df[curve.column], months
+
+
+def _monthly_totals(t, rep):
+    values, months = _curve_frame(t, rep)
+    return values.groupby(months).sum().round(2).to_dict()
+
+
+def _quarter_totals(t, rep):
+    values, months = _curve_frame(t, rep)
+    return values.groupby((months - 1) // 3 + 1).sum().to_dict()
+
+
+def _generate(sentence, seed=42):
+    import misata
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        t = misata.generate(sentence, seed=seed)
+    return t, _interpretation_warnings(caught)
+
+
+def _by_text(rep):
+    return {c.text: c for c in rep.claims}
+
+
+def test_strong_q4_flat_q2_is_reported_and_holds():
+    t, warned = _generate("SaaS revenue: strong Q4, flat Q2")
+    rep = t.report
+    assert {c.text for c in rep.interpreted} >= {"strong Q4", "flat Q2"}
+    q = _quarter_totals(t, rep)
+    assert q[4] > q[3]
+    claims = _by_text(rep)
+    assert claims["strong Q4"].declaration == "subscriptions.mrr Q4 × 1.15 of baseline (curve months 10-12)"
+    assert claims["flat Q2"].declaration == "subscriptions.mrr Q2 × 1 of baseline (curve months 4-6)"
+    assert (claims["strong Q4"].stated, claims["flat Q2"].stated) == (1.15, 1.0)
+    assert claims["strong Q4"].actual == pytest.approx(q[4], abs=0.01)
+    assert claims["flat Q2"].actual == pytest.approx(q[2], abs=0.01)
+    assert not warned
+
+
+def test_stated_month_targets_are_exact():
+    t, warned = _generate("SaaS mrr $50k in January, doubled by December")
+    m = _monthly_totals(t, t.report)
+    assert m[1] == pytest.approx(50_000, abs=0.01) and m[12] == pytest.approx(100_000, abs=0.01)
+    claims = _by_text(t.report)
+    target, doubled = claims["$50k in January"], claims["doubled"]
+    assert (target.kind, target.status) == ("target", "honored")
+    assert target.declaration == "subscriptions.mrr curve month 1 = 50000"
+    assert target.stated == 50_000 and target.actual == pytest.approx(50_000, abs=0.01)
+    assert (doubled.kind, doubled.status) == ("target", "honored")
+    assert doubled.declaration == "subscriptions.mrr curve month 12 / month 1 = 2"
+    assert doubled.stated == 2.0 and doubled.actual == pytest.approx(2.0, rel=1e-6)
+    assert not warned
+
+
+def test_a_dip_and_a_peak_hold_their_direction():
+    t, warned = _generate("SaaS mrr: dip in March, peak in November")
+    m = _monthly_totals(t, t.report)
+    assert m[3] < m[2] and m[11] > m[10]
+    claims = _by_text(t.report)
+    assert claims["dip in March"].declaration == "subscriptions.mrr March × 0.7 of baseline (curve month 3)"
+    assert claims["peak in November"].declaration == (
+        "subscriptions.mrr November × 1.25 of baseline (curve month 11)")
+    assert {claims["dip in March"].status, claims["peak in November"].status} == {"interpreted"}
+    assert claims["dip in March"].actual == pytest.approx(m[3], abs=0.01)
+    assert not warned
+
+
+def test_stated_values_in_two_months_are_exact():
+    t, warned = _generate("SaaS company: MRR from $50k in January to $200k in December")
+    m = _monthly_totals(t, t.report)
+    assert m[1] == pytest.approx(50_000, abs=0.01) and m[12] == pytest.approx(200_000, abs=0.01)
+    claims = _by_text(t.report)
+    assert claims["$50k in January"].declaration == "subscriptions.mrr curve month 1 = 50000"
+    assert claims["$200k in December"].declaration == "subscriptions.mrr curve month 12 = 200000"
+    for text, value in (("$50k in January", 50_000), ("$200k in December", 200_000)):
+        assert claims[text].status == "honored"
+        assert claims[text].actual == pytest.approx(value, abs=0.01)
+    assert not warned
+
+
+def test_a_range_without_months_is_two_targets():
+    sentence = "An ecommerce store with revenue from $50k to $200k over 18 months"
+    p, _, _ = _parse(sentence)
+    targets = {c.text: c for c in p.interpretation().claims if c.kind == "target"}
+    assert targets["from $50k"].declaration == "orders.amount curve month 1 = 50000"
+    assert targets["to $200k"].declaration == "orders.amount curve month 18 = 200000"
+    assert all(sentence[c.span[0]:c.span[1]] == c.text for c in targets.values())
+
+
+def test_a_quarter_target_names_its_three_months():
+    p, _, _ = _parse("An ecommerce store with revenue of $100k in Q2 and $300k in Q4")
+    targets = {c.text: c for c in p.interpretation().claims if c.kind == "target"}
+    assert targets["$100k in Q2"].declaration == "orders.amount curve months 4-6 = 100000 each"
+    assert targets["$100k in Q2"].stated == 100_000
+
+
+def test_a_qualitative_word_overridden_by_a_quarter_is_not_honoured():
+    # The quarter's dip is applied after the month's peak, so November dips.
+    t, warned = _generate("SaaS mrr: dip in Q4, peak in November")
+    claims = _by_text(t.report)
+    assert claims["dip in Q4"].status == "interpreted"
+    peak = claims["peak in November"]
+    assert peak.status == "not_honored" and "curve month 11" in peak.reason
+    assert [w for w in warned if "peak in November" in w]
+
+
+def test_curve_claims_are_deterministic():
+    import misata
+
+    first, _ = _generate("SaaS mrr $50k in January, doubled by December", seed=7)
+    second, _ = _generate("SaaS mrr $50k in January, doubled by December", seed=7)
+    assert misata.fingerprint(first)["__all__"] == misata.fingerprint(second)["__all__"]
+    assert first.report == second.report

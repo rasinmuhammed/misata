@@ -357,3 +357,128 @@ def test_measure_leaves_a_rate_curve_with_no_placeable_anchor_alone():
     claim = Claim("50% returns in March", (0, 20), "rate", "honored",
                   "orders.status rate_curve 2025-03=0.5", "orders", "status", 0.5)
     assert measure(_single(claim), {"orders": orders}, schema).claims[0] == claim
+
+
+# ── curve claims ──────────────────────────────────────────────────────────
+
+def _monthly_schema(targets, value_mode="absolute"):
+    points = [{"month": m, "target_value": v} for m, v in enumerate(targets, start=1)]
+    return misata.SchemaConfig(
+        name="s", tables=[misata.Table(name="orders", row_count=len(targets))],
+        columns={"orders": [misata.Column(name="amount", type="float"),
+                            misata.Column(name="order_date", type="date",
+                                          distribution_params={"start": "2024-01-01", "end": "2024-12-31"})]},
+        outcome_curves=[misata.OutcomeCurve(table="orders", column="amount", time_column="order_date",
+                                            value_mode=value_mode, curve_points=points)],
+    )
+
+
+def _monthly_rows(totals):
+    """One row per month of 2024 carrying that month's total."""
+    return pd.DataFrame({"amount": totals,
+                         "order_date": pd.date_range("2024-01-01", periods=len(totals), freq="MS")
+                         + pd.Timedelta(days=14)})
+
+
+def _curve_claim(text, kind, declaration, stated):
+    status = "interpreted" if kind == "qualitative" else "honored"
+    return Claim(text, (0, len(text)), kind, status, declaration, "orders", "amount", stated)
+
+
+def test_measure_confirms_a_stated_month_total():
+    totals = [100.0] * 12
+    claim = _curve_claim("$100 in Jan", "target", "orders.amount curve month 1 = 100", 100.0)
+    measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims[0]
+    assert measured.status == "honored" and measured.actual == pytest.approx(100.0)
+
+
+def test_measure_refutes_a_month_total_off_by_more_than_a_cent():
+    claim = _curve_claim("$100 in Jan", "target", "orders.amount curve month 1 = 100", 100.0)
+    rows = _monthly_rows([100.02] + [100.0] * 11)
+    measured = measure(_single(claim), {"orders": rows}, _monthly_schema([100.0] * 12)).claims[0]
+    assert measured.status == "not_honored" and measured.actual == pytest.approx(100.02)
+    assert "100.02" in measured.reason and "curve month 1" in measured.reason
+
+
+def test_measure_checks_every_month_of_a_quarter_target():
+    totals = [50.0] * 3 + [100.0, 100.0, 99.0] + [50.0] * 6
+    claim = _curve_claim("$100 in Q2", "target", "orders.amount curve months 4-6 = 100 each", 100.0)
+    measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims[0]
+    assert measured.status == "not_honored" and "curve month 6" in measured.reason
+
+
+def test_measure_refutes_a_target_month_the_curve_does_not_have():
+    totals = [100.0] * 6
+    claim = _curve_claim("$100 in Dec", "target", "orders.amount curve month 12 = 100", 100.0)
+    measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims[0]
+    assert measured.status == "not_honored" and "no month 12" in measured.reason
+
+
+def test_measure_checks_a_multiplier_as_the_end_to_start_ratio():
+    totals = [100.0] * 11 + [200.0]
+    claim = _curve_claim("doubled", "target", "orders.amount curve month 12 / month 1 = 2", 2.0)
+    schema = _monthly_schema(totals)
+    measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, schema).claims[0]
+    assert measured.status == "honored" and measured.actual == pytest.approx(2.0)
+    off = _monthly_rows([100.0] * 11 + [201.0])
+    refuted = measure(_single(claim), {"orders": off}, schema).claims[0]
+    assert refuted.status == "not_honored" and refuted.actual == pytest.approx(2.01)
+
+
+def test_measure_reports_a_multiplier_on_a_shaped_curve_as_interpreted():
+    totals = [100.0] * 11 + [200.0]
+    schema = _monthly_schema([1.0] * 11 + [2.0], value_mode="relative")
+    claim = _curve_claim("doubled", "target", "orders.amount curve month 12 / month 1 = 2", 2.0)
+    measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, schema).claims[0]
+    assert measured.status == "interpreted" and measured.actual == pytest.approx(2.0)
+    assert "approximately" in measured.reason
+
+
+def test_measure_keeps_a_qualitative_reading_interpreted_with_its_total():
+    totals = [100.0] * 9 + [115.0] * 3
+    claim = _curve_claim("strong Q4", "qualitative",
+                         "orders.amount Q4 × 1.15 of baseline (curve months 10-12)", 1.15)
+    measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims[0]
+    assert measured.status == "interpreted" and measured.actual == pytest.approx(345.0)
+
+
+def test_measure_refutes_a_qualitative_reading_its_comparison_period_contradicts():
+    totals = [100.0] * 6 + [120.0] * 3 + [115.0] * 3
+    claim = _curve_claim("strong Q4", "qualitative",
+                         "orders.amount Q4 × 1.15 of baseline (curve months 10-12)", 1.15)
+    measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims[0]
+    assert measured.status == "not_honored" and "curve months 7-9" in measured.reason
+
+
+def test_measure_compares_a_qualitative_reading_with_an_unshaped_period():
+    # Q3 is shaped by another phrase, so strong Q4 is compared with Q2.
+    totals = [100.0] * 6 + [150.0] * 3 + [115.0] * 3
+    q3 = _curve_claim("peak in Q3", "qualitative", "orders.amount Q3 × 1.25 of baseline (curve months 7-9)", 1.25)
+    q4 = _curve_claim("strong Q4", "qualitative", "orders.amount Q4 × 1.15 of baseline (curve months 10-12)", 1.15)
+    report = Interpretation("s", (q3, q4), ())
+    measured = measure(report, {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims
+    assert [c.status for c in measured] == ["interpreted", "interpreted"]
+
+
+def test_measure_a_dip_must_fall_below_its_comparison_period():
+    totals = [100.0, 100.0, 120.0] + [100.0] * 9
+    claim = _curve_claim("dip in March", "qualitative",
+                         "orders.amount March × 0.7 of baseline (curve month 3)", 0.7)
+    measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims[0]
+    assert measured.status == "not_honored" and "curve month 2" in measured.reason
+
+
+def test_measure_never_refutes_a_flat_reading():
+    totals = [100.0] * 3 + [130.0] * 3 + [100.0] * 6
+    claim = _curve_claim("flat Q2", "qualitative",
+                         "orders.amount Q2 × 1 of baseline (curve months 4-6)", 1.0)
+    measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims[0]
+    assert measured.status == "interpreted" and measured.actual == pytest.approx(390.0)
+
+
+def test_measure_compares_the_first_period_with_the_one_after_it():
+    totals = [130.0] + [100.0] * 11
+    claim = _curve_claim("dip in January", "qualitative",
+                         "orders.amount January × 0.7 of baseline (curve month 1)", 0.7)
+    measured = measure(_single(claim), {"orders": _monthly_rows(totals)}, _monthly_schema(totals)).claims[0]
+    assert measured.status == "not_honored" and "curve month 2" in measured.reason

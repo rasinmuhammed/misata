@@ -14,14 +14,14 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 import pandas as pd
 
 if TYPE_CHECKING:
-    from misata.schema import RateCurve, SchemaConfig
+    from misata.schema import OutcomeCurve, RateCurve, SchemaConfig
 
 ClaimKind = Literal["count", "rate", "target", "attribute", "qualitative", "period", "unrecognized"]
 ClaimStatus = Literal["honored", "interpreted", "not_honored"]
@@ -183,20 +183,23 @@ def measure(interpretation: Interpretation, tables: Tables,
             schema: SchemaConfig | None = None) -> Interpretation:
     """``interpretation`` with each measurable claim checked against ``tables``.
 
-    Counts, rates and attribute labels are recomputed from the rows and the
-    measured value is stored in ``actual``. A claim the rows contradict
-    becomes ``not_honored``, with the measurement in ``reason``; a claim that
-    was not honoured to begin with keeps its reason and gains its ``actual``.
-    Rates declared as rate curves need ``schema`` to know which value counts
-    and how rows fall into periods. Claims nothing in the rows can confirm
-    (periods, qualitative readings, unrecognised phrases, claims without a
-    table) are returned unchanged. Neither the rows nor any random state is
-    touched.
+    Counts, rates, attribute labels and outcome-curve claims are recomputed
+    from the rows and the measured value is stored in ``actual``. A claim the
+    rows contradict becomes ``not_honored``, with the measurement in
+    ``reason``; a claim that was not honoured to begin with keeps its reason
+    and gains its ``actual``. Rate curves and outcome curves need ``schema``
+    to know which value counts and how rows fall into periods. A qualitative
+    reading stays ``interpreted`` unless the rows run against its direction
+    (see ``_measure_qualitative``). Claims nothing in the rows can confirm
+    (periods, unrecognised phrases, claims without a table) are returned
+    unchanged. Neither the rows nor any random state is touched.
     """
-    return interpretation.with_claims(_measured(c, tables, schema) for c in interpretation.claims)
+    shaped = _shaped_months(interpretation.claims)
+    return interpretation.with_claims(_measured(c, tables, schema, shaped) for c in interpretation.claims)
 
 
-def _measured(claim: Claim, tables: Tables, schema: SchemaConfig | None) -> Claim:
+def _measured(claim: Claim, tables: Tables, schema: SchemaConfig | None,
+              shaped: Mapping[tuple[str, str], frozenset[int]]) -> Claim:
     measurer = _MEASURERS.get(claim.kind)
     if measurer is None or claim.table is None:
         return claim
@@ -205,6 +208,8 @@ def _measured(claim: Claim, tables: Tables, schema: SchemaConfig | None) -> Clai
     df = tables.get(claim.table)
     if df is None:
         return _refuted(claim, None, f"no {claim.table} table was generated")
+    if claim.kind == "qualitative":
+        return _measure_qualitative(claim, df, schema, shaped.get((claim.table, claim.column or ""), frozenset()))
     return measurer(claim, df, schema)
 
 
@@ -407,8 +412,203 @@ def _declared_labels(declaration: str) -> list[str] | None:
     return several.group(1).split(", ") if several is not None else None
 
 
+# ---------------------------------------------------------------------------
+# Outcome curves
+# ---------------------------------------------------------------------------
+#
+# Curve claims name the curve's months, counted from the curve's first month,
+# in their declaration. The calendar window of each month is the one the
+# generator filled, resolved from the schema's curve, and a month's realised
+# value is its rows' sum of the curve's column (its row count for a curve of
+# counts), the same aggregate the generator targets.
+
+_MONTHS = r"curve months? (?P<first>\d+)(?:-(?P<last>\d+))?"
+_CURVE_TARGET_RE = re.compile(rf"^\S+ {_MONTHS} = \S+(?: each)?$")
+_CURVE_RATIO_RE = re.compile(r"^\S+ curve month (?P<end>\d+) / month (?P<start>\d+) = \S+$")
+_QUALITATIVE_RE = re.compile(rf" × (?P<factor>\S+) of baseline \({_MONTHS}\)$")
+
+#: How far a month's realised total may sit from its stated value: one cent.
+TARGET_TOLERANCE = 0.01
+#: How far, relative to the stated ratio, an end-to-start ratio may sit from it.
+RATIO_TOLERANCE = 1e-6
+
+
+def plain_number(value: float) -> str:
+    """``value`` with at most two decimals and no trailing zeros: ``50000``, ``1.15``."""
+    text = f"{value:.2f}".rstrip("0").rstrip(".")
+    return "0" if text == "-0" else text
+
+
+def months_label(months: Sequence[int]) -> str:
+    """``month 3`` for one month, ``months 10-12`` for a run of them."""
+    if len(months) == 1:
+        return f"month {months[0]}"
+    return f"months {months[0]}-{months[-1]}"
+
+
+def _declared_months(match: re.Match[str]) -> list[int]:
+    first = int(match.group("first"))
+    return list(range(first, int(match.group("last") or first) + 1))
+
+
+def _outcome_curve(claim: Claim, schema: SchemaConfig | None) -> OutcomeCurve | None:
+    if schema is None:
+        return None
+    for curve in schema.outcome_curves or []:
+        if (curve.table, curve.column) == (claim.table, claim.column) and curve.time_unit == "month":
+            return curve
+    return None
+
+
+def _curve_totals(claim: Claim, df: pd.DataFrame,
+                  schema: SchemaConfig | None) -> tuple[OutcomeCurve, dict[int, float]] | None:
+    """The claim's curve and each of its months' realised total, keyed by curve month."""
+    from misata.engines import FactEngine
+
+    curve = _outcome_curve(claim, schema)
+    if curve is None or schema is None or curve.time_column not in df.columns:
+        return None
+    counts = curve.value_mode == "count"
+    if not counts and curve.column not in df.columns:
+        return None
+    values = pd.Series(1.0, index=df.index) if counts else pd.to_numeric(df[curve.column], errors="coerce")
+    stamps = pd.to_datetime(df[curve.time_column], errors="coerce")
+    totals: dict[int, float] = {}
+    for position, bucket in enumerate(FactEngine().period_buckets(curve, schema.get_columns(curve.table)), 1):
+        month = int(bucket.label[len("month:"):]) if bucket.label.startswith("month:") else position
+        totals[month] = float(values[(stamps >= bucket.start) & (stamps < bucket.end)].sum())
+    return curve, totals
+
+
+def _missing_month(claim: Claim, months: Iterable[int], totals: Mapping[int, float]) -> Claim | None:
+    for month in months:
+        if month not in totals:
+            return _refuted(claim, None, f"the {claim.table}.{claim.column} curve has no month {month}")
+    return None
+
+
+def _measure_target(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | None) -> Claim:
+    """A stated month value, or an end-to-start multiplier, checked on the curve's months.
+
+    A stated value holds when every month it names realises it within
+    ``TARGET_TOLERANCE``. A multiplier holds when the realised ratio of its
+    end month to its start month is within ``RATIO_TOLERANCE`` of it, which an
+    exact-target curve guarantees by construction; on a curve that only
+    shapes its periods the ratio is approximate, so the claim is interpreted.
+    """
+    measured = _curve_totals(claim, df, schema)
+    if measured is None or claim.stated is None or isinstance(claim.stated, str):
+        return claim
+    curve, totals = measured
+    ratio = _CURVE_RATIO_RE.match(claim.declaration or "")
+    if ratio is not None:
+        return _measure_ratio(claim, curve, totals, int(ratio.group("end")), int(ratio.group("start")))
+    target = _CURVE_TARGET_RE.match(claim.declaration or "")
+    if target is None:
+        return claim
+    months = _declared_months(target)
+    missing = _missing_month(claim, months, totals)
+    if missing is not None:
+        return missing
+    stated = float(claim.stated)
+    realised = [round(totals[m], 2) for m in months]
+    actual: float | str = realised[0] if len(set(realised)) == 1 else ", ".join(map(plain_number, realised))
+    off = [m for m in months if abs(totals[m] - stated) > TARGET_TOLERANCE]
+    if not off:
+        return _confirmed(claim, actual)
+    return _refuted(claim, actual, f"curve month {off[0]} of {claim.table}.{claim.column} totals "
+                                   f"{plain_number(totals[off[0]])}, not {plain_number(stated)}")
+
+
+def _measure_ratio(claim: Claim, curve: OutcomeCurve, totals: Mapping[int, float],
+                   end: int, start: int) -> Claim:
+    from misata.engines import FactEngine
+
+    missing = _missing_month(claim, (start, end), totals)
+    if missing is not None:
+        return missing
+    where = f"{claim.table}.{claim.column}"
+    if totals[start] == 0:
+        return _refuted(claim, None, f"curve month {start} of {where} totals 0, so no ratio to it exists")
+    ratio = totals[end] / totals[start]
+    stated = float(claim.stated or 0.0)
+    if not FactEngine.curve_has_exact_targets(curve):
+        if claim.status == "not_honored":
+            return replace(claim, actual=ratio)
+        return replace(claim, status="interpreted", actual=ratio,
+                       reason=f"the {where} curve shapes its months approximately, so month {end} / "
+                              f"month {start} realises {ratio:.6g} rather than exactly {stated:g}")
+    if abs(ratio - stated) <= RATIO_TOLERANCE * abs(stated):
+        return _confirmed(claim, ratio)
+    return _refuted(claim, ratio, f"curve month {end} / month {start} of {where} is {ratio:.6g}, not {stated:g}")
+
+
+def _shaped_months(claims: Iterable[Claim]) -> dict[tuple[str, str], frozenset[int]]:
+    """The curve months each curve's qualitative readings move away from its baseline."""
+    shaped: dict[tuple[str, str], set[int]] = {}
+    for claim in claims:
+        match = _QUALITATIVE_RE.search(claim.declaration or "") if claim.kind == "qualitative" else None
+        if match is not None and float(match.group("factor")) != 1.0:
+            shaped.setdefault((claim.table or "", claim.column or ""), set()).update(_declared_months(match))
+    return {key: frozenset(months) for key, months in shaped.items()}
+
+
+def _comparison_months(months: Sequence[int], totals: Mapping[int, float],
+                       shaped: frozenset[int]) -> list[int] | None:
+    """The nearest run of as many curve months, before ``months`` or else after, that no reading shapes."""
+    width = len(months)
+    first, last = min(totals), max(totals)
+    before = [months[0] - k * width for k in range(1, (months[0] - first) // width + 1)]
+    after = [months[0] + k * width for k in range(1, (last - months[-1]) // width + 1)]
+    for start in before + after:
+        window = list(range(start, start + width))
+        if all(m in totals and m not in shaped for m in window):
+            return window
+    return None
+
+
+def _measure_qualitative(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | None,
+                         shaped: frozenset[int]) -> Claim:
+    """A qualitative reading, kept ``interpreted`` unless the rows run against its direction.
+
+    The declaration names a run of curve months and the factor the word was
+    read as. ``actual`` is the run's realised total. The direction is judged
+    against the comparison period: the nearest run of as many months, earlier
+    if the curve has one and otherwise later, that no reading of this
+    sentence with a factor other than 1 shapes. A factor above 1 claims the
+    run's total is greater than the comparison period's, a factor below 1
+    that it is smaller, and a factor of exactly 1 ("flat") claims no
+    direction. A reading the comparison contradicts is ``not_honored``; with
+    no comparison period available the direction is not judged.
+    """
+    match = _QUALITATIVE_RE.search(claim.declaration or "")
+    measured = _curve_totals(claim, df, schema) if match is not None else None
+    if match is None or measured is None:
+        return claim
+    _, totals = measured
+    months = _declared_months(match)
+    missing = _missing_month(claim, months, totals)
+    if missing is not None:
+        return missing
+    total = sum(totals[m] for m in months)
+    factor = float(match.group("factor"))
+    comparison = _comparison_months(months, totals, shaped) if factor != 1.0 else None
+    if comparison is None:
+        return _confirmed(claim, round(total, 2))
+    baseline = sum(totals[m] for m in comparison)
+    if (total > baseline) if factor > 1.0 else (total < baseline):
+        return _confirmed(claim, round(total, 2))
+    side = "above" if factor > 1.0 else "below"
+    return _refuted(claim, round(total, 2),
+                    f"curve {months_label(months)} of {claim.table}.{claim.column} total {plain_number(total)}, "
+                    f"not {side} the {plain_number(baseline)} of curve {months_label(comparison)}, "
+                    f"which no other phrase shapes")
+
+
 _MEASURERS: dict[str, Callable[[Claim, pd.DataFrame, SchemaConfig | None], Claim]] = {
     "count": _measure_count,
     "rate": _measure_rate,
     "attribute": _measure_attribute,
+    "target": _measure_target,
+    "qualitative": lambda claim, df, schema: _measure_qualitative(claim, df, schema, frozenset()),
 }

@@ -1,0 +1,148 @@
+"""The claims behind a monthly outcome curve built from a sentence.
+
+A curve the sentence parser builds is numbered in curve months, month 1 being
+the curve's first. Stated values ("$50k in January"), multipliers
+("doubled") and qualitative words ("strong Q4") each become a claim whose
+declaration names the curve months it constrains, so the rows can be measured
+against it (see :func:`misata.interpretation.measure`).
+
+The parser reads a calendar month or quarter as the curve month of the same
+number. That holds while the curve starts in January; a curve that starts in
+another month would place the phrase in a different calendar month, so the
+claim is refused with the curve's start in its reason.
+"""
+
+from __future__ import annotations
+
+import calendar
+from typing import TYPE_CHECKING, Dict, List, NamedTuple, Optional, Sequence, Tuple
+
+from misata.interpretation import Claim, ClaimKind, ClaimStatus, months_label, plain_number
+
+if TYPE_CHECKING:
+    from misata.schema import OutcomeCurve, SchemaConfig
+
+Span = Tuple[int, int]
+
+
+class CurveAnchor(NamedTuple):
+    """A stated value for one curve month and the words that stated it."""
+
+    value: float
+    span: Span
+    #: Whether the words named a calendar month or quarter, not a curve month.
+    calendar: bool
+
+
+class CurveReading(NamedTuple):
+    """A qualitative word read as a factor on a run of calendar months."""
+
+    span: Span
+    factor: float
+    months: Tuple[int, ...]
+    #: The period as the sentence named it: ``March``, ``Q4``, ``July-August``.
+    label: str
+
+
+class CurveMultiplier(NamedTuple):
+    """An overall growth multiplier and the curve months it relates."""
+
+    factor: float
+    span: Span
+    start: int
+    end: int
+
+
+def month_name(month: int) -> str:
+    """``March`` for 3."""
+    return calendar.month_name[month]
+
+
+def months_period(months: Sequence[int]) -> str:
+    """``November`` for one month, ``July-August`` for a run."""
+    if len(months) == 1:
+        return month_name(months[0])
+    return f"{month_name(months[0])}-{month_name(months[-1])}"
+
+
+def curve_claims(
+    story: str,
+    where: Tuple[str, str],
+    anchors: Dict[int, CurveAnchor],
+    readings: Sequence[CurveReading],
+    multiplier: Optional[CurveMultiplier],
+    multiplier_applied: bool,
+) -> List[Claim]:
+    """The target, multiplier and qualitative claims behind the curve on ``where``.
+
+    Stated values are pinned exactly, so they are honoured until measured.
+    Qualitative words are applied as a factor the parser chose, so they are
+    interpreted. A multiplier is refused when two or more stated values
+    already fix the curve.
+    """
+    table, column = where
+    prefix = f"{table}.{column}"
+
+    def claim(span: Span, kind: ClaimKind, status: ClaimStatus, declaration: Optional[str],
+              stated: Optional[float], reason: Optional[str] = None) -> Claim:
+        return Claim(text=story[span[0]:span[1]], span=span, kind=kind, status=status,
+                     declaration=declaration, table=table, column=column, stated=stated, reason=reason)
+
+    claims = []
+    by_span: Dict[Span, List[int]] = {}
+    for month, anchor in sorted(anchors.items()):
+        by_span.setdefault(anchor.span, []).append(month)
+    for span, months in by_span.items():
+        value = anchors[months[0]].value
+        each = " each" if len(months) > 1 else ""
+        declaration = f"{prefix} curve {months_label(months)} = {plain_number(value)}{each}"
+        claims.append(claim(span, "target", "honored", declaration, value))
+    for reading in readings:
+        declaration = (f"{prefix} {reading.label} × {reading.factor:g} of baseline "
+                       f"(curve {months_label(reading.months)})")
+        claims.append(claim(reading.span, "qualitative", "interpreted", declaration, reading.factor))
+    if multiplier is not None:
+        if multiplier_applied:
+            declaration = f"{prefix} curve month {multiplier.end} / month {multiplier.start} = {multiplier.factor:g}"
+            claims.append(claim(multiplier.span, "target", "honored", declaration, multiplier.factor))
+        else:
+            claims.append(claim(multiplier.span, "target", "not_honored", None, multiplier.factor,
+                                "two or more stated values already fix the curve, so the multiplier "
+                                "was not applied"))
+    return claims
+
+
+def calendar_shift(curve: "OutcomeCurve", schema: "SchemaConfig") -> Optional[str]:
+    """Why calendar months read as curve months land elsewhere, or None when they align.
+
+    The curve's months are counted from its start, which the generator takes
+    from the curve or from its time column, so they match calendar months of
+    the same number only when that start is in January.
+    """
+    from misata.engines import FactEngine
+
+    buckets = FactEngine().period_buckets(curve, schema.get_columns(curve.table))
+    if not buckets or buckets[0].start.month == 1:
+        return None
+    start = buckets[0].start
+    later = start.month - 1
+    return (f"the {curve.table}.{curve.column} curve starts in {start:%B %Y}, so each calendar month the "
+            f"sentence names falls {later} month{'s' if later > 1 else ''} later in the rows")
+
+
+def aligned(claims: Sequence[Claim], calendar_spans: Sequence[Span], schema: "SchemaConfig") -> List[Claim]:
+    """``claims``, with those naming calendar periods refused when their curve's months do not align."""
+    from dataclasses import replace
+
+    shifts = {(c.table, c.column): calendar_shift(c, schema) for c in schema.outcome_curves or []}
+    out = []
+    for claim in claims:
+        shift = shifts.get((claim.table or "", claim.column or "")) if claim.span in calendar_spans else None
+        if shift is not None and claim.status != "not_honored":
+            claim = replace(claim, status="not_honored", reason=shift)
+        out.append(claim)
+    return out
+
+
+__all__ = ["CurveAnchor", "CurveMultiplier", "CurveReading", "aligned", "calendar_shift",
+           "curve_claims", "month_name", "months_period"]
