@@ -3,7 +3,7 @@
 ``misata.generate`` turns a sentence into a schema. Each phrase of the sentence
 either becomes a declaration that holds in the data, becomes one that is
 approximated, or is not applied at all. This module holds the immutable
-records that describe those outcomes and the ``GenerationResult`` that carries
+records that describe those outcomes and the ``SentenceResult`` that carries
 them next to the generated tables.
 
 A status is only as good as the evidence behind it, so ``measure`` recomputes
@@ -12,6 +12,7 @@ every measurable claim from the generated rows and records what they carry.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, replace
@@ -141,7 +142,7 @@ class Interpretation:
         return replace(self, claims=tuple(claims))
 
 
-class GenerationResult(dict[str, pd.DataFrame]):
+class SentenceResult(dict[str, pd.DataFrame]):
     """The tables ``misata.generate`` produced, plus how the sentence was read.
 
     Behaves as a plain ``dict`` of table name to DataFrame. ``report`` is the
@@ -160,10 +161,10 @@ class GenerationResult(dict[str, pd.DataFrame]):
         return "\n".join(lines) + (f"\n\n{summary}" if summary else "")
 
     def __reduce__(self) -> tuple[Any, ...]:
-        return (GenerationResult, (dict(self), self.report))
+        return (SentenceResult, (dict(self), self.report))
 
-    def __copy__(self) -> GenerationResult:
-        return GenerationResult(self, self.report)
+    def __copy__(self) -> SentenceResult:
+        return SentenceResult(self, self.report)
 
 
 # ---------------------------------------------------------------------------
@@ -289,18 +290,22 @@ def _states_complement(claim: Claim, rate: float) -> bool:
 
 
 def _measure_rate_curve(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | None) -> Claim:
-    """A rate curve, checked in every period of the claim the rows can be placed in."""
+    """A rate curve, checked in every period of the claim the rows can be placed in.
+
+    When no anchor can be placed (an integer period, no time column, no rows
+    in the period) nothing was measured, so the claim is returned unchanged.
+    """
     curve = _curve_for(claim, schema)
     if curve is None or not _RATE_CURVE_RE.match(claim.declaration or ""):
         return claim
     hit = df[claim.column] == curve.true_value
     periods = _period_labels(df, curve)
     checks = [c for c in (_period_check(p, hit, periods) for p in curve.rate_points or []) if c]
+    if not checks:
+        return claim
     share: float | None = float(hit.mean()) if len(df) else None
     if len(checks) == 1:
         share = checks[0].hits / checks[0].rows
-    if not checks:
-        return _confirmed(claim, share)
     return _judged(claim, checks, share)
 
 
@@ -350,25 +355,48 @@ def _judged(claim: Claim, checks: list[_RateCheck], share: float | None) -> Clai
 
 
 def _measure_attribute(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | None) -> Claim:
-    """Every value of the column is one of the labels the declaration names."""
+    """Every non-null value of the column is one of the labels the declaration names.
+
+    A null carries no label, so it neither confirms nor contradicts the claim;
+    a column with no value at all cannot carry the label and is refuted.
+    """
     labels = _declared_labels(claim.declaration or "")
     if labels is None:
         return claim
     if claim.column not in df.columns:
         return _refuted(claim, None, f"the {claim.table} table has no {claim.column} column")
-    from misata.story_attributes import normalise
-
-    named = {normalise(label) for label in labels}
-    values = df[claim.column]
-    seen = [str(v) if pd.notna(v) else "null" for v in pd.unique(values)]
-    outside = [v for v in seen if v == "null" or normalise(v) not in named]
+    named = {_label_key(label) for label in labels}
+    values = df[claim.column].dropna()
+    if values.empty:
+        return _refuted(claim, None, f"no row of {claim.table}.{claim.column} carries the label")
+    seen = [_label_text(v) for v in pd.unique(values)]
     actual = seen[0] if len(seen) == 1 else "{" + ", ".join(seen) + "}"
+    outside = [v for v in seen if _label_key(v) not in named]
     if not outside:
         return _confirmed(claim, actual)
-    stray = int((values.isna() | ~values.map(lambda v: normalise(v) in named)).sum())
+    stray = int((~values.map(lambda v: _label_key(v) in named)).sum())
     shown = ", ".join(repr(v) for v in outside[:3]) + (", ..." if len(outside) > 3 else "")
-    return _refuted(claim, actual, f"{stray} of {len(df)} rows of {claim.table}.{claim.column} "
-                                   f"hold {shown}, outside the named labels")
+    return _refuted(claim, actual, f"{stray} of {len(values)} non-null rows of "
+                                   f"{claim.table}.{claim.column} hold {shown}, outside the named labels")
+
+
+def _label_text(value: Any) -> str:
+    """``value`` as a sentence would write it; a whole-number float drops its ``.0``."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _label_key(value: Any) -> str:
+    """The form labels are compared in, as the attribute binder reads them."""
+    from misata.story_attributes import normalise
+
+    text = _label_text(value)
+    try:
+        number = float(text)
+    except ValueError:
+        return normalise(text)
+    return normalise(_label_text(number)) if math.isfinite(number) else normalise(text)
 
 
 def _declared_labels(declaration: str) -> list[str] | None:

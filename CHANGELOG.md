@@ -30,8 +30,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `attribute` claim. Labels outside the words directly before a table's
   noun are reported as unbound, and a label naming several columns as
   ambiguous, each with a `MisataInterpretationWarning`.
-- `misata.generate()` returns a `GenerationResult`: still a `dict` of table
-  name to DataFrame, with `GenerationResult.report` holding the sentence's
+- `misata.generate()` returns a `SentenceResult`: still a `dict` of table
+  name to DataFrame, with `SentenceResult.report` holding the sentence's
   interpretation. Every count, rate and attribute claim in it is measured
   from the generated rows (`actual`); a claim the rows contradict is
   `not_honored`, with the measurement as its reason and one

@@ -60,7 +60,7 @@ class MisataInterpretationWarning(MisataWarning):
     could not map to any table or column. It is a sibling of
     ``ConformanceWarning`` rather than a subclass, so a filter on either one
     leaves the other alone. The message locates each phrase in the sentence;
-    the full report is on ``GenerationResult.report``.
+    the full report is on ``SentenceResult.report``.
     """
 
 

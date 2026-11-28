@@ -111,7 +111,7 @@ templates and their output stable except where a claim was being violated.
 - `Interpretation`: the sentence, claims, defaults; `summary()` renders
   three sections (declared from the sentence, assumed, not honoured) with a
   caret line under each located claim; `to_dict()` for JSON surfaces.
-- `GenerationResult(dict)`: tables plus `.report`; `__str__` prints the
+- `SentenceResult(dict)`: tables plus `.report`; `__str__` prints the
   summary and a one-line-per-table shape listing. Pickles and copies keep
   the report.
 
@@ -153,7 +153,7 @@ report states this rule as a derived default.
 
 ### Surfaces
 
-- `misata.generate(..., strict=False)` returns `GenerationResult`; emits one
+- `misata.generate(..., strict=False)` returns `SentenceResult`; emits one
   `MisataInterpretationWarning` per not-honoured claim; with `strict=True`
   raises `MisataInterpretationError` (carrying `.interpretation`) before
   generating when the parse already shows a not-honoured claim, and after

@@ -15,7 +15,7 @@ from misata.exceptions import (
     MisataInterpretationWarning,
     MisataWarning,
 )
-from misata.interpretation import Claim, Default, GenerationResult, Interpretation, measure
+from misata.interpretation import Claim, Default, Interpretation, SentenceResult, measure
 from misata.spec_prompt import looks_like_spec
 from misata.story_parser import StoryParser
 
@@ -48,13 +48,13 @@ def test_summary_has_three_sections_in_order():
 
 def test_result_is_a_dict_with_report():
     df = pd.DataFrame({"a": [1]})
-    res = GenerationResult({"t": df}, _report())
+    res = SentenceResult({"t": df}, _report())
     assert isinstance(res, dict) and list(res) == ["t"] and res.report.sentence == SENTENCE
     assert "Not honoured" in str(res) and "t: 1 rows" in str(res)
 
 
 def test_result_survives_pickle_and_copy_and_dict_drops_it():
-    res = GenerationResult({"t": pd.DataFrame({"a": [1]})}, _report())
+    res = SentenceResult({"t": pd.DataFrame({"a": [1]})}, _report())
     assert pickle.loads(pickle.dumps(res)).report == res.report
     assert copy.copy(res).report == res.report
     assert type(dict(res)) is dict
@@ -105,7 +105,7 @@ def test_located_keeps_carets_aligned_for_multiline_sentences():
 
 
 def test_result_survives_deepcopy():
-    res = GenerationResult({"t": pd.DataFrame({"a": [1]})}, _report())
+    res = SentenceResult({"t": pd.DataFrame({"a": [1]})}, _report())
     dup = copy.deepcopy(res)
     assert dup.report == res.report and list(dup) == ["t"] and dup["t"] is not res["t"]
 
@@ -182,7 +182,7 @@ def test_strict_raises_before_generating_for_an_unbound_label(monkeypatch):
 
 def test_strict_passes_a_clean_sentence():
     result = misata.generate("A SaaS company with 500 users and 12% churn", seed=1, strict=True)
-    assert isinstance(result, GenerationResult)
+    assert isinstance(result, SentenceResult)
     assert not result.report.not_honored
 
 
@@ -218,9 +218,9 @@ def test_measurement_downgrade_warns_once(monkeypatch):
 def test_structured_spec_and_quality_retry_paths_return_reports():
     assert looks_like_spec(SPEC)
     spec = _quiet(misata.generate, SPEC, seed=1)
-    assert isinstance(spec, GenerationResult) and spec.report.sentence == SPEC
+    assert isinstance(spec, SentenceResult) and spec.report.sentence == SPEC
     retried = _quiet(misata.generate, "A SaaS company with 200 users", seed=1, min_quality_score=1)
-    assert isinstance(retried, GenerationResult)
+    assert isinstance(retried, SentenceResult)
     count = next(c for c in retried.report.claims if c.kind == "count")
     assert count.actual == 200
 
@@ -311,3 +311,49 @@ def test_measure_checks_a_rate_curve_in_its_anchored_period():
     orders.loc[1, "status"] = "returned"
     measured = measure(_single(claim), {"orders": orders}, schema).claims[0]
     assert measured.status == "not_honored" and "in 2024-01" in measured.reason
+
+
+def _attribute(values, declaration="subscriptions.billing_cycle = monthly"):
+    claim = Claim("monthly", (0, 7), "attribute", "honored", declaration,
+                  "subscriptions", "billing_cycle", "monthly")
+    subs = pd.DataFrame({"billing_cycle": values})
+    return measure(_single(claim), {"subscriptions": subs}).claims[0]
+
+
+def test_measure_attribute_ignores_nulls():
+    measured = _attribute(["monthly", None, "monthly"])
+    assert measured.status == "honored" and measured.actual == "monthly"
+
+
+def test_measure_attribute_treats_a_null_string_as_a_value():
+    measured = _attribute(["monthly", "null"])
+    assert measured.status == "not_honored" and "'null'" in measured.reason
+
+
+def test_measure_attribute_refutes_an_all_null_column():
+    measured = _attribute([None, None])
+    assert measured.status == "not_honored" and "no row" in measured.reason
+
+
+def test_measure_attribute_compares_whole_number_floats_as_integers():
+    claim = Claim("3 seats", (0, 7), "attribute", "honored", "plans.seats in {3, 5}",
+                  "plans", "seats", "3")
+    plans = pd.DataFrame({"seats": [3.0, 5.0, 3.0]})
+    measured = measure(_single(claim), {"plans": plans}).claims[0]
+    assert measured.status == "honored" and measured.actual == "{3, 5}"
+
+
+def test_measure_leaves_a_rate_curve_with_no_placeable_anchor_alone():
+    schema = misata.SchemaConfig(
+        name="s", tables=[misata.Table(name="orders", row_count=2)],
+        columns={"orders": [misata.Column(name="status", type="categorical",
+                                          distribution_params={"choices": ["ok", "returned"]}),
+                            misata.Column(name="order_date", type="date")]},
+        rate_curves=[misata.RateCurve(table="orders", column="status", time_column="order_date",
+                                      true_value="returned",
+                                      rate_points=[{"period": "2025-03", "rate": 0.5}])],
+    )
+    orders = pd.DataFrame({"status": ["returned", "ok"], "order_date": ["2024-01-03", "2024-01-09"]})
+    claim = Claim("50% returns in March", (0, 20), "rate", "honored",
+                  "orders.status rate_curve 2025-03=0.5", "orders", "status", 0.5)
+    assert measure(_single(claim), {"orders": orders}, schema).claims[0] == claim

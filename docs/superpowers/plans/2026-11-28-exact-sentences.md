@@ -31,8 +31,8 @@
 - A rate whose count is not whole (7% of 333 rows): honoured at the nearest whole row, and the report gives the realised rate (23/333 = 6.91%). Test in Task 2.
 - The same concept stated twice with different values ("12% churn ... churn of 15%"): a conflict, `not_honored`, strict raises. Test in Task 4.
 - Number spellings: `5k`, `1,000`, `2.5%`, `12 %`. Each is either covered by a claim or reported. Test in Task 3.
-- Structured-spec sentences (`looks_like_spec`) and the `min_quality_score` retry path return a `GenerationResult` with a report too. Test in Task 8.
-- `copy.copy`, `pickle` and `dict(result)` on a `GenerationResult`: the first two keep `.report`, the third yields a plain dict. Test in Task 1.
+- Structured-spec sentences (`looks_like_spec`) and the `min_quality_score` retry path return a `SentenceResult` with a report too. Test in Task 8.
+- `copy.copy`, `pickle` and `dict(result)` on a `SentenceResult`: the first two keep `.report`, the third yields a plain dict. Test in Task 1.
 
 ---
 
@@ -40,12 +40,12 @@
 
 | File | Responsibility |
 |---|---|
-| `misata/interpretation.py` (new) | `Claim`, `Default`, `Interpretation`, `GenerationResult`, `measure(interpretation, tables)` |
+| `misata/interpretation.py` (new) | `Claim`, `Default`, `Interpretation`, `SentenceResult`, `measure(interpretation, tables)` |
 | `misata/exceptions.py` | `MisataInterpretationWarning`, `MisataInterpretationError` |
 | `misata/story_claims.py` (new) | `ClaimLedger`: span recording, the number-coverage rule, conflict detection |
 | `misata/story_parser.py` | Extractors record claims; flat rates go to `exact_incidence`; attribute binding; defaults listing; `interpretation()` |
 | `misata/simulator.py` | Table-exact cumulative rounding for `exact_incidence` and flat rate curves |
-| `misata/__init__.py` | `generate(strict=...)` returns `GenerationResult` |
+| `misata/__init__.py` | `generate(strict=...)` returns `SentenceResult` |
 | `misata/cli.py` | `generate --story` prints the report; `--json` carries it |
 | `misata/mcp/server.py` | `preview_story`, `generate_dataset` include `interpretation` |
 | `tests/story_examples.py` (new) | Registry of every documented sentence and its expected claims |
@@ -68,7 +68,7 @@
   - `@dataclass(frozen=True) class Claim: text: str; span: tuple[int, int]; kind: ClaimKind; status: ClaimStatus; declaration: str | None = None; table: str | None = None; column: str | None = None; stated: float | str | None = None; actual: float | str | None = None; reason: str | None = None`
   - `@dataclass(frozen=True) class Default: table: str; column: str | None; value: str`
   - `@dataclass(frozen=True) class Interpretation: sentence: str; claims: tuple[Claim, ...]; defaults: tuple[Default, ...]` with properties `declared`, `interpreted`, `not_honored` (each `tuple[Claim, ...]`), methods `located(claim: Claim) -> str`, `summary() -> str`, `to_dict() -> dict[str, Any]`, `with_claims(claims: Iterable[Claim]) -> Interpretation`
-  - `class GenerationResult(dict[str, pd.DataFrame])` with `__init__(self, tables: Mapping[str, pd.DataFrame], report: Interpretation)`, attribute `report`, `__str__`, `__reduce__`, `__copy__`
+  - `class SentenceResult(dict[str, pd.DataFrame])` with `__init__(self, tables: Mapping[str, pd.DataFrame], report: Interpretation)`, attribute `report`, `__str__`, `__reduce__`, `__copy__`
   - `class MisataInterpretationWarning(MisataWarning)`; `class MisataInterpretationError(MisataError)` with `__init__(self, interpretation: Interpretation)` and attribute `interpretation`; `str(err)` is the located explanation of every not-honoured claim
 
 - [ ] **Step 1: Write the failing tests**
@@ -99,12 +99,12 @@ def test_summary_has_three_sections_in_order():
 
 def test_result_is_a_dict_with_report():
     df = pd.DataFrame({"a": [1]})
-    res = GenerationResult({"t": df}, _report())
+    res = SentenceResult({"t": df}, _report())
     assert isinstance(res, dict) and list(res) == ["t"] and res.report.sentence == SENTENCE
     assert "Not honoured" in str(res) and "t: 1 rows" in str(res)
 
 def test_result_survives_pickle_and_copy_and_dict_drops_it():
-    res = GenerationResult({"t": pd.DataFrame({"a": [1]})}, _report())
+    res = SentenceResult({"t": pd.DataFrame({"a": [1]})}, _report())
     assert pickle.loads(pickle.dumps(res)).report == res.report
     assert copy.copy(res).report == res.report
     assert type(dict(res)) is dict
@@ -128,7 +128,7 @@ def test_to_dict_round_trips_through_json():
 Run: `pytest tests/test_interpretation.py -v`
 Expected: FAIL, `ModuleNotFoundError: misata.interpretation`
 
-- [ ] **Step 3: Implement** the types above. `summary()` lists honoured and interpreted claims under "Declared from the sentence" (with `stated → actual` when both are known), defaults under "Assumed", and not-honoured claims under "Not honoured" with `located()` and the reason; empty sections are omitted. `__reduce__` returns `(GenerationResult, (dict(self), self.report))`.
+- [ ] **Step 3: Implement** the types above. `summary()` lists honoured and interpreted claims under "Declared from the sentence" (with `stated → actual` when both are known), defaults under "Assumed", and not-honoured claims under "Not honoured" with `located()` and the reason; empty sections are omitted. `__reduce__` returns `(SentenceResult, (dict(self), self.report))`.
 
 - [ ] **Step 4: Run and see them pass**
 
@@ -420,7 +420,7 @@ def test_stated_month_targets_are_exact():
 - Consumes: `StoryParser.interpretation()` (Tasks 3–7)
 - Produces:
   - `measure(interpretation: Interpretation, tables: Mapping[str, pd.DataFrame]) -> Interpretation`: fills `actual` for count, rate, attribute and curve claims from the rows; any claim whose actual differs from stated (counts and rates: different whole-row count than `round(N × rate)`; attributes: a value outside the named labels; curve targets: off by more than 0.01) becomes `not_honored` with the measured value in `reason`.
-  - `generate(story, rows=10_000, seed=None, ..., strict: bool = False) -> GenerationResult`; the new parameter is keyword-compatible (appended last).
+  - `generate(story, rows=10_000, seed=None, ..., strict: bool = False) -> SentenceResult`; the new parameter is keyword-compatible (appended last).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -443,7 +443,7 @@ def test_strict_raises_before_generating(monkeypatch):
     assert not called and "7% refund rate" in str(e.value)
 
 def test_strict_passes_a_clean_sentence():
-    assert isinstance(misata.generate("A SaaS company with 500 users and 12% churn", seed=1, strict=True), GenerationResult)
+    assert isinstance(misata.generate("A SaaS company with 500 users and 12% churn", seed=1, strict=True), SentenceResult)
 
 def test_structured_spec_and_quality_retry_paths_return_reports():
     assert misata.generate("Table users with 50 rows", seed=1).report is not None
@@ -502,7 +502,7 @@ def test_structured_spec_and_quality_retry_paths_return_reports():
 - Create: `docs/generation/interpretation.md`
 
 - [ ] **Step 1:** STABILITY.md (and its docs mirror): a "Sentences" section stating that a sentence's recognised counts, rates and attributes are guarantees, the report lists everything else, and `strict` defaults to `True` from 1.0 (until then `False`, with `MisataInterpretationWarning`). Add it to the pre-1.0 checklist.
-- [ ] **Step 2:** CHANGELOG unreleased: **Added** (`GenerationResult.report`, `strict`, the warning and error classes, CLI `--strict` and its exit code); **Changed** (`MisataInterpretationWarning` is a sibling of `ConformanceWarning` under `MisataWarning`; a filter on `ConformanceWarning` does not catch it); **Output changes** (exact sentence rates, bound attributes, SaaS status from churn, table-exact flat rates with round-half-up, plus Task 2b's spec list).
+- [ ] **Step 2:** CHANGELOG unreleased: **Added** (`SentenceResult.report`, `strict`, the warning and error classes, CLI `--strict` and its exit code); **Changed** (`MisataInterpretationWarning` is a sibling of `ConformanceWarning` under `MisataWarning`; a filter on `ConformanceWarning` does not catch it); **Output changes** (exact sentence rates, bound attributes, SaaS status from churn, table-exact flat rates with round-half-up, plus Task 2b's spec list).
 - [ ] **Step 2b:** LIMITATIONS.md (and its docs mirror): per-period churn ("20% monthly churn") is unsupported on the sentence path and refused with an explanation; declare `rate_curves` or state an overall rate instead.
 - [ ] **Step 3:** `docs/generation/interpretation.md`: what the report contains, the three sections with the README sentence's real output pasted from a run, strict mode, and how to fix a not-honoured claim by moving to a dict or YAML schema.
 - [ ] **Step 4:** `mkdocs build --strict` passes (if mkdocs is installed in the dev extra; otherwise state that it was not run).

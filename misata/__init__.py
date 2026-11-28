@@ -255,7 +255,7 @@ def generate(
     capsule: "Optional[str]" = None,
     verify: bool = False,
     strict: bool = False,
-) -> "interpretation.GenerationResult":
+) -> "interpretation.SentenceResult":
     """One-liner: story → dict of DataFrames, with a report on the story.
 
     Parses the story with the rule-based StoryParser, generates data, and
@@ -288,7 +288,7 @@ def generate(
                            rows contradict a claim.
 
     Returns:
-        :class:`misata.interpretation.GenerationResult`, a ``dict`` of table
+        :class:`misata.interpretation.SentenceResult`, a ``dict`` of table
         name → ``pd.DataFrame`` whose ``report`` holds the measured
         interpretation.
 
@@ -308,7 +308,7 @@ def generate(
         print(tables.report.summary())
     """
     from misata.exceptions import MisataInterpretationError
-    from misata.interpretation import GenerationResult, measure
+    from misata.interpretation import SentenceResult, measure
     from misata.story_parser import StoryParser
 
     parser = StoryParser()
@@ -333,7 +333,7 @@ def generate(
     _warn_measured_downgrades(parsed, report)
     if strict and report.not_honored:
         raise MisataInterpretationError(report)
-    return GenerationResult(tables, report)
+    return SentenceResult(tables, report)
 
 
 def _warn_measured_downgrades(parsed: "interpretation.Interpretation",
