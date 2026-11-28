@@ -205,6 +205,11 @@ rules:
       policy: {keys: [[policy_id, id]]}
 ```
 
+A column a rule binds with a declared type is read as that type. A
+non-empty value that does not convert to it (`"n/a"` in a numeric column)
+counts as a violation of the rule, so it is reported rather than read as
+null.
+
 Each rule prints one line, then up to `--examples` (default 5) violating
 rows in a fixed order:
 

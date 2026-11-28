@@ -15,7 +15,7 @@ render as an unambiguous self-join.
 
 A column role with a declared type reads its column through ``TRY_CAST`` to
 that type, inside the table placeholder (``(SELECT * REPLACE (TRY_CAST("c"
-AS DOUBLE) AS "c") FROM (SELECT * FROM "t" OFFSET 0)) AS "role"``). A rule
+AS DOUBLE) AS "c") FROM "t") AS "role"``). A rule
 therefore compares typed values whatever the file format, such as a CSV
 column with no values, which a reader types as text. Column names are kept,
 so queries that select columns or ``*`` are unchanged. A stored value that
@@ -264,7 +264,7 @@ class Conversion:
 
     def _unconverted(self) -> str:
         column = quote_ident(self.column)
-        return (f"FROM (SELECT * FROM {quote_ident(self.table)} OFFSET 0) "
+        return (f"FROM {quote_ident(self.table)} "
                 f"WHERE {column} IS NOT NULL AND TRIM(CAST({column} AS VARCHAR)) <> '' "
                 f"AND TRY_CAST({column} AS {self.sql_type}) IS NULL")
 

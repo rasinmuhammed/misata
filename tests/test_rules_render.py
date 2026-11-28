@@ -408,12 +408,12 @@ def test_typed_columns_are_read_as_their_declared_types():
     roles = {"claims": "c", "paid": "p", "claimed": "p", "filed": "f", "note": "n"}
     out = render(TYPED_RULE, RuleBinding(rule="demo.typed", roles=roles))
     unconverted = [
-        f'(SELECT COUNT(*) FROM (SELECT * FROM "c" OFFSET 0) WHERE "{c}" IS NOT NULL '
+        f'(SELECT COUNT(*) FROM "c" WHERE "{c}" IS NOT NULL '
         f'AND TRIM(CAST("{c}" AS VARCHAR)) <> \'\' AND TRY_CAST("{c}" AS {t}) IS NULL)'
         for c, t in (("p", "DOUBLE"), ("f", "TIMESTAMP"))]
     assert out.violations_sql == (
         'SELECT COALESCE((SELECT COUNT(*) FROM (SELECT * REPLACE (TRY_CAST("p" AS DOUBLE) AS "p", '
-        'TRY_CAST("f" AS TIMESTAMP) AS "f") FROM (SELECT * FROM "c" OFFSET 0)) AS "claims" '
+        'TRY_CAST("f" AS TIMESTAMP) AS "f") FROM "c") AS "claims" '
         'WHERE "p" > "p" AND "f" IS NOT NULL), 0) + ' + " + ".join(unconverted))
     assert [(c.table, c.column, c.sql_type) for c in out.conversions] == [
         ("c", "p", "DOUBLE"), ("c", "f", "TIMESTAMP")]

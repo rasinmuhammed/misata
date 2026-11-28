@@ -897,7 +897,7 @@ def _annotate_column_types(directory: Path, subjects: list[dict[str, Any]],
     comparisons than its declared type, as a CSV column with no values is
     read as text, and every stored value that is neither null nor blank
     converts to the declared type. A column holding a value that does not
-    convert is read as detected, as before, so no stored value is replaced
+    convert is read as detected, so no stored value is replaced
     by null and a bound rule still sees and reports it. A subject whose
     columns all read as declared is left as it is.
     """

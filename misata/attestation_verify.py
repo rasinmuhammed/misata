@@ -121,20 +121,23 @@ def check_subjects(directory: Path, subjects: List[Dict[str, Any]]) -> List[str]
 COLUMN_TYPES = ("BIGINT", "DOUBLE", "DATE", "TIMESTAMP", "BOOLEAN")
 
 
-def typed_source(source: str, column_types: dict[str, str]) -> str:
+def typed_source(source: str, column_types: dict[str, str], *, reader: bool = False) -> str:
     """``source`` with each column of ``column_types`` read through ``TRY_CAST`` to its type.
 
-    ``source`` is a table name or a table function. It is read whole inside a
-    subquery with ``OFFSET 0``, which the optimiser does not fold, before the
-    casts apply: a cast placed directly on a CSV reader is pushed into it and
-    applied strictly, so one unparsable value would stop the read instead of
-    reading as null. Every other column is read as the source gives it.
+    ``source`` is a table name or a table function. When it is a file reader
+    (``reader=True``) it is read whole inside a subquery with ``OFFSET 0``,
+    which the optimiser does not fold, before the casts apply: a cast placed
+    directly on a CSV reader is pushed into it and applied strictly, so one
+    unparsable value would stop the read instead of reading as null. A table
+    or view needs no such fence. Every other column is read as the source
+    gives it.
     """
     if not column_types:
         return source
     casts = ", ".join(f"TRY_CAST({_ident(column)} AS {sql_type}) AS {_ident(column)}"
                       for column, sql_type in column_types.items())
-    return f"(SELECT * REPLACE ({casts}) FROM (SELECT * FROM {source} OFFSET 0))"
+    inner = f"(SELECT * FROM {source} OFFSET 0)" if reader else source
+    return f"(SELECT * REPLACE ({casts}) FROM {inner})"
 
 
 def _annotated(source: str, column_types: dict[str, str]) -> str:
@@ -143,7 +146,7 @@ def _annotated(source: str, column_types: dict[str, str]) -> str:
     if unknown:
         raise ValueError(f"unsupported column type(s) {', '.join(unknown)}; "
                          f"expected {', '.join(COLUMN_TYPES)}")
-    return typed_source(source, column_types)
+    return typed_source(source, column_types, reader=True)
 
 
 def connect(directory: Path, subjects: List[Dict[str, Any]]) -> Any:
