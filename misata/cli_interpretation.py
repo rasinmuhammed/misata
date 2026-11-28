@@ -41,7 +41,9 @@ def refuse_unhonoured(report: Interpretation) -> None:
     """Raise :class:`InfeasibleSchema` when ``report`` has a claim that was not honoured."""
     conflicts = interpretation_conflicts(report)
     if conflicts:
-        raise InfeasibleSchema(conflicts)
+        n = len(conflicts)
+        phrases = "1 phrase in the sentence was" if n == 1 else f"{n} phrases in the sentence were"
+        raise InfeasibleSchema(conflicts, headline=f"{phrases} not honoured")
 
 
 class SentenceCheck:

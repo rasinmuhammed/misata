@@ -50,7 +50,7 @@ The exit code means the same thing with or without `--json`:
 | 2 | `usage` | bad arguments, or input it could not read |
 | 3 | `infeasible` | the declarations cannot all hold; nothing was written |
 
-`generate --strict` exits 3 when the sentence states something that cannot hold in the data: the exit code is for declarations that cannot all be satisfied, and a claim the generator cannot apply or the rows contradict is such a declaration. The refusal is not a failed run (1) or bad input (2), because the sentence was read and nothing was generated. `--strict` checks a sentence read by the rule parser, so it is refused with exit 2 (`usage`) when there is no `--story`, or the source is `--config`, `--sqlalchemy`, a database (`--db-url` without `--story`) or `--use-llm`. Each unhonoured claim is one conflict of kind `interpretation`, with the sentence and a caret under the phrase in `where`, the phrase in `declarations`, the reason in `arithmetic` and the change to make in `remedy`.
+`generate --strict` exits 3 when the sentence states something that cannot hold in the data: the exit code is for declarations that cannot all be satisfied, and a claim the generator cannot apply or the rows contradict is such a declaration. The refusal is not a failed run (1) or bad input (2), because the sentence was read and nothing was generated. `--strict` checks a sentence read by the rule parser, so it is refused with exit 2 (`usage`) when there is no `--story`, or the source is `--config`, `--sqlalchemy`, a database (`--db-url` without `--story`) or `--use-llm`. Each unhonoured claim is one conflict of kind `interpretation`, with the sentence and a caret under the phrase in `where`, the phrase in `declarations`, the reason in `arithmetic` and the change to make in `remedy`; the envelope's `message` opens with the number of phrases not honoured ("1 phrase in the sentence was not honoured").
 
 ---
 
@@ -132,7 +132,7 @@ misata generate -c schema.sql -o out --attest           # SQL DDL: keys, CHECKs,
 | `--db-url` | none | Database URL for direct seeding |
 | `--db-create` | false | Create tables if they don't exist |
 | `--attest` | false | Attest the written files against the schema; exits 1 if a declaration does not hold |
-| `--strict` | false | Only with `--story` read by the rule parser (exit 2 with `--config`, `--sqlalchemy`, `--use-llm` or no `--story`). Refuse with exit 3 and write nothing when any part of the sentence is not honoured: judged from the parse before generating, and again from the generated rows, which are held in memory until measured. Without it, unhonoured claims are printed (and listed under `data.interpretation` with `--json`) and the exit code is unchanged |
+| `--strict` | false | Only with `--story` read by the rule parser (exit 2 with `--config`, `--sqlalchemy`, `--use-llm` or no `--story`). Refuse with exit 3 and write nothing when any part of the sentence is not honoured: judged from the parse before generating, and again from the generated rows, which are held in memory until measured. With `--db-url` the rows are measured before any is inserted, and a refusal rolls back the seed's transaction. Without it, unhonoured claims are printed (and listed under `data.interpretation` with `--json`) and the exit code is unchanged |
 
 ---
 

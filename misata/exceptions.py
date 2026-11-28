@@ -58,8 +58,8 @@ class MisataInterpretationWarning(MisataWarning):
 
     Emitted for phrases the sentence parser recognised but could not apply, or
     could not map to any table or column. It is a sibling of
-    ``ConformanceWarning`` rather than a subclass, so a filter on either one
-    leaves the other alone. The message locates each phrase in the sentence;
+    ``ConformanceWarning``, so a filter on either one leaves the other alone.
+    The message locates each phrase in the sentence;
     the full report is on ``SentenceResult.report``.
     """
 

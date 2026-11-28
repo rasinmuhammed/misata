@@ -134,3 +134,65 @@ def test_strict_is_a_usage_error_for_config_and_llm_sources(tmp_path, monkeypatc
         assert payload["exit_code"] == EXIT_USAGE, args
         assert "--strict checks a --story sentence" in payload["message"]
     assert not (tmp_path / "o").exists()
+
+
+def _seed(tmp_path, story, *flags):
+    db = tmp_path / "seed.db"
+    result = CliRunner().invoke(main, ["generate", "--story", story, "--db-url", f"sqlite:///{db}",
+                                       "--db-create", "--seed", "7", "--rows", "200", *flags])
+    return result, db
+
+
+def _tables(db) -> list[str]:
+    import sqlite3
+
+    if not db.exists():
+        return []
+    with sqlite3.connect(db) as conn:
+        return [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+
+
+def test_strict_seeding_measures_the_rows_before_inserting_them(tmp_path):
+    result, db = _seed(tmp_path, HONORED, "--strict", "--json")
+    payload = _envelope(result)
+    assert payload["exit_code"] == EXIT_OK, result.output
+    assert payload["data"]["interpretation"]["measured"] is True
+    assert "users" in _tables(db)
+
+
+def test_strict_seeding_refuses_before_writing_when_measurement_contradicts_a_claim(tmp_path, monkeypatch):
+    from misata import interpretation as module
+
+    def contradict(report, tables, schema=None):
+        claims = [module._refuted(c, 0, "the rows carry 0") if c.kind == "count" else c
+                  for c in report.claims]
+        return report.with_claims(claims)
+
+    monkeypatch.setattr(module, "measure", contradict)
+    result, db = _seed(tmp_path, HONORED, "--strict", "--json")
+    payload = _envelope(result)
+    assert payload["exit_code"] == EXIT_REFUSED
+    assert payload["conflicts"][0]["kind"] == "interpretation"
+    assert _tables(db) == []
+
+
+def test_strict_refusal_counts_phrases_of_the_sentence(tmp_path):
+    result, _ = _run(tmp_path, REFUND, "--strict", "--json")
+    message = _envelope(result)["message"]
+    assert message.startswith("1 phrase in the sentence was not honoured")
+    assert "declaration" not in message.splitlines()[0]
+    result, _ = _run(tmp_path, REFUND + " and 9% refund rate", "--strict", "--json")
+    assert _envelope(result)["message"].startswith("2 phrases in the sentence were not honoured")
+
+
+def test_the_parse_warning_suggests_a_schema_not_a_provider():
+    import warnings
+
+    from misata.exceptions import MisataInterpretationWarning
+    from misata.story_parser import StoryParser
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        StoryParser().parse(REFUND)
+    [message] = [str(w.message) for w in caught if w.category is MisataInterpretationWarning]
+    assert "misata.yaml schema" in message and "LLM" not in message

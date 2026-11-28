@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from io import StringIO
 from typing import Any, Collection, Dict, List, Optional, Sequence, Tuple
@@ -32,6 +33,12 @@ class SeedReport:
     duration_seconds: float = 0.0
 
 
+#: One generated batch: its table and rows.
+Batch = tuple[str, pd.DataFrame]
+#: A step between generation and insertion that sees every batch first.
+Review = Callable[[Iterator[Batch]], Iterable[Batch]]
+
+
 def seed_database(
     config: SchemaConfig,
     db_url: str,
@@ -42,6 +49,7 @@ def seed_database(
     smart_mode: bool = False,
     use_llm: bool = True,
     append: bool = False,
+    review: Review | None = None,
 ) -> SeedReport:
     """
     Seed a database from a SchemaConfig.
@@ -56,6 +64,9 @@ def seed_database(
         use_llm: Use LLM-backed pools when smart_mode is True
         append: Leave already-populated tables untouched and generate only the
             empty ones, drawing their foreign keys from the existing rows.
+        review: Receives the generated ``(table, batch)`` pairs before any is
+            inserted and returns the pairs to insert. An exception it raises
+            rolls the whole seed back, so nothing is written.
 
     Raises:
         ConfigurationError: A table already has rows and neither ``truncate``
@@ -122,7 +133,7 @@ def seed_database(
             for table in config.tables
         }
 
-        for table_name, batch_df in simulator.generate_all():
+        for table_name, batch_df in _reviewed(simulator.generate_all(), review):
             if table_name not in validated_tables:
                 _validate_table_schema(conn, dialect, table_name, list(batch_df.columns), create)
                 validated_tables.add(table_name)
@@ -165,6 +176,11 @@ def seed_database(
         raise
     finally:
         conn.close()
+
+
+def _reviewed(batches: Iterator[Batch], review: Review | None) -> Iterable[Batch]:
+    """``batches`` passed through ``review`` when one is given."""
+    return batches if review is None else review(batches)
 
 
 class _Savepoint:

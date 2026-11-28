@@ -469,7 +469,7 @@ def init(db: Optional[str], story: Optional[str], output: str,
     default=False,
     help="With --story, refuse (exit 3, nothing written) when any part of the sentence is not "
          "honoured, judged from the parse and again from the generated rows, which are held "
-         "in memory until measured.",
+         "in memory until measured, before any file or database row is written.",
 )
 @click.option(
     "--capsule",
@@ -682,33 +682,9 @@ def generate(
         return
 
     if db_url:
-        _show_interpretation(story_report)
-        batch_size = db_batch_size if db_batch_size is not None else 10_000
-        console.print("\n🗄️  Seeding database...")
-        report = seed_database(
-            schema_config,
-            db_url,
-            create=db_create,
-            truncate=db_truncate,
-            batch_size=batch_size,
-            smart_mode=smart,
-            use_llm=not smart_no_llm,
-        )
-        console.print(f"[green]✓ Seeded {report.total_rows:,} rows into {report.dialect}[/green]")
-        console.print(f"⏱️  Time: [cyan]{report.duration_seconds:.2f} seconds[/cyan]")
-        if oracle:
-            output_path = Path(output_dir)
-            output_path.mkdir(parents=True, exist_ok=True)
-            tables = load_tables_from_db(db_url, tables=list(report.table_rows.keys()))
-            oracle_payload = build_oracle_report(
-                tables,
-                schema_config,
-                seed=schema_config.seed,
-                row_counts=report.table_rows,
-            )
-            oracle_path = output_path / "oracle_report.json"
-            _write_json(oracle_path, oracle_payload)
-            console.print(f"🔮 Oracle report: [cyan]{oracle_path}[/cyan]")
+        _seed_generated(schema_config, db_url, story_report, strict=strict, create=db_create,
+                        truncate=db_truncate, batch_size=db_batch_size, smart=smart,
+                        smart_no_llm=smart_no_llm, oracle_dir=output_dir if oracle else None)
         return
 
     # Generate data
@@ -770,6 +746,48 @@ def generate(
 
     console.print("\n[bold green]✓ Done![/bold green]")
     _studio_hint(console)
+
+
+def _seed_generated(schema_config: SchemaConfig, db_url: str, story_report: Any, *, strict: bool,
+                    create: bool, truncate: bool, batch_size: int | None, smart: bool,
+                    smart_no_llm: bool, oracle_dir: str | None) -> None:
+    """Seed ``db_url`` with the generated rows, optionally writing an oracle report.
+
+    In strict mode the rows are held and measured against the sentence before
+    any is inserted; a claim they contradict refuses the run and the seed's
+    transaction rolls back, so nothing is written.
+    """
+    check = SentenceCheck(story_report, schema_config, strict) if story_report is not None and strict else None
+    if check is None:
+        _show_interpretation(story_report)
+    console.print("\n🗄️  Seeding database...")
+    report = seed_database(
+        schema_config,
+        db_url,
+        create=create,
+        truncate=truncate,
+        batch_size=batch_size if batch_size is not None else 10_000,
+        smart_mode=smart,
+        use_llm=not smart_no_llm,
+        review=check.vet_held if check is not None else None,
+    )
+    if check is not None:
+        _show_interpretation(check.report)
+    console.print(f"[green]✓ Seeded {report.total_rows:,} rows into {report.dialect}[/green]")
+    console.print(f"⏱️  Time: [cyan]{report.duration_seconds:.2f} seconds[/cyan]")
+    if oracle_dir is not None:
+        output_path = Path(oracle_dir)
+        output_path.mkdir(parents=True, exist_ok=True)
+        tables = load_tables_from_db(db_url, tables=list(report.table_rows.keys()))
+        oracle_payload = build_oracle_report(
+            tables,
+            schema_config,
+            seed=schema_config.seed,
+            row_counts=report.table_rows,
+        )
+        oracle_path = output_path / "oracle_report.json"
+        _write_json(oracle_path, oracle_payload)
+        console.print(f"🔮 Oracle report: [cyan]{oracle_path}[/cyan]")
 
 
 def _require_sentence_for_strict(strict: bool, story: Optional[str], config: Optional[str],
