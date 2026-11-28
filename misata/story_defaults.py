@@ -275,12 +275,45 @@ def _route_geo(schema: SchemaConfig, table: str, base: dict[str, str | None],
             f"{known}; otherwise {base.get(travel)}")
 
 
+def _without(params: dict[str, Any], value: Any) -> dict[str, Any]:
+    """``params`` with the choice ``value`` and its weight removed."""
+    choices = list(params["choices"])
+    weights = params.get("probabilities")
+    keep = [i for i, c in enumerate(choices) if c != value]
+    trimmed = {**params, "choices": [choices[i] for i in keep]}
+    if weights and len(weights) == len(choices):
+        trimmed["probabilities"] = [weights[i] for i in keep]
+    return trimmed
+
+
+def _cascades(schema: SchemaConfig, derived: dict[Target, str]) -> None:
+    """A column a boolean event sets on child rows holds that value exactly for the flagged parents.
+
+    The cascade overwrites the column for children of flagged parents, so
+    the description lists the draw every other row takes.
+    """
+    for event in schema.events or []:
+        flag = f"{event.column}==True"
+        if not event.propagate_to or event.condition.replace(" ", "") != flag:
+            continue
+        owner = event.table.removesuffix("s")
+        for child, overrides in event.propagate_to.items():
+            cols = {c.name: c for c in schema.get_columns(child)}
+            for name, value in overrides.items():
+                col = cols.get(name)
+                params = (col.distribution_params or {}) if col is not None else {}
+                rule = f"{value} exactly when the {owner} {event.column}"
+                if params.get("choices"):
+                    rule += f"; otherwise {_describe_choices(_without(params, value))}"
+                derived[(child, name)] = rule
+
+
 def derived_columns(schema: SchemaConfig) -> dict[Target, str]:
     """How each column a later generation pass rewrites is derived.
 
     Passes are applied in the generator's order, so a later one replaces an
     earlier one's description: declared formulas, then each table's line
-    amounts and route geography, then roll-ups across tables.
+    amounts and route geography, then roll-ups across tables, then event cascades.
     """
     derived: dict[Target, str] = {}
     for table in schema.tables:
@@ -294,4 +327,5 @@ def derived_columns(schema: SchemaConfig) -> dict[Target, str]:
         _amount_from_price(schema, table.name, derived)
         _route_geo(schema, table.name, base, derived)
     _rollups(schema, derived)
+    _cascades(schema, derived)
     return derived

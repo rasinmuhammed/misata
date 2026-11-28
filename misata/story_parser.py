@@ -2182,9 +2182,12 @@ class StoryParser:
                     name="status",
                     type="categorical",
                     distribution_params={
-                        # ~15% churned users → ~15% cancelled; add paused for realism
+                        # "cancelled" is never drawn: the churn cascade below sets
+                        # it on exactly the subscriptions of churned users. It
+                        # stays a choice so a stated cancellation rate can bind
+                        # to the column.
                         "choices": ["active", "cancelled", "paused", "trialing"],
-                        "probabilities": [0.68, 0.18, 0.08, 0.06],
+                        "probabilities": [0.83, 0.0, 0.10, 0.07],
                     },
                 ),
                 Column(
@@ -2209,23 +2212,21 @@ class StoryParser:
             ),
         ]
 
-        # Build scenario events from temporal patterns. A stated churn rate is
-        # declared on users.churned with the other rates; the cascade only
-        # makes every subscription of a churned user cancelled.
-        events = []
-        if any(event_type == "churn" for event_type, _ in self.temporal_events):
-            events.append(
-                ScenarioEvent(
-                    name="Churn_Cascade",
-                    table="users",
-                    column="churned",
-                    condition="churned == True",
-                    modifier_type="set",
-                    modifier_value=True,
-                    description="Subscriptions of churned users are cancelled",
-                    propagate_to={"subscriptions": {"status": "cancelled"}},
-                )
+        # Subscription status follows churn whether or not a rate was stated:
+        # the cascade runs over the finished tables, so it reaches every
+        # subscription of every churned user.
+        events = [
+            ScenarioEvent(
+                name="Churn_Cascade",
+                table="users",
+                column="churned",
+                condition="churned == True",
+                modifier_type="set",
+                modifier_value=True,
+                description="Subscriptions of churned users are cancelled",
+                propagate_to={"subscriptions": {"status": "cancelled"}},
             )
+        ]
         for event_type, value in self.temporal_events:
             if event_type == "growth":
                 events.append(

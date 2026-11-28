@@ -740,3 +740,35 @@ def test_a_prior_default_matches_the_data():
     assert d[("transactions", "amount")].startswith("domain prior for 'amount': lognormal mu=4 sigma=1.3")
     logs = np.log(t["transactions"]["amount"])
     assert abs(logs.mean() - 4.0) < 0.1 and abs(logs.std() - 1.3) < 0.1
+
+
+# ── subscription status follows churn ──────────────────────────────────────
+
+@pytest.mark.parametrize("sentence", [
+    "SaaS startup with 500 users and 12% churn",
+    "A SaaS company with customers, subscriptions and invoices",
+])
+@pytest.mark.parametrize("seed", [1, 42, 7])
+def test_cancelled_iff_user_churned(sentence, seed):
+    import misata
+
+    t = misata.generate(sentence, seed=seed)
+    merged = t["subscriptions"].merge(t["users"][["user_id", "churned"]], on="user_id")
+    assert len(merged) > 0
+    assert ((merged["status"] == "cancelled") == merged["churned"].astype(bool)).all()
+
+
+@pytest.mark.parametrize("sentence", ["SaaS startup with 500 users and 12% churn", "A SaaS company with 200 users"])
+def test_churn_status_rule_is_listed_as_a_default(sentence):
+    p = StoryParser()
+    p.parse(sentence)
+    [rule] = [d.value for d in p.interpretation().defaults if (d.table, d.column) == ("subscriptions", "status")]
+    assert rule.startswith("cancelled exactly when the user churned; otherwise active 83%")
+
+
+def test_churn_status_is_deterministic():
+    import misata
+
+    a = misata.generate("SaaS startup with 500 users and 12% churn", seed=3)
+    b = misata.generate("SaaS startup with 500 users and 12% churn", seed=3)
+    assert misata.fingerprint(a)["__all__"] == misata.fingerprint(b)["__all__"]
