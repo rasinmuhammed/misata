@@ -20,11 +20,15 @@ _MONTHS = (r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|au
 _PERIOD = (rf"(?:{_MONTHS}|q[1-4]|summer|winter|spring|autumn|fall|year[- ]end|end[- ]of[- ](?:the[- ])?year"
            r"|holidays?|overnight|night|mornings?|evenings?|weekends?|weekdays?|lunchtime)")
 
+#: Word forms of an overall growth multiplier: "doubled", "revenue doubles", "will triple".
+_MULTIPLIER = r"(?:doubl|tripl|quadrupl|halv)(?:e|es|ed|ing)\b|twice\b"
+_MULTIPLIER_FACTORS = (("doubl", 2.0), ("twice", 2.0), ("tripl", 3.0), ("quadrupl", 4.0), ("halv", 0.5))
+
 #: Words that describe a change over time wherever they stand.
 _TREND = (r"spik(?:e|es|ed|ing)|surg(?:e|es|ed|ing)|peak(?:s|ed|ing)?|slump(?:s|ed|ing)?"
           r"|dip(?:s|ped|ping)?|boom(?:s|ed|ing)?|crash(?:es|ed|ing)?|declin(?:e|es|ed|ing)"
           r"|drop(?:s|ped|ping)?|spree|lulls?|bumps?|rush(?:es|ed)?|slowdowns?|jump(?:s|ed)?"
-          r"|plung(?:e|es|ed)|soar(?:s|ed|ing)?")
+          rf"|plung(?:e|es|ed)|soar(?:s|ed|ing)?|{_MULTIPLIER}")
 #: Words that describe a change over time only next to a period or a rate noun:
 #: "strong Q4" and "high churn" are trends, "high-value customers" is not.
 _LEVEL = r"high|low|strong|weak|slow|flat|push"
@@ -33,9 +37,10 @@ _LEVEL = r"high|low|strong|weak|slow|flat|push"
 #: change: "surge pricing", "peak hours", "rush hour". A hyphenated compound
 #: ("drop-off") names a thing too. "Peak season" is not among them: it names
 #: when the measure is highest, which is a trend.
-_COMPOUND_NOUNS = r"pric(?:e|es|ing)|hours?|times?|fees?|loads?"
+_COMPOUND_NOUNS = r"pric(?:e|es|ing)|hours?|times?|fees?|loads?|rooms?|beds?|shifts?|entry|digits?|clicks?"
 _NOT_COMPOUND = rf"(?!-[a-z])(?!\s+(?:{_COMPOUND_NOUNS})\b)"
 _SEASON = r"(?:\s+seasons?\b)?"
+MULTIPLIER_RE = re.compile(rf"\b(?:{_MULTIPLIER}){_NOT_COMPOUND}")
 #: What a sentence may name between an event and its trend word: "Black Friday GMV spike".
 _MEASURES = (r"gmv|sales|revenue|mrr|arr|orders?|volume|traffic|signups?|sign-ups?|bookings?|demand"
              r"|spend(?:ing)?|transactions?|enrol(?:l)?ments?|subscriptions?|usage|deals?|claims?|activity")
@@ -50,6 +55,28 @@ _ANCHORED = re.compile(
 _WORD_BEFORE = re.compile(r"([a-z]+)[\s-]+$")
 _TREND_AFTER = re.compile(rf"(?:\s+(?:{_MEASURES})){{0,2}}\s+(?:{_TREND})\b{_NOT_COMPOUND}")
 _MEASURES_BEFORE = re.compile(rf"(?:\b(?:{_MEASURES})\s+){{1,2}}$")
+
+
+#: What a multiplier word compares with when it relates two things rather than
+#: the start and end of the curve: "double Q3", "twice as fast", "twice that of 2023".
+_COMPARED = re.compile(
+    rf"\s+(?:as\s+[a-z]+(?:\s+as\s+\S+)?|that\s+of\s+\S+|what\s+\S+(?:\s+\S+)?"
+    rf"|(?:the\s+)?(?:(?:{_PERIOD}|last|previous|prior)\b(?:\s+[a-z]+)?|\$?\d\S*))")
+
+
+def multiplier_factor(word: str) -> float:
+    """The factor a multiplier word stands for: 2 for "doubles", 0.5 for "halved"."""
+    return next(f for stem, f in _MULTIPLIER_FACTORS if word.lower().startswith(stem))
+
+
+def comparison(text: str, span: Span) -> Span | None:
+    """``span`` widened over what a multiplier word compares with, or None when it compares nothing.
+
+    "Q4 revenue is double Q3" relates two periods, not the curve's start and
+    end, so it is not an overall growth multiplier.
+    """
+    match = _COMPARED.match(text, span[1])
+    return (span[0], match.end()) if match is not None else None
 
 
 def _merged(spans: Iterable[Span]) -> list[Span]:

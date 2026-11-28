@@ -4215,7 +4215,9 @@ class DataSimulator:
 
         For each observed monthly period, the target rate is resolved (with
         optional interpolation), then exactly ``round_half_up(n_period × rate)`` rows
-        are randomly selected to carry ``rc.true_value``. A flat curve (the
+        are randomly selected to carry ``rc.true_value``; a month whose rows
+        span several batches is counted cumulatively, so the whole month holds
+        that many. A flat curve (the
         single anchor ``period: all``) is instead exact over the whole table,
         counting cumulatively across months and batches.
 
@@ -4385,7 +4387,7 @@ class DataSimulator:
 
         # A curve whose only anchor is "all" is one flat rate for the whole
         # table: its positives are counted cumulatively across months and
-        # batches so the total is exactly round(N * rate). Per-period anchors
+        # batches so the total is exactly round_half_up(N * rate). Per-period anchors
         # are each exact within their own period.
         is_flat = (all_period_rate is not None and not ym_anchors
                    and not calendar_month_anchors and not bare_anchors)
@@ -4405,36 +4407,50 @@ class DataSimulator:
             if is_flat:
                 target_count = flat_counts.get(month_idx, 0)
             else:
-                # Exact positive-class count: round half up of n * rate
-                target_count = max(0, min(n_period, round_half_up(n_period * target_rate)))
+                calendar_period = start_year * 12 + start_month - 1 + month_idx - 1
+                target_count = self._period_quota(rc, calendar_period, target_rate, n_period, row_offset)
 
             # Randomly choose which rows become the positive class
             chosen_pos = self.rng.choice(period_indices, size=target_count, replace=False)
             chosen_neg = period_indices[~np.isin(period_indices, chosen_pos)]
 
             df.loc[chosen_pos, rc.column] = true_val
-
-            # Assign negative class
-            if isinstance(true_val, bool):
-                df.loc[chosen_neg, rc.column] = not true_val
-            elif true_val is True:
-                df.loc[chosen_neg, rc.column] = False
-            elif true_val is False:
-                df.loc[chosen_neg, rc.column] = True
-            elif isinstance(true_val, (int, float)):
-                # For numeric "flags" (0 vs true_val): set non-positives to 0
-                df.loc[chosen_neg, rc.column] = 0
-            elif other_labels:
-                # String categorical: any negative row currently holding true_val
-                # would leak above the target rate. Reassign those to another label
-                # so the realised rate of true_val equals the declared rate exactly.
-                neg_vals = df.loc[chosen_neg, rc.column].to_numpy()
-                leak = chosen_neg[neg_vals == true_val]
-                if len(leak) > 0:
-                    df.loc[leak, rc.column] = self.rng.choice(other_labels, size=len(leak))
-            # (no other labels available → degenerate single-category column, leave as-is)
+            self._assign_rate_negatives(df, rc.column, true_val, chosen_neg, other_labels)
 
         return df
+
+    def _period_quota(self, rc: Any, calendar_period: int, rate: float, n_rows: int,
+                      row_offset: int | None) -> int:
+        """Positives owed by the ``n_rows`` rows of one calendar month of a rate curve.
+
+        A month's rows can arrive over several batches, so batches count
+        cumulatively per month (``calendar_period`` is ``year * 12 + month - 1``)
+        and the month as a whole holds exactly ``round_half_up(rate * rows)``.
+        A pass over a whole table (``row_offset`` is None) is exact on its own.
+        """
+        if row_offset is None:
+            return max(0, min(n_rows, round_half_up(n_rows * rate)))
+        return self._cumulative_quota((str(rc.table), "rate_curve_period", rc.column, calendar_period),
+                                      rate, n_rows)
+
+    def _assign_rate_negatives(self, df: pd.DataFrame, column: str, true_val: Any,
+                               chosen_neg: np.ndarray, other_labels: list[Any] | None) -> None:
+        """Give the rows a rate curve did not choose a value other than ``true_val``, in place.
+
+        A boolean flag takes its opposite and a numeric flag 0. On a string
+        categorical only rows already holding ``true_val`` are reassigned, to
+        another of the column's labels, so the realised rate equals the
+        declared one; a column with no other label is left as it is.
+        """
+        if isinstance(true_val, bool):
+            df.loc[chosen_neg, column] = not true_val
+        elif isinstance(true_val, (int, float)):
+            df.loc[chosen_neg, column] = 0
+        elif other_labels:
+            neg_vals = df.loc[chosen_neg, column].to_numpy()
+            leak = chosen_neg[neg_vals == true_val]
+            if len(leak) > 0:
+                df.loc[leak, column] = self.rng.choice(other_labels, size=len(leak))
 
     # ------------------------------------------------------------------
     # Relative-curve cross-batch accumulation

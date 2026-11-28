@@ -1282,3 +1282,181 @@ def test_a_count_before_a_label_list_sizes_its_table():
     assert claims["free"].reason.startswith("unbound: 'free' would set subscriptions.plan")
     assert claims["premium"].reason.startswith("not a value of subscriptions.plan")
     assert not [c for c in p.interpretation().claims if c.kind == "unrecognized"]
+
+
+# ── a percentage before a label is a share ────────────────────────────────
+
+def _generated(sentence: str, rows: int = 2000):
+    import misata
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return misata.generate(sentence, seed=42, rows=rows)
+
+
+@pytest.mark.parametrize("sentence, phrase, table, column, label, rate", [
+    ("A gaming company with 1000 players and 30% premium players", "30% premium",
+     "players", "account_type", "premium", 0.3),
+    ("A crypto exchange with 1000 users and 1% failed transactions", "1% failed",
+     "transactions", "status", "failed", 0.01),
+])
+def test_a_percentage_before_a_label_is_an_exact_share(sentence, phrase, table, column, label, rate):
+    from misata.simulator import round_half_up
+
+    result = _generated(sentence)
+    [claim] = [c for c in result.report.claims if c.text == phrase]
+    assert claim.kind == "rate" and claim.status == "honored"
+    assert (claim.table, claim.column) == (table, column)
+    assert claim.params["rate_points"] == (("all", rate),) and claim.params["true_value"] == label
+    values = result[table][column]
+    assert int((values == label).sum()) == round_half_up(rate * len(values))
+    assert values.nunique() > 1
+    assert not [c for c in result.report.claims if c.kind == "attribute" and c.text == label]
+
+
+def test_a_period_label_stated_as_a_share_is_not_a_per_period_rate():
+    result = _generated("A SaaS company with 500 users and 40% annual subscriptions")
+    [claim] = [c for c in result.report.claims if c.text == "40% annual"]
+    assert claim.status == "honored"
+    cycles = result["subscriptions"]["billing_cycle"]
+    assert (cycles == "annual").mean() == pytest.approx(0.4)
+
+
+def test_a_share_on_a_table_without_time_is_refused_and_restricts_nothing():
+    parser, schema, _ = _parse("An ecommerce store with 200 products and 30% electronics products")
+    [claim] = [c for c in parser.interpretation().claims if c.text == "30% electronics"]
+    assert claim.status == "not_honored"
+    assert claim.reason.startswith("a share of a label needs an exact category split")
+    [category] = [c for c in schema.get_columns("products") if c.name == "category"]
+    assert len(category.distribution_params["choices"]) > 1
+
+
+# ── a label describing the business ───────────────────────────────────────
+
+@pytest.mark.parametrize("sentence, label", [
+    ("A crypto exchange with 1000 users", "exchange"),
+    ("A mobile game with 1000 players", "mobile"),
+    ("An enterprise SaaS platform with 1000 users", "enterprise"),
+    ("A premium streaming service with 1000 users", "premium"),
+    ("A remote company with 200 employees", "remote"),
+])
+def test_a_label_describing_the_business_is_interpreted_and_strict_passes(sentence, label):
+    import misata
+
+    result = misata.generate(sentence, seed=42, rows=300, strict=True)
+    [claim] = [c for c in result.report.claims if c.text == label]
+    assert claim.kind == "attribute" and claim.status == "interpreted"
+    assert claim.reason == "describes the business, not a column"
+    assert claim.declaration is None
+
+
+# ── a count read as another table ─────────────────────────────────────────
+
+def test_a_count_whose_noun_names_no_table_is_interpreted_as_the_sized_table():
+    parser, schema, _ = _parse("A pharma trial with 400 patients")
+    [claim] = [c for c in parser.interpretation().claims if c.kind == "count"]
+    assert claim.text == "400 patients"
+    assert claim.status == "interpreted" and claim.reason == "read as the employees table"
+    assert claim.table == "employees" and claim.declaration == "employees.row_count = 400"
+    assert not [d for d in parser.interpretation().defaults if d.table == "employees" and d.column is None]
+
+
+def test_a_count_whose_noun_names_its_table_is_honoured():
+    parser, _, _ = _parse("A SaaS company with 1000 customers")
+    [claim] = [c for c in parser.interpretation().claims if c.kind == "count"]
+    assert claim.status == "honored" and claim.table == "users" and claim.reason is None
+
+
+# ── a rate stated for a quarter ───────────────────────────────────────────
+
+def test_a_quarter_rate_holds_in_each_of_its_months():
+    import pandas as pd
+
+    from misata.simulator import round_half_up
+
+    result = _generated("A SaaS company with 1000 users and 20% churn in Q3 2023", rows=1000)
+    [claim] = [c for c in result.report.claims if c.kind == "rate"]
+    assert claim.status == "honored"
+    assert claim.declaration == "users.churned rate_curve 2023-07=0.2, 2023-08=0.2, 2023-09=0.2"
+    assert claim.params["rate_points"] == (("2023-07", 0.2), ("2023-08", 0.2), ("2023-09", 0.2))
+    users = result["users"]
+    months = pd.to_datetime(users["signup_date"]).dt.to_period("M").astype(str)
+    for month in ("2023-07", "2023-08", "2023-09"):
+        rows = users[months == month]
+        assert int(rows["churned"].sum()) == round_half_up(0.2 * len(rows))
+
+
+def test_a_quarter_rate_without_a_year_is_measured_in_every_year():
+    result = _generated("A SaaS company with 1000 users and 20% churn in Q3", rows=1000)
+    [claim] = [c for c in result.report.claims if c.kind == "rate"]
+    assert claim.status == "honored" and claim.actual == pytest.approx(0.2, abs=0.02)
+    assert claim.params["rate_points"] == (("7", 0.2), ("8", 0.2), ("9", 0.2))
+
+
+# ── multiplier word forms ─────────────────────────────────────────────────
+
+@pytest.mark.parametrize("sentence, phrase, factor", [
+    ("A SaaS company with 1000 users where revenue doubles by December", "doubles by December", 2.0),
+    ("A SaaS company with 1000 users where revenue triples over the year", "triples over the year", 3.0),
+    ("A SaaS company with 1000 users where revenue halves", "halves", 0.5),
+    ("A SaaS company with 1000 users where MRR quadruples", "quadruples", 4.0),
+    ("A SaaS company with 1000 users where revenue grows twice", "twice", 2.0),
+])
+def test_every_form_of_a_multiplier_word_is_applied(sentence, phrase, factor):
+    result = _generated(sentence, rows=1000)
+    [claim] = [c for c in result.report.claims if c.text == phrase]
+    assert claim.kind == "target" and claim.status == "honored"
+    assert claim.params["ratio"] == factor and claim.actual == pytest.approx(factor)
+
+
+@pytest.mark.parametrize("sentence, phrase", [
+    ("A SaaS company with 1000 users where Q4 revenue is double Q3", "double Q3"),
+    ("An ecommerce store with 1000 customers where sales grew twice as fast", "twice as fast"),
+])
+def test_a_multiplier_comparing_two_things_is_reported_not_applied(sentence, phrase):
+    parser, _, _ = _parse(sentence)
+    [claim] = [c for c in parser.interpretation().claims if c.text == phrase]
+    assert claim.status == "not_honored"
+    assert claim.reason.startswith("a multiplier between two periods or measures")
+    assert not [c for c in parser.interpretation().claims if c.kind == "target"]
+
+
+def test_a_multiplier_word_naming_a_thing_is_not_a_trend():
+    parser, _, _ = _parse("A hotel booking platform with 500 bookings of double rooms")
+    assert not [c for c in parser.interpretation().claims if "double" in c.text]
+
+
+# ── zero rates, percent words and growth percentages ──────────────────────
+
+def test_a_zero_rate_is_an_exact_zero():
+    result = _generated("A SaaS company with 1000 users and 0% churn", rows=1000)
+    [claim] = [c for c in result.report.claims if c.text == "0% churn"]
+    assert claim.status == "honored" and claim.params["exact_rate"] == 0.0
+    assert int(result["users"]["churned"].sum()) == 0
+
+
+@pytest.mark.parametrize("sentence, phrase", [
+    ("A SaaS company with 1000 users and 12 percent churn", "12 percent churn"),
+    ("A SaaS company with 1000 users and churn of 12 percent", "churn of 12 percent"),
+    ("A SaaS company with 1000 users and 12 per cent churn", "12 per cent churn"),
+])
+def test_a_percent_word_reads_like_a_percent_sign(sentence, phrase):
+    result = _generated(sentence, rows=1000)
+    [claim] = [c for c in result.report.claims if c.kind == "rate"]
+    assert claim.text == phrase and sentence[claim.span[0]:claim.span[1]] == phrase
+    assert claim.status == "honored" and claim.params["exact_rate"] == 0.12
+    assert int(result["users"]["churned"].sum()) == 120
+    assert result.report.sentence == sentence
+
+
+def test_a_growth_percentage_is_reported_with_its_reason():
+    parser, _, _ = _parse("A SaaS company with 1000 users where MRR grows 50%")
+    [claim] = [c for c in parser.interpretation().claims if c.text == "MRR grows 50%"]
+    assert claim.status == "not_honored" and claim.kind == "target"
+    assert claim.reason.startswith("a growth percentage of 100% or less")
+
+
+def test_a_growth_percentage_above_one_hundred_is_a_multiplier_with_any_growth_verb():
+    parser, _, _ = _parse("An ecommerce store with 1000 customers where revenue rose 300%")
+    [claim] = [c for c in parser.interpretation().claims if c.text == "rose 300%"]
+    assert claim.status == "honored" and claim.params["ratio"] == 4.0

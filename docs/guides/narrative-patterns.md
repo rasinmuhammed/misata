@@ -174,17 +174,20 @@ misata.generate("SaaS revenue halved after the pivot")
 
 | Phrase | Factor |
 |:--|:--|
-| `halved` | 0.5× |
-| `doubled` / `2x increase` | 2× |
-| `tripled` / `3x growth` | 3× |
-| `quadrupled` / `4x jump` | 4× |
+| `halved` / `halves` | 0.5× |
+| `doubled` / `doubles` / `twice` / `2x increase` | 2× |
+| `tripled` / `triples` / `3x growth` | 3× |
+| `quadrupled` / `quadruples` / `4x jump` | 4× |
 | `5x` | 5× |
 | `10x growth` | 10× |
-| `grew 200%` | 3× (1 + 2.0) |
+| `grew 200%` / `rose by 200%` | 3× (1 + 2.0) |
 | `grew 300%` | 4× (1 + 3.0) |
 
 !!! note "Percentage vs. multiplier"
-    `"grew 200%"` means the value is **3×** the starting point (started at 1, added 2, ended at 3). This matches the business meaning of "200% growth."
+    `"grew 200%"` means the value is **3×** the starting point (started at 1, added 2, ended at 3). This matches the business meaning of "200% growth." A growth percentage of 100% or less ("MRR grows 50%") could be per period or overall, so it is reported as not honoured rather than guessed; write `"grows 1.5x"` for an overall factor.
+
+!!! note "Comparisons are not multipliers"
+    A multiplier word that compares two things ("Q4 revenue is double Q3", "twice as fast") relates two periods, not the curve's start and end. It is reported as not honoured; state each period's value instead (`"$100k in Q3, $200k in Q4"`).
 
 ---
 

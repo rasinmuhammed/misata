@@ -161,7 +161,13 @@ bug worth reporting.
   and home policies" on a column whose values are auto, home and life leaves
   the column on its template distribution, and each member is reported. The
   same holds for a list with an ambiguous member. Labels bind only within four
-  words before a table's noun; a label elsewhere is reported as unbound.
+  words before a table's noun; a label elsewhere is reported as unbound. A
+  percentage before a label is a share of it ("30% premium players"), and a
+  label describing the business ("a mobile game") binds no column.
+- **A growth percentage of 100% or less is not applied.** "MRR grows 50%"
+  may be per period or overall, so it is reported as not honoured; state the
+  start and end values or a multiplier ("grows 1.5x"). A multiplier between
+  two periods ("Q4 revenue is double Q3") is reported the same way.
 - **A trend phrase needs a curve to act on.** "Churn spikes in Q3", "summer
   slump" or "doubled by December" is applied only where the template builds an
   outcome curve and a reading covers the phrase; otherwise it is reported as

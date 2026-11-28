@@ -149,7 +149,7 @@ def describe_default(col: Column, domain: str | None = None, locale: str | None 
 def collect_defaults(schema: SchemaConfig, claims: Iterable[Claim]) -> tuple[Default, ...]:
     """Every template choice no claim set, in table order then column order.
 
-    A table's row count is a default unless a stated count was honoured; a
+    A table's row count is a default unless a stated count set it; a
     column is a default unless a claim that took effect names it. A column a
     later pass derives from other columns is described by that derivation,
     not by the distribution it was first drawn from.
@@ -160,7 +160,7 @@ def collect_defaults(schema: SchemaConfig, claims: Iterable[Claim]) -> tuple[Def
     realism = schema.realism
     domain = schema.domain or getattr(realism, "domain_hint", None)
     locale = getattr(realism, "locale", None)
-    counted = {c.table for c in claims if c.kind == "count" and c.status == "honored"}
+    counted = {c.table for c in claims if c.kind == "count" and c.status != "not_honored"}
     claimed = {(c.table, c.column) for c in claims if c.column and c.status != "not_honored"}
     defaults: list[Default] = []
     for table in schema.tables:

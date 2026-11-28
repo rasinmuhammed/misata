@@ -58,6 +58,24 @@ class ClaimLedger:
             return
         self._claims.append(claim)
 
+    def relocate(self, sentence: str, origin: list[int]) -> None:
+        """Move every claim's span onto ``sentence`` through ``origin`` and retake its text.
+
+        ``origin`` maps positions of the sentence the claims were recorded
+        against to positions of ``sentence`` (see :func:`with_percent_signs`).
+        """
+        from dataclasses import replace
+
+        moved = []
+        for claim in self._claims:
+            start, end = claim.span
+            if end <= start:
+                moved.append(claim)
+                continue
+            span = (origin[start], origin[end])
+            moved.append(replace(claim, span=span, text=sentence[span[0]:span[1]]))
+        self._claims = moved
+
     def claims(self) -> Tuple[Claim, ...]:
         """Every recorded claim, in sentence order."""
         return tuple(sorted(self._claims, key=lambda c: c.span))
@@ -82,6 +100,32 @@ class ClaimLedger:
         """Figures in ``sentence`` that no recorded claim contains."""
         return [(m.group(0), m.span()) for m in NUMBER_TOKEN.finditer(sentence)
                 if not self.covers(m.span())]
+
+
+# "12 percent", "12 per cent" and "12 pct" are written "12%" before parsing.
+_PERCENT_WORD = re.compile(r"(?<=\d)\s*(?:per\s?cent|pct)\b", re.IGNORECASE)
+
+
+def with_percent_signs(sentence: str) -> tuple[str, list[int]]:
+    """``sentence`` with each percent word written as ``%``, and where each position came from.
+
+    The second value maps every position of the rewritten sentence, and its
+    end, to the position in ``sentence`` it stands for. The ``%`` maps to the
+    start of the word it replaced and the position after it to the word's
+    end, so a span ending at the ``%`` ends after the word.
+    """
+    parts: list[str] = []
+    origin: list[int] = []
+    last = 0
+    for match in _PERCENT_WORD.finditer(sentence):
+        parts.append(sentence[last:match.start()])
+        origin.extend(range(last, match.start()))
+        parts.append("%")
+        origin.append(match.start())
+        last = match.end()
+    parts.append(sentence[last:])
+    origin.extend(range(last, len(sentence) + 1))
+    return "".join(parts), origin
 
 
 def clause_span(sentence: str, start: int, end: int, ledger: ClaimLedger) -> Span:

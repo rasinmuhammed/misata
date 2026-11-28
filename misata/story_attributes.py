@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Any
 
 from misata.interpretation import Claim
@@ -56,6 +57,17 @@ FUNCTION_WORDS = frozenset({
     "me", "my", "no", "none", "not", "of", "on", "or", "other", "so", "the", "to", "up", "us",
     "we",
 })
+
+#: Nouns naming the business a sentence describes. A label modifying one
+#: ("a mobile game", "an enterprise SaaS platform") or being one ("a crypto
+#: exchange") describes the business, not a column of its data.
+BUSINESS_NOUNS = frozenset({
+    "company", "startup", "business", "platform", "app", "service", "exchange", "game", "store",
+    "site", "marketplace", "network", "provider", "firm",
+})
+
+#: Why a label describing the business restricts no column.
+BUSINESS_REASON = "describes the business, not a column"
 
 _CONNECTORS = frozenset({"and", "or"})
 _TOKEN = re.compile(r"[a-z][a-z_]*")
@@ -385,6 +397,57 @@ def split_columns(story: str, schema: SchemaConfig,
     return {c.target for o in kept if o.counted_from is not None for c in labels.get(o.label, [])}
 
 
+#: Why a share of a label ("30% premium players") is refused when no exact rate can carry it.
+SHARE_REASON = ("a share of a label needs an exact category split, which the sentence path "
+                "cannot declare here; declare the split in a schema")
+
+
+@dataclass(frozen=True)
+class LabelShare:
+    """A percentage written directly before a label that modifies a table's noun.
+
+    "30% premium players" states the share of ``players`` rows whose
+    ``account_type`` is "premium", not that every player is premium.
+    ``choice`` is the column and value the label names in the noun's table,
+    or None with ``reason`` when the label names no single one.
+    """
+
+    span: Span
+    rate: float
+    label: str
+    choice: Choice | None
+    reason: str | None = None
+
+
+def label_shares(story: str, schema: SchemaConfig, noun_table: Callable[[str], str | None],
+                 excluded: Sequence[Span]) -> list[LabelShare]:
+    """Every label stated as a share of its table's rows: a percentage, then the label, then the noun.
+
+    The figure must stand directly before the label and the label among the
+    words modifying a table's noun; a label after a percentage that modifies
+    no noun ("grows 50% monthly") is left to the attribute rules.
+    """
+    labels = choice_labels(schema)
+    text = lowered(story)
+    occurrences = _occurrences(story, text, labels, excluded)
+    windows, _ = _windows(text, occurrences, noun_table, excluded)
+    figures = {m.end(): m for m in NUMBER_TOKEN.finditer(text)}
+    shares = []
+    for occurrence in occurrences:
+        figure = figures.get(len(text[:occurrence.span[0]].rstrip()))
+        window = windows.get(occurrence.span)
+        if figure is None or window is None or not figure.group(0).endswith("%"):
+            continue
+        rate = float(figure.group(0).rstrip("%").strip().replace(",", "")) / 100.0
+        span = (figure.start(), occurrence.span[1])
+        in_table = [c for c in labels[occurrence.label] if c.table == window[0]]
+        if len(in_table) == 1 and 0.0 <= rate <= 1.0:
+            shares.append(LabelShare(span, rate, occurrence.label, in_table[0]))
+        else:
+            shares.append(LabelShare(span, rate, occurrence.label, None, SHARE_REASON))
+    return shares
+
+
 def _split_word_claims(story: str, labels: dict[str, list[Choice]],
                        split: Sequence[tuple[Span, str]]) -> list[Claim]:
     """A claim for each counted word of a split request that is not a label."""
@@ -451,6 +514,9 @@ def bind_attributes(story: str, schema: SchemaConfig, noun_table: Callable[[str]
     occurrences = _single_counts_cleared(
         _with_counts(text, _occurrences(story, text, labels, excluded)), labels, split)
     windows, lists = _windows(text, occurrences, noun_table, excluded)
+    business = [o for o in occurrences
+                if o.span not in windows and o.counted_from is None and _describes_business(text, o, noun_table)]
+    occurrences = [o for o in occurrences if o not in business]
     unlisted, stray_claims = _mixed_list_claims(story, schema, labels, lists)
     decided = _decisions(occurrences, labels, windows, unlisted, locked,
                          {normalise(w) for w in domain_words})
@@ -465,13 +531,39 @@ def bind_attributes(story: str, schema: SchemaConfig, noun_table: Callable[[str]
         binding.restricted[target] = _in_template_order(schema, target, named)
     context = _Context(noun_table, excluded, frozenset(m.end() for m in NUMBER_TOKEN.finditer(text)))
     binding.claims = ([_claim(story, occurrence, choice, reason, binding.restricted)
-                       for occurrence, choice, reason in decided] + stray_claims
+                       for occurrence, choice, reason in decided]
+                      + [Claim(text=story[o.span[0]:o.span[1]], span=o.span, kind="attribute",
+                               status="interpreted", reason=BUSINESS_REASON) for o in business]
+                      + stray_claims
                       + _split_word_claims(story, labels, split)
                       + _unbound_neighbour_claims(story, text, schema, labels, decided, context))
     return binding
 
 
 _Decision = tuple[_Occurrence, "Choice | None", "str | None"]
+
+
+def _describes_business(text: str, occurrence: _Occurrence, noun_table: Callable[[str], str | None]) -> bool:
+    """Whether the label is, or modifies, the noun naming the business: "mobile" in "a mobile game".
+
+    Walking forward from the label, up to ``WINDOW_WORDS`` words may stand
+    before the business noun ("an enterprise SaaS platform"); a breaker, a
+    figure or a table's noun ends the walk.
+    """
+    if occurrence.label.split()[-1] in BUSINESS_NOUNS:
+        return True
+    pos = occurrence.span[1]
+    for word in islice(_TOKEN.finditer(text, pos), WINDOW_WORDS):
+        if any(ch.isdigit() or ch in ",.;" for ch in text[pos:word.start()]):
+            return False
+        token = word.group(0)
+        if token in BUSINESS_NOUNS or (token.endswith("s") and token[:-1] in BUSINESS_NOUNS):
+            return True
+        if token in BREAKERS or noun_table(token) is not None:
+            return False
+        pos = word.end()
+    return False
+    return False
 
 
 def _decisions(occurrences: list[_Occurrence], labels: dict[str, list[Choice]],

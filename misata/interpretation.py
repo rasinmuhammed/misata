@@ -375,15 +375,15 @@ def _states_complement(claim: Claim, rate: float) -> bool:
 def _measure_rate_curve(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | None) -> Claim:
     """A rate curve, checked in every period of the claim the rows can be placed in.
 
-    When no anchor can be placed (an integer period, no time column, no rows
-    in the period) nothing was measured, so the claim is returned unchanged.
+    When no anchor can be placed (a running period index, no time column, no
+    rows in the period) nothing was measured, so the claim is returned unchanged.
     """
     curve = _curve_for(claim, schema)
     if curve is None:
         return claim
     hit = df[claim.column] == curve.true_value
     periods = _period_labels(df, curve)
-    checks = [c for c in (_period_check(p, hit, periods) for p in curve.rate_points or []) if c]
+    checks = [c for p in curve.rate_points or [] for c in _period_checks(p, hit, periods)]
     if not checks:
         return claim
     share: float | None = float(hit.mean()) if len(df) else None
@@ -416,20 +416,33 @@ def _period_labels(df: pd.DataFrame, curve: RateCurve) -> pd.Series | None:
     return stamps.dt.to_period("Q" if curve.time_unit == "quarter" else "M").astype(str)
 
 
-def _period_check(point: Mapping[str, Any], hit: pd.Series,
-                  periods: pd.Series | None) -> _RateCheck | None:
-    """The rows of one anchor's period, or None when the anchor cannot be placed."""
+def _period_checks(point: Mapping[str, Any], hit: pd.Series,
+                   periods: pd.Series | None) -> list[_RateCheck]:
+    """The rows of each period an anchor covers; none when the anchor cannot be placed.
+
+    An anchor dated ``2024-07`` or ``2024-Q3`` covers that period. A bare
+    calendar month (``7``) recurs, so it covers July of every year the rows
+    reach, each July checked on its own as the generator enforces it.
+    """
     label, rate = str(point.get("period", "")), point.get("rate")
     if rate is None:
-        return None
+        return []
     if label == "all":
-        return _RateCheck(label, float(rate), int(hit.sum()), len(hit))
-    if periods is None or not re.fullmatch(r"\d{4}-(\d{2}|Q[1-4])", label):
-        return None
-    mask = periods == label.replace("-Q", "Q")
-    if not mask.any():
-        return None
-    return _RateCheck(label, float(rate), int(hit[mask].sum()), int(mask.sum()))
+        return [_RateCheck(label, float(rate), int(hit.sum()), len(hit))]
+    if periods is None:
+        return []
+    if re.fullmatch(r"\d{4}-(\d{2}|Q[1-4])", label):
+        dated = [label.replace("-Q", "Q")]
+    elif label.isdigit() and 1 <= int(label) <= 12:
+        dated = sorted(p for p in pd.unique(periods) if re.fullmatch(rf"\d{{4}}-{int(label):02d}", str(p)))
+    else:
+        return []
+    checks = []
+    for period in dated:
+        mask = periods == period
+        if mask.any():
+            checks.append(_RateCheck(str(period), float(rate), int(hit[mask].sum()), int(mask.sum())))
+    return checks
 
 
 def _judged(claim: Claim, checks: list[_RateCheck], share: float | None) -> Claim:

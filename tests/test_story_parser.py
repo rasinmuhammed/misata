@@ -519,8 +519,9 @@ class TestRateCurvePeriodsCarryTheRightYear:
         )
         fraud_curves = [rc for rc in (schema.rate_curves or []) if "fraud" in rc.column]
         assert fraud_curves
-        assert len(fraud_curves[0].rate_points) == 1
-        assert abs(fraud_curves[0].rate_points[0]["rate"] - 0.05) < 1e-6
+        # A quarter holds the rate in each of its three months.
+        assert [p["period"] for p in fraud_curves[0].rate_points] == ["4", "5", "6"]
+        assert all(abs(p["rate"] - 0.05) < 1e-6 for p in fraud_curves[0].rate_points)
 
 
 class TestRateNounMorphologicalForms:

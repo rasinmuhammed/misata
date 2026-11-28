@@ -141,3 +141,18 @@ def test_whole_table_pass_is_exact_on_its_own_not_the_first_batch_share():
     assert sim._batch_quota(key, "users", 0.0123, 1_000, 0) == 13
     assert sim._batch_quota(key, "users", 0.0123, 1_000, None) == round_half_up(1_000 * 0.0123)
     assert sim._batch_quota(key, "users", 0.0123, 1_000, 1_000) == 12
+
+
+@pytest.mark.parametrize("batch_size", [97, 1_000, 10_000])
+def test_a_monthly_rate_anchor_is_exact_per_month_across_batches(batch_size):
+    schema = _flag_schema(3_000)
+    schema["__rate_curves__"] = [{
+        "table": "users", "column": "flag", "time_column": "signup_date", "time_unit": "month",
+        "true_value": True, "rate_points": [{"period": "2024-03", "rate": 0.07},
+                                            {"period": "5", "rate": 0.13}],
+    }]
+    users = _generate(schema, batch_size=batch_size)
+    months = pd.to_datetime(users["signup_date"]).dt.to_period("M").astype(str)
+    for month, rate in (("2024-03", 0.07), ("2024-05", 0.13)):
+        rows = users[months == month]
+        assert int(rows["flag"].sum()) == round_half_up(rate * len(rows)), month

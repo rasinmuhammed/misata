@@ -563,3 +563,21 @@ def test_unmeasured_summary_is_marked_and_measured_summary_is_not():
     measured = measure(parsed, tables, schema)
     assert "not measured" not in measured.summary()
     assert measured.to_dict()["measured"] is True
+
+
+def test_measure_checks_a_calendar_month_anchor_in_every_year():
+    schema = misata.SchemaConfig(
+        name="s", tables=[misata.Table(name="orders", row_count=4)],
+        columns={"orders": [misata.Column(name="status", type="categorical",
+                                          distribution_params={"choices": ["ok", "returned"]}),
+                            misata.Column(name="order_date", type="date")]},
+        rate_curves=[misata.RateCurve(table="orders", column="status", time_column="order_date",
+                                      true_value="returned", rate_points=[{"period": "7", "rate": 0.5}])],
+    )
+    orders = pd.DataFrame({"status": ["returned", "ok", "returned", "returned"],
+                           "order_date": ["2023-07-03", "2023-07-09", "2024-07-20", "2024-07-28"]})
+    claim = Claim("50% returns in July", (0, 19), "rate", "honored", "orders.status rate_curve 7=0.5",
+                  "orders", "status", 0.5, params={"rate_points": (("7", 0.5),), "true_value": "returned"})
+    measured = measure(_single(claim), {"orders": orders}, schema).claims[0]
+    assert measured.status == "not_honored" and "in 2024-07" in measured.reason
+    assert "in 2023-07" not in measured.reason

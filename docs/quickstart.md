@@ -135,7 +135,7 @@ All three pattern types compose freely:
 | Monthly anchor | `"MRR $50k in January"` | Pins exact value for that month |
 | Quarter modifier | `"Q4 spike"` | Boosts Oct/Nov/Dec by 1.3× |
 | Named event | `"Black Friday spike"` | November +1.55× |
-| Multiplier | `"doubled by December"` | End value = 2× start |
+| Multiplier | `"doubled by December"`, `"triples over the year"` | End value = 2× (3×) start |
 | From–to | `"from $50k to $200k"` | Linear interpolation across the year |
 
 [Full narrative patterns reference →](guides/narrative-patterns.md)
