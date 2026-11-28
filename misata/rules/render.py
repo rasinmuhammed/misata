@@ -124,6 +124,9 @@ def _render_params(rule: Rule, binding: RuleBinding) -> Dict[str, str]:
         value = binding.params.get(name, spec.default)
         if value is None:
             raise RuleError(f"rule {rule.key}: param {name!r} has no value and no default")
+        refusal = spec.refusal(value)
+        if refusal:
+            raise RuleError(f"rule {rule.key}: param {name!r}: {refusal}")
         try:
             rendered[name] = _PARAM_RENDERERS[spec.kind](value)
         except ValueError as exc:

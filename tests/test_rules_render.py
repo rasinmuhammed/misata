@@ -370,3 +370,24 @@ def test_support_rules_count_their_fixture_violations(support_packs, rule_id, wh
     assert con.execute(out.violations_sql).fetchone()[0] == fixture.violations
     assert con.execute(out.exercised_sql).fetchone()[0] > 0
     assert len(con.execute(out.examples_sql).fetchall()) == fixture.violations
+
+
+CHOICE_RULE = _rule(
+    "demo.unit", {"t": {"kind": "table"}, "c": {"kind": "column", "table": "t"}},
+    "SELECT COUNT(*) FROM {t} WHERE {c} = {$unit}",
+    params={"unit": {"kind": "string", "default": "day", "choices": ["day", "month"]}},
+)
+
+
+def test_a_param_outside_its_choices_is_refused():
+    roles = {"t": "t", "c": "c"}
+    assert "'month'" in render(CHOICE_RULE, RuleBinding(rule="demo.unit", roles=roles,
+                                                         params={"unit": "month"})).violations_sql
+    with pytest.raises(RuleError, match="demo.unit@1.*unit.*'week'.*day, month"):
+        render(CHOICE_RULE, RuleBinding(rule="demo.unit", roles=roles, params={"unit": "week"}))
+
+
+def test_a_default_outside_the_choices_is_refused():
+    with pytest.raises(ValueError, match="default.*choices"):
+        _rule("demo.unit", {"t": {"kind": "table"}}, "SELECT 0 FROM {t}",
+              params={"unit": {"kind": "string", "default": "week", "choices": ["day"]}})

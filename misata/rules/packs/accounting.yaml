@@ -10,9 +10,10 @@ rules:
     title: Every journal entry balances
     statement: >-
       Under double-entry bookkeeping every journal entry records equal debits
-      and credits: for each entry, the sum of its lines' debit amounts minus
-      the sum of their credit amounts rounds to 0.00. A missing amount counts
-      as zero; lines with no entry are not checked.
+      and credits: for each entry, the sum of its lines' debit amounts equals
+      the sum of their credit amounts, each amount rounded to the cent and
+      the sums taken exactly. A missing amount counts as zero; lines with no
+      entry are not checked.
     roles:
       lines: {kind: table, hints: ["journal|ledger|lines|entries|postings"]}
       entry:
@@ -34,12 +35,12 @@ rules:
     violations: >-
       SELECT COUNT(*) FROM (
         SELECT {entry} FROM {lines} WHERE {applies_when} GROUP BY {entry}
-        HAVING ROUND(COALESCE(SUM({debit}), 0) - COALESCE(SUM({credit}), 0), 2) <> 0
+        HAVING COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) <> COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0)
       )
     examples: >-
-      SELECT {entry}, SUM({debit}) AS total_debit, SUM({credit}) AS total_credit
+      SELECT {entry}, COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) AS total_debit, COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0) AS total_credit
       FROM {lines} WHERE {applies_when} GROUP BY {entry}
-      HAVING ROUND(COALESCE(SUM({debit}), 0) - COALESCE(SUM({credit}), 0), 2) <> 0
+      HAVING COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) <> COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0)
     enforce:
       - constraint:
           type: balanced_ledger
@@ -77,9 +78,10 @@ rules:
     title: The trial balance nets to zero
     statement: >-
       Under double-entry bookkeeping the trial balance nets to zero: across
-      every line of the ledger, total debits equal total credits within half
-      a cent. The rule counts one violation when they differ. A missing amount
-      counts as zero.
+      every line of the ledger, total debits equal total credits, each amount
+      rounded to the cent and the totals taken exactly. A missing amount
+      counts as zero. The ledger is checked as a whole: it is one exercised
+      unit when it has any line, and one violation when the totals differ.
     roles:
       lines: {kind: table, hints: ["journal|ledger|lines|entries|postings"]}
       entry:
@@ -96,13 +98,13 @@ rules:
         table: lines
         type: numeric
         hints: ["credit|cr"]
+    exercised: SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END FROM {lines}
     violations: >-
-      SELECT CASE WHEN ABS(COALESCE(SUM({debit}), 0) - COALESCE(SUM({credit}), 0)) > 0.005
-      THEN 1 ELSE 0 END FROM {lines}
+      SELECT CASE WHEN COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) <> COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0) THEN 1 ELSE 0 END FROM {lines}
     examples: >-
-      SELECT COUNT(DISTINCT {entry}) AS entries, SUM({debit}) AS total_debit,
-      SUM({credit}) AS total_credit FROM {lines}
-      HAVING ABS(COALESCE(SUM({debit}), 0) - COALESCE(SUM({credit}), 0)) > 0.005
+      SELECT COUNT(DISTINCT {entry}) AS entries, COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) AS total_debit,
+      COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0) AS total_credit FROM {lines}
+      HAVING COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) <> COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0)
     enforce:
       - constraint:
           type: balanced_ledger
@@ -137,9 +139,11 @@ rules:
     statement: >-
       For every entity, each period's opening balance equals the closing
       balance of the entity's previous period within half a cent, periods
-      ordered by their label as text (ISO dates and YYYY-MM labels sort in
-      time order). An entity's first period is not checked; a missing opening
-      or prior closing counts as a difference.
+      ordered in their own type (numbers, dates, timestamps, or ISO text such
+      as YYYY-MM, which sorts in time order). An entity's first period is not
+      checked; a missing opening or prior closing counts as a difference. An
+      entity has one row per period: every row of a period the entity records
+      more than once counts as a violation.
     roles:
       ledger: {kind: table, hints: ["ledger|balances|statements|inventory|stock"]}
       entity:
@@ -163,26 +167,31 @@ rules:
     applies_when: "{entity} IS NOT NULL AND {period} IS NOT NULL"
     exercised: >-
       SELECT COUNT(*) FROM (
-        SELECT ROW_NUMBER() OVER (PARTITION BY {entity} ORDER BY CAST({period} AS VARCHAR))
-          AS chain_position
+        SELECT ROW_NUMBER() OVER chain AS chain_position,
+          COUNT(*) OVER (PARTITION BY {entity}, {period}) AS period_rows
         FROM {ledger} WHERE {applies_when}
-      ) WHERE chain_position > 1
+        WINDOW chain AS (PARTITION BY {entity} ORDER BY {period}, {opening}, {closing})
+      ) WHERE chain_position > 1 OR period_rows > 1
     violations: >-
       SELECT COUNT(*) FROM (
         SELECT *, LAG({closing}) OVER chain AS prior_closing,
-          ROW_NUMBER() OVER chain AS chain_position
+          ROW_NUMBER() OVER chain AS chain_position,
+          COUNT(*) OVER (PARTITION BY {entity}, {period}) AS period_rows
         FROM {ledger} WHERE {applies_when}
-        WINDOW chain AS (PARTITION BY {entity} ORDER BY CAST({period} AS VARCHAR))
-      ) WHERE chain_position > 1
-        AND ({opening} IS NULL OR prior_closing IS NULL OR ABS({opening} - prior_closing) > 0.005)
+        WINDOW chain AS (PARTITION BY {entity} ORDER BY {period}, {opening}, {closing})
+      ) WHERE period_rows > 1 OR (chain_position > 1
+        AND ({opening} IS NULL OR prior_closing IS NULL
+          OR ABS({opening} - prior_closing) > 0.005))
     examples: >-
-      SELECT * EXCLUDE (chain_position) FROM (
+      SELECT * EXCLUDE (chain_position, period_rows) FROM (
         SELECT *, LAG({closing}) OVER chain AS prior_closing,
-          ROW_NUMBER() OVER chain AS chain_position
+          ROW_NUMBER() OVER chain AS chain_position,
+          COUNT(*) OVER (PARTITION BY {entity}, {period}) AS period_rows
         FROM {ledger} WHERE {applies_when}
-        WINDOW chain AS (PARTITION BY {entity} ORDER BY CAST({period} AS VARCHAR))
-      ) WHERE chain_position > 1
-        AND ({opening} IS NULL OR prior_closing IS NULL OR ABS({opening} - prior_closing) > 0.005)
+        WINDOW chain AS (PARTITION BY {entity} ORDER BY {period}, {opening}, {closing})
+      ) WHERE period_rows > 1 OR (chain_position > 1
+        AND ({opening} IS NULL OR prior_closing IS NULL
+          OR ABS({opening} - prior_closing) > 0.005))
     enforce:
       - stock_flow:
           table: "{ledger}"
@@ -224,8 +233,13 @@ rules:
       postings dated in the statement's period, and its debits equal the sum
       of the absolute values of the entity's negative postings in that period,
       each within half a cent. Periods are calendar months labelled YYYY-MM
-      or days labelled YYYY-MM-DD, as period_unit sets. A period with no
-      postings totals zero; a missing statement total counts as a difference.
+      or days labelled YYYY-MM-DD, as period_unit sets; a statement period
+      held as a date or timestamp stands for the month or day containing it,
+      and postings are placed in periods by their UTC time. A period with no
+      postings totals zero, a posting with no amount counts as zero, and a
+      posting with no time belongs to no period. A missing statement total
+      counts as a difference. Every statement is checked, including two
+      statements for the same entity and period.
     roles:
       statements: {kind: table, hints: ["statements?|balances|daily_balances"]}
       entity:
@@ -265,15 +279,14 @@ rules:
       period_unit:
         kind: string
         default: month
+        choices: [day, month]
         description: The length of a statement period, day or month.
     applies_when: "{statements.entity} IS NOT NULL AND {statements.period} IS NOT NULL"
     violations: >-
       WITH flows AS (
         SELECT {postings.posting_entity} AS flow_entity,
-          CASE {$period_unit}
-            WHEN 'month' THEN strftime(CAST({postings.posting_time} AS TIMESTAMP), '%Y-%m')
-            WHEN 'day' THEN strftime(CAST({postings.posting_time} AS TIMESTAMP), '%Y-%m-%d')
-            ELSE error('period_unit is day or month') END AS flow_period,
+          strftime(CAST({postings.posting_time} AS TIMESTAMP),
+            CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END) AS flow_period,
           SUM(CASE WHEN {postings.posting_amount} > 0 THEN {postings.posting_amount} ELSE 0 END)
             AS flow_credits,
           SUM(CASE WHEN {postings.posting_amount} < 0 THEN -{postings.posting_amount} ELSE 0 END)
@@ -284,7 +297,9 @@ rules:
       )
       SELECT COUNT(*) FROM {statements} LEFT JOIN flows
         ON flows.flow_entity = {statements.entity}
-        AND flows.flow_period = CAST({statements.period} AS VARCHAR)
+        AND flows.flow_period = COALESCE(
+          strftime(TRY_CAST({statements.period} AS TIMESTAMP), CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END),
+          CAST({statements.period} AS VARCHAR))
       WHERE {applies_when}
         AND ({statements.credits} IS NULL OR {statements.debits} IS NULL
           OR ABS({statements.credits} - COALESCE(flows.flow_credits, 0)) > 0.005
@@ -292,10 +307,8 @@ rules:
     examples: >-
       WITH flows AS (
         SELECT {postings.posting_entity} AS flow_entity,
-          CASE {$period_unit}
-            WHEN 'month' THEN strftime(CAST({postings.posting_time} AS TIMESTAMP), '%Y-%m')
-            WHEN 'day' THEN strftime(CAST({postings.posting_time} AS TIMESTAMP), '%Y-%m-%d')
-            ELSE error('period_unit is day or month') END AS flow_period,
+          strftime(CAST({postings.posting_time} AS TIMESTAMP),
+            CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END) AS flow_period,
           SUM(CASE WHEN {postings.posting_amount} > 0 THEN {postings.posting_amount} ELSE 0 END)
             AS flow_credits,
           SUM(CASE WHEN {postings.posting_amount} < 0 THEN -{postings.posting_amount} ELSE 0 END)
@@ -306,7 +319,9 @@ rules:
       )
       SELECT * FROM {statements} LEFT JOIN flows
         ON flows.flow_entity = {statements.entity}
-        AND flows.flow_period = CAST({statements.period} AS VARCHAR)
+        AND flows.flow_period = COALESCE(
+          strftime(TRY_CAST({statements.period} AS TIMESTAMP), CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END),
+          CAST({statements.period} AS VARCHAR))
       WHERE {applies_when}
         AND ({statements.credits} IS NULL OR {statements.debits} IS NULL
           OR ABS({statements.credits} - COALESCE(flows.flow_credits, 0)) > 0.005
@@ -372,9 +387,10 @@ rules:
     version: 1
     title: An account's first statement opens at the account's opening balance
     statement: >-
-      For every account with statements, the opening balance of its earliest
-      statement (periods ordered by their label as text) equals the account's
-      opening balance, its balance before any posting, within half a cent. An
+      For every account with statements, the opening balance of each
+      statement in its earliest period (periods ordered in their own type)
+      equals the account's opening balance, its balance before any posting,
+      within half a cent. An
       opening deposit recorded as a posting therefore enters the first
       statement once, among its credits, and not again in its opening
       balance. A missing opening balance on either side counts as a
@@ -399,31 +415,34 @@ rules:
         kind: column
         table: accounts
         type: numeric
-        hints: ["opening_balance|initial_balance|opening_deposit|starting_balance"]
+        hints: ["opening_balance|initial_balance|starting_balance"]
       account: {kind: join, from: statements, to: accounts}
     applies_when: "{statements.entity} IS NOT NULL AND {statements.period} IS NOT NULL"
     exercised: >-
-      SELECT COUNT(DISTINCT {statements.entity}) FROM {statements} JOIN {accounts} ON {account}
-      WHERE {applies_when}
+      SELECT COUNT(*) FROM (
+        SELECT RANK() OVER (PARTITION BY {statements.entity} ORDER BY {statements.period})
+          AS period_rank
+        FROM {statements} JOIN {accounts} ON {account} WHERE {applies_when}
+      ) WHERE period_rank = 1
     violations: >-
       SELECT COUNT(*) FROM (
         SELECT {statements.opening} AS statement_opening,
           {accounts.account_opening} AS account_opening_balance,
-          ROW_NUMBER() OVER (PARTITION BY {statements.entity}
-            ORDER BY CAST({statements.period} AS VARCHAR)) AS chain_position
+          RANK() OVER (PARTITION BY {statements.entity}
+            ORDER BY {statements.period}) AS period_rank
         FROM {statements} JOIN {accounts} ON {account} WHERE {applies_when}
-      ) WHERE chain_position = 1
+      ) WHERE period_rank = 1
         AND (statement_opening IS NULL OR account_opening_balance IS NULL
           OR ABS(statement_opening - account_opening_balance) > 0.005)
     examples: >-
-      SELECT * EXCLUDE (chain_position) FROM (
+      SELECT * EXCLUDE (period_rank) FROM (
         SELECT {statements.entity}, {statements.period},
           {statements.opening} AS statement_opening,
           {accounts.account_opening} AS account_opening_balance,
-          ROW_NUMBER() OVER (PARTITION BY {statements.entity}
-            ORDER BY CAST({statements.period} AS VARCHAR)) AS chain_position
+          RANK() OVER (PARTITION BY {statements.entity}
+            ORDER BY {statements.period}) AS period_rank
         FROM {statements} JOIN {accounts} ON {account} WHERE {applies_when}
-      ) WHERE chain_position = 1
+      ) WHERE period_rank = 1
         AND (statement_opening IS NULL OR account_opening_balance IS NULL
           OR ABS(statement_opening - account_opening_balance) > 0.005)
     enforce:

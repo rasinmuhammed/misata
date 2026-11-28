@@ -9,18 +9,24 @@ rules:
     title: A non-negative quantity is never below zero
     statement: >-
       Every recorded value of a quantity that cannot be negative (a wear
-      depth, an energy, a mass, a count) is zero or greater. Missing values
-      are not checked.
+      depth, an energy, a mass, a count) is zero or greater. A NaN is not a
+      quantity and counts as a violation; missing values are not checked.
     roles:
       table: {kind: table, hints: [".*"]}
       quantity:
         kind: column
         table: table
         type: numeric
-        hints: ["wear|energy|mass|weight|volume|count|quantity|qty|distance|duration|length|depth"]
+        hints:
+          - "wear|energy|mass|weight|volume|quantity|qty|distance|duration|length|depth"
+          - "(^|_)count(_|$)"
     applies_when: "{quantity} IS NOT NULL"
-    violations: SELECT COUNT(*) FROM {table} WHERE {applies_when} AND {quantity} < 0
-    examples: SELECT * FROM {table} WHERE {applies_when} AND {quantity} < 0
+    violations: >-
+      SELECT COUNT(*) FROM {table} WHERE {applies_when}
+      AND ({quantity} < 0 OR isnan({quantity}))
+    examples: >-
+      SELECT * FROM {table} WHERE {applies_when}
+      AND ({quantity} < 0 OR isnan({quantity}))
     enforce:
       - sensor_bound: {table: "{table}", column: "{quantity}", floor: 0}
     fixtures:
@@ -51,8 +57,8 @@ rules:
     statement: >-
       Every temperature recorded in kelvin is strictly greater than zero:
       0 K is absolute zero, which the third law of thermodynamics makes
-      unattainable, and no temperature lies below it. Missing values are not
-      checked.
+      unattainable, and no temperature lies below it. A NaN is not a
+      temperature and counts as a violation; missing values are not checked.
     roles:
       table: {kind: table, hints: [".*"]}
       temperature:
@@ -61,8 +67,12 @@ rules:
         type: numeric
         hints: ["kelvin|_k$"]
     applies_when: "{temperature} IS NOT NULL"
-    violations: SELECT COUNT(*) FROM {table} WHERE {applies_when} AND {temperature} <= 0
-    examples: SELECT * FROM {table} WHERE {applies_when} AND {temperature} <= 0
+    violations: >-
+      SELECT COUNT(*) FROM {table} WHERE {applies_when}
+      AND ({temperature} <= 0 OR isnan({temperature}))
+    examples: >-
+      SELECT * FROM {table} WHERE {applies_when}
+      AND ({temperature} <= 0 OR isnan({temperature}))
     enforce:
       - sensor_bound: {table: "{table}", column: "{temperature}", floor: 0.001}
     fixtures:
@@ -87,9 +97,10 @@ rules:
     version: 1
     title: A running machine draws current and turns
     statement: >-
-      Every row whose state is one of the running values records both a
-      current and a speed, and neither is zero: a machine that is running
-      draws power and moves. Rows in any other state are not checked.
+      Every row whose state is one of the running values, compared without
+      regard to case, records both a current and a speed, and neither is zero
+      or NaN: a machine that is running draws power and moves. Rows in any
+      other state are not checked.
     roles:
       table: {kind: table, hints: [".*"]}
       state:
@@ -112,13 +123,17 @@ rules:
         kind: string_list
         default: [running]
         description: The state values that mean the machine is running.
-    applies_when: "{state} IN ({$running_values})"
+    applies_when: >-
+      lower({state}) IN (SELECT lower(running_value)
+      FROM unnest([{$running_values}]) AS running_values(running_value))
     violations: >-
       SELECT COUNT(*) FROM {table} WHERE {applies_when}
-      AND ({current} IS NULL OR {current} = 0 OR {speed} IS NULL OR {speed} = 0)
+      AND ({current} IS NULL OR {current} = 0 OR isnan({current})
+        OR {speed} IS NULL OR {speed} = 0 OR isnan({speed}))
     examples: >-
       SELECT * FROM {table} WHERE {applies_when}
-      AND ({current} IS NULL OR {current} = 0 OR {speed} IS NULL OR {speed} = 0)
+      AND ({current} IS NULL OR {current} = 0 OR isnan({current})
+        OR {speed} IS NULL OR {speed} = 0 OR isnan({speed}))
     fixtures:
       positive:
         roles: {table: telemetry, state: machine_state, current: current_a, speed: spindle_rpm}

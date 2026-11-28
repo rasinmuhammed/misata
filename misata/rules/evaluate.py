@@ -29,6 +29,7 @@ from misata.sqlutil import quote_ident
 __all__ = [
     "RuleOutcome",
     "RuleStatus",
+    "connect",
     "connect_frames",
     "evaluate_rule",
     "missing_bindings",
@@ -125,11 +126,23 @@ def _plain(value: Any) -> Any:
     return str(value)
 
 
-def connect_frames(tables: Mapping[str, pd.DataFrame]) -> Any:
-    """An in-memory DuckDB connection with one view per table, named by its key."""
+def connect() -> Any:
+    """An in-memory DuckDB connection whose session time zone is UTC.
+
+    A rule that buckets zoned timestamps into days or months must give the
+    same verdict on every machine, so the zone is fixed rather than taken
+    from the process.
+    """
     import duckdb
 
     con = duckdb.connect(":memory:")
+    con.execute("SET TimeZone = 'UTC'")
+    return con
+
+
+def connect_frames(tables: Mapping[str, pd.DataFrame]) -> Any:
+    """A UTC DuckDB connection (see ``connect``) with one view per table, named by its key."""
+    con = connect()
     for name, frame in tables.items():
         con.register(name, frame)
     return con
@@ -306,7 +319,7 @@ def _dry_run(rule: Rule) -> List[str]:
     except (RuleError, _ShapeError) as exc:
         return [f"dry run: {_message(rule, exc)}"]
     problems = []
-    with duckdb.connect(":memory:") as con:
+    with connect() as con:
         for statement in statements:
             con.execute(statement)
         for label, sql in (("violations", rendered.violations_sql),

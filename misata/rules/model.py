@@ -96,11 +96,36 @@ class RoleSpec(_Strict):
 
 
 class ParamSpec(_Strict):
-    """A value a binding may set, falling back to ``default``."""
+    """A value a binding may set, falling back to ``default``.
+
+    ``choices``, when given, lists every value the param may take (every item,
+    for a list); anything else is refused when the rule is rendered.
+    """
 
     kind: ParamKind
     default: Optional[Any] = None
+    choices: Optional[List[Any]] = None
     description: Optional[str] = None
+
+    def refusal(self, value: Any) -> Optional[str]:
+        """Why ``value`` is outside ``choices``, or ``None`` when it is allowed."""
+        if self.choices is None:
+            return None
+        items = value if self.kind == "string_list" and isinstance(value, list) else [value]
+        outside = [item for item in items if item not in self.choices]
+        if not outside:
+            return None
+        allowed = ", ".join(str(choice) for choice in self.choices)
+        return f"{', '.join(repr(item) for item in outside)} is not one of {allowed}"
+
+    @model_validator(mode="after")
+    def _default_is_a_choice(self) -> "ParamSpec":
+        if self.choices is not None and not self.choices:
+            raise ValueError("choices, when given, lists at least one value")
+        refusal = None if self.default is None else self.refusal(self.default)
+        if refusal:
+            raise ValueError(f"default {refusal} of the choices")
+        return self
 
 
 class EnforceEntry(_Strict):
