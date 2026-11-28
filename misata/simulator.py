@@ -7031,26 +7031,7 @@ class DataSimulator:
                             ConformanceWarning,
                         )
         if plan.stock_flow_specs:
-            from misata.intervals import apply_containment, posted_contained_relationships
-            from misata.stockflow import apply_stock_flow
-            if posted_contained_relationships(self.config):
-                # A posted ledger reads its sources' times, so a contained
-                # moment is settled before the ledger is posted from it.
-                with self._anchor("identity", "posted_containment"):
-                    apply_containment(buffered, self.config, self.rng, posted=True)
-            for spec in plan.stock_flow_specs:
-                if spec.sourced:
-                    self._post_stock_flow(buffered, spec)
-                elif spec.table in buffered:
-                    try:
-                        with self._anchor("identity", "stock_flow", spec.table):
-                            buffered[spec.table] = apply_stock_flow(
-                                buffered[spec.table], spec, self.rng)
-                    except Exception:  # noqa: BLE001 - a failed pass warns and leaves the table as generated
-                        warn(
-                            f"stock_flow on {spec.table} could not be applied; "
-                            "leaving the table as generated",
-                            ConformanceWarning,)
+            self._apply_stock_flows(buffered, plan.stock_flow_specs)
         if plan.scd2_tables:
             from misata.scd2 import apply_scd2
             for t_name in plan.scd2_tables:
@@ -7071,6 +7052,34 @@ class DataSimulator:
                             f"scd2 on {t_name} could not be applied; "
                             "leaving the table as generated",
                             ConformanceWarning,)
+
+    def _apply_stock_flows(self, buffered: dict[str, pd.DataFrame],
+                           specs: list[StockFlowIdentity]) -> None:
+        """Post each stock flow: sourced ledgers from their sources, others in place.
+
+        An in-place stock flow that cannot be applied warns and leaves its
+        table as generated.
+        """
+        from misata.intervals import apply_containment, posted_contained_relationships
+        from misata.stockflow import apply_stock_flow
+        if posted_contained_relationships(self.config):
+            # A posted ledger reads its sources' times, so a contained
+            # moment is settled before the ledger is posted from it.
+            with self._anchor("identity", "posted_containment"):
+                apply_containment(buffered, self.config, self.rng, posted=True)
+        for spec in specs:
+            if spec.sourced:
+                self._post_stock_flow(buffered, spec)
+            elif spec.table in buffered:
+                try:
+                    with self._anchor("identity", "stock_flow", spec.table):
+                        buffered[spec.table] = apply_stock_flow(
+                            buffered[spec.table], spec, self.rng)
+                except Exception:  # noqa: BLE001 - a failed pass warns and leaves the table as generated
+                    warn(
+                        f"stock_flow on {spec.table} could not be applied; "
+                        "leaving the table as generated",
+                        ConformanceWarning,)
 
     def _post_stock_flow(self, buffered: dict[str, pd.DataFrame],
                          spec: StockFlowIdentity) -> None:
