@@ -206,6 +206,11 @@ MALFORMED = {
     "param-name-newline": lambda d: d["rules"][0].update(params={"window\n": {"kind": "number"}}),
     "pack-name-newline": lambda d: d.update(pack="demo\n"),
     "rule-id-newline": lambda d: d["rules"][0].update(id="demo.paid_le_claimed\n"),
+    "finite-string-role": lambda d: d["rules"][0]["roles"]["paid"].update(type="string",
+                                                                          finite=True),
+    "finite-untyped-role": lambda d: d["rules"][0]["roles"]["paid"].update(type="any",
+                                                                           finite=True),
+    "finite-table-role": lambda d: d["rules"][0]["roles"]["claims"].update(finite=True),
 }
 
 
@@ -217,6 +222,22 @@ def test_model_and_json_schema_refuse_the_same_packs(name, tmp_path):
     assert list(jsonschema.Draft202012Validator(_pack_schema()).iter_errors(data))
     with pytest.raises(RuleError):
         load_pack(_write(tmp_path, yaml.safe_dump(data)))
+
+
+def test_role_fields_are_the_json_schema_role_properties():
+    from misata.rules.model import RoleSpec
+
+    fields = {field.alias or name for name, field in RoleSpec.model_fields.items()}
+    assert fields == set(_pack_schema()["$defs"]["role"]["properties"])
+
+
+def test_finite_numeric_column_role_is_accepted_by_model_and_json_schema(tmp_path):
+    jsonschema = pytest.importorskip("jsonschema")
+    data = yaml.safe_load(PACK)
+    data["rules"][0]["roles"]["paid"]["finite"] = True
+    assert list(jsonschema.Draft202012Validator(_pack_schema()).iter_errors(data)) == []
+    pack = load_pack(_write(tmp_path, yaml.safe_dump(data)))
+    assert pack.rules[0].roles["paid"].finite is True
 
 
 def test_json_schema_patterns_are_the_model_patterns():

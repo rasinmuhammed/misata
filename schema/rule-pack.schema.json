@@ -288,6 +288,31 @@
               "to": false
             }
           }
+        },
+        {
+          "if": {
+            "required": [
+              "finite"
+            ],
+            "properties": {
+              "finite": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "kind": {
+                "const": "column"
+              },
+              "type": {
+                "const": "numeric"
+              }
+            }
+          }
         }
       ]
     },
