@@ -187,7 +187,7 @@ misata.generate("SaaS revenue halved after the pivot")
     `"grew 200%"` means the value is **3×** the starting point (started at 1, added 2, ended at 3). This matches the business meaning of "200% growth." A growth percentage of 100% or less ("MRR grows 50%") could be per period or overall, so it is reported as not honoured rather than guessed; write `"grows 1.5x"` for an overall factor.
 
 !!! note "Comparisons are not multipliers"
-    A multiplier word that compares two things ("Q4 revenue is double Q3", "twice as fast") relates two periods, not the curve's start and end. It is reported as not honoured; state each period's value instead (`"$100k in Q3, $200k in Q4"`).
+    A multiplier word that compares two things ("Q4 revenue is double Q3", "twice as fast") relates two periods, not the curve's start and end. It is reported as not honoured; state each period's value instead (`"$100k in Q3, $200k in Q4"`). A multiplier word before a frequency is not growth either: "twice a week" is how often something happens, and "doubling every quarter" compounds per period; both are reported as not honoured.
 
 ---
 

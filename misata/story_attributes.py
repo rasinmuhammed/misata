@@ -563,7 +563,6 @@ def _describes_business(text: str, occurrence: _Occurrence, noun_table: Callable
             return False
         pos = word.end()
     return False
-    return False
 
 
 def _decisions(occurrences: list[_Occurrence], labels: dict[str, list[Choice]],

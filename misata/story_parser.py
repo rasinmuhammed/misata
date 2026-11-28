@@ -22,8 +22,8 @@ from misata.story_attributes import (
     SHARE_REASON, apply_bindings, bind_attributes, choice_labels, label_shares, normalise, split_columns,
 )
 from misata.story_trends import (
-    MULTIPLIER_RE, comparison, level_with_subject, multiplier_factor, subject_of, through_measures_before,
-    through_trend_word, trend_spans,
+    MULTIPLIER_RE, comparison, frequency, level_with_subject, multiplier_factor, subject_of,
+    through_measures_before, through_trend_word, trend_spans,
 )
 from misata.story_curve_claims import (
     CurveAnchor, CurveMultiplier, CurveReading, CurveShape, aligned, curve_claims, month_name, months_period,
@@ -685,7 +685,8 @@ class StoryParser:
 
         # Word forms: "doubled", "revenue doubles by December", "will triple"; not "double Q3"
         for word_match in MULTIPLIER_RE.finditer(story_lower):
-            if comparison(story_lower, word_match.span()) is None:
+            span = word_match.span()
+            if comparison(story_lower, span) is None and frequency(story_lower, span) is None:
                 return multiplier_factor(word_match.group(0)), self._through_period(story_lower, word_match.span())
 
         # Nx patterns (e.g. "10x growth", "3x increase", "5x in Q4")
@@ -2216,24 +2217,38 @@ class StoryParser:
         for found in trend_spans(text, known):
             if self._ledger.overlaps(found):
                 continue
-            compared = self._compared_multiplier(text, found)
+            compared = self._unapplied_multiplier(text, found)
             if compared is not None:
-                found = compared
+                found = compared[0]
             # "sales spike": the measure nouns before the word belong to the phrase.
             widened = through_measures_before(text, found)
             span = found if self._ledger.overlaps(widened) else widened
             phrase = story[span[0]:span[1]]
             subject = subject_of(text, span, subjects) if built else None
-            reason = _COMPARISON_REASON if compared is not None else self._trend_reason(phrase, subject, built)
+            reason = compared[1] if compared is not None else self._trend_reason(phrase, subject, built)
             self._ledger.record(Claim(text=phrase, span=span, kind="qualitative", status="not_honored",
                                       reason=reason))
 
-    def _compared_multiplier(self, text: str, span: Span) -> Span | None:
-        """``span`` widened over a multiplier word's comparison ("double Q3"), or None without one."""
+    @staticmethod
+    def _unapplied_multiplier(text: str, span: Span) -> tuple[Span, str] | None:
+        """A multiplier word in ``span`` that is not overall growth, widened over what follows it, and why.
+
+        "double Q3" compares two periods, "twice a week" is how often
+        something happens, and "doubling every quarter" compounds per period.
+        """
         for word in MULTIPLIER_RE.finditer(text, span[0], span[1]):
             compared = comparison(text, word.span())
             if compared is not None:
-                return min(span[0], compared[0]), max(span[1], compared[1])
+                return (min(span[0], compared[0]), max(span[1], compared[1])), _COMPARISON_REASON
+            per = frequency(text, word.span())
+            if per is not None:
+                (_, end), unit = per
+                reason = (f"a frequency per {unit} is not a growth multiplier; the sentence path does "
+                          f"not model activity frequency") if word.group(0) == "twice" else (
+                          f"a multiplier per {unit} compounds every period, which the sentence path "
+                          f"cannot declare; state the start and end values or declare outcome_curves "
+                          f"in a schema")
+                return (span[0], max(span[1], end)), reason
         return None
 
     def _trend_reason(self, phrase: str, subject: str | None, built: bool) -> str:

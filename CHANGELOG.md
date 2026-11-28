@@ -230,7 +230,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   by December", "triples over the year", "halves", "quadruples", "grows
   twice". A multiplier comparing two things ("Q4 revenue is double Q3",
   "twice as fast") is reported as not honoured instead of read as overall
-  growth, and one naming a thing ("double rooms") is not a trend. A growth
+  growth, and so is one before a frequency: "log in twice a week" is how
+  often something happens, and "doubling every quarter" compounds per period.
+  One naming a thing ("double rooms") is not a trend. A growth
   percentage over 100% is a multiplier after any growth verb ("rose 300%",
   "surges by 150%"), and one of 100% or less ("MRR grows 50%") is reported
   with why it is not applied. Affected: curve sentences with those words.

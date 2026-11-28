@@ -1460,3 +1460,21 @@ def test_a_growth_percentage_above_one_hundred_is_a_multiplier_with_any_growth_v
     parser, _, _ = _parse("An ecommerce store with 1000 customers where revenue rose 300%")
     [claim] = [c for c in parser.interpretation().claims if c.text == "rose 300%"]
     assert claim.status == "honored" and claim.params["ratio"] == 4.0
+
+
+@pytest.mark.parametrize("sentence, phrase, reason", [
+    ("A SaaS company with 1000 users who log in twice a week", "twice a week",
+     "a frequency per week is not a growth multiplier"),
+    ("An ecommerce store with 1000 customers who order twice a month", "twice a month",
+     "a frequency per month is not a growth multiplier"),
+    ("A SaaS company with 1000 users and revenue doubling every quarter", "doubling every quarter",
+     "a multiplier per quarter compounds every period"),
+    ("An ecommerce store with 1000 customers where revenue doubled every quarter",
+     "doubled every quarter", "a multiplier per quarter compounds every period"),
+])
+def test_a_multiplier_word_before_a_frequency_is_not_growth(sentence, phrase, reason):
+    parser, _, _ = _parse(sentence)
+    claims = parser.interpretation().claims
+    [claim] = [c for c in claims if phrase in c.text]
+    assert claim.status == "not_honored" and claim.reason.startswith(reason)
+    assert not [c for c in claims if c.kind == "target"]

@@ -64,6 +64,28 @@ _COMPARED = re.compile(
     rf"|(?:the\s+)?(?:(?:{_PERIOD}|last|previous|prior)\b(?:\s+[a-z]+)?|\$?\d\S*))")
 
 
+#: A per-period frequency after a multiplier word: "twice a week", "doubling every quarter".
+_FREQUENCY = re.compile(
+    r"\s+(?:(?:a|an|per|every|each)\s+(?P<unit>day|week|month|quarter|year)\b"
+    r"|(?P<adverb>daily|weekly|monthly|quarterly|yearly|annually)\b)")
+_ADVERB_UNITS = {"daily": "day", "weekly": "week", "monthly": "month", "quarterly": "quarter",
+                 "yearly": "year", "annually": "year"}
+
+
+def frequency(text: str, span: Span) -> tuple[Span, str] | None:
+    """``span`` widened over the per-period frequency after a multiplier word, and its unit.
+
+    "twice a week" counts how often something happens, and "doubling every
+    quarter" compounds per period; neither relates the curve's first and
+    last months, so neither is an overall growth multiplier.
+    """
+    match = _FREQUENCY.match(text, span[1])
+    if match is None:
+        return None
+    unit = match.group("unit") or _ADVERB_UNITS[match.group("adverb")]
+    return (span[0], match.end()), unit
+
+
 def multiplier_factor(word: str) -> float:
     """The factor a multiplier word stands for: 2 for "doubles", 0.5 for "halved"."""
     return next(f for stem, f in _MULTIPLIER_FACTORS if word.lower().startswith(stem))
