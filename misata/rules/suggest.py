@@ -33,6 +33,7 @@ _ACCEPTS: dict[str, frozenset[str]] = {
     "temporal": frozenset({"temporal"}),
     "string": frozenset({"string"}),
     "boolean": frozenset({"boolean"}),
+    "time": frozenset({"numeric", "integer", "temporal"}),
 }
 
 #: Misata schema column types as ``ColumnType``.

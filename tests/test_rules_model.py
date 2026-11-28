@@ -8,7 +8,6 @@ import yaml
 
 import misata
 from misata.rules import RuleError, builtin_packs, get_rule, load_pack
-from rules_support import SUPPORT_PACK, support_packs  # noqa: F401
 
 PACK = """
 pack: demo
@@ -157,7 +156,7 @@ def test_two_files_declaring_one_pack_are_refused(demo_packs):
         builtin_packs()
 
 
-def test_support_pack_loads_through_the_fixture(support_packs):  # noqa: F811
+def test_the_insurance_pack_ships_with_joined_rules():
     rule = get_rule("insurance.filed_within_policy", version=1)
     assert rule.roles["policy"].from_ == "claims"
     assert rule.roles["policy"].to == "policies"
@@ -172,12 +171,11 @@ def test_pack_schema_copies_match():
         (root / "misata" / "_schemas" / "rule-pack.schema.json").read_text()
 
 
-@pytest.mark.parametrize("text", [PACK, SUPPORT_PACK], ids=["demo", "support"])
-def test_packs_validate_against_the_json_schema(text):
+def test_packs_validate_against_the_json_schema():
     jsonschema = pytest.importorskip("jsonschema")
     schema = _pack_schema()
     jsonschema.Draft202012Validator.check_schema(schema)
-    assert list(jsonschema.Draft202012Validator(schema).iter_errors(yaml.safe_load(text))) == []
+    assert list(jsonschema.Draft202012Validator(schema).iter_errors(yaml.safe_load(PACK))) == []
 
 
 @pytest.mark.parametrize("mutate", [
@@ -238,6 +236,52 @@ def test_finite_numeric_column_role_is_accepted_by_model_and_json_schema(tmp_pat
     assert list(jsonschema.Draft202012Validator(_pack_schema()).iter_errors(data)) == []
     pack = load_pack(_write(tmp_path, yaml.safe_dump(data)))
     assert pack.rules[0].roles["paid"].finite is True
+
+
+TIME_PACK = """
+pack: demo
+description: Rules for tests.
+rules:
+  - id: demo.after_start
+    version: 1
+    title: Nothing happens before the start
+    statement: Every row's time is at or after the start plus the lead.
+    roles:
+      rows: {kind: table}
+      t: {kind: column, table: rows, type: time, finite: true}
+      start: {kind: column, table: rows, type: time}
+    params:
+      lead: {kind: window}
+    violations: SELECT COUNT(*) FROM {rows} WHERE {t} < {start} + {$lead}
+    fixtures:
+      positive: {roles: {rows: r, t: t, start: s}, params: {lead: 1}, tables: {r: [{t: 3, s: 1}]}, violations: 0}
+      negative: {roles: {rows: r, t: t, start: s}, params: {lead: 24h}, tables: {r: [{t: "2024-01-01T12:00:00", s: "2024-01-01T00:00:00"}]}, violations: 1}
+"""
+
+
+def test_a_time_role_reads_numbers_or_instants_by_its_window(tmp_path):
+    from misata.rules.evaluate import validate_pack
+
+    jsonschema = pytest.importorskip("jsonschema")
+    assert list(jsonschema.Draft202012Validator(_pack_schema()).iter_errors(
+        yaml.safe_load(TIME_PACK))) == []
+    pack = load_pack(_write(tmp_path, TIME_PACK))
+    rule = pack.rules[0]
+    assert rule.column_type("t", {"lead": 2}) == "numeric"
+    assert rule.column_type("t", {"lead": "24h"}) == "temporal"
+    assert rule.column_type("rows", {}) == "any"
+    assert validate_pack(pack) == []
+
+
+def test_a_time_role_needs_exactly_one_window(tmp_path):
+    two = TIME_PACK.replace("      lead: {kind: window}\n",
+                            "      lead: {kind: window}\n      lag: {kind: window}\n")
+    none = (TIME_PACK.replace("    params:\n      lead: {kind: window}\n", "")
+            .replace(" + {$lead}", "").replace("params: {lead: 1}, ", "")
+            .replace("params: {lead: 24h}, ", ""))
+    for text in (two, none):
+        with pytest.raises(RuleError, match="time role.*exactly one window param"):
+            load_pack(_write(tmp_path, text))
 
 
 def test_json_schema_patterns_are_the_model_patterns():

@@ -1,7 +1,6 @@
 """Rule bindings in a Misata schema: parsed, linted, refused when they cannot hold, audited.
 
-Bindings name the support pack's insurance rules, installed by the
-``support_packs`` fixture beside the shipped packs.
+Bindings name the shipped insurance rules.
 """
 
 import copy
@@ -9,15 +8,13 @@ import copy
 import pandas as pd
 import pytest
 import yaml
-from rules_support import support_packs  # noqa: F401
+from rules_support import packs_dir  # noqa: F401
 
 import misata
 from misata.coherence import coherence_audit
 from misata.feasibility import InfeasibleSchema, find_conflicts
 from misata.schema import JoinBinding, RuleBinding
 from misata.yaml_schema import load_yaml_schema, save_yaml_schema
-
-pytestmark = pytest.mark.usefixtures("support_packs")
 
 ROLES = {"claims": "claims", "paid": "amount_paid", "claimed": "amount_claimed"}
 SPEC = {"name": "r", "seed": 3, "tables": {"claims": {"rows": 50, "columns": {
@@ -212,8 +209,8 @@ def test_a_param_the_rule_refuses_is_refused():
         "rule_param_invalid"]
 
 
-def test_a_derived_role_requires_a_formula(support_packs):  # noqa: F811
-    (support_packs / "derived.yaml").write_text(DERIVED_PACK)
+def test_a_derived_role_requires_a_formula(packs_dir):  # noqa: F811
+    (packs_dir / "derived.yaml").write_text(DERIVED_PACK)
     from misata.rules import loader
     loader.builtin_packs.cache_clear()
     spec = {"name": "d", "seed": 1, "tables": {"rows": {"rows": 5, "columns": {

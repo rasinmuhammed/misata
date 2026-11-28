@@ -1,0 +1,144 @@
+pack: event_labels
+description: >-
+  Labels that say whether an event of the same entity happens within a
+  window ahead of each row: churn within 30 days, fraud within a week,
+  failure within 24 cycles.
+rules:
+  - id: event_labels.window_label_agrees
+    version: 1
+    title: A window label is 1 exactly when an event falls within the window
+    statement: >-
+      Every row's label is 1 when an event of the same entity, that is a row
+      of the events table whose kind is one of the event values, has a time
+      in the closed interval from the row's time to the row's time plus the
+      window, and 0 otherwise, so a row at the instant of an event is
+      labelled 1. Times are compared as numbers when the window is a number
+      and as instants in UTC when it is a duration such as 24h or 7d. Event
+      values are compared as the kind column's type, so "1" matches an
+      integer flag and "true" a boolean one. A row with no time or no
+      entity, and an event with no time, entity or kind, never match, so
+      such a row is labelled 0. A missing label, a label other than 0 or 1,
+      and a time that is NaN, infinite or not a time each count as a
+      violation.
+    subject: rows
+    roles:
+      rows:
+        kind: table
+        hints: ["(.+_)?(readings?|telemetry|measurements?|observations?|cycles?|sessions?|transactions?|snapshots?)"]
+      rows_time:
+        kind: column
+        table: rows
+        type: time
+        finite: true
+        hints: ["(.+_)?(time|timestamp|ts|at|on|date|datetime|cycle|step)"]
+      rows_entity:
+        kind: column
+        table: rows
+        hints: ["(.+_)?(id|key)", "unit|machine|device|asset|engine"]
+      label:
+        kind: column
+        table: rows
+        type: numeric
+        hints: ["(.+_)?(within|next|in)_[0-9]+[a-z]*", "(.+_)?label"]
+      events:
+        kind: table
+        hints: ["(.+_)?(events?|failures?|incidents?|alerts?|alarms?|purchases?|orders?|cancellations?|chargebacks?)"]
+      events_time:
+        kind: column
+        table: events
+        type: time
+        finite: true
+        hints: ["(.+_)?(time|timestamp|ts|at|on|date|datetime|cycle|step)"]
+      events_entity:
+        kind: column
+        table: events
+        hints: ["(.+_)?(id|key)", "unit|machine|device|asset|engine"]
+      events_kind:
+        kind: column
+        table: events
+        hints: ["(.+_)?(type|kind|status|state|event|outcome|failure|failed|fraud|churned?)", "is_.+"]
+    params:
+      event_values:
+        kind: string_list
+        description: The values of the kind column that make a row an event.
+      window:
+        kind: window
+        description: >-
+          How far ahead of each row's time to look: a number in the time
+          column's units, or a duration such as 30m, 24h or 7d.
+    violations: >-
+      SELECT COUNT(*) FROM {rows}
+      WHERE {rows.label} IS DISTINCT FROM CASE WHEN EXISTS (
+        SELECT 1 FROM {events}
+        WHERE {events.events_entity} = {rows.rows_entity}
+        AND {events.events_time} BETWEEN {rows.rows_time} AND {rows.rows_time} + {$window}
+        AND {events.events_kind} IN ({$event_values})) THEN 1 ELSE 0 END
+    examples: >-
+      SELECT * FROM {rows}
+      WHERE {rows.label} IS DISTINCT FROM CASE WHEN EXISTS (
+        SELECT 1 FROM {events}
+        WHERE {events.events_entity} = {rows.rows_entity}
+        AND {events.events_time} BETWEEN {rows.rows_time} AND {rows.rows_time} + {$window}
+        AND {events.events_kind} IN ({$event_values})) THEN 1 ELSE 0 END
+    enforce:
+      - window_label:
+          table: "{rows}"
+          time_column: "{rows_time}"
+          entity_key: "{rows_entity}"
+          label_column: "{label}"
+          window: "{$window}"
+          event:
+            table: "{events}"
+            time_column: "{events_time}"
+            entity_key: "{events_entity}"
+            where: {"{events_kind}": "{$event_values}"}
+    fixtures:
+      positive:
+        # Sessions labelled by whether the user pays within 24 hours.
+        roles:
+          rows: sessions
+          rows_time: started_at
+          rows_entity: user_id
+          label: pays_within_24h
+          events: purchases
+          events_time: purchased_at
+          events_entity: user_id
+          events_kind: status
+        params: {event_values: [paid], window: 24h}
+        tables:
+          purchases:
+            - {user_id: 1, purchased_at: "2024-03-02T00:00:00", status: paid}
+            - {user_id: 1, purchased_at: "2024-03-01T06:00:00", status: refunded}
+            - {user_id: 2, purchased_at: "2024-03-01T12:00:00", status: paid}
+          sessions:
+            - {user_id: 1, started_at: "2024-03-01T00:00:00", pays_within_24h: 1}
+            - {user_id: 1, started_at: "2024-03-02T00:00:00", pays_within_24h: 1}
+            - {user_id: 1, started_at: "2024-02-29T23:59:00", pays_within_24h: 0}
+            - {user_id: 1, started_at: "2024-03-01T05:00:00", pays_within_24h: 1}
+            - {user_id: 2, started_at: "2024-03-01T00:00:00", pays_within_24h: 1}
+            - {user_id: 3, started_at: "2024-03-01T00:00:00", pays_within_24h: 0}
+            - {user_id: 1, started_at: null, pays_within_24h: 0}
+        violations: 0
+      negative:
+        # One table of cycles, unit 1 failing at cycle 4, window 2: cycle 1 is
+        # labelled though its failure is outside [1, 3]; cycle 2 is not
+        # labelled though the failure is at the window's edge; the failing
+        # row itself, cycle 4, is not labelled.
+        roles:
+          rows: r
+          rows_time: cycle
+          rows_entity: unit
+          label: soon
+          events: r
+          events_time: cycle
+          events_entity: unit
+          events_kind: failed
+        params: {event_values: ["1"], window: 2}
+        tables:
+          r:
+            - {unit: 1, cycle: 1, failed: 0, soon: 1}
+            - {unit: 1, cycle: 2, failed: 0, soon: 0}
+            - {unit: 1, cycle: 3, failed: 0, soon: 1}
+            - {unit: 1, cycle: 4, failed: 1, soon: 0}
+            - {unit: 2, cycle: 1, failed: 0, soon: 0}
+        violations: 3

@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 import pytest
 import yaml
-from rules_support import support_packs  # noqa: F401
 
 from misata.rules import Rule, RuleError, get_rule, load_pack
 from misata.rules.render import RenderedRule, placeholder_problems, render
@@ -357,9 +356,10 @@ def test_packs_refuse_unknown_placeholders(tmp_path):
         load_pack(path)
 
 
-@pytest.mark.parametrize("rule_id", ["insurance.paid_le_claimed", "insurance.filed_within_policy"])
+@pytest.mark.parametrize("rule_id", ["insurance.paid_le_claimed", "insurance.resolved_after_filed",
+                                     "insurance.filed_within_policy"])
 @pytest.mark.parametrize("which", ["positive", "negative"])
-def test_support_rules_count_their_fixture_violations(support_packs, rule_id, which):  # noqa: F811
+def test_insurance_rules_count_their_fixture_violations(rule_id, which):
     rule = get_rule(rule_id)
     fixture = rule.fixtures[which]
     out = render(rule, RuleBinding(rule=rule_id, roles=fixture.roles, params=fixture.params))

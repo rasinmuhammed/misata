@@ -6,10 +6,9 @@ import pandas as pd
 import pytest
 import yaml
 from click.testing import CliRunner
-from rules_support import SUPPORT_PACK
 
 from misata.cli import main
-from misata.rules import RuleError, RulePack
+from misata.rules import RuleError, RulePack, builtin_packs, get_rule
 from misata.rules.evaluate import (
     connect_frames,
     evaluate_rule,
@@ -97,12 +96,11 @@ def test_outcome_names_the_rule_and_serialises():
 
 
 def test_temporal_fixture_values_are_cast_and_joins_resolve():
-    pack = _pack(SUPPORT_PACK)
-    within = next(r for r in pack.rules if r.id == "insurance.filed_within_policy")
+    within = get_rule("insurance.filed_within_policy")
     assert run_fixture(within, "positive").status == "passed"
     neg = run_fixture(within, "negative")
     assert (neg.violations, neg.exercised) == (2, 3)
-    assert {str(row["f"])[:10] for row in neg.examples} == {"2023-12-31", "2025-01-01"}
+    assert {str(row["filed_on"])[:10] for row in neg.examples} == {"2023-12-31", "2025-01-01"}
 
 
 def test_a_rule_without_the_fixture_is_refused():
@@ -113,7 +111,7 @@ def test_a_rule_without_the_fixture_is_refused():
 
 def test_validate_pack_accepts_a_sound_pack():
     assert validate_pack(_pack()) == []
-    assert validate_pack(_pack(SUPPORT_PACK)) == []
+    assert validate_pack(builtin_packs()["insurance"]) == []
 
 
 def test_validate_pack_reports_a_wrong_fixture_count():

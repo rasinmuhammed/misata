@@ -1,8 +1,7 @@
 """The rules a schema binds: declared and template bindings with their joins
 completed from relationships, plus the bindings its declarations imply.
 
-Join and template bindings name the support pack's insurance rules, installed
-by the ``support_packs`` fixture beside the shipped packs.
+Join and template bindings name the shipped insurance rules.
 """
 
 import copy
@@ -10,7 +9,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-from rules_support import support_packs  # noqa: F401
 
 import misata
 from misata.attestation import attest
@@ -20,8 +18,6 @@ from misata.rules.binding import bindings_document, bound_rules, complete_joins,
 from misata.rules.loader import get_rule
 from misata.rules.model import RuleError
 from misata.schema import JoinBinding, RuleBinding
-
-pytestmark = pytest.mark.usefixtures("support_packs")
 
 FILED = {"claims": "claims", "filed": "filed_at", "policies": "policies",
          "start": "start_date", "end": "end_date"}

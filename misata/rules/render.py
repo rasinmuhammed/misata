@@ -13,14 +13,15 @@ qualified and join placeholders refer to tables through those aliases. Two
 roles bound to one table, such as an employee and their manager, therefore
 render as an unambiguous self-join.
 
-A column role with a declared type reads its column through ``TRY_CAST`` to
-that type, inside the table placeholder (``(SELECT * REPLACE (TRY_CAST("c"
-AS DOUBLE) AS "c") FROM "t") AS "role"``). A rule
-therefore compares typed values whatever the file format, such as a CSV
-column with no values, which a reader types as text. Column names are kept,
-so queries that select columns or ``*`` are unchanged. A stored value that
-is not blank yet does not convert would read as null and escape the rule,
-so the violation and exercised counts each add the number of such values.
+A column role with a declared type (for a ``time`` role, the type its window
+makes it) reads its column through ``TRY_CAST`` to that type, inside the
+table placeholder (``(SELECT * REPLACE (TRY_CAST("c" AS DOUBLE) AS "c")
+FROM "t") AS "role"``). A rule therefore compares typed values whatever
+the file format, such as a CSV column with no values, which a reader types
+as text. Column names are kept, so queries that select columns or ``*`` are
+unchanged. A stored value that is not blank yet does not convert would read
+as null and escape the rule, so the violation and exercised counts each add
+the number of such values.
 """
 
 from __future__ import annotations
@@ -225,14 +226,17 @@ def _join_sql(rule: Rule, role: str, join: JoinBinding) -> str:
 def _typed_columns(rule: Rule, binding: RuleBinding, table_role: str) -> dict[str, str]:
     """Each column a typed column role of ``table_role`` binds, with the type it is read as.
 
-    When two roles bind one column, the first role's type is kept.
+    A ``time`` role is read as the type its window makes it. When two roles
+    bind one column, the first role's type is kept.
     """
     typed: dict[str, str] = {}
     for role, spec in rule.roles.items():
         column = binding.roles.get(role)
-        if (spec.kind == "column" and spec.table == table_role and isinstance(column, str)
-                and spec.type in CAST_TYPES):
-            typed.setdefault(column, CAST_TYPES[spec.type])
+        if spec.kind != "column" or spec.table != table_role or not isinstance(column, str):
+            continue
+        column_type = rule.column_type(role, binding.params)
+        if column_type in CAST_TYPES:
+            typed.setdefault(column, CAST_TYPES[column_type])
     return typed
 
 

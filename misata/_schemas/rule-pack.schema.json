@@ -191,6 +191,7 @@
             "temporal",
             "string",
             "boolean",
+            "time",
             "any"
           ]
         },
@@ -210,7 +211,7 @@
         },
         "finite": {
           "type": "boolean",
-          "description": "Numeric column roles: a NaN or infinite value counts as a violation of the rule."
+          "description": "Numeric and time column roles: a NaN or infinite value counts as a violation of the rule."
         },
         "hints": {
           "type": "array",
@@ -309,7 +310,10 @@
                 "const": "column"
               },
               "type": {
-                "const": "numeric"
+                "enum": [
+                  "numeric",
+                  "time"
+                ]
               }
             }
           }

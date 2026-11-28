@@ -28,6 +28,9 @@ NEGATIVE_COUNTS = {
     "accounting.journal_balanced@1": 1, "accounting.trial_balance_zero@1": 1,
     "accounting.opening_equals_prior_closing@1": 2, "accounting.statement_totals_match@1": 2,
     "accounting.first_statement_opening@1": 1,
+    "event_labels.window_label_agrees@1": 3,
+    "insurance.paid_le_claimed@1": 2, "insurance.resolved_after_filed@1": 1,
+    "insurance.filed_within_policy@1": 2,
 }
 ALL_RULES = [r for p in builtin_packs().values() for r in p.rules]
 
@@ -61,6 +64,11 @@ def test_every_rule_is_described_for_people_and_suggestions(rule):
     for name, spec in rule.roles.items():
         if spec.kind != "join":
             assert spec.hints, f"role {name} has no hints"
+
+
+def test_every_column_role_has_a_hint():
+    assert all(spec.hints for r in ALL_RULES for spec in r.roles.values()
+               if spec.kind == "column")
 
 
 def test_rules_without_enforcement_are_the_documented_ones():
@@ -293,3 +301,192 @@ def test_running_states_held_as_integer_codes_compare_as_text():
 def test_the_count_hint_matches_whole_words(name, matches):
     hints = get_rule("physical.non_negative").roles["quantity"].hints
     assert any(re.search(hint, name) for hint in hints) is matches
+
+
+# --------------------------------------------------------------------------- #
+# Window labels: the rule says exactly what the window_labels declaration does
+# --------------------------------------------------------------------------- #
+
+WINDOW_ROLES = {"rows": "r", "rows_time": "t", "rows_entity": "unit", "label": "soon",
+                "events": "e", "events_time": "t", "events_entity": "unit",
+                "events_kind": "failed"}
+
+
+def _window_spec(window, where):
+    from misata.schema import WindowEvent, WindowLabel
+
+    return WindowLabel(table="r", time_column="t", entity_key="unit", label_column="soon",
+                       window=window, event=WindowEvent(table="e", time_column="t",
+                                                        entity_key="unit", where=where))
+
+
+def _window_rule(rows, events, window, values=("1",)):
+    return _evaluate("event_labels.window_label_agrees", WINDOW_ROLES, {"r": rows, "e": events},
+                     params={"event_values": list(values), "window": window})
+
+
+def _random_cycles(rng, n=400):
+    rows = pd.DataFrame({"unit": rng.integers(0, 12, n).astype("float64"),
+                         "t": rng.integers(0, 200, n).astype("float64")})
+    rows.loc[rng.random(n) < 0.05, "t"] = np.nan
+    rows.loc[rng.random(n) < 0.05, "unit"] = np.nan
+    events = pd.DataFrame({"unit": rng.integers(0, 12, 60).astype("float64"),
+                           "t": rng.integers(0, 220, 60).astype("float64"),
+                           "failed": rng.integers(0, 2, 60)})
+    events.loc[rng.random(60) < 0.1, "t"] = np.nan
+    return rows, events
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_the_rule_agrees_with_the_declaration_on_numeric_times(seed):
+    from misata.windowlabels import apply_window_labels
+
+    rng = np.random.default_rng(seed)
+    rows, events = _random_cycles(rng)
+    labelled = apply_window_labels(rows, events, _window_spec(10, {"failed": 1}))
+    assert 0 < labelled["soon"].sum() < len(labelled)
+    out = _window_rule(labelled, events, 10)
+    assert (out.status, out.exercised) == ("passed", len(rows))
+    flipped = rng.choice(len(rows), size=7, replace=False)
+    labelled.loc[flipped, "soon"] = 1 - labelled.loc[flipped, "soon"]
+    assert _window_rule(labelled, events, 10).violations == 7
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_the_rule_agrees_with_the_declaration_on_durations(seed):
+    from misata.windowlabels import apply_window_labels
+
+    rng = np.random.default_rng(seed)
+    start = pd.Timestamp("2025-01-01")
+    rows = pd.DataFrame({"unit": rng.integers(0, 6, 300),
+                         "t": start + pd.to_timedelta(rng.integers(0, 30 * 24, 300), unit="h")})
+    events = pd.DataFrame({"unit": rng.integers(0, 6, 40),
+                           "t": start + pd.to_timedelta(rng.integers(0, 31 * 24, 40), unit="h"),
+                           "failed": rng.choice(["paid", "refunded"], 40)})
+    events = pd.concat([events, rows.iloc[:5].assign(t=rows["t"].iloc[:5] + pd.Timedelta("24h"),
+                                                    failed="paid")], ignore_index=True)
+    labelled = apply_window_labels(rows, events, _window_spec("24h", {"failed": "paid"}))
+    out = _window_rule(labelled, events, "24h", ["paid"])
+    assert (out.status, out.exercised) == ("passed", len(rows))
+    assert labelled["soon"].iloc[:5].tolist() == [1] * 5
+    labelled.loc[:4, "soon"] = 0
+    assert _window_rule(labelled, events, "24h", ["paid"]).violations == 5
+
+
+def test_a_row_without_a_time_or_entity_is_labelled_zero():
+    rows = pd.DataFrame({"unit": [1.0, np.nan, 1.0, 1.0], "t": [np.nan, 5.0, 5.0, 5.0],
+                         "soon": [1, 1, 0, 1]})
+    events = pd.DataFrame({"unit": [1.0, np.nan, 1.0], "t": [5.0, 5.0, np.nan],
+                           "failed": [0, 1, 1]})
+    out = _window_rule(rows, events, 3)
+    assert (out.violations, out.exercised) == (3, 4)
+
+
+@pytest.mark.parametrize("column,values", [
+    ([0, 1], ["1"]), ([False, True], ["true"]), ([0.0, 1.0], ["1"]), (["no", "yes"], ["yes"]),
+], ids=["integer", "boolean", "float", "text"])
+def test_event_values_compare_as_the_kind_column_type(column, values):
+    rows = pd.DataFrame({"unit": [1, 1], "t": [1, 4], "soon": [0, 1]})
+    events = pd.DataFrame({"unit": [1, 1], "t": [3, 5], "failed": column})
+    assert _window_rule(rows, events, 2, values).status == "passed"
+
+
+def test_a_nan_time_is_not_a_time():
+    con = _duckdb("CREATE TABLE r AS SELECT * FROM (VALUES (1, 1.0, 0), (1, 2.0, 0), "
+                  "(1, 'nan'::DOUBLE, 0)) v(unit, t, soon)")
+    con.execute("CREATE TABLE e AS SELECT 1 AS unit, 5.0 AS t, 1 AS failed")
+    out = _evaluate("event_labels.window_label_agrees", WINDOW_ROLES,
+                    params={"event_values": ["1"], "window": 2}, con=con)
+    assert out.violations == 1 and "not finite DOUBLE" in out.reason
+
+
+def test_a_label_that_is_not_zero_or_one_is_a_violation():
+    rows = pd.DataFrame({"unit": [1, 1, 1], "t": [1, 2, 3], "soon": [0.5, None, 0]})
+    events = pd.DataFrame({"unit": [1], "t": [9], "failed": [1]})
+    assert _window_rule(rows, events, 2).violations == 2
+
+
+def test_the_window_label_attests_by_name_on_a_real_schema(tmp_path):
+    import misata
+    from misata.attestation import attest
+    from misata.explain import explain
+
+    config = misata.from_dict_schema({
+        "name": "fleet", "seed": 3,
+        "tables": {"readings": {"rows": 400, "columns": {
+            "reading_id": {"type": "int", "unique": True, "min": 1, "max": 400},
+            "unit_id": {"type": "int", "min": 1, "max": 8},
+            "cycle": {"type": "int", "min": 1, "max": 60},
+            "machine_failure": {"type": "categorical", "choices": [0, 1],
+                                "probabilities": [0.9, 0.1]}}}},
+        "window_labels": [{"table": "readings", "time_column": "cycle",
+                           "entity_key": "unit_id", "label_column": "failure_within_5",
+                           "window": 5, "event": {"table": "readings", "time_column": "cycle",
+                                                  "entity_key": "unit_id",
+                                                  "where": {"machine_failure": 1}}}]})
+    tables = misata.generate_from_schema(config)
+    out = tmp_path / "out"
+    out.mkdir()
+    tables["readings"].to_csv(out / "readings.csv", index=False)
+    result = attest(out, config)
+    assert result.passed, result.summary()
+    (entry,) = [r for r in result.rules if r["rule"] == "event_labels.window_label_agrees"]
+    assert entry["status"] == "passed"
+    assert "event_labels.window_label_agrees" in explain(config).summary()
+
+
+# --------------------------------------------------------------------------- #
+# Insurance
+# --------------------------------------------------------------------------- #
+
+CLAIM_ROLES = {"claims": "c", "paid": "paid", "claimed": "claimed"}
+
+
+def test_a_dataset_with_nothing_paid_does_not_exercise_paid_le_claimed():
+    claims = pd.DataFrame({"paid": [None, None], "claimed": [100.0, 50.0]})
+    out = _evaluate("insurance.paid_le_claimed", CLAIM_ROLES, {"c": claims})
+    assert (out.status, out.exercised) == ("not_exercised", 0)
+
+
+def test_a_nan_amount_is_a_violation():
+    con = _duckdb("CREATE TABLE c AS SELECT * FROM (VALUES (10.0, 'nan'::DOUBLE), "
+                  "('nan'::DOUBLE, 10.0), (5.0, 10.0)) v(paid, claimed)")
+    out = _evaluate("insurance.paid_le_claimed", CLAIM_ROLES, con=con)
+    assert out.violations == 2
+
+
+FILED_ROLES = {"claims": "c", "filed": "filed_on", "policies": "p", "start": "start_date",
+               "end": "end_date", "policy": {"keys": [["policy_id", "policy_id"]]}}
+
+
+def test_an_open_ended_policy_covers_every_later_claim():
+    policies = pd.DataFrame({"policy_id": [1, 2],
+                             "start_date": pd.to_datetime(["2024-01-01", "2024-01-01"]),
+                             "end_date": pd.to_datetime([None, "2024-06-30"])})
+    claims = pd.DataFrame({"policy_id": [1, 2, 2, 3],
+                           "filed_on": pd.to_datetime(["2031-05-01", "2024-07-01", None,
+                                                       "1999-01-01"])})
+    out = _evaluate("insurance.filed_within_policy", FILED_ROLES, {"c": claims, "p": policies})
+    assert (out.violations, out.exercised) == (1, 2)
+
+
+def test_a_claim_is_resolved_on_or_after_filing():
+    claims = pd.DataFrame({"filed_at": pd.to_datetime(["2024-03-01", "2024-03-01", "2024-03-02"]),
+                           "closed_at": pd.to_datetime(["2024-03-01", None, "2024-03-01"])})
+    out = _evaluate("insurance.resolved_after_filed",
+                    {"claims": "c", "filed": "filed_at", "resolved": "closed_at"}, {"c": claims})
+    assert (out.violations, out.exercised) == (1, 2)
+
+
+def test_insurance_rules_are_suggested_from_column_names():
+    from misata.rules.suggest import suggest_bindings
+
+    tables = {"claims": [("claim_id", "integer"), ("policy_id", "integer"),
+                         ("amount_claimed", "numeric"), ("amount_paid", "numeric"),
+                         ("filed_at", "temporal"), ("settled_at", "temporal")],
+              "policies": [("policy_id", "integer"), ("start_date", "temporal"),
+                           ("end_date", "temporal")]}
+    found = {b.rule for b in suggest_bindings(
+        tables, [("policies", "policy_id", "claims", "policy_id")])}
+    assert {"insurance.paid_le_claimed", "insurance.resolved_after_filed",
+            "insurance.filed_within_policy"} <= found

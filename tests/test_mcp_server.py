@@ -801,25 +801,14 @@ _PAID_LE_CLAIMED = {"rule": "insurance.paid_le_claimed",
 
 @pytest.fixture
 def allow_roots(tmp_path, monkeypatch):
-    """Confine the server to ``tmp_path`` and install the insurance support pack."""
-    from rules_support import SUPPORT_PACK
-
+    """Confine the server to a ``data`` folder under ``tmp_path``."""
     from misata.mcp.workspace import ROOTS_ENV_VAR
-    from misata.rules import loader
 
-    packs = tmp_path / "packs"
-    packs.mkdir()
-    for path in loader.PACKS_DIR.glob("*.yaml"):
-        (packs / path.name).write_text(path.read_text())
-    (packs / "insurance.yaml").write_text(SUPPORT_PACK)
-    monkeypatch.setattr(loader, "PACKS_DIR", packs)
-    loader.builtin_packs.cache_clear()
     data = tmp_path / "data"
     data.mkdir()
     monkeypatch.setenv(ROOTS_ENV_VAR, str(data))
     monkeypatch.chdir(data)
-    yield data
-    loader.builtin_packs.cache_clear()
+    return data
 
 
 def _claims_csv(directory, paid=("10", "300"), claimed=("20", "200")):

@@ -13,7 +13,6 @@ import pandas as pd
 import pytest
 import yaml
 from pydantic import ValidationError
-from rules_support import support_packs  # noqa: F401
 
 import misata
 from misata.attestation import attest, derive_invariants
@@ -31,10 +30,6 @@ from misata.windowlabels import (
     same_window_label,
     window_delta,
 )
-
-# Every window label with one ``where`` column implies event_labels.window_label_agrees,
-# which the support pack provides.
-pytestmark = pytest.mark.usefixtures("support_packs")
 
 WEAR = Degradation(table="readings", units=40, responses=[
     SensorResponse(column="wear", baseline=0.0, at_failure=1.0, noise=0.2, decimals=3,

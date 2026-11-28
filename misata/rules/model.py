@@ -12,6 +12,7 @@ evaluation live elsewhere.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from typing import Any, Dict, List, Literal, Optional, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -19,8 +20,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from misata.exceptions import MisataError
 
 RoleKind = Literal["table", "column", "join"]
-ColumnType = Literal["numeric", "integer", "temporal", "string", "boolean", "any"]
+ColumnType = Literal["numeric", "integer", "temporal", "string", "boolean", "time", "any"]
 ParamKind = Literal["string", "string_list", "number", "window"]
+#: Column types whose values may be NaN or infinite.
+FINITE_TYPES = ("numeric", "time")
 EnforceKind = Literal["constraint", "relationship", "lifecycle", "stock_flow", "sensor_bound",
                       "window_label"]
 
@@ -59,9 +62,14 @@ class RoleSpec(_Strict):
     table bound to its ``table`` role; a ``join`` role binds the column pairs
     that link the table bound to ``from`` to the table bound to ``to``.
     ``hints`` are regular expressions over names that ``suggest`` uses to
-    propose bindings. A ``finite`` numeric column reads NaN and infinite
-    values as missing and counts each stored one as a violation of the rule,
-    for rules whose arithmetic cannot take them.
+    propose bindings. A ``finite`` numeric or time column reads NaN and
+    infinite values as missing and counts each stored one as a violation of
+    the rule, for rules whose arithmetic cannot take them.
+
+    A ``time`` column holds either numbers (a cycle, a step) or instants. It
+    is read as ``numeric`` when the rule's one ``window`` param is a number
+    and as ``temporal`` when it is a duration such as ``24h``, so a window
+    added to the time is always in the time's own units.
     """
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
@@ -91,8 +99,8 @@ class RoleSpec(_Strict):
             raise ValueError("a column role names the table role it lives in with 'table'")
         if self.kind == "join" and not (self.from_ and self.to):
             raise ValueError("a join role names its table roles with 'from' and 'to'")
-        if self.finite and not (self.kind == "column" and self.type == "numeric"):
-            raise ValueError("'finite' applies to numeric column roles")
+        if self.finite and not (self.kind == "column" and self.type in FINITE_TYPES):
+            raise ValueError("'finite' applies to numeric and time column roles")
         if self.kind != "column" and self.table:
             raise ValueError(f"'table' applies to column roles, not {self.kind} roles")
         if self.kind != "join" and (self.from_ or self.to):
@@ -211,6 +219,26 @@ class Rule(_Strict):
         return f"{self.id}@{self.version}"
 
     @property
+    def window_param(self) -> str | None:
+        """The rule's one ``window`` param, which ``time`` roles are read by, or ``None``."""
+        windows = [name for name, spec in self.params.items() if spec.kind == "window"]
+        return windows[0] if len(windows) == 1 else None
+
+    def column_type(self, role: str, params: Mapping[str, Any]) -> ColumnType:
+        """The type ``role``'s column is read as when the rule is bound with ``params``.
+
+        A ``time`` role is ``temporal`` when the window (from ``params``, else
+        its default) is a duration and ``numeric`` otherwise; every other
+        role is its declared type.
+        """
+        spec = self.roles[role]
+        if spec.type != "time":
+            return spec.type
+        name = self.window_param
+        window = params.get(name, self.params[name].default) if name is not None else None
+        return "temporal" if isinstance(window, str) else "numeric"
+
+    @property
     def subject_role(self) -> str:
         """The table role the rule is about: ``subject``, else the first table role."""
         if self.subject:
@@ -230,6 +258,9 @@ def _role_problems(rule: Rule) -> List[str]:
                         for target in targets if target not in tables)
     if rule.subject is not None and rule.subject not in tables:
         problems.append(f"subject {rule.subject!r} is not a table role")
+    timed = sorted(name for name, spec in rule.roles.items() if spec.type == "time")
+    if timed and rule.window_param is None:
+        problems.append(f"time roles {timed} need exactly one window param to be read by")
     for name in rule.requires_formula:
         if name not in rule.roles or rule.roles[name].kind != "column":
             problems.append(f"requires_formula names {name!r}, which is not a column role")

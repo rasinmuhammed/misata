@@ -250,13 +250,13 @@ _CASTS: Dict[ColumnType, Callable[[pd.Series], pd.Series]] = {
 }
 
 
-def _bound_types(rule: Rule, roles: Mapping[str, Any]) -> Dict[Tuple[str, str], ColumnType]:
-    """The declared type of each ``(table, column)`` the column roles bind to."""
+def _bound_types(rule: Rule, fixture: RuleFixture) -> Dict[Tuple[str, str], ColumnType]:
+    """The type each ``(table, column)`` the fixture's column roles bind to is read as."""
     types: Dict[Tuple[str, str], ColumnType] = {}
     for role, spec in rule.roles.items():
-        table, column = roles.get(str(spec.table)), roles.get(role)
+        table, column = fixture.roles.get(str(spec.table)), fixture.roles.get(role)
         if spec.kind == "column" and isinstance(table, str) and isinstance(column, str):
-            types.setdefault((table, column), spec.type)
+            types.setdefault((table, column), rule.column_type(role, fixture.params))
     return types
 
 
@@ -267,7 +267,7 @@ def _fixture_frames(rule: Rule, fixture: RuleFixture) -> Dict[str, pd.DataFrame]
     here, so date comparisons in the rule run on dates rather than strings.
     A table given no rows still has its bound columns.
     """
-    types = _bound_types(rule, fixture.roles)
+    types = _bound_types(rule, fixture)
     frames: Dict[str, pd.DataFrame] = {}
     for name, records in fixture.tables.items():
         frame = pd.DataFrame.from_records(records)
@@ -340,7 +340,7 @@ def _dry_run(rule: Rule) -> List[str]:
     fixture = rule.fixtures["positive"]
     try:
         rendered = render(rule, _fixture_binding(rule, fixture))
-        statements = _empty_tables(rendered, _bound_types(rule, fixture.roles))
+        statements = _empty_tables(rendered, _bound_types(rule, fixture))
     except (RuleError, _ShapeError) as exc:
         return [f"dry run: {_message(rule, exc)}"]
     problems = []

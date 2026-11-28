@@ -1,8 +1,8 @@
 """Domain rules in the certificate: what ``attest`` writes and what ``verify.py`` reads.
 
 The verifier half covers the ``gt`` comparator, the ``rules`` section and UTC
-evaluation on hand-written Statements; the writer half binds the support
-pack's insurance rules, attests real files and re-verifies them with the
+evaluation on hand-written Statements; the writer half binds the shipped
+insurance rules, attests real files and re-verifies them with the
 script the certificate ships.
 """
 
@@ -17,7 +17,6 @@ import duckdb
 import pandas as pd
 import pytest
 import yaml
-from rules_support import support_packs  # noqa: F401
 
 import misata
 from misata.attestation import AttestationError, attest
@@ -174,8 +173,6 @@ BINDING = RuleBinding(rule="insurance.paid_le_claimed",
 UNEXERCISED = RuleBinding(rule="insurance.filed_within_policy", roles={
     "claims": "claims", "filed": "filed_at", "policies": "policies", "start": "start_date",
     "end": "end_date", "policy": {"keys": [["policy_id", "policy_id"]]}})
-
-pytestmark = pytest.mark.usefixtures("support_packs")
 
 
 def _claims_dir(directory: Path, paid: list, claimed: list) -> Path:
@@ -443,7 +440,7 @@ def test_a_bound_value_that_does_not_convert_fails_the_certificate(tmp_path):
     result = attest(data, misata.load_yaml_schema(_paid_schema(tmp_path)))
     (entry,) = result.rules
     assert entry["status"] == "failed"
-    assert entry["reason"] == "1 value of claims.amount_paid is not DOUBLE"
+    assert entry["reason"] == "1 value of claims.amount_paid is not finite DOUBLE"
     done = _verify_script(data)
     assert done.returncode == 1 and PAID_LE_CLAIMED in done.stdout
 

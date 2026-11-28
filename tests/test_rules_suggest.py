@@ -7,15 +7,12 @@ import pandas as pd
 import pytest
 import yaml
 from click.testing import CliRunner
-from rules_support import support_packs  # noqa: F401
 
 import misata
 from misata.cli import main
 from misata.rules.check import check
 from misata.rules.model import RuleError
 from misata.rules.suggest import suggest_bindings, suggest_from_path
-
-pytestmark = pytest.mark.usefixtures("support_packs")
 
 PAID = "insurance.paid_le_claimed"
 CLAIMS = [("claim_id", "integer"), ("amount_paid", "numeric"), ("amount_claimed", "numeric")]

@@ -3,8 +3,7 @@
 A declared or template binding compiles each of its rule's ``enforce``
 entries into a schema declaration before generation; a rule that cannot be
 compiled is refused by name. Implied bindings are never compiled and never
-refuse. The insurance rules come from the support pack installed by the
-``support_packs`` fixture beside the shipped packs.
+refuse.
 """
 
 import copy
@@ -13,7 +12,6 @@ import warnings
 
 import pytest
 from click.testing import CliRunner
-from rules_support import support_packs  # noqa: F401
 
 import misata
 from misata.attestation import attest, derive_invariants
@@ -29,8 +27,6 @@ from misata.rules.enforce import (
 from misata.rules.loader import get_rule
 from misata.rules.model import RuleError
 from misata.schema import Constraint, JoinBinding, RuleBinding
-
-pytestmark = pytest.mark.usefixtures("support_packs")
 
 ROLES = {"claims": "claims", "paid": "amount_paid", "claimed": "amount_claimed"}
 SPEC = {"name": "r", "seed": 3, "tables": {"claims": {"rows": 50, "columns": {

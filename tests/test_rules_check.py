@@ -2,8 +2,8 @@
 
 ``misata.check`` and ``misata check`` read CSV, JSON Lines, Parquet or a
 DuckDB file, run each bound rule with DuckDB and report its violations, the
-rows it applies to and a few violating rows. The insurance rules come from
-the support pack installed by the ``support_packs`` fixture.
+rows it applies to and a few violating rows, here for the shipped insurance
+rules.
 """
 
 import hashlib
@@ -17,7 +17,6 @@ import pandas as pd
 import pytest
 import yaml
 from click.testing import CliRunner
-from rules_support import support_packs  # noqa: F401
 
 import misata
 from misata.attestation import available_tables
@@ -27,8 +26,6 @@ from misata.rules.model import RuleError
 from misata.schema import JoinBinding, RuleBinding
 
 jsonschema = pytest.importorskip("jsonschema")
-
-pytestmark = pytest.mark.usefixtures("support_packs")
 
 ENVELOPE = json.loads(resources.files("misata._schemas")
                       .joinpath("cli-envelope.schema.json").read_text(encoding="utf-8"))
@@ -415,7 +412,7 @@ def test_a_value_that_does_not_convert_is_a_violation(tmp_path):
         tmp_path / "claims.csv", index=False)
     (o,) = check(tmp_path, [BINDING_DICT]).outcomes
     assert (o.status, o.violations, o.exercised) == ("failed", 1, 3)
-    assert o.reason == "1 value of claims.amount_paid is not DOUBLE"
+    assert o.reason == "1 value of claims.amount_paid is not finite DOUBLE"
     assert o.examples == [{"amount_paid": "abc", "amount_claimed": 200}]
 
 
