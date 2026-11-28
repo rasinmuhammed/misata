@@ -130,3 +130,14 @@ def test_same_seed_gives_the_same_fingerprint(kind):
             tables = generate_from_schema(from_dict_schema(schema, seed=11))
         prints.append(misata.fingerprint(tables)["__all__"])
     assert prints[0] == prints[1]
+
+
+def test_whole_table_pass_is_exact_on_its_own_not_the_first_batch_share():
+    # 2,500 planned rows in batches of 1,000: batch 0 owes 13 of the 31 total,
+    # but a pass over a whole 1,000-row table owes round_half_up(1000 * rate).
+    cfg = from_dict_schema(_flag_schema(2_500, exact_incidence=0.0123), seed=3)
+    sim = DataSimulator(cfg, batch_size=1_000)
+    key = ("users", "exact_incidence", "flag")
+    assert sim._batch_quota(key, "users", 0.0123, 1_000, 0) == 13
+    assert sim._batch_quota(key, "users", 0.0123, 1_000, None) == round_half_up(1_000 * 0.0123)
+    assert sim._batch_quota(key, "users", 0.0123, 1_000, 1_000) == 12
