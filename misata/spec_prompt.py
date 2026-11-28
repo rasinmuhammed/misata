@@ -300,7 +300,8 @@ _CURVE_HEAD_RE = re.compile(
     r"(?im)^\s*(?:revenue\s+)?curve\s+on\s+([a-z_]\w*)\.([a-z_]\w*)\s+by\s+([a-z_]\w*)\s*:\s*$"
 )
 _CURVE_POINT_RE = re.compile(
-    r"(?i)\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+"
+    r"(?i)\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\s+"
     r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\b"
 )
 

@@ -497,12 +497,12 @@ class StoryParser:
         anchors: Dict[int, Tuple[float, Span]] = {}
 
         value_then_month = re.finditer(
-            rf"(?P<value>{_STORY_VALUE})\s+(?:in|for|by|at)\s+(?P<month>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)",
+            rf"(?P<value>{_STORY_VALUE})\s+(?:in|for|by|at)\s+\b(?P<month>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b",
             story,
             re.IGNORECASE,
         )
         month_then_value = re.finditer(
-            rf"(?P<month>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s*(?:at|=|:)?\s*(?P<value>{_STORY_VALUE})",
+            rf"\b(?P<month>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\s*(?:at|=|:)?\s*(?P<value>{_STORY_VALUE})",
             story,
             re.IGNORECASE,
         )
@@ -558,7 +558,7 @@ class StoryParser:
         for keyword, factor in self.QUALITATIVE_MONTH_FACTORS.items():
             # "dip in September", "peak in Dec"
             for match in re.finditer(
-                rf"{keyword}\s+in\s+({self._MONTH_RE})", story, re.IGNORECASE
+                rf"\b{keyword}\s+in\s+\b({self._MONTH_RE})\b", story, re.IGNORECASE
             ):
                 month_token = match.group(1).lower()
                 m = self.MONTHS.get(month_token[:3], self.MONTHS.get(month_token))
@@ -569,11 +569,11 @@ class StoryParser:
         # ── quarter-level keyword modifiers ────────────────────────────────
         for keyword, factor in self.QUALITATIVE_MONTH_FACTORS.items():
             for pattern in (
-                rf"{keyword}\s+in\s+(q[1-4])\b",   # "dip in Q3"
-                rf"(q[1-4])\s+{keyword}\b",         # "Q3 dip"
+                rf"\b{keyword}\s+in\s+(q[1-4])\b",   # "dip in Q3"
+                rf"\b(q[1-4])\s+{keyword}\b",         # "Q3 dip"
                 rf"\b(q[1-4])\s+(?:was\s+(?:a\s+)?)?{keyword}\b",  # "Q3 was a peak"
-                rf"{keyword}(?:s)?\s+(?:in|during|through)\s+(q[1-4])\b",  # "peaks in Q4"
-                rf"{keyword}\s+(q[1-4])\b",         # "strong Q4", "slow Q1"
+                rf"\b{keyword}(?:s)?\s+(?:in|during|through)\s+(q[1-4])\b",  # "peaks in Q4"
+                rf"\b{keyword}\s+(q[1-4])\b",         # "strong Q4", "slow Q1"
             ):
                 for match in re.finditer(pattern, story, re.IGNORECASE):
                     quarter = match.group(1).lower()
@@ -1037,7 +1037,8 @@ class StoryParser:
         r"|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?"
         r"|nov(?:ember)?|dec(?:ember)?"
     )
-    _RATE_PERIOD_RE = rf"(?:{_RATE_MONTH_RE}|q[1-4])"
+    # Whole words only, so "markets" is not March and "decline" not December.
+    _RATE_PERIOD_RE = rf"\b(?:{_RATE_MONTH_RE}|q[1-4])\b"
 
     def _rate_period_to_month(self, tok: str) -> int:
         """The month a start period stands for; a quarter is its middle month."""
@@ -1194,7 +1195,7 @@ class StoryParser:
         period = self._RATE_PERIOD_RE
         match = re.search(
             rf"(\d+(?:\.\d+)?)%\s*(?:[\w\s]{{0,12}})?{noun_alt}[\w\s]{{0,20}}?"
-            rf"(?:in|during|at|for)?\s*({period})",
+            rf"\b(?:in|during|at|for)\s+({period})",
             story_lower,
             re.IGNORECASE,
         ) or re.search(

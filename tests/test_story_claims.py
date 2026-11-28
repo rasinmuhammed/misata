@@ -482,3 +482,20 @@ def test_every_claim_span_slices_to_its_text(sentence):
     p, _, _ = _parse(sentence)
     claims = p.interpretation().claims
     assert all(c.span[1] > c.span[0] and sentence[c.span[0]:c.span[1]] == c.text for c in claims)
+
+
+@pytest.mark.parametrize("sentence,column,rate", [
+    ("A fintech company with 5000 transactions and 3% fraud in markets", "is_fraud", 0.03),
+    ("A SaaS company with 500 users and 4% churn in decline", "churned", 0.04),
+    ("A fintech company with 5000 transactions and 3% fraud by the mayor", "is_fraud", 0.03),
+    ("A fintech company with 5000 transactions and 3% fraud on junior accounts", "is_fraud", 0.03),
+    ("A fintech company with 5000 transactions and 3% fraud to augment risk", "is_fraud", 0.03),
+    ("A SaaS company with 500 users and 4% churn and mar growth", "churned", 0.04),
+    ("A SaaS company with 500 users and 4% churn in marketing", "churned", 0.04),
+])
+def test_a_month_inside_a_word_does_not_anchor_a_rate(sentence, column, rate):
+    _, schema, _ = _parse(sentence)
+    table = "users" if column == "churned" else "transactions"
+    col = next(c for c in schema.get_columns(table) if c.name == column)
+    assert col.distribution_params["exact_incidence"] == {"mode": "exact", "rate": rate}
+    assert not [rc for rc in schema.rate_curves if rc.column == column]
