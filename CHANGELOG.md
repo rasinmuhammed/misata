@@ -23,6 +23,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   part is within one of `rate * part_rows`. Before, each month or batch was
   rounded on its own and the error accumulated. Affected: any schema declaring
   either; the true-row count (and which rows are true) can change by a few rows.
+  None of the shipped specs changes: the golden cases, the Gauntlet, Warren,
+  Ledger and Borough suites and every YAML spec under `examples/` fingerprint
+  the same as before (`python tools/output_diff.py --base <ref>` lists them).
 
 ## [0.9.8.1] - 2026-11-01
 
