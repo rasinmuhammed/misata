@@ -47,7 +47,7 @@ MCP tools: `generate_from_schema` (primary), `generate_dataset`, `explain_schema
 `validate_yaml`, `inspect_schema`, `preview_story`, `list_domains`,
 `validate_domain`, `seed_database`, `create_sandbox` and `query_sandbox` (an
 isolated SQLite database to test SQL against), `solve_outcome`,
-`attest_dataset`, `audit_dataset` and `check_realism`.
+`attest_dataset`, `audit_dataset`, `check_rules` and `check_realism`.
 
 ## Docs
 

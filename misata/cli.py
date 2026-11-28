@@ -3011,6 +3011,40 @@ def rules_validate(packs: Tuple[str, ...]) -> None:
         fail(f"{failing} of {len(report)} rule pack(s) have problems")
 
 
+SUGGESTION_HEADER = ("# Suggested from column names and types. A suggestion certifies nothing "
+                     "until it is in misata.yaml or a bindings file.")
+
+
+@rules_group.command("suggest")
+@click.argument("path", type=click.Path(exists=True))
+def rules_suggest(path: str) -> None:
+    """Propose rule bindings for a schema file or a data folder, as YAML.
+
+    Each shipped rule is bound when every one of its roles matches exactly
+    one table or column by name and type; an ambiguous role is left out.
+    Paste the output under `rules:` in misata.yaml, or save it as a bindings
+    file for `misata check`. Nothing is written, and a suggestion certifies
+    nothing until it is bound. Exits 0 when there are no suggestions.
+
+    Example:
+
+        misata rules suggest ./exports > rules.yaml
+    """
+    from misata.rules import RuleError
+    from misata.rules.binding import bindings_document
+    from misata.rules.suggest import suggest_from_path
+
+    try:
+        suggestions = suggest_from_path(path)
+    except RuleError as exc:
+        fail(str(exc), EXIT_USAGE)
+    document = bindings_document(suggestions)
+    body = yaml.safe_dump(document, sort_keys=False, default_flow_style=False)
+    console.print(f"{SUGGESTION_HEADER}\n{body}", end="", markup=False, highlight=False,
+                  soft_wrap=True)
+    emit(suggestions=document["rules"])
+
+
 @main.command("evalpack")
 @click.option("--config", "-c", type=click.Path(exists=True), required=True,
               help="Schema file (misata.yaml format or serialised SchemaConfig JSON/YAML). "

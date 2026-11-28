@@ -26,7 +26,10 @@ pytest.importorskip("jsonschema")
 
 try:
     from misata.mcp.server import (
+        attest_dataset,
+        check_rules,
         generate_dataset,
+        generate_from_schema,
         inspect_schema,
         list_domains,
         preview_story,
@@ -785,3 +788,111 @@ def test_generate_dataset_reports_the_measured_interpretation(tmp_path):
     claims = result["interpretation"]["claims"]
     assert any(c["actual"] is not None for c in claims)
     assert result["files"]
+
+
+# ---------------------------------------------------------------------------
+# check_rules and the rules in attest_dataset
+# ---------------------------------------------------------------------------
+
+_PAID_LE_CLAIMED = {"rule": "insurance.paid_le_claimed",
+                    "roles": {"claims": "claims", "paid": "amount_paid",
+                              "claimed": "amount_claimed"}}
+
+
+@pytest.fixture
+def allow_roots(tmp_path, monkeypatch):
+    """Confine the server to ``tmp_path`` and install the insurance support pack."""
+    from rules_support import SUPPORT_PACK
+
+    from misata.mcp.workspace import ROOTS_ENV_VAR
+    from misata.rules import loader
+
+    packs = tmp_path / "packs"
+    packs.mkdir()
+    for path in loader.PACKS_DIR.glob("*.yaml"):
+        (packs / path.name).write_text(path.read_text())
+    (packs / "insurance.yaml").write_text(SUPPORT_PACK)
+    monkeypatch.setattr(loader, "PACKS_DIR", packs)
+    loader.builtin_packs.cache_clear()
+    data = tmp_path / "data"
+    data.mkdir()
+    monkeypatch.setenv(ROOTS_ENV_VAR, str(data))
+    monkeypatch.chdir(data)
+    yield data
+    loader.builtin_packs.cache_clear()
+
+
+def _claims_csv(directory, paid=("10", "300"), claimed=("20", "200")):
+    lines = ["claim_id,amount_paid,amount_claimed"]
+    lines += [f"{i},{p},{c}" for i, (p, c) in enumerate(zip(paid, claimed), start=1)]
+    (directory / "claims.csv").write_text("\n".join(lines) + "\n")
+
+
+def test_mcp_check_rules(allow_roots):
+    _claims_csv(allow_roots)
+    result = check_rules(str(allow_roots), [_PAID_LE_CLAIMED])
+    assert result["ok"] is True and result["passed"] is False
+    (outcome,) = result["rules"]
+    assert outcome["violations"] == 1 and outcome["status"] == "failed"
+    assert result["not_exercised"] == []
+    assert not (allow_roots / "attestation.intoto.json").exists()
+    import json
+    json.dumps(result)
+
+
+def test_mcp_check_rules_lists_unexercised_rules(allow_roots):
+    _claims_csv(allow_roots, paid=("", ""), claimed=("20", "200"))
+    result = check_rules(str(allow_roots), [_PAID_LE_CLAIMED])
+    assert result["passed"] is True
+    assert result["not_exercised"] == [result["rules"][0]["key"]]
+    required = check_rules(str(allow_roots), [_PAID_LE_CLAIMED], require_exercised=True)
+    assert required["passed"] is False
+
+
+def test_mcp_check_rules_bounds_examples(allow_roots):
+    _claims_csv(allow_roots, paid=("9", "9", "9"), claimed=("1", "1", "1"))
+    assert len(check_rules(str(allow_roots), [_PAID_LE_CLAIMED], max_examples=2)
+               ["rules"][0]["examples"]) == 2
+    assert check_rules(str(allow_roots), [_PAID_LE_CLAIMED], max_examples=0)[
+        "rules"][0]["examples"] == []
+
+
+def test_mcp_check_rules_refuses_paths_outside_the_roots(allow_roots, tmp_path):
+    result = check_rules(str(tmp_path), [_PAID_LE_CLAIMED])
+    assert result["ok"] is False and result["error"] == "PathNotAllowedError"
+
+
+def test_mcp_check_rules_returns_bad_bindings_as_errors(allow_roots):
+    _claims_csv(allow_roots)
+    result = check_rules(str(allow_roots), [{"rule": "nope.nothing", "roles": {}}])
+    assert result["ok"] is False and "nope.nothing" in result["message"]
+
+
+_RULED_SCHEMA = {
+    "claims": {"__rows__": 30, "claim_id": {"type": "integer", "primary_key": True},
+               "amount_claimed": {"type": "float", "min": 100, "max": 500},
+               "amount_paid": {"type": "float", "min": 0, "max": 400}},
+    "__rules__": [{"rule": "insurance.paid_le_claimed",
+                   "roles": {"claims": "claims", "paid": "amount_paid",
+                             "claimed": "amount_claimed"}}],
+}
+
+
+def test_mcp_attest_dataset_reports_rules(allow_roots):
+    generated = generate_from_schema(_RULED_SCHEMA, seed=5, output_dir="out")
+    assert generated["ok"] is not False, generated
+    result = attest_dataset(str(allow_roots / "out"), _RULED_SCHEMA, seed=5)
+    assert result["ok"] is True and result["result"] == "PASSED"
+    (entry,) = result["rules"]
+    assert entry["rule"] == "insurance.paid_le_claimed" and entry["status"] == "passed"
+    assert result["rules_not_exercised"] == []
+
+
+def test_mcp_attest_dataset_require_exercised_fails_a_rule_with_no_rows(allow_roots):
+    schema = {**_RULED_SCHEMA, "claims": {**_RULED_SCHEMA["claims"], "amount_paid": {
+        "type": "float", "min": 0, "max": 400, "null_rate": 1.0}}}
+    generate_from_schema(schema, seed=5, output_dir="out")
+    lenient = attest_dataset("out", schema, seed=5)
+    strict = attest_dataset("out", schema, seed=5, require_exercised=True)
+    assert lenient["rules_not_exercised"] and lenient["result"] == "PASSED"
+    assert strict["result"] == "FAILED"

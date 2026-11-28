@@ -1637,6 +1637,7 @@ def attest_dataset(
     schema: Dict[str, Any],
     seed: Optional[int] = 42,
     max_invariants: int = 50,
+    require_exercised: bool = False,
 ) -> Dict[str, Any]:
     """Prove a written dataset holds what its schema declared, in a standard format.
 
@@ -1650,7 +1651,8 @@ def attest_dataset(
 
     Use it after ``generate_from_schema`` with the same schema and seed, and
     report ``result`` to the user: ``PASSED`` means every declared property
-    holds in the files on disk.
+    holds in the files on disk. Domain rules the schema binds (and those its
+    declarations imply) are certified by name and listed in ``rules``.
 
     Args:
         dataset_dir:    Folder with one ``<table>.csv`` or ``<table>.parquet``
@@ -1658,17 +1660,23 @@ def attest_dataset(
         schema:         The same schema dict passed to generate_from_schema.
         seed:           The seed used to generate, recorded in the Statement.
         max_invariants: How many invariants to include in the response.
+        require_exercised: Fail the certificate when a bound rule applies to
+                        no row of the data, instead of only listing it.
 
     Returns:
         ``{"ok", "result", "invariants_held", "invariants_total", "failures",
-        "subjects", "files", "invariants"}``.
+        "subjects", "files", "invariants", "invariants_truncated", "rules",
+        "rules_not_exercised"}``. Each entry of ``rules`` has ``id``, ``rule``,
+        ``version``, ``title``, ``status`` (``passed``, ``failed`` or
+        ``not_exercised``) and ``reason``; ``rules_not_exercised`` lists the
+        ids of the rules that applied to no row.
     """
     from misata.attestation import AttestationError, attest
 
     try:
         directory = confine(dataset_dir)
         config = misata.from_dict_schema(schema, seed=seed)
-        result = attest(directory, config)
+        result = attest(directory, config, require_exercised=require_exercised)
     except PathNotAllowedError as exc:
         return _tool_error(exc, f"Pass a dataset_dir inside the allowed roots, or set "
                                 f"{ROOTS_ENV_VAR}.")
@@ -1691,6 +1699,74 @@ def attest_dataset(
         "files": {k: str(v) for k, v in result.files.items()},
         "invariants": invariants[:limit],
         "invariants_truncated": max(0, len(invariants) - limit),
+        "rules": result.rules,
+        "rules_not_exercised": [rule["id"] for rule in result.not_exercised],
+    }
+
+
+# Reads a dataset and runs rules over it. Writes nothing.
+@mcp.tool(
+    title="Check domain rules on a dataset",
+    annotations=ToolAnnotations(
+        title="Check domain rules on a dataset",
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=False,
+    ),
+)
+def check_rules(
+    dataset_dir: str,
+    rules: List[Dict[str, Any]],
+    require_exercised: bool = False,
+    max_examples: int = 5,
+) -> Dict[str, Any]:
+    """Run named domain rules over any data folder, whoever wrote it.
+
+    Reads CSV, JSON Lines or Parquet files (or ``data.duckdb``) in
+    ``dataset_dir`` with DuckDB and reports, for each bound rule, how many
+    rows break it out of the rows it applies to, with a few violating rows.
+    Writes nothing. A rule whose table or column the folder lacks, or that
+    applies to no row, is ``not_exercised``: listed, not failed, unless
+    ``require_exercised``.
+
+    Args:
+        dataset_dir:       Folder holding one file per table.
+        rules:             Rule bindings, each ``{"rule": "<pack>.<name>",
+                           "roles": {...}}`` with ``params`` and ``version``
+                           optional. A role is a table or column name; a join
+                           role is ``{"keys": [[from_column, to_column]]}``.
+        require_exercised: Fail a rule that applies to no row.
+        max_examples:      Violating rows to return for each failing rule.
+
+    Returns:
+        ``{"ok", "passed", "rules", "not_exercised"}``: ``rules`` holds one
+        outcome per binding (``key``, ``rule``, ``version``, ``title``,
+        ``status``, ``violations``, ``exercised``, ``reason``, ``examples``,
+        ``sql``) and ``not_exercised`` the keys of the unexercised ones.
+    """
+    import duckdb
+
+    from misata.attestation import AttestationError
+    from misata.rules.check import check
+    from misata.rules.model import RuleError
+
+    try:
+        directory = confine(dataset_dir)
+        report = check(directory, rules, require_exercised=require_exercised,
+                       examples=max(0, min(max_examples, 100)))
+    except PathNotAllowedError as exc:
+        return _tool_error(exc, f"Pass a dataset_dir inside the allowed roots, or set "
+                                f"{ROOTS_ENV_VAR}.")
+    except (RuleError, AttestationError, OSError, ValueError, duckdb.Error) as exc:
+        return _tool_error(exc, "Check that each binding names a shipped rule (see "
+                                "`misata rules validate`), binds every join role with keys, "
+                                "and names tables and columns the folder holds.")
+    return {
+        "ok": True,
+        "passed": report.passed,
+        "rules": [outcome.to_dict() for outcome in report.outcomes],
+        "not_exercised": [outcome.key for outcome in report.not_exercised],
     }
 
 

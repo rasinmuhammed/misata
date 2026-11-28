@@ -400,10 +400,11 @@ claude mcp add misata -- uvx --from "misata[mcp]" misata-mcp   # Claude Code
 misata mcp install --client all                                  # Cursor, Windsurf, Claude Desktop
 ```
 
-Fifteen tools: `generate_from_schema`, `generate_dataset`, `explain_schema`,
+Sixteen tools: `generate_from_schema`, `generate_dataset`, `explain_schema`,
 `validate_yaml`, `inspect_schema`, `preview_story`, `list_domains`,
 `validate_domain`, `seed_database`, `create_sandbox`, `query_sandbox`,
-`solve_outcome`, `attest_dataset`, `audit_dataset` and `check_realism`.
+`solve_outcome`, `attest_dataset`, `audit_dataset`, `check_rules` and
+`check_realism`.
 [AGENTS.md](AGENTS.md) tells an agent which entry point fits which job and
 which claims the evidence supports.
 

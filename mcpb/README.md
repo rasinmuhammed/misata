@@ -41,6 +41,7 @@ personal information in the output and nothing to anonymise.
 | `explain_schema` | shows what a schema will generate, without generating it | no |
 | `solve_outcome` | finds outcome-curve values that make SQL metrics over the data hit targets | no |
 | `attest_dataset` | proves a folder of files holds its schema's declarations | **yes** (three files beside the data) |
+| `check_rules` | runs named domain rules over a folder and reports violations | no |
 | `validate_domain` | flags impossible values for a domain (clinical, financial) | no |
 | `create_sandbox` | spins up an isolated SQLite test database with realistic relational data | **yes** (isolated sandbox file) |
 | `query_sandbox` | executes a read-only SQL query against an isolated sandbox database | no |
