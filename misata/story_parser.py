@@ -36,15 +36,22 @@ _RatePoints = Optional[Tuple[bool, str, List[Dict[str, Any]], Span]]
 
 # A period unit next to a rate makes it a per-period hazard ("20% monthly
 # churn", "churn of 5% a week"), not a share of the table's rows.
-# A unit phrase ("per month", "a week", "/year") qualifies the rate anywhere
-# in its clause; an adjective ("monthly") only when it touches the rate, so
-# "12% churn on annual plans" stays an overall rate.
+# A period qualifier binds to a rate only when it touches the rate's words:
+# an adjective just before or among them ("monthly churn of 3%", "20% monthly
+# churn"), or a unit phrase right after them ("20% churn per month", "churn of
+# 5% a week", "2% fraud rate per day"). "12% churn on annual plans", "a 2%
+# fraud rate on 100K payments per month" and "12% churn in a year" stay
+# overall rates.
 _PERIOD_UNIT = r"(?:day|week|month|quarter|year)"
-_PER_UNIT_RE = re.compile(rf"\b(?:per|a|an|each|every)\s+{_PERIOD_UNIT}\b|/\s*{_PERIOD_UNIT}\b",
-                          re.IGNORECASE)
-_PER_PERIOD_ADJECTIVE_RE = re.compile(r"\b(?:monthly|weekly|daily|quarterly|annual(?:ly)?|yearly)\b",
-                                      re.IGNORECASE)
-_PER_PERIOD_REASON = ("a per-period rate needs a churn-hazard declaration, which the sentence path "
+_PER_PERIOD_ADJECTIVE = r"\b(?:monthly|weekly|daily|quarterly|annual(?:ly)?|yearly)\b"
+_PER_PERIOD_AFTER_RE = re.compile(
+    rf"\s*(?:rate\b\s*)?(?:(?:per|a|an|each|every)\s+{_PERIOD_UNIT}\b|/\s*{_PERIOD_UNIT}\b"
+    rf"|{_PER_PERIOD_ADJECTIVE})",
+    re.IGNORECASE,
+)
+_PER_PERIOD_BEFORE_RE = re.compile(rf"{_PER_PERIOD_ADJECTIVE}\s*$", re.IGNORECASE)
+_PER_PERIOD_WITHIN_RE = re.compile(_PER_PERIOD_ADJECTIVE, re.IGNORECASE)
+_PER_PERIOD_REASON = ("a per-period rate needs a hazard declaration, which the sentence path "
                       "cannot express; state an overall rate or declare rate_curves")
 
 
@@ -1117,8 +1124,9 @@ class StoryParser:
             return []  # noun present but column not in schema — skip
         target_table, target_col = target
         # Alternation of every form, for the proximity regexes below
-        # that need to match whichever form actually appeared.
-        noun_alt = "(?:" + "|".join(re.escape(f) for f in forms) + ")"
+        # that need to match whichever form actually appeared. It starts at
+        # a word boundary, so "inactive" is not read as "active".
+        noun_alt = r"\b(?:" + "|".join(re.escape(f) for f in forms) + ")"
 
         def period_str(month: int) -> str:
             if explicit_year is not None:
@@ -1218,7 +1226,9 @@ class StoryParser:
         for pattern in patterns:
             for match in re.finditer(pattern, story_lower, re.IGNORECASE):
                 r = float(match.group(1)) / 100.0
-                if not 0 < r <= 1 or match.start(1) in by_figure:
+                if not 0 < r <= 1 and not self._inside_larger_figure(story_lower, match.start(1)):
+                    continue
+                if match.start(1) in by_figure:
                     continue
                 points = [{"period": "all", "rate": round(r, 6)}]
                 by_figure[match.start(1)] = (False, f"NL-extracted: flat {noun} rate {r*100:.1f}%",
@@ -1239,6 +1249,13 @@ class StoryParser:
         resolution = _RateResolution()
         groups: dict[tuple[str, str, Any], list[tuple[RateCurve, Span]]] = {}
         for curve, span in candidates:
+            figure = self._enclosing_figure(story, span[0])
+            if figure is not None and figure.start() < span[0]:
+                read = story[span[0]:story.index("%", span[0]) + 1]
+                resolution.claims.append(self._rate_claim(
+                    story, (figure.start(), span[1]), curve, "not_honored",
+                    reason=f"the figure was read as {read} rather than {figure.group(0)}"))
+                continue
             per_period = self._per_period_span(story, span) if self._is_flat(curve) else None
             if per_period is not None:
                 resolution.claims.append(self._rate_claim(
@@ -1284,6 +1301,11 @@ class StoryParser:
             resolution.claims.append(self._rate_claim(story, span, curve, "honored",
                                                       declaration=declaration))
 
+    def _inside_larger_figure(self, story: str, position: int) -> bool:
+        """Whether the figure read at ``position`` is the tail of a larger one ("1,500%")."""
+        figure = self._enclosing_figure(story, position)
+        return figure is not None and figure.start() < position
+
     @staticmethod
     def _is_flat(curve: RateCurve) -> bool:
         points = curve.rate_points or []
@@ -1309,22 +1331,21 @@ class StoryParser:
     def _per_period_span(story: str, span: Span) -> Span | None:
         """The rate and its period qualifier, when the rate is stated per period.
 
-        A unit phrase counts anywhere in the rest of the rate's clause; an
-        adjective counts in the rate's own words or the word on either side.
-        So "monthly subscriptions, and 12% churn" stays an overall rate while
-        "monthly churn of 3%" and "churn of 5% a week" do not.
+        The qualifier must touch the rate's words, within the rate's clause:
+        an adjective just before or among them, or a unit phrase directly
+        after them, optionally after "rate".
         """
         clause_start, clause_end = clause_bounds(story, *span)
-        before = re.search(r"\w+\W*$", story[clause_start:span[0]])
-        after = re.match(r"\W*\w+", story[span[1]:clause_end])
-        qualifier = _PER_UNIT_RE.search(story, span[0], clause_end) or _PER_PERIOD_ADJECTIVE_RE.search(
-            story,
-            clause_start + before.start() if before else span[0],
-            span[1] + after.end() if after else span[1],
-        )
-        if qualifier is None:
-            return None
-        return min(span[0], qualifier.start()), max(span[1], qualifier.end())
+        start, end = span
+        if _PER_PERIOD_WITHIN_RE.search(story, start, end):
+            return span
+        before = _PER_PERIOD_BEFORE_RE.search(story, clause_start, start)
+        if before is not None:
+            start = before.start()
+        after = _PER_PERIOD_AFTER_RE.match(story, end, clause_end)
+        if after is not None:
+            end = after.end()
+        return (start, end) if (start, end) != span else None
 
     @staticmethod
     def _rate_claim(story: str, span: Span, curve: RateCurve, status: ClaimStatus,
@@ -1676,7 +1697,7 @@ class StoryParser:
             # fragment often carries several count-and-noun pairs and only one
             # of them was dropped; naming the whole sentence makes the caller
             # hunt for which.
-            pairs = re.findall(r"(\d[\d,]*)\s+([a-z_]{3,})", low)
+            pairs = re.findall(r"(?<![\w.$])(\d[\d,]*)\s+([a-z_]{3,})", low)
 
             # A coverage signal excuses the fragment, not everything inside it.
             # "800 customers and 5000 invoices where revenue grows from ..." is
@@ -1931,13 +1952,17 @@ class StoryParser:
             ))
 
     def _record_unhandled_fragments(self, story: str, schema: "SchemaConfig") -> None:
-        """Fragments unhandled_claims reports that no claim already explains."""
+        """Fragments unhandled_claims reports that no claim already explains.
+
+        A fragment that cannot be found in the sentence as written is left
+        out: every figure in it is already an unrecognised claim of its own.
+        """
         for fragment in self.unhandled_claims(story, schema):
-            span = locate(story, fragment) or (0, 0)
-            if self._ledger.overlaps(span):
+            span = locate(story, fragment)
+            if span is None or self._ledger.overlaps(span):
                 continue
             self._ledger.record(Claim(
-                text=story[span[0]:span[1]] or fragment, span=span, kind="unrecognized",
+                text=story[span[0]:span[1]], span=span, kind="unrecognized",
                 status="not_honored", reason=UNRECOGNISED_REASON,
             ))
 

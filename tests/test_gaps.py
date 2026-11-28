@@ -532,7 +532,8 @@ class TestNLRateCurveExtraction:
         """A per-month churn rate is refused rather than read as overall churn."""
         from misata.story_parser import StoryParser
         parser = StoryParser()
-        with pytest.warns(Warning):
+        from misata.exceptions import MisataInterpretationWarning
+        with pytest.warns(MisataInterpretationWarning):
             schema = parser.parse(
                 "A SaaS startup with 10K subscribers. Monthly churn rate of 3%.",
                 default_rows=10000,

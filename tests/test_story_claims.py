@@ -374,7 +374,8 @@ def test_a_flat_rate_on_a_categorical_column_stays_a_rate_curve():
     assert rate.status == "honored" and rate.declaration == "subscriptions.status rate_curve all=0.1"
 
 
-@pytest.mark.parametrize("phrase", ["20% monthly churn", "20% churn per month", "churn of 5% a week"])
+@pytest.mark.parametrize("phrase", ["20% monthly churn", "20% churn per month", "churn of 5% a week",
+                                    "20% churn rate per month", "12% churn a year"])
 def test_per_period_rate_is_refused_not_misread(phrase):
     p, schema, caught = _parse(f"A SaaS company with 5k users and {phrase}")
     [c] = p.interpretation().not_honored
@@ -428,3 +429,56 @@ def test_a_period_word_outside_the_rate_leaves_it_overall(sentence):
     assert (rate.status, rate.text) == ("honored", "12% churn")
     col = next(c for c in schema.get_columns("users") if c.name == "churned")
     assert col.distribution_params["exact_incidence"] == {"mode": "exact", "rate": 0.12}
+
+
+def test_a_negated_form_is_not_read_as_its_root():
+    sentence = "A social network with 1000 users, 80% active users and 20% inactive users"
+    p, schema, caught = _parse(sentence)
+    rates = [(c.status, c.text, c.declaration) for c in p.interpretation().claims if c.kind == "rate"]
+    assert rates == [("honored", "80% active", "users.is_active exact_incidence rate=0.8"),
+                     ("honored", "20% inactive", "users.is_active exact_incidence rate=0.8")]
+    col = next(c for c in schema.get_columns("users") if c.name == "is_active")
+    assert col.distribution_params["exact_incidence"] == {"mode": "exact", "rate": 0.8}
+    assert not _interpretation_warnings(caught)
+
+
+def test_a_period_unit_on_another_figure_does_not_qualify_the_rate():
+    sentence = "A fintech company with 5000 transactions and a 2% fraud rate on 100K payments per month"
+    p, schema, _ = _parse(sentence)
+    [rate] = [c for c in p.interpretation().claims if c.kind == "rate"]
+    assert (rate.status, rate.text, rate.stated) == ("honored", "2% fraud", 0.02)
+    [other] = p.interpretation().not_honored
+    assert other.kind == "unrecognized" and other.text.startswith("100K")
+    col = next(c for c in schema.get_columns("transactions") if c.name == "is_fraud")
+    assert col.distribution_params["exact_incidence"] == {"mode": "exact", "rate": 0.02}
+
+
+@pytest.mark.parametrize("window", ["in a year", "over a year", "within a month"])
+def test_a_rate_over_a_window_is_overall(window):
+    p, schema, _ = _parse(f"A SaaS company with 500 users and 12% churn {window}")
+    [rate] = [c for c in p.interpretation().claims if c.kind == "rate"]
+    assert (rate.status, rate.text) == ("honored", "12% churn")
+    col = next(c for c in schema.get_columns("users") if c.name == "churned")
+    assert col.distribution_params["exact_incidence"] == {"mode": "exact", "rate": 0.12}
+
+
+@pytest.mark.parametrize("figure,read", [("1,500%", "500%"), ("1,050%", "050%")])
+def test_a_rate_read_from_part_of_a_larger_figure_is_not_honoured(figure, read):
+    sentence = f"A SaaS company with 500 users and {figure} churn"
+    p, schema, _ = _parse(sentence)
+    [churn] = p.interpretation().not_honored
+    assert (churn.kind, churn.text) == ("rate", f"{figure} churn")
+    assert churn.reason == f"the figure was read as {read} rather than {figure}"
+    col = next(c for c in schema.get_columns("users") if c.name == "churned")
+    assert "exact_incidence" not in col.distribution_params
+
+
+@pytest.mark.parametrize("sentence", [
+    "A fintech with 2000 customers and 3% fraud in Q1 rising to 8% by Q4",
+    "A fintech company with 5000 transactions and a 2% fraud rate on 100K payments per month",
+    "A SaaS startup with 10K subscribers. Monthly churn rate of 3%.",
+])
+def test_every_claim_span_slices_to_its_text(sentence):
+    p, _, _ = _parse(sentence)
+    claims = p.interpretation().claims
+    assert all(c.span[1] > c.span[0] and sentence[c.span[0]:c.span[1]] == c.text for c in claims)
