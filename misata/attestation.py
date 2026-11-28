@@ -886,7 +886,7 @@ def spec_reference(schema: "SchemaConfig", spec_path: Optional[PathLike]) -> Dic
     if spec_path is not None:
         path = Path(spec_path)
         return {"name": path.name, "digest": {"sha256": attestation_verify.sha256_file(path)}}
-    canonical = json.dumps(json.loads(schema.model_dump_json()), sort_keys=True,
+    canonical = json.dumps(json.loads(schema.spec_json()), sort_keys=True,
                            separators=(",", ":"))
     return {"name": "schema.json",
             "digest": {"sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest()}}

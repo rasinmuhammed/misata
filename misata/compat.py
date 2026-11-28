@@ -811,8 +811,8 @@ def _declared_directives(schemas: Dict[str, Any]) -> Dict[str, List[Any]]:
                                Duplicates, EventLog, GraphMotifs,
                                JointDistribution, LateArrival, Lifecycle,
                                Missingness, NoOverlap, Capacity, Outliers,
-                               Process, RuleBinding, ScenarioEvent,
-                               TimeGrid, TransitiveClosure, Typos)
+                               Process, ScenarioEvent, TimeGrid,
+                               TransitiveClosure, Typos, authored_rule_binding)
 
     builders: Tuple[Tuple[str, Callable[[Any], Any]], ...] = (
         ("outcome_curves", lambda raw: OutcomeCurve(**raw)),
@@ -841,7 +841,7 @@ def _declared_directives(schemas: Dict[str, Any]) -> Dict[str, List[Any]]:
         ("joint_distributions", lambda raw: JointDistribution(**raw)),
         ("closures", lambda raw: TransitiveClosure(**raw)),
         ("processes", lambda raw: Process(**raw)),
-        ("rules", lambda raw: RuleBinding(**raw)),
+        ("rules", authored_rule_binding),
     )
     return {key: _build_entries(key, schemas.get(f"__{key}__"), build)
             for key, build in builders}

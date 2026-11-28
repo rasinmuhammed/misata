@@ -1810,6 +1810,21 @@ class RuleBinding(BaseModel):
     source: Literal["declared", "template", "implied"] = "declared"
 
 
+def authored_rule_binding(raw: Any) -> RuleBinding:
+    """A rule binding as written in a schema document, from a mapping or a built binding.
+
+    ``implied`` marks a binding Misata derives from a declaration that already
+    enforces the rule, so a document that declares one is refused: it would
+    record as computed a binding nobody computed.
+    """
+    binding = raw if isinstance(raw, RuleBinding) else RuleBinding(**raw)
+    if binding.source == "implied":
+        raise ValueError(f"rule binding {binding.rule!r} has source 'implied': implied "
+                         f"bindings are computed, not declared; write 'declared' or "
+                         f"'template', or leave source out")
+    return binding
+
+
 class SchemaConfig(BaseModel):
     """
     Complete configuration for synthetic data generation.
@@ -1962,6 +1977,15 @@ class SchemaConfig(BaseModel):
                                         nullable=col.nullable, unique=col.unique,
                                         semantic=col.semantic, description=col.description)
         return self
+
+    def spec_json(self) -> str:
+        """The schema as JSON, the text its spec digests are computed over.
+
+        ``rules`` is left out while no rule is bound, so a schema that binds
+        none digests exactly as it did before rule bindings existed.
+        """
+        text: str = self.model_dump_json(exclude=None if self.rules else {"rules"})
+        return text
 
     def get_table(self, name: str) -> Optional[Table]:
         """Get a table by name."""

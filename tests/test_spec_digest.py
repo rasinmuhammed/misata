@@ -1,0 +1,56 @@
+"""The digest of a schema's canonical JSON stays stable for schemas that bind no rules.
+
+Attestation records it as the Statement's ``spec`` when no spec file is
+given, and evalpack records it as ``spec_sha256``, so a schema that did not
+change must keep its digest when ``SchemaConfig`` gains an optional field.
+The pinned values were computed by the release before ``rules`` existed.
+"""
+
+from pathlib import Path
+
+import pytest
+
+from misata.attestation import spec_reference
+from misata.schema import RuleBinding
+from misata.yaml_schema import load_yaml_schema
+
+ROOT = Path(__file__).resolve().parents[1]
+
+#: spec file -> sha256 of the canonical (sorted, compact) schema JSON.
+CANONICAL = {
+    "examples/dbt/misata.yaml":
+        "903a9a064800503be06e5c9e0180da9b4d67fbb41532238f5406eb4648d14a79",
+    "examples/usecases/ledgers-that-reconcile/misata.yaml":
+        "009d656152d913883dbe02ec7a8dde8bf05d33c397ba9a92c401d3680dadc575",
+    "examples/usecases/fraud-aml/misata.yaml":
+        "43194fef8bebfeb87445e3c892309b7012241dd46189f34dd0d985b509d12828",
+}
+#: sha256 of evalpack's ``spec_sha256`` for the dbt example.
+EVALPACK_DBT = "69599fc0b1e065497548d997c000320e62e3ed65ce17111f2eac1142e608c5da"
+
+
+def _digest(schema) -> str:
+    return spec_reference(schema, None)["digest"]["sha256"]
+
+
+@pytest.mark.parametrize("spec", sorted(CANONICAL))
+def test_attestation_spec_digest_is_unchanged_without_rules(spec):
+    assert _digest(load_yaml_schema(ROOT / spec)) == CANONICAL[spec]
+
+
+def test_evalpack_spec_digest_is_unchanged_without_rules(tmp_path):
+    import json
+
+    from misata.evalpack import build_evalpack
+
+    pytest.importorskip("duckdb")
+    build_evalpack(load_yaml_schema(ROOT / "examples/dbt/misata.yaml"), tmp_path)
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    assert manifest["spec_sha256"] == EVALPACK_DBT
+
+
+def test_a_bound_rule_is_part_of_the_digest():
+    schema = load_yaml_schema(ROOT / "examples/dbt/misata.yaml")
+    schema.rules.append(RuleBinding(rule="insurance.paid_le_claimed"))
+    assert _digest(schema) != CANONICAL["examples/dbt/misata.yaml"]
+    assert '"rules":[{' in schema.spec_json().replace(" ", "")

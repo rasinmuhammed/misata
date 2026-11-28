@@ -54,6 +54,7 @@ from misata.schema import (
     SchemaConfig,
     Table,
     WaterfallIdentity,
+    authored_rule_binding,
 )
 from misata.exceptions import ConformanceWarning, warn
 
@@ -421,7 +422,8 @@ def _parse_rate_curve(raw: Dict[str, Any]) -> RateCurve:
 def _parse_rule_binding(raw: Any) -> RuleBinding:
     if not isinstance(raw, dict):
         raise ValueError(f"a rule binding is a mapping with 'rule' and 'roles', got {raw!r}")
-    return _model_from(RuleBinding, raw, f"rule binding {raw.get('rule', '<unnamed>')!r}")
+    return authored_rule_binding(
+        _model_from(RuleBinding, raw, f"rule binding {raw.get('rule', '<unnamed>')!r}"))
 
 
 # ---------------------------------------------------------------------------

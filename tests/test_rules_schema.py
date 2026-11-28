@@ -245,3 +245,23 @@ def test_coherence_audit_is_silent_on_a_rule_it_cannot_run():
     tables = {"claims": pd.DataFrame({"amount_claimed": [1.0], "amount_paid": [2.0]})}
     assert not [f for f in coherence_audit(tables, schema=config).findings
                 if f.kind == "domain_rule_violation"]
+
+
+def test_an_implied_binding_cannot_be_declared_in_a_dict():
+    implied = {**SPEC["rules"][0], "source": "implied"}
+    with pytest.warns(Warning, match="implied bindings are computed, not declared"):
+        config = misata.from_dict_schema(_with_rules(SPEC, implied))
+    conflicts = find_conflicts(config)
+    assert [c.kind for c in conflicts] == ["declaration_rejected"]
+    assert "implied bindings are computed, not declared" in conflicts[0].arithmetic
+
+
+def test_an_implied_binding_cannot_be_declared_in_yaml(tmp_path):
+    path = tmp_path / "m.yaml"
+    path.write_text(yaml.safe_dump(_with_rules(SPEC, {**SPEC["rules"][0], "source": "implied"})))
+    with pytest.raises(ValueError, match="implied bindings are computed, not declared"):
+        load_yaml_schema(path)
+
+
+def test_a_computed_binding_may_still_be_implied():
+    assert RuleBinding(rule="insurance.paid_le_claimed", source="implied").source == "implied"
