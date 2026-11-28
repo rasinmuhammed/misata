@@ -19,6 +19,7 @@ from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relations
 from misata.exceptions import MisataInterpretationWarning, warn
 from misata.interpretation import Claim, Interpretation
 from misata.story_claims import (
+    NUMBER_TOKEN,
     UNRECOGNISED_REASON,
     ClaimLedger,
     locate,
@@ -199,8 +200,8 @@ class StoryParser:
     }
 
     TEMPORAL_PATTERNS = {
-        r"(\d+)%\s*growth": ("growth", "rate"),
-        r"(\d+)%\s*churn": ("churn", "rate"),
+        r"(\d+(?:\.\d+)?)%\s*growth": ("growth", "rate"),
+        r"(\d+(?:\.\d+)?)%\s*churn": ("churn", "rate"),
         r"crash\s*in\s*([QqJjFfMmAaSsOoNnDd]+\s*\d{4})": ("crash", "date"),
         r"seasonality": ("seasonality", None),
         r"seasonal": ("seasonality", None),
@@ -430,7 +431,7 @@ class StoryParser:
         for pattern, (event_type, param_type) in self.TEMPORAL_PATTERNS.items():
             for match in re.finditer(pattern, story, re.IGNORECASE):
                 if param_type == "rate":
-                    value: Any = int(match.group(1)) / 100  # a percentage
+                    value: Any = float(match.group(1)) / 100  # a percentage
                 elif param_type == "date":
                     value = match.group(1)
                 else:
@@ -1247,9 +1248,11 @@ class StoryParser:
         self._curve_claims = []
         if looks_like_spec(story):
             schema, report = parse_spec(story, default_rows=default_rows)
-            report.emit()
+            # Untranslated rules are claims of their own and warn below, once each.
+            report.emit(warn_untranslated=False)
             for claim in spec_claims(story, schema, report):
                 self._ledger.record(claim)
+            self._warn_not_honoured()
             return schema
 
         # Extract information from story
@@ -1748,8 +1751,9 @@ class StoryParser:
         """"N% churn" and "N% growth", which only the SaaS builder declares.
 
         The builder reads the first churn rate and every growth rate. A match
-        that starts inside a larger figure ("2.5% growth" read as 5%) is left
-        for the unrecognised-figure pass.
+        that starts inside a larger figure ("1,500% growth" read as 500%) was
+        applied at the wrong value, so it is recorded over the whole figure
+        as not honoured.
         """
         if self.detected_domain != "saas":
             return
@@ -1759,12 +1763,28 @@ class StoryParser:
                 continue
             churn_seen = churn_seen or event_type == "churn"
             start, end = match.span()
-            if (start and story[start - 1] in "0123456789.,") or self._ledger.covers((start, end)):
+            if self._ledger.covers((start, end)):
                 continue
             table, column, declaration = self._TEMPORAL_DECLARATIONS[event_type]
+            figure = self._enclosing_figure(story, start)
+            if figure is not None and figure.start() < start:
+                self._ledger.record(Claim(
+                    text=story[figure.start():end], span=(figure.start(), end), kind="rate",
+                    status="not_honored", table=table, column=column,
+                    reason=f"the figure was read as {match.group(1)}% rather than {figure.group(0)}",
+                ))
+                continue
             self._ledger.record(Claim(text=story[start:end], span=(start, end), kind="rate",
                                       status="honored", declaration=declaration,
                                       table=table, column=column, stated=value))
+
+    @staticmethod
+    def _enclosing_figure(story: str, position: int) -> Optional["re.Match[str]"]:
+        """The figure in ``story`` that contains ``position``, if any."""
+        for figure in NUMBER_TOKEN.finditer(story):
+            if figure.start() <= position < figure.end():
+                return figure
+        return None
 
     def _record_curve_claims(self, schema: "SchemaConfig") -> None:
         """The words behind the outcome curve, once the curve is on the schema."""
@@ -1779,11 +1799,14 @@ class StoryParser:
         if match is None:
             return
         year = match.group(1)
+        # A date written as 2024-01 or 2024/01/15 is one period claim.
+        figure = self._enclosing_figure(story, match.start())
+        span = figure.span() if figure is not None and figure.start() == match.start() else match.span()
         used = any((c.start_date or "").startswith(f"{year}-") for c in schema.outcome_curves or []) or any(
             str(p.get("period", "")).startswith(f"{year}-")
             for rc in schema.rate_curves or [] for p in rc.rate_points or [])
         self._ledger.record(Claim(
-            text=year, span=match.span(), kind="period",
+            text=story[span[0]:span[1]], span=span, kind="period",
             status="honored" if used else "not_honored",
             declaration=f"curves dated {year}" if used else None, stated=int(year),
             reason=None if used else "no declaration is dated by the year, so table dates keep "
@@ -1807,7 +1830,7 @@ class StoryParser:
             ))
 
     def _record_unhandled_fragments(self, story: str, schema: "SchemaConfig") -> None:
-        """Fragments the older fragment check reports that no claim already explains."""
+        """Fragments unhandled_claims reports that no claim already explains."""
         for fragment in self.unhandled_claims(story, schema):
             span = locate(story, fragment) or (0, 0)
             if self._ledger.overlaps(span):

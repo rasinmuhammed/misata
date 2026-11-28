@@ -23,6 +23,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   instead of `ConformanceWarning`: one warning per claim, naming its words and
   the reason. This covers figures no extractor used, counts and entities with
   no table, and declaration types a sentence cannot express.
+- A structured spec's untranslated rules, and a stated row count that was not
+  met, each warn once with `MisataInterpretationWarning` instead of the single
+  `ConformanceWarning` summary from `SpecReport.emit()`. `emit()` still warns
+  as before for other callers; `emit(warn_untranslated=False)` only logs.
 
 ### Output changes
 
@@ -37,6 +41,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   None of the shipped specs changes: the golden cases, the Gauntlet, Warren,
   Ledger and Borough suites and every YAML spec under `examples/` fingerprint
   the same as before (`python tools/output_diff.py --base <ref>` lists them).
+- A decimal SaaS growth or churn rate in a sentence is read whole: "2.5%
+  growth" declares 2.5% growth (`MRR_Growth` multiplies by 1.025) and "2.5%
+  churn" sets a churn probability of 0.025, where both were read as 5%.
+  Affected: sentences with a decimal percentage before "growth" or "churn" on
+  the SaaS template; whole-number percentages are unchanged.
 
 ## [0.9.8.1] - 2026-11-01
 

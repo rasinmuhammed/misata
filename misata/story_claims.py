@@ -20,11 +20,14 @@ if TYPE_CHECKING:
 Span = Tuple[int, int]
 
 #: A figure as people write it in a sentence: ``500``, ``1,000``, ``2.5%``,
-#: ``12 %``, ``5k``, ``1.5M``, ``$50k``, ``10x``. Digits inside a word
-#: (``Q3``, ``B2B``, ``3rd``) are labels, not figures, and do not match.
+#: ``12 %``, ``5k``, ``1.5M``, ``$50k``, ``10x``, or a calendar period
+#: written as ``2024-01``, ``2024-01-15`` or ``2024/01/15``. Digits inside a
+#: word (``Q3``, ``B2B``, ``3rd``) are labels, not figures, and do not match.
 NUMBER_TOKEN = re.compile(
-    r"(?<![\w.$])\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
-    r"(?:\s?%|[kmb](?![a-z])|x(?![a-z]))?(?![\w%])",
+    r"(?<![\w.$])(?:"
+    r"\d{4}([-/])(?:0?[1-9]|1[0-2])(?:\1(?:0?[1-9]|[12]\d|3[01]))?(?![\d/-])"
+    r"|\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s?%|[kmb](?![a-z])|x(?![a-z]))?"
+    r")(?![\w%])",
     re.IGNORECASE,
 )
 

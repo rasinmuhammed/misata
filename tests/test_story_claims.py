@@ -24,7 +24,7 @@ def _parse(sentence: str, **kwargs):
     return parser, schema, caught
 
 
-# ── the brief's contract ──────────────────────────────────────────────────
+# ── counts, rates, coverage and years ─────────────────────────────────────
 
 def test_counts_are_honoured_claims_with_spans():
     p = StoryParser()
@@ -246,3 +246,84 @@ def test_a_structured_spec_leaves_its_table_counts_as_claims():
     counts = {(c.table, c.stated, c.status) for c in p.interpretation().claims if c.kind == "count"}
     assert counts == {("customers", 500, "honored"), ("orders", 2000, "honored")}
     assert all(spec[c.span[0]:c.span[1]] == c.text for c in p.interpretation().claims if c.kind == "count")
+
+
+def _interpretation_warnings(caught):
+    return [str(w.message) for w in caught if issubclass(w.category, MisataInterpretationWarning)]
+
+
+def test_an_untranslated_spec_rule_warns_once_as_an_interpretation_warning():
+    spec = (
+        "Table 1: products\n"
+        "Rows: exactly 50\n"
+        "Columns:\n  product_id\n  name\n  price\n\n"
+        "Table 2: product_reviews\n"
+        "Rows: exactly 300\n"
+        "Columns:\n  review_id\n  product_id\n  rating\n  sentiment\n\n"
+        "Rules:\nproduct_id must match values from products table\n"
+        "sentiment must match rating\n"
+    )
+    p, _, caught = _parse(spec)
+    [rule] = p.interpretation().not_honored
+    assert "sentiment must match rating" in rule.text
+    assert _interpretation_warnings(caught) == [m for m in _interpretation_warnings(caught) if rule.text in m]
+    assert len(_interpretation_warnings(caught)) == 1
+    assert not [w for w in caught if issubclass(w.category, ConformanceWarning)]
+
+
+def test_a_spec_count_that_is_not_met_warns():
+    spec = (
+        "Table 1: customers\n"
+        "Rows: exactly 500\n"
+        "Columns:\n  customer_id\n  name\n  email\n\n"
+        "Table 2: audit_log\n"
+        "Rows: exactly 70\n\n"
+        "Table 3: orders\n"
+        "Rows: exactly 900\n"
+        "Columns:\n  order_id\n  customer_id\n  amount\n\n"
+        "Rules:\ncustomer_id must match values from customers table\n"
+    )
+    p, schema, caught = _parse(spec)
+    assert "audit_log" not in {t.name for t in schema.tables}
+    not_honored = p.interpretation().not_honored
+    [count] = [c for c in not_honored if c.kind == "count"]
+    assert (count.table, count.stated) == ("audit_log", 70)
+    messages = _interpretation_warnings(caught)
+    assert len(messages) == len(not_honored) == len(set(messages))
+    assert any(count.text in m for m in messages)
+
+
+def test_a_decimal_growth_rate_is_read_whole():
+    sentence = "A SaaS company with 500 users and 2.5% growth"
+    p, schema, caught = _parse(sentence)
+    [growth] = [c for c in p.interpretation().claims if c.kind == "rate"]
+    assert (growth.text, growth.status, growth.stated) == ("2.5% growth", "honored", 0.025)
+    [event] = [e for e in schema.events if e.name == "MRR_Growth"]
+    assert event.modifier_value == 1.025
+    assert not _interpretation_warnings(caught)
+
+
+def test_a_rate_read_from_part_of_a_figure_is_not_honoured():
+    sentence = "A SaaS company with 500 users and 1,500% growth"
+    p, _, _ = _parse(sentence)
+    [growth] = p.interpretation().not_honored
+    assert (growth.kind, growth.text) == ("rate", "1,500% growth")
+    assert "500%" in growth.reason and "1,500%" in growth.reason
+
+
+@pytest.mark.parametrize("period", ["2024-01", "2024-01-15", "2024/01/15"])
+def test_a_written_date_is_one_period_claim(period):
+    sentence = f"A SaaS company with 500 users since {period}"
+    p, _, _ = _parse(sentence)
+    [claim] = [c for c in p.interpretation().claims if c.kind == "period"]
+    assert claim.text == period
+    assert [c.text for c in p.interpretation().not_honored] == [period]
+    assert p._ledger.uncovered_numbers(sentence) == []
+
+
+@pytest.mark.parametrize("text,tokens", [
+    ("since 2024-01", ["2024-01"]), ("on 2024/01/15", ["2024/01/15"]),
+    ("from 2024-2025", ["2024", "2025"]), ("2024-13", ["2024", "13"]),
+])
+def test_number_token_reads_calendar_dates_whole(text, tokens):
+    assert [m.group(0) for m in NUMBER_TOKEN.finditer(text)] == tokens

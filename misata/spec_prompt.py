@@ -97,9 +97,13 @@ class SpecReport:
             )
         return line
 
-    def emit(self) -> None:
-        """Report the parse: a warning when a rule was left out, a log line otherwise."""
-        if self.untranslated:
+    def emit(self, warn_untranslated: bool = True) -> None:
+        """Report the parse: a warning when a rule was left out, a log line otherwise.
+
+        A caller that reports each untranslated rule itself passes
+        ``warn_untranslated=False`` and the summary is only logged.
+        """
+        if self.untranslated and warn_untranslated:
             from misata.exceptions import ConformanceWarning, warn
 
             warn(self.summary(), ConformanceWarning)
