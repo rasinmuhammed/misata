@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relationship, ScenarioEvent, SchemaConfig, Table
+from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relationship, RuleBinding, ScenarioEvent, SchemaConfig, Table
 from misata.exceptions import MisataInterpretationWarning, warn
 from misata.interpretation import Claim, ClaimStatus, Default, Interpretation
 from misata.story_attributes import (
@@ -4035,12 +4035,17 @@ class StoryParser:
                 Column(name="amount_claimed", type="float", distribution_params={
                     "distribution": "lognormal", "mu": 8.5, "sigma": 1.8, "min": 100.0, "decimals": 2,
                 }),
+                # A settlement pays a share of the claim: most claims are paid
+                # most of what was asked, a few far less, none more.
+                Column(name="settlement_ratio", type="float", distribution_params={
+                    "distribution": "beta", "a": 8.0, "b": 2.0, "min": 0.0, "max": 1.0, "decimals": 4,
+                }),
                 Column(name="amount_paid",   type="float", distribution_params={
-                    "distribution": "lognormal", "mu": 8.2, "sigma": 1.8, "min": 0.0, "decimals": 2,
+                    "formula": "round(amount_claimed * settlement_ratio, 2)",
                     "null_if": {"column": "status", "values": ["under_review", "denied", "withdrawn"]},
                 }),
                 Column(name="is_fraudulent", type="boolean", distribution_params={"probability": 0.04}),
-                Column(name="filed_at",      type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
+                Column(name="filed_at",      type="date", distribution_params={"start": "2015-01-01", "end": "2024-12-31"}),
                 Column(name="resolved_at",   type="date", distribution_params={
                     "after_column": "filed_at", "min_delta_days": 7, "max_delta_days": 180,
                     "null_if": {"column": "status", "values": ["under_review", "withdrawn"]},
@@ -4065,13 +4070,27 @@ class StoryParser:
         }
         relationships = [
             Relationship(parent_table="customers", child_table="policies",  parent_key="customer_id", child_key="customer_id"),
-            Relationship(parent_table="policies",  child_table="claims",    parent_key="policy_id",   child_key="policy_id"),
+            # A claim is filed while its policy is in force.
+            Relationship(parent_table="policies",  child_table="claims",    parent_key="policy_id",   child_key="policy_id",
+                         parent_time="start_date", parent_end="end_date", child_time="filed_at"),
             Relationship(parent_table="policies",  child_table="payments",  parent_key="policy_id",   child_key="policy_id"),
+        ]
+        claim_roles = {"claims": "claims", "paid": "amount_paid", "claimed": "amount_claimed",
+                       "filed": "filed_at", "resolved": "resolved_at", "policies": "policies",
+                       "start": "start_date", "end": "end_date"}
+        rules = [
+            RuleBinding(rule=rule, source="template",
+                        roles={role: claim_roles[role] for role in roles})
+            for rule, roles in (
+                ("insurance.paid_le_claimed", ("claims", "paid", "claimed")),
+                ("insurance.resolved_after_filed", ("claims", "filed", "resolved")),
+                ("insurance.filed_within_policy", ("claims", "filed", "policies", "start", "end")),
+            )
         ]
         return SchemaConfig(
             name="Insurance Dataset", description=f"Generated from story: {story}",
             domain="insurance", tables=tables, columns=columns,
-            relationships=relationships, events=[],
+            relationships=relationships, events=[], rules=rules,
         )
 
     def _build_travel_schema(self, story: str, default_rows: int) -> SchemaConfig:

@@ -269,6 +269,33 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- Insurance sentences keep claims inside their policy and their amounts.
+  `claims.amount_paid` is `round(amount_claimed * settlement_ratio, 2)`, with
+  the new `settlement_ratio` drawn from beta(8, 2), so a claim is paid a share
+  of what was asked and never more; `filed_at` is drawn from 2015 to 2024 and
+  contained in its policy's `start_date` to `end_date`; and the template binds
+  `insurance.paid_le_claimed`, `insurance.resolved_after_filed` and
+  `insurance.filed_within_policy` (source `template`), so an attestation
+  certifies them by name. "an insurance company with 2k claims" at seed 42
+  had 633, 779 and 240 violations of the three rules among 2,000 claims
+  (588, 761 and 251 at seed 7); it now has none and attests `PASSED`.
+- A `datetime` column declared with `after_column` follows its base by the
+  declared gap in days, as a `date` column already did, with a time of day
+  of its own; before, it ignored the declaration and was drawn from its
+  window. This includes every `*_at` column a sentence template derives.
+- A derived time keeps its gap to its base when the parent-causality pass
+  moves the row's times: an `after_column` column moves with its base.
+  Before, the base moved alone, which narrowed the gap below
+  `min_delta_days` or reversed it. Affected: `golden/ddl_saas_seed7`, whose
+  `invoices.due_on` (7 to 60 days after `issued_on`) had gaps from 2 days and
+  now holds 7 to 60; the other 19 specs fingerprint the same
+  (`python tools/output_diff.py --base origin/main`: 20 specs, 1 changed).
+- A `formula` column with `null_if` is blank on the rows `null_if` names,
+  also after formulas are recomputed following constraints.
+- The sentence report describes a date derived from another column by its
+  gap alone (`7 to 180 days after filed_at`); the window it also carried does
+  not bound it and is no longer claimed.
+
 - Float columns are returned and written without negative zero: a `-0.0`
   produced by rounding or a formula becomes `0.0` in every batch Misata
   yields, so in-memory DataFrames, streamed batches and every file or

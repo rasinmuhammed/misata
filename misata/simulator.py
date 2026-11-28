@@ -2865,40 +2865,10 @@ class DataSimulator:
 
         # DATE
         elif column.type == "date":
-            # Same-row date dependency: delivered_at = shipped_at + delta
-            if "after_column" in params and table_data is not None:
-                base_col = params["after_column"]
-                if base_col in table_data.columns:
-                    min_delta = params.get("min_delta_days", 1)
-                    max_delta = params.get("max_delta_days", 30)
-                    if params.get("delta_shape") == "skewed":
-                        # most gaps are short, a few are long (stays, shipping)
-                        span = max(max_delta - min_delta, 1)
-                        deltas = min_delta + np.minimum(
-                            np.floor(self.rng.exponential(span / 4.0, size)), span).astype(int)
-                    else:
-                        deltas = self.rng.integers(min_delta, max_delta + 1, size=size)
-                    base_dates = pd.DatetimeIndex(
-                        pd.to_datetime(table_data[base_col], errors="coerce"))
-                    dates = (base_dates + pd.to_timedelta(deltas, unit="D")).normalize()
-                    # The derived day keeps the weekly rhythm of its own
-                    # mechanism; a row the shift would carry outside its
-                    # declared gap from the base column keeps its day.
-                    earliest = (base_dates + pd.Timedelta(days=min_delta)).normalize()
-                    latest = (base_dates + pd.Timedelta(days=max_delta)).normalize()
-                    if earliest.notna().any():
-                        shaped = self._shape_activity_times(
-                            dates, table_name, column, earliest.min(), latest.max(),
-                            date_only=True)
-                        dates = shaped.where((shaped >= earliest) & (shaped <= latest), dates)
-                    if params.get("max_date") == "today":
-                        today = pd.Timestamp.now().normalize()
-                        dates = dates.where(~(dates > today), today)
-                    # column.type == "date" here, never "datetime": the
-                    # contract is a calendar day, not a timestamp, regardless
-                    # of whether the base column it's offset from carried a
-                    # time-of-day.
-                    return pd.DatetimeIndex(pd.to_datetime(dates)).normalize().values
+            derived = self._after_column_times(params, table_data, size, table_name,
+                                               column, date_only=True)
+            if derived is not None:
+                return derived
 
             # Parent-Relative Date Generation (Time Travel Fix)
             if "relative_to" in params:
@@ -3433,7 +3403,10 @@ class DataSimulator:
 
         # DATETIME
         elif column.type == "datetime":
-            # Generate random datetimes within a range
+            derived = self._after_column_times(params, table_data, size, table_name,
+                                               column, date_only=False)
+            if derived is not None:
+                return derived
             start = pd.to_datetime(params.get("start", "2020-01-01"))
             end = pd.to_datetime(params.get("end", "2024-12-31"))
             start_int, end_int = _datetime_range_ns(start, end)
@@ -5498,6 +5471,49 @@ class DataSimulator:
             return 1.0
         return 0.8
 
+    def _after_column_times(self, params: dict[str, Any], table_data: Optional[pd.DataFrame],
+                            size: int, table_name: str, column: Column, *,
+                            date_only: bool) -> Optional[np.ndarray]:
+        """Times that follow a same-row base column by a declared gap in days.
+
+        ``after_column`` names the base (a claim is resolved after it was
+        filed), ``min_delta_days`` and ``max_delta_days`` bound the gap, and
+        ``delta_shape: "skewed"`` makes most gaps short and a few long. The
+        derived moment takes the weekly and daily rhythm of its own mechanism
+        wherever that keeps it within the gap; a row the rhythm would carry
+        outside keeps the plain shifted moment. A ``date`` is a calendar day
+        whatever the base carried; a ``datetime`` keeps a time of day.
+        Returns None when the column declares no base or the base is not
+        generated yet, so the column falls back to its declared range.
+        """
+        base_col = params.get("after_column")
+        if not base_col or table_data is None or base_col not in table_data.columns:
+            return None
+        min_delta = params.get("min_delta_days", 1)
+        max_delta = params.get("max_delta_days", 30)
+        if params.get("delta_shape") == "skewed":
+            span = max(max_delta - min_delta, 1)
+            deltas = min_delta + np.minimum(
+                np.floor(self.rng.exponential(span / 4.0, size)), span).astype(int)
+        else:
+            deltas = self.rng.integers(min_delta, max_delta + 1, size=size)
+        base = pd.DatetimeIndex(pd.to_datetime(table_data[base_col], errors="coerce"))
+        shifted = base + pd.to_timedelta(deltas, unit="D")
+        earliest = base + pd.Timedelta(days=min_delta)
+        latest = base + pd.Timedelta(days=max_delta)
+        if date_only:
+            shifted, earliest, latest = shifted.normalize(), earliest.normalize(), latest.normalize()
+        if earliest.notna().any():
+            shaped = self._shape_activity_times(
+                shifted, table_name, column, earliest.min(), latest.max(), date_only=date_only)
+            shifted = shaped.where((shaped >= earliest) & (shaped <= latest), shifted)
+        if params.get("max_date") == "today":
+            today = pd.Timestamp.now().normalize()
+            shifted = shifted.where(~(shifted > today), today)
+        if date_only:
+            return pd.DatetimeIndex(shifted).normalize().values
+        return pd.DatetimeIndex(shifted).values
+
     def _shape_activity_times(
         self,
         values: pd.DatetimeIndex,
@@ -6298,6 +6314,29 @@ class DataSimulator:
                 df[anchor] = stamps.astype("datetime64[ns]")
         return df
 
+    def _gap_followers(self, table_name: str, df: pd.DataFrame, moved: list[str]) -> list[str]:
+        """Same-row times derived from ``moved`` columns, in derivation order.
+
+        A column declared with ``after_column`` keeps its gap to its base, so a
+        pass that moves the base moves the follower by the same amount; a
+        follower of a follower moves too.
+        """
+        params = {c.name: c.distribution_params or {}
+                  for c in self.config.columns.get(table_name, [])}
+        moving = set(moved)
+        followers: list[str] = []
+        grew = True
+        while grew:
+            grew = False
+            for name, p in params.items():
+                if (name not in moving and p.get("after_column") in moving
+                        and name in df.columns
+                        and pd.api.types.is_datetime64_any_dtype(df[name])):
+                    moving.add(name)
+                    followers.append(name)
+                    grew = True
+        return followers
+
     def _fix_cross_table_temporal(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame:
         """A child row's events cannot predate the parent it belongs to.
 
@@ -6465,7 +6504,7 @@ class DataSimulator:
                     ConformanceWarning,
                 )
             col_types = {c.name: c.type for c in self.config.columns.get(table_name, [])}
-            for c in child_dt:
+            for c in child_dt + self._gap_followers(table_name, df, child_dt):
                 shifted = df[c] + final_shift
                 if col_types.get(c) == "date":
                     # A "date" is a calendar day: a shift of a few hours must
@@ -6681,18 +6720,21 @@ class DataSimulator:
         or the shorthand single-value form:
             null_if: {"column": "status", "value": "cancelled"}
         """
-        columns = self.config.columns.get(table_name, [])
-        for col in columns:
-            spec = col.distribution_params.get("null_if")
-            if not spec:
-                continue
-            ref_col = spec.get("column")
-            trigger_values = spec.get("values") or ([spec["value"]] if "value" in spec else [])
-            if not ref_col or not trigger_values or ref_col not in df.columns or col.name not in df.columns:
-                continue
-            mask = df[ref_col].isin(trigger_values)
-            _null_column(df, col.name, mask)
+        for col in self.config.columns.get(table_name, []):
+            self._null_where_declared(df, col)
         return df
+
+    @staticmethod
+    def _null_where_declared(df: pd.DataFrame, col: Column) -> None:
+        """Blank ``col`` on the rows its ``null_if`` names, in place."""
+        spec = col.distribution_params.get("null_if")
+        if not spec:
+            return
+        ref_col = spec.get("column")
+        trigger_values = spec.get("values") or ([spec["value"]] if "value" in spec else [])
+        if not ref_col or not trigger_values or ref_col not in df.columns or col.name not in df.columns:
+            return
+        _null_column(df, col.name, df[ref_col].isin(trigger_values))
 
     def _apply_formula_columns(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame:
         """Apply formula-based derived columns using context for lookups."""
@@ -6739,6 +6781,8 @@ class DataSimulator:
             try:
                 result = engine.evaluate_with_lookups(df, formula, fk_mappings=fk_mappings)
                 df[col.name] = result
+                # A derived value is still blank where the row says it has none.
+                self._null_where_declared(df, col)
             except (ValueError, ImportError) as e:
                 warn(f"Formula column '{col.name}' skipped: {e}", ConformanceWarning)
 

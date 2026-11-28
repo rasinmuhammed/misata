@@ -78,12 +78,15 @@ def _describe_mapping(params: dict[str, Any]) -> str:
 
 
 def _describe_date(params: dict[str, Any]) -> str | None:
-    window = f"{params['start']} to {params['end']}" if "start" in params and "end" in params else None
+    """The window a date is drawn from, or the gap that derives it from its anchor.
+
+    A derived date follows its anchor by the declared gap wherever the anchor
+    lands, so a window it also carries does not bound it and is not claimed.
+    """
     anchor = params.get("after_column") or params.get("relative_to")
     if anchor is None:
-        return window
-    lag = f"{params.get('min_delta_days', 0)} to {params.get('max_delta_days', '?')} days after {anchor}"
-    return f"{lag}, within {window}" if window else lag
+        return f"{params['start']} to {params['end']}" if "start" in params and "end" in params else None
+    return f"{params.get('min_delta_days', 0)} to {params.get('max_delta_days', '?')} days after {anchor}"
 
 
 def _structural(col: Column) -> bool:
