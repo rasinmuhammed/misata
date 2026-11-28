@@ -22,6 +22,7 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table as RichTable
 
 from misata import DataSimulator, SchemaConfig, __version__
+from misata.cli_interpretation import SentenceCheck, parsed_interpretation
 from misata.cli_output import (
     EXIT_FAILED,
     EXIT_OK,
@@ -152,6 +153,16 @@ def _serialize_validation_report(report: Any) -> Dict[str, Any]:
     }
 
 
+def _open_sink(schema_config: SchemaConfig, output_dir: str, fmt: str,
+               partition_by: str | None) -> "Sink":
+    from misata.sinks import SinkError, open_sink
+
+    try:
+        return open_sink(fmt, output_dir, schema_config, partition_by=partition_by)
+    except (SinkError, ImportError) as exc:
+        fail(str(exc), EXIT_USAGE)
+
+
 def _generate_tables(
     schema_config: SchemaConfig,
     output_dir: str,
@@ -161,14 +172,17 @@ def _generate_tables(
     batch_size: int,
     fmt: str = "csv",
     partition_by: Optional[str] = None,
+    check: SentenceCheck | None = None,
 ) -> "Sink":
-    """Generate every table into ``output_dir``, batch by batch; return the closed sink."""
-    from misata.sinks import SinkError, open_sink
+    """Generate every table into ``output_dir``, batch by batch; return the closed sink.
 
-    try:
-        sink = open_sink(fmt, output_dir, schema_config, partition_by=partition_by)
-    except (SinkError, ImportError) as exc:
-        fail(str(exc), EXIT_USAGE)
+    With a strict ``check`` the batches are held and measured first, and the
+    output directory is only created once the sentence's claims have held.
+    """
+    from misata.sinks import SinkError
+
+    held = check if check is not None and check.strict else None
+    early = None if held else _open_sink(schema_config, output_dir, fmt, partition_by)
     console.print("\n⚙️  Initializing simulator...")
     simulator = DataSimulator(
         schema_config,
@@ -179,6 +193,11 @@ def _generate_tables(
 
     console.print(f"\n🔧 Generating {len(schema_config.tables)} table(s)...\n")
 
+    batches = simulator.generate_all(bounded_memory=True)
+    if held is not None:
+        batches = held.vet_held(batches)
+    sink = early if early is not None else _open_sink(schema_config, output_dir, fmt, partition_by)
+
     with sink, Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
@@ -187,12 +206,15 @@ def _generate_tables(
     ) as progress:
         task = progress.add_task("Generating data...", total=None)
 
-        for table_name, batch_df in simulator.generate_all(bounded_memory=True):
+        for table_name, batch_df in batches:
             try:
                 sink.write(table_name, batch_df)
             except SinkError as exc:
                 fail(str(exc), EXIT_USAGE)
             progress.update(task, advance=len(batch_df), description=f"Generating {table_name}...")
+
+    if check is not None and held is None:
+        check.vet_written(sink)
 
     console.print("\n" + "=" * 70)
     console.print(simulator.get_summary())
@@ -442,6 +464,14 @@ def init(db: Optional[str], story: Optional[str], output: str,
          "attestation.dsse.json and verify.py, and exits 1 if a declaration does not hold.",
 )
 @click.option(
+    "--strict",
+    is_flag=True,
+    default=False,
+    help="With --story, refuse (exit 3, nothing written) when any part of the sentence is not "
+         "honoured, judged from the parse and again from the generated rows, which are held "
+         "in memory until measured.",
+)
+@click.option(
     "--capsule",
     type=click.Path(exists=True),
     default=None,
@@ -479,6 +509,7 @@ def generate(
     output_format: str = "csv",
     partition_by: Optional[str] = None,
     attest_output: bool = False,
+    strict: bool = False,
 ) -> None:
     """
     Generate synthetic data from a story or configuration file.
@@ -495,6 +526,7 @@ def generate(
         misata generate --config config.yaml --output-dir ./data
     """
     print_banner()
+    story_report = None
 
     # Auto-detect misata.yaml when no source is given
     if not story and not config and not sqlalchemy and not db_url:
@@ -553,6 +585,7 @@ def generate(
             # Rule-based parsing (original)
             parser = StoryParser()
             schema_config = parser.parse(story, default_rows=rows)
+            story_report = parsed_interpretation(parser, strict)
 
             if parser.detected_domain:
                 console.print(f"✓ Detected domain: [green]{parser.detected_domain}[/green]")
@@ -631,6 +664,7 @@ def generate(
 
     # Export script or generate data
     if export_script:
+        _show_interpretation(story_report)
         console.print("\n📝 Generating standalone script...")
         generator = ScriptGenerator(schema_config)
         generator.generate(
@@ -646,6 +680,7 @@ def generate(
         return
 
     if db_url:
+        _show_interpretation(story_report)
         batch_size = db_batch_size if db_batch_size is not None else 10_000
         console.print("\n🗄️  Seeding database...")
         report = seed_database(
@@ -677,6 +712,7 @@ def generate(
     # Generate data
     batch_size = db_batch_size if db_batch_size is not None else 10_000
     start_time = time.time()
+    check = SentenceCheck(story_report, schema_config, strict) if story_report else None
     sink = _generate_tables(
         schema_config,
         output_dir,
@@ -685,8 +721,11 @@ def generate(
         batch_size=batch_size,
         fmt=output_format,
         partition_by=partition_by,
+        check=check,
     )
     table_rows = sink.rows
+    if check is not None:
+        _show_interpretation(check.report)
 
     elapsed = time.time() - start_time
 
@@ -729,6 +768,14 @@ def generate(
 
     console.print("\n[bold green]✓ Done![/bold green]")
     _studio_hint(console)
+
+
+def _show_interpretation(report: Any) -> None:
+    """Print how the sentence was read, and carry the same report in the JSON envelope."""
+    if report is None:
+        return
+    console.print("\n" + report.summary(), markup=False, highlight=False)
+    emit(interpretation=report.to_dict())
 
 
 def _attestation_data(attestation: Any) -> Dict[str, Any]:

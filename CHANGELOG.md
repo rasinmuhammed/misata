@@ -9,6 +9,16 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Added
 
+- `misata generate --story` prints the interpretation before the write
+  summary and carries it as `data.interpretation` in the `--json` envelope,
+  measured against the rows it wrote. A claim that is not honoured is shown
+  and does not change the exit code. `--strict` refuses instead, exiting 3
+  (`infeasible`) with one `interpretation` conflict per claim, when the parse
+  leaves a claim unhonoured or the rows contradict one; nothing is written.
+  Strict mode holds the rows in memory until they are measured.
+- The MCP `preview_story` tool returns the sentence's `interpretation` as
+  parsed, and `generate_dataset` returns it measured against the generated
+  rows.
 - A sentence's curve phrases are reported with what they declare: stated
   month values and multipliers as `target` claims measured against each
   month's total, qualitative words as `qualitative` claims with their factor,
