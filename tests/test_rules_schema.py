@@ -188,6 +188,8 @@ def test_a_join_role_names_columns_both_tables_have():
     spec["tables"]["policies"] = {"rows": 5, "columns": {
         "policy_id": {"type": "int", "unique": True, "min": 1, "max": 5},
         "start_date": {"type": "date"}, "end_date": {"type": "date"}}}
+    spec["relationships"] = [{"parent_table": "policies", "child_table": "claims",
+                              "parent_key": "policy_id", "child_key": "policy_id"}]
     roles = {"claims": "claims", "filed": "filed_at", "policies": "policies",
              "start": "start_date", "end": "end_date",
              "policy": {"keys": [["policy_id", "policy_ref"]]}}
@@ -201,7 +203,7 @@ def test_a_join_role_names_columns_both_tables_have():
 
 
 def test_a_param_the_rule_refuses_is_refused():
-    assert _kinds(_with_rules(TELEMETRY, RUNNING)) == []
+    assert _kinds(_with_rules(TELEMETRY, RUNNING)) == ["rule_unenforceable"]
     bad = _with_rules(TELEMETRY, {**RUNNING, "params": {"running_values": "running"}})
     conflicts = find_conflicts(misata.from_dict_schema(bad))
     assert [c.kind for c in conflicts] == ["rule_param_invalid"]
@@ -224,7 +226,7 @@ def test_a_derived_role_requires_a_formula(support_packs):  # noqa: F811
     assert "formula" in conflicts[0].remedy and "rows.balance" in conflicts[0].remedy
 
     spec["tables"]["rows"]["columns"]["balance"] = {"type": "float", "formula": "amount"}
-    assert _kinds(spec) == []
+    assert _kinds(spec) == ["rule_unenforceable"]
 
 
 def test_coherence_audit_reports_a_violated_rule():

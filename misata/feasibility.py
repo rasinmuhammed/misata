@@ -1413,8 +1413,37 @@ def _binding_conflicts(config: Any, rule: Any, binding: Any) -> List[Conflict]:
     return []
 
 
+def checked_binding(config: Any, binding: Any) -> tuple[Any, Any, list[Conflict]]:
+    """One rule binding resolved against ``config``: its rule, completed binding and conflicts.
+
+    The rule is ``None`` when the binding names no shipped rule. A join role
+    left unbound is completed from the schema's relationships, and refused
+    when none or more than one links its two tables. The conflicts are empty
+    exactly when the binding fits the schema as written, so a caller that
+    compiles bindings into declarations compiles only those.
+    """
+    from misata.rules.binding import complete_joins
+    from misata.rules.loader import get_rule
+    from misata.rules.model import RuleError
+
+    try:
+        rule = get_rule(binding.rule)
+    except RuleError as exc:
+        return None, binding, [Conflict("rule_unknown", _binding_where(config, binding),
+                                        [f"rules: {_binding_label(binding)}"], str(exc),
+                                        "bind one of the known rules, or remove the binding")]
+    try:
+        binding = complete_joins(config, rule, binding)
+    except RuleError as exc:
+        return rule, binding, [Conflict("rule_role_unbound", _binding_where(config, binding),
+                                        [f"rules: {rule.key}"], str(exc),
+                                        "bind the join role with explicit keys, or declare "
+                                        "the one relationship it follows")]
+    return rule, binding, _binding_conflicts(config, rule, binding)
+
+
 def _check_rule_bindings(config: Any) -> List[Conflict]:
-    """Refuse a rule binding that names no shipped rule or does not fit the schema.
+    """Refuse a rule binding that names no shipped rule, does not fit the schema, or cannot hold.
 
     A bound rule is certified by name, so a binding that cannot be checked as
     written is refused before generation rather than reported later as a rule
@@ -1422,36 +1451,21 @@ def _check_rule_bindings(config: Any) -> List[Conflict]:
     to a table or column the schema lacks, a param the rule does not accept,
     or a derived value the rule checks with no formula to derive it. A join
     role left unbound is completed from the schema's relationships first, and
-    refused when none or more than one links its two tables. Bindings the
-    schema's declarations imply are never checked here: they certify, they
-    never refuse.
+    refused when none or more than one links its two tables. A binding that
+    fits is then compiled into the declarations that make it hold, and
+    refused when they cannot be declared or contradict the schema's own.
+    Bindings the schema's declarations imply are never checked here: they
+    certify, they never refuse.
     """
     bindings = getattr(config, "rules", None) or []
     if not bindings:
         return []
-    from misata.rules.binding import complete_joins
-    from misata.rules.loader import get_rule
-    from misata.rules.model import RuleError
+    from misata.rules.enforce import compile_rules
 
     out: List[Conflict] = []
     for binding in bindings:
-        try:
-            rule = get_rule(binding.rule)
-        except RuleError as exc:
-            out.append(Conflict("rule_unknown", _binding_where(config, binding),
-                                [f"rules: {_binding_label(binding)}"], str(exc),
-                                "bind one of the known rules, or remove the binding"))
-            continue
-        try:
-            binding = complete_joins(config, rule, binding)
-        except RuleError as exc:
-            out.append(Conflict("rule_role_unbound", _binding_where(config, binding),
-                                [f"rules: {rule.key}"], str(exc),
-                                "bind the join role with explicit keys, or declare the one "
-                                "relationship it follows"))
-            continue
-        out += _binding_conflicts(config, rule, binding)
-    return out
+        out += checked_binding(config, binding)[2]
+    return out + list(compile_rules(config).conflicts)
 
 
 _CHECKS = _CHECKS + (

@@ -2513,20 +2513,20 @@ def _detect_domain_rule_violation(tables, schema) -> List[CoherenceFinding]:
     support) is left to feasibility and attestation, which report it; a rule
     that applies to no rows has nothing to report.
     """
-    if not (getattr(schema, "rules", None) or getattr(schema, "stock_flows", None)):
+    if schema is None:
+        return []
+    from misata.rules.binding import bound_rules
+
+    bindings = bound_rules(schema, strict=False)
+    if not bindings:
         return []
     try:
         import duckdb
     except ImportError:
         return []
-    from misata.rules.binding import bound_rules
     from misata.rules.evaluate import connect_frames, evaluate_rule
     from misata.rules.loader import get_rule
     from misata.rules.model import RuleError
-
-    bindings = bound_rules(schema, strict=False)
-    if not bindings:
-        return []
 
     con = connect_frames({name: df for name, df in tables.items()
                           if isinstance(df, pd.DataFrame)})

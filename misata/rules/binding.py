@@ -16,13 +16,15 @@ without the schema's relationships.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any
 
 from misata.rules.model import Rule, RuleError
 from misata.schema import JoinBinding, RuleBinding, SchemaConfig, StockFlowIdentity
 
-__all__ = ["bindings_document", "bound_rules", "complete_joins", "implied_bindings"]
+__all__ = ["ImpliedRule", "bindings_document", "bound_rules", "complete_joins",
+           "implied_bindings", "implied_rules"]
 
 OPENING_EQUALS_PRIOR_CLOSING = "accounting.opening_equals_prior_closing"
 
@@ -121,35 +123,59 @@ def _periods_sort_in_order(periods: Sequence[Any]) -> bool:
     return any(number is None for number in numbers) or _ascending(numbers)
 
 
-def _stock_flow_binding(flow: StockFlowIdentity) -> RuleBinding:
-    return RuleBinding(rule=OPENING_EQUALS_PRIOR_CLOSING, source="implied", roles={
+@dataclass(frozen=True)
+class ImpliedRule:
+    """A rule binding a declaration implies, with that declaration and whether it is bound.
+
+    ``basis`` names the declaration that makes the rule hold. ``omitted`` is
+    ``None`` for a binding the schema implies, or says why the rule, though
+    considered, does not hold in the form it states.
+    """
+
+    binding: RuleBinding
+    basis: str
+    omitted: str | None = None
+
+
+def _stock_flow_rule(flow: StockFlowIdentity) -> ImpliedRule:
+    """A stock flow chains opening to prior closing, which the accounting rule states.
+
+    A flow whose period labels sort out of declaration order is omitted: the
+    rule would read its chain in a different order than the one it holds in.
+    """
+    binding = RuleBinding(rule=OPENING_EQUALS_PRIOR_CLOSING, source="implied", roles={
         "ledger": flow.table, "entity": flow.sku_column, "period": flow.period_column,
         "opening": flow.open_column, "closing": flow.close_column,
     })
+    basis = (f"{flow.table}: stock_flow {flow.open_column} = prior {flow.close_column} "
+             f"per {flow.sku_column} over {flow.period_column}")
+    omitted = (None if _periods_sort_in_order(flow.periods)
+               else "period labels do not sort in declared order")
+    return ImpliedRule(binding, basis, omitted)
 
 
-def _stock_flow_bindings(schema: SchemaConfig) -> list[RuleBinding]:
-    """Each stock flow chains opening to prior closing, which the accounting rule states.
-
-    A flow whose period labels sort out of declaration order implies nothing:
-    the rule would read its chain in a different order than the one it holds in.
-    """
-    return [_stock_flow_binding(flow) for flow in schema.stock_flows
-            if _periods_sort_in_order(flow.periods)]
+def _stock_flow_rules(schema: SchemaConfig) -> list[ImpliedRule]:
+    return [_stock_flow_rule(flow) for flow in schema.stock_flows]
 
 
-_IMPLIED_SOURCES: tuple[Callable[[SchemaConfig], list[RuleBinding]], ...] = (
-    _stock_flow_bindings,
+_IMPLIED_SOURCES: tuple[Callable[[SchemaConfig], list[ImpliedRule]], ...] = (
+    _stock_flow_rules,
 )
 
 
-def implied_bindings(schema: SchemaConfig) -> list[RuleBinding]:
-    """The rule bindings ``schema``'s declarations imply, each with ``source="implied"``.
+def implied_rules(schema: SchemaConfig) -> list[ImpliedRule]:
+    """Every rule ``schema``'s declarations were considered to imply, omitted ones included.
 
-    They are computed on every call, never stored on the schema, and list in
-    declaration order within each source.
+    Each binding has ``source="implied"``. They are computed on every call,
+    never stored on the schema, and list in declaration order within each
+    source.
     """
-    return [binding for source in _IMPLIED_SOURCES for binding in source(schema)]
+    return [implied for source in _IMPLIED_SOURCES for implied in source(schema)]
+
+
+def implied_bindings(schema: SchemaConfig) -> list[RuleBinding]:
+    """The rule bindings ``schema``'s declarations imply, each with ``source="implied"``."""
+    return [implied.binding for implied in implied_rules(schema) if implied.omitted is None]
 
 
 # --------------------------------------------------------------------------- #
@@ -171,13 +197,16 @@ def _completed(schema: SchemaConfig, binding: RuleBinding, strict: bool) -> Rule
         return None
 
 
-def bound_rules(schema: SchemaConfig, *, strict: bool = True) -> list[RuleBinding]:
+def bound_rules(schema: SchemaConfig, *, strict: bool = True,
+                extra: Sequence[RuleBinding] = ()) -> list[RuleBinding]:
     """Every rule ``schema`` binds: its own bindings with joins completed, then implied ones.
 
-    Declared and template bindings come first, in schema order; an implied
-    binding follows unless one of them already binds the same rule to the
-    same roles. With ``strict=False`` a binding that cannot be completed is
-    left out instead of refused, for audits that report only what can run.
+    Declared and template bindings come first, in schema order; ``extra``,
+    bindings supplied beside the schema, come last as given. An implied
+    binding sits between them unless one of the others already binds the
+    same rule to the same roles, so each is certified once. With
+    ``strict=False`` a binding that cannot be completed is left out instead
+    of refused, for audits that report only what can run.
 
     Raises:
         RuleError: when ``strict``, a binding names an unknown rule or
@@ -186,9 +215,10 @@ def bound_rules(schema: SchemaConfig, *, strict: bool = True) -> list[RuleBindin
     """
     completed = (_completed(schema, binding, strict) for binding in schema.rules)
     written = [binding for binding in completed if binding is not None]
+    stated = written + list(extra)
     implied = [binding for binding in implied_bindings(schema)
-               if not any(_covers(own, binding) for own in written)]
-    return written + implied
+               if not any(_covers(own, binding) for own in stated)]
+    return written + implied + list(extra)
 
 
 def _document_entry(binding: RuleBinding) -> dict[str, Any]:

@@ -1,0 +1,482 @@
+"""Compiling bound rules into the declarations that make them hold.
+
+A rule's ``enforce`` entries say how a Misata schema makes the rule true by
+construction: a constraint, fields on a relationship, a lifecycle or a stock
+flow. Before generation each declared or template binding renders its
+entries with the bound names and compiles each into the schema, either
+adding the declaration or finding it already declared. A rule that no
+declaration can make hold, or whose declaration contradicts one the schema
+already has, is refused with the rule named: a declaration is honoured or
+refused, never quietly replaced.
+
+Implied bindings are never compiled. They are read off declarations that
+already make their rule hold, so they certify and never refuse.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import BaseModel, ValidationError
+
+from misata.feasibility import Conflict, InfeasibleSchema, checked_binding
+from misata.rules.model import PLACEHOLDER, EnforceEntry, Rule, RuleError
+from misata.rules.render import param_value
+from misata.schema import (
+    Constraint,
+    JoinBinding,
+    Lifecycle,
+    Relationship,
+    RuleBinding,
+    SchemaConfig,
+    StockFlowIdentity,
+    Table,
+)
+
+__all__ = [
+    "COMPILERS",
+    "Compilation",
+    "CompiledRule",
+    "Compiler",
+    "EnforcementConflict",
+    "compile_rules",
+    "enforce_rules",
+    "render_enforce_spec",
+]
+
+ADDED, SATISFIED = "added", "satisfied"
+UNENFORCEABLE, ENFORCEMENT_CONFLICT = "rule_unenforceable", "rule_enforcement_conflict"
+
+
+class EnforcementConflict(Exception):
+    """An enforce entry that cannot be compiled into the schema.
+
+    ``kind`` is ``rule_unenforceable`` when no declaration can express the
+    entry, or ``rule_enforcement_conflict`` when the schema already declares
+    something the entry contradicts. ``where`` is the table concerned.
+    """
+
+    def __init__(self, kind: str, where: str, arithmetic: str, remedy: str) -> None:
+        super().__init__(arithmetic)
+        self.kind = kind
+        self.where = where
+        self.arithmetic = arithmetic
+        self.remedy = remedy
+
+
+@dataclass(frozen=True)
+class CompiledRule:
+    """One binding and what its rule compiled to, one line per declaration.
+
+    ``added`` lists the declarations compiling put into the schema;
+    ``satisfied`` lists those the schema already declared.
+    """
+
+    binding: RuleBinding
+    rule: Rule
+    added: tuple[str, ...]
+    satisfied: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Compilation:
+    """A schema with its bound rules compiled in, each rule's result, and every refusal."""
+
+    schema: SchemaConfig
+    rules: tuple[CompiledRule, ...]
+    conflicts: tuple[Conflict, ...]
+
+
+#: Compiles one rendered enforce entry into the schema, in place. Returns
+#: ``("added" | "satisfied", description)``; raises ``EnforcementConflict``.
+Compiler = Callable[[SchemaConfig, dict[str, Any]], tuple[str, str]]
+
+
+# --------------------------------------------------------------------------- #
+# Rendering an entry under a binding
+# --------------------------------------------------------------------------- #
+
+def _role_name(rule: Rule, binding: RuleBinding, role: str) -> str:
+    if role not in rule.roles:
+        raise RuleError(f"rule {rule.key}: enforce placeholder {{{role}}} names no declared role")
+    value = binding.roles.get(role)
+    if value is None:
+        raise RuleError(f"rule {rule.key}: role {role!r} is not bound")
+    if isinstance(value, JoinBinding):
+        raise RuleError(f"rule {rule.key}: join role {role!r} binds column pairs, not a name "
+                        f"an enforce entry can use")
+    return value
+
+
+def _render_text(rule: Rule, binding: RuleBinding, text: str) -> Any:
+    """A string field of an entry with its placeholders replaced.
+
+    A string that is exactly ``{$param}`` becomes the param's value as it is
+    (a list stays a list); every other placeholder is replaced by the bound
+    name or the param's value as text.
+    """
+    whole = PLACEHOLDER.fullmatch(text)
+    if whole and whole.group(2) is None and whole.group(1).startswith("$"):
+        return param_value(rule, binding, whole.group(1)[1:])
+
+    def resolve(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if match.group(2) is not None:
+            raise RuleError(f"rule {rule.key}: enforce placeholder {match.group(0)} qualifies "
+                            f"a column, which only rule SQL can do")
+        if not name.startswith("$"):
+            return _role_name(rule, binding, name)
+        value = param_value(rule, binding, name[1:])
+        if isinstance(value, (list, tuple, dict)):
+            raise RuleError(f"rule {rule.key}: param {name[1:]!r} is a list and can only "
+                            f"stand alone in an enforce field")
+        return str(value)
+
+    return PLACEHOLDER.sub(resolve, text)
+
+
+def _render_value(rule: Rule, binding: RuleBinding, value: Any) -> Any:
+    if isinstance(value, str):
+        return _render_text(rule, binding, value)
+    if isinstance(value, dict):
+        return {key: _render_value(rule, binding, item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_render_value(rule, binding, item) for item in value]
+    return value
+
+
+def _entity_key(rule: Rule, binding: RuleBinding, spec: dict[str, Any]) -> str:
+    """The entity table's key column, read from the one join role linking it to the ledger.
+
+    The join's ledger-side column must be the stock flow's sku column, so the
+    declaration links the same rows the rule's SQL joins.
+    """
+    ledger, entity = spec.get("table"), spec["entity"].get("table")
+    joins = [role for role, role_spec in rule.roles.items() if role_spec.kind == "join"
+             and {binding.roles.get(str(role_spec.from_)),
+                  binding.roles.get(str(role_spec.to))} == {ledger, entity}]
+    if len(joins) != 1:
+        count = "no" if not joins else "more than one"
+        raise RuleError(f"rule {rule.key}: the stock flow's entity {entity} names no key, and "
+                        f"{count} join role links {ledger} and {entity}")
+    role = joins[0]
+    join = binding.roles[role]
+    if not isinstance(join, JoinBinding):
+        raise RuleError(f"rule {rule.key}: join role {role!r} is not bound to column pairs")
+    if len(join.keys) != 1:
+        raise RuleError(f"rule {rule.key}: join role {role!r} pairs {len(join.keys)} columns; a "
+                        f"stock flow's entity is keyed by one column")
+    left, right = join.keys[0]
+    from_ledger = binding.roles.get(str(rule.roles[role].from_)) == ledger
+    ledger_column, entity_column = (left, right) if from_ledger else (right, left)
+    if ledger_column != spec.get("sku_column"):
+        raise RuleError(f"rule {rule.key}: join role {role!r} links {ledger}.{ledger_column} to "
+                        f"{entity}.{entity_column}, but the stock flow keys {ledger} by its sku "
+                        f"column {spec.get('sku_column')!r}")
+    return entity_column
+
+
+def render_enforce_spec(entry: EnforceEntry, rule: Rule, binding: RuleBinding) -> dict[str, Any]:
+    """``entry``'s spec with every placeholder resolved under ``binding``.
+
+    ``{role}`` becomes the bound table or column name as written, since these
+    are declaration fields, not SQL; a whole-string ``{$param}`` becomes the
+    param's value, validated as rendering validates it. A stock flow
+    ``entity`` that names no ``key`` takes it from the join role linking the
+    ledger to the entity table.
+
+    Raises:
+        RuleError: naming the rule, when a placeholder names an unbound or
+            undeclared role, a join role, or a param value the rule refuses,
+            or when the entity key cannot be read off a single-column join.
+    """
+    spec: dict[str, Any] = _render_value(rule, binding, entry.spec)
+    entity = spec.get("entity")
+    if entry.kind == "stock_flow" and isinstance(entity, dict) and "key" not in entity:
+        spec["entity"] = {**entity, "key": _entity_key(rule, binding, spec)}
+    return spec
+
+
+# --------------------------------------------------------------------------- #
+# Describing declarations
+# --------------------------------------------------------------------------- #
+
+def _text(value: Any) -> str:
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(_text(item) for item in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{key}: {_text(item)}" for key, item in value.items()) + "}"
+    return str(value)
+
+
+def _fields_text(spec: dict[str, Any], skip: Sequence[str]) -> str:
+    return ", ".join(f"{key}={_text(value)}" for key, value in spec.items() if key not in skip)
+
+
+def _describe(kind: str, spec: dict[str, Any]) -> str:
+    fields = _fields_text(spec, ("table", "name"))
+    return f"{spec.get('table')}: {kind}" + (f" {fields}" if fields else "")
+
+
+def _constraint_text(table: str, constraint: Constraint, spec: dict[str, Any]) -> str:
+    if constraint.type == "inequality":
+        return (f"{table}: inequality {constraint.column_a} {constraint.operator} "
+                f"{constraint.column_b} ({constraint.action})")
+    fields = _fields_text(spec, ("name", "type"))
+    return f"{table}: {constraint.type}" + (f" {fields}" if fields else "")
+
+
+# --------------------------------------------------------------------------- #
+# Compilers
+# --------------------------------------------------------------------------- #
+
+def _unenforceable(where: str, arithmetic: str, remedy: str) -> EnforcementConflict:
+    return EnforcementConflict(UNENFORCEABLE, where, arithmetic, remedy)
+
+
+def _table(schema: SchemaConfig, name: Any, kind: str) -> Table:
+    table = next((t for t in schema.tables if t.name == name), None)
+    if table is None:
+        raise _unenforceable(str(name), f"its {kind} entry names table {name!r}, which the "
+                             f"schema does not declare", f"declare {name}, or bind the rule "
+                             f"to one of the schema's tables")
+    return table
+
+
+def _known_fields(fields: Iterable[str], spec: dict[str, Any], kind: str, where: str) -> None:
+    """Refuse an entry naming a field the declaration lacks, rather than drop it unread."""
+    unknown = sorted(set(spec) - set(fields))
+    if unknown:
+        raise _unenforceable(where, f"its {kind} entry sets {', '.join(unknown)}, which a {kind} "
+                             f"declaration does not have in this version of Misata",
+                             "check the data against the rule with `misata check`, or declare "
+                             "the property directly")
+
+
+def _validated(model: type[BaseModel], data: dict[str, Any], kind: str, where: str) -> Any:
+    try:
+        return model.model_validate(data)
+    except ValidationError as exc:
+        problems = "; ".join(f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
+                             for error in exc.errors())
+        raise _unenforceable(where, f"its {kind} entry is not a valid {kind} declaration: "
+                             f"{problems}", f"declare the {kind} on {where} directly") from exc
+
+
+def _json(model: BaseModel, field: str) -> Any:
+    return model.model_dump(mode="json", include={field})[field]
+
+
+def _compile_constraint(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[str, str]:
+    """Append the constraint unless one equal to it on every field but ``name`` exists."""
+    fields = dict(spec)
+    name = str(fields.pop("table", None))
+    table = _table(schema, name, "constraint")
+    _known_fields(Constraint.model_fields, fields, "constraint", name)
+    candidate: Constraint = _validated(Constraint, fields, "constraint", name)
+    text = _constraint_text(name, candidate, fields)
+    plain = candidate.model_dump(mode="json", exclude={"name"})
+    if any(c.model_dump(mode="json", exclude={"name"}) == plain for c in table.constraints):
+        return SATISFIED, text
+    table.constraints.append(candidate)
+    return ADDED, text
+
+
+_RELATIONSHIP_LOCATORS = ("parent_table", "child_table", "parent_key", "child_key")
+
+
+def _relationship_index(schema: SchemaConfig, spec: dict[str, Any], where: str) -> int:
+    given = [field for field in _RELATIONSHIP_LOCATORS if field in spec]
+    found = [i for i, rel in enumerate(schema.relationships)
+             if all(getattr(rel, field) == spec[field] for field in given)]
+    link = f"{spec.get('parent_table')} -> {spec.get('child_table')}"
+    if not found:
+        raise _unenforceable(where, f"its relationship entry needs the relationship {link}, and "
+                             f"no relationship links them", f"declare the relationship {link}")
+    if len(found) > 1:
+        raise _unenforceable(where, f"its relationship entry needs one relationship {link}, and "
+                             f"{len(found)} link them", "name parent_key and child_key in the "
+                             "entry, or declare the property on the relationship directly")
+    return found[0]
+
+
+def _relationship_conflict(where: str, link: str, field: str, current: Any,
+                           wanted: Any) -> EnforcementConflict:
+    return EnforcementConflict(
+        ENFORCEMENT_CONFLICT, where,
+        f"relationship {link} declares {field}={current!r}; the rule needs {field}={wanted!r}",
+        f"bind the rule's roles to {current!r}, or change the relationship's {field}")
+
+
+def _compile_relationship(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[str, str]:
+    """Set each field of ``spec["set"]`` on the relationship it locates.
+
+    A field at its default is set, one already equal is declared, and one
+    holding anything else is a conflict; nothing is changed unless every
+    field fits.
+    """
+    where = str(spec.get("child_table"))
+    _known_fields((*_RELATIONSHIP_LOCATORS, "set"), spec, "relationship", where)
+    updates = dict(spec.get("set") or {})
+    _known_fields(Relationship.model_fields, updates, "relationship", where)
+    index = _relationship_index(schema, spec, where)
+    current: Relationship = schema.relationships[index]
+    link = f"{current.parent_table} -> {current.child_table}"
+    wanted: Relationship = _validated(Relationship, {**current.model_dump(), **updates},
+                                      "relationship", where)
+    changed = []
+    for field in updates:
+        have, need = getattr(current, field), getattr(wanted, field)
+        if have == need:
+            continue
+        if have != Relationship.model_fields[field].get_default(call_default_factory=True):
+            raise _relationship_conflict(where, link, field, have, need)
+        changed.append(field)
+    text = f"{where}: relationship {link}" + (f" {_fields_text(updates, ())}" if updates else "")
+    if not changed:
+        return SATISFIED, text
+    schema.relationships[index] = wanted
+    return ADDED, text
+
+
+def _declaration_compiler(attr: str, model: type[BaseModel], kind: str,
+                          identity: tuple[str, ...]) -> Compiler:
+    """A compiler for one declaration per ``identity`` (its table, or table and state column).
+
+    The declaration is added when none with that identity exists, declared
+    when the existing one matches on every field the entry names, and a
+    conflict otherwise.
+    """
+
+    def compile_entry(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[str, str]:
+        where = str(spec.get("table"))
+        _table(schema, spec.get("table"), kind)
+        _known_fields(model.model_fields, spec, kind, where)
+        declared: list[Any] = getattr(schema, attr)
+        existing = next((d for d in declared
+                         if all(getattr(d, field) == spec.get(field) for field in identity)), None)
+        text = _describe(kind, spec)
+        if existing is None:
+            declared.append(_validated(model, spec, kind, where))
+            return ADDED, text
+        wanted = _validated(model, {**existing.model_dump(), **spec}, kind, where)
+        differing = [field for field in spec if field != "name"
+                     and _json(wanted, field) != _json(existing, field)]
+        if differing:
+            listed = ", ".join(f"{field}={_text(_json(existing, field))} (the rule needs "
+                               f"{_text(_json(wanted, field))})" for field in differing)
+            raise EnforcementConflict(ENFORCEMENT_CONFLICT, where,
+                                      f"the {kind} on {where} declares {listed}",
+                                      f"bind the rule's roles to the declared {kind}, or change "
+                                      f"the {kind} to what the rule needs")
+        return SATISFIED, text
+
+    return compile_entry
+
+
+_compile_lifecycle = _declaration_compiler("lifecycles", Lifecycle, "lifecycle",
+                                           ("table", "state_column"))
+_compile_stock_flow = _declaration_compiler("stock_flows", StockFlowIdentity, "stock_flow",
+                                            ("table",))
+
+#: Enforce kinds and the compilers that declare them; a kind with no entry
+#: here is refused as unenforceable.
+COMPILERS: dict[str, Compiler] = {
+    "constraint": _compile_constraint,
+    "relationship": _compile_relationship,
+    "lifecycle": _compile_lifecycle,
+    "stock_flow": _compile_stock_flow,
+}
+
+#: Kinds whose declarations carry a ``name``; compiled ones are named after the rule.
+_NAMED_KINDS = ("constraint", "lifecycle")
+
+
+# --------------------------------------------------------------------------- #
+# Compiling a schema
+# --------------------------------------------------------------------------- #
+
+def _check_instead(rule: Rule) -> str:
+    return (f"check data against {rule.id} with `misata check`, or declare the property "
+            f"directly and remove the binding")
+
+
+def _compile_entry(schema: SchemaConfig, rule: Rule, binding: RuleBinding, entry: EnforceEntry,
+                   where: str) -> tuple[str, str]:
+    compiler = COMPILERS.get(entry.kind)
+    if compiler is None:
+        raise _unenforceable(where, f"it is enforced by a {entry.kind} declaration, which this "
+                             f"version of Misata cannot compile", _check_instead(rule))
+    try:
+        spec = render_enforce_spec(entry, rule, binding)
+    except RuleError as exc:
+        raise _unenforceable(where, str(exc), _check_instead(rule)) from exc
+    if entry.kind in _NAMED_KINDS:
+        spec.setdefault("name", f"rule:{rule.id}")
+    return compiler(schema, spec)
+
+
+def _compile_binding(schema: SchemaConfig, rule: Rule,
+                     binding: RuleBinding) -> tuple[CompiledRule, list[Conflict]]:
+    subject = binding.roles.get(rule.subject_role)
+    where = subject if isinstance(subject, str) else "rules"
+    declarations = [f"rules: {rule.key}"]
+    if not rule.enforce:
+        return CompiledRule(binding, rule, (), ()), [Conflict(
+            UNENFORCEABLE, where, declarations,
+            f"{rule.key} has no enforce entry: no Misata declaration makes it hold",
+            _check_instead(rule))]
+    added: list[str] = []
+    satisfied: list[str] = []
+    conflicts: list[Conflict] = []
+    for entry in rule.enforce:
+        try:
+            status, text = _compile_entry(schema, rule, binding, entry, where)
+        except EnforcementConflict as exc:
+            conflicts.append(Conflict(exc.kind, exc.where, declarations,
+                                      f"{rule.key}: {exc.arithmetic}", exc.remedy))
+            continue
+        (added if status == ADDED else satisfied).append(text)
+    return CompiledRule(binding, rule, tuple(added), tuple(satisfied)), conflicts
+
+
+def compile_rules(schema: SchemaConfig) -> Compilation:
+    """``schema`` with every declared and template binding compiled into declarations.
+
+    Pure: the result holds a deep copy and ``schema`` is left as it was.
+    Bindings compile in schema order and each rule's entries in pack order,
+    so the same schema always compiles to the same declarations in the same
+    order. Implied bindings are skipped, as are bindings that do not fit the
+    schema (feasibility names those). A schema with nothing to compile comes
+    back as an equal copy.
+    """
+    compiled = schema.model_copy(deep=True)
+    results: list[CompiledRule] = []
+    conflicts: list[Conflict] = []
+    for binding in schema.rules:
+        if binding.source == "implied":
+            continue
+        rule, completed, problems = checked_binding(schema, binding)
+        if rule is None or problems:
+            continue
+        result, found = _compile_binding(compiled, rule, completed)
+        results.append(result)
+        conflicts += found
+    return Compilation(compiled, tuple(results), tuple(conflicts))
+
+
+def enforce_rules(schema: SchemaConfig) -> SchemaConfig:
+    """``schema`` with its bound rules compiled in, ready to generate.
+
+    Raises:
+        InfeasibleSchema: listing every bound rule that cannot be compiled,
+            each named with what it lacks or contradicts.
+    """
+    compilation = compile_rules(schema)
+    if compilation.conflicts:
+        raise InfeasibleSchema(list(compilation.conflicts))
+    return compilation.schema
+

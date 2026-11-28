@@ -936,7 +936,11 @@ def attest(
                      binds. The schema's own bindings (joins completed from
                      its relationships), then the rules its declarations
                      imply, then these are certified by name in the
-                     predicate's ``rules`` section, in that order.
+                     predicate's ``rules`` section, in that order; an implied
+                     rule one of them already binds to the same roles is
+                     certified once, under that binding. The declarations
+                     the schema's bindings compile into are checked as
+                     invariants like any other declaration.
         require_exercised: Fail the certificate when a bound rule applies to
                      no row of the data, instead of only listing it.
 
@@ -951,9 +955,12 @@ def attest(
             schema's relationships cannot complete.
     """
     from misata.rules.binding import bound_rules
+    from misata.rules.enforce import compile_rules
 
-    invariants = derive_invariants(schema) + list(extra_invariants)
-    bindings = bound_rules(schema) + list(rules)
+    compilation = compile_rules(schema) if schema.rules else None
+    declared = compilation.schema if compilation and not compilation.conflicts else schema
+    invariants = derive_invariants(declared) + list(extra_invariants)
+    bindings = bound_rules(schema, extra=rules)
     if not invariants and not bindings:
         raise AttestationError(
             "the schema declares nothing to attest: add a relationship, a unique "

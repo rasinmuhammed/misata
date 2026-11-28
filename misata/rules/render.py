@@ -35,7 +35,7 @@ from misata.rules.model import (
 from misata.schema import JoinBinding, RuleBinding
 from misata.sqlutil import quote_ident, quote_literal
 
-__all__ = ["PLACEHOLDER", "RenderedRule", "placeholder_problems", "render"]
+__all__ = ["PLACEHOLDER", "RenderedRule", "param_value", "placeholder_problems", "render"]
 
 # ASCII digits only: ``\d`` also matches other scripts' digits, which are not SQL.
 _DURATION = re.compile(r"([0-9]+)(m|h|d)")
@@ -115,23 +115,49 @@ _PARAM_RENDERERS: Dict[ParamKind, Callable[[Any], str]] = {
 }
 
 
-def _render_params(rule: Rule, binding: RuleBinding) -> Dict[str, str]:
+def _check_param_names(rule: Rule, binding: RuleBinding) -> None:
     unknown = sorted(set(binding.params) - set(rule.params))
     if unknown:
         raise RuleError(f"rule {rule.key}: the binding sets undeclared params {unknown}")
-    rendered: Dict[str, str] = {}
-    for name, spec in rule.params.items():
-        value = binding.params.get(name, spec.default)
-        if value is None:
-            raise RuleError(f"rule {rule.key}: param {name!r} has no value and no default")
-        refusal = spec.refusal(value)
-        if refusal:
-            raise RuleError(f"rule {rule.key}: param {name!r}: {refusal}")
-        try:
-            rendered[name] = _PARAM_RENDERERS[spec.kind](value)
-        except ValueError as exc:
-            raise RuleError(f"rule {rule.key}: {spec.kind} param {name!r}: {exc}") from exc
-    return rendered
+
+
+def _param(rule: Rule, binding: RuleBinding, name: str) -> Tuple[Any, str]:
+    """The value ``binding`` gives param ``name`` (else its default), and its SQL literal."""
+    spec = rule.params[name]
+    value = binding.params.get(name, spec.default)
+    if value is None:
+        raise RuleError(f"rule {rule.key}: param {name!r} has no value and no default")
+    refusal = spec.refusal(value)
+    if refusal:
+        raise RuleError(f"rule {rule.key}: param {name!r}: {refusal}")
+    try:
+        return value, _PARAM_RENDERERS[spec.kind](value)
+    except ValueError as exc:
+        raise RuleError(f"rule {rule.key}: {spec.kind} param {name!r}: {exc}") from exc
+
+
+def param_value(rule: Rule, binding: RuleBinding, name: str) -> Any:
+    """The value of param ``name`` under ``binding``, held to the checks rendering applies.
+
+    The value is the binding's, else the param's default, and must be one of
+    its ``choices`` and of its declared kind, exactly as when it is rendered
+    into SQL, so a declaration built from it carries no value the rule's SQL
+    would refuse.
+
+    Raises:
+        RuleError: naming the rule and param, when the binding sets a param
+            the rule does not declare, ``name`` is not declared, or the value
+            is missing, outside the choices or of the wrong kind.
+    """
+    _check_param_names(rule, binding)
+    if name not in rule.params:
+        raise RuleError(f"rule {rule.key}: param {name!r} is not declared")
+    return _param(rule, binding, name)[0]
+
+
+def _render_params(rule: Rule, binding: RuleBinding) -> Dict[str, str]:
+    _check_param_names(rule, binding)
+    return {name: _param(rule, binding, name)[1] for name in rule.params}
 
 
 def _ident(rule: Rule, role: str, name: str) -> str:

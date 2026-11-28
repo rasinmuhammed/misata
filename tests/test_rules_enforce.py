@@ -1,0 +1,517 @@
+"""Bound rules compile into the declarations that make them hold.
+
+A declared or template binding compiles each of its rule's ``enforce``
+entries into a schema declaration before generation; a rule that cannot be
+compiled is refused by name. Implied bindings are never compiled and never
+refuse. The insurance rules come from the support pack installed by the
+``support_packs`` fixture beside the shipped packs.
+"""
+
+import copy
+import json
+
+import pytest
+from click.testing import CliRunner
+from rules_support import support_packs  # noqa: F401
+
+import misata
+from misata.attestation import attest, derive_invariants
+from misata.coherence import _detect_domain_rule_violation
+from misata.feasibility import InfeasibleSchema, find_conflicts
+from misata.rules.enforce import (
+    COMPILERS,
+    EnforcementConflict,
+    compile_rules,
+    enforce_rules,
+    render_enforce_spec,
+)
+from misata.rules.loader import get_rule
+from misata.rules.model import RuleError
+from misata.schema import Constraint, JoinBinding, RuleBinding
+
+pytestmark = pytest.mark.usefixtures("support_packs")
+
+ROLES = {"claims": "claims", "paid": "amount_paid", "claimed": "amount_claimed"}
+SPEC = {"name": "r", "seed": 3, "tables": {"claims": {"rows": 50, "columns": {
+    "claim_id": {"type": "int", "unique": True, "min": 1, "max": 50},
+    "amount_claimed": {"type": "float", "min": 100, "max": 900, "decimals": 2},
+    "amount_paid": {"type": "float", "min": 0, "max": 90, "decimals": 2}}}},
+    "rules": [{"rule": "insurance.paid_le_claimed", "roles": ROLES}]}
+CAP = "claims: inequality amount_paid <= amount_claimed (cap)"
+
+TELEMETRY = {"name": "t", "seed": 3, "tables": {"telemetry": {"rows": 20, "columns": {
+    "reading_id": {"type": "int", "unique": True, "min": 1, "max": 20},
+    "state": {"type": "categorical", "choices": ["running", "idle"]},
+    "current_a": {"type": "float", "min": 1, "max": 9},
+    "rpm": {"type": "float", "min": 100, "max": 900}}}}}
+RUNNING = {"rule": "physical.running_draws_power", "roles": {
+    "table": "telemetry", "state": "state", "current": "current_a", "speed": "rpm"}}
+
+FILED = {"claims": "claims", "filed": "filed_at", "policies": "policies",
+         "start": "start_date", "end": "end_date"}
+POLICY_CLAIMS_SPEC = {
+    "name": "pc", "seed": 5,
+    "tables": {
+        "policies": {"rows": 10, "columns": {
+            "policy_id": {"type": "int", "unique": True, "min": 1, "max": 10},
+            "start_date": {"type": "date", "start": "2024-01-01", "end": "2024-03-01"},
+            "end_date": {"type": "date", "start": "2024-09-01", "end": "2024-12-31"}}},
+        "claims": {"rows": 40, "columns": {
+            "claim_id": {"type": "int", "unique": True, "min": 1, "max": 40},
+            "policy_id": {"type": "int"},
+            "filed_at": {"type": "date", "start": "2023-01-01", "end": "2025-12-31"}}}},
+    "relationships": [{"parent_table": "policies", "child_table": "claims",
+                       "parent_key": "policy_id", "child_key": "policy_id"}],
+    "rules": [{"rule": "insurance.filed_within_policy", "roles": FILED}],
+}
+
+PERIODS = [f"2025-{month:02d}" for month in range(1, 7)]
+STOCK_SPEC = {
+    "name": "stock", "seed": 3,
+    "tables": {"inventory": {"rows": 60, "columns": {
+        "row_id": {"type": "integer", "primary_key": True},
+        "sku": {"type": "uuid"}, "period": {"type": "string"},
+        "opening_stock": {"type": "integer"}, "received": {"type": "integer"},
+        "shipped": {"type": "integer"}, "closing_stock": {"type": "integer"}}}},
+    "stock_flows": [{"table": "inventory", "periods": PERIODS}],
+}
+STOCK_ROLES = {"ledger": "inventory", "entity": "sku", "period": "period",
+               "opening": "opening_stock", "closing": "closing_stock"}
+
+STATEMENT_ROLES = {"statements": "statements", "entity": "account_id", "period": "period",
+                   "credits": "credits", "debits": "debits", "postings": "postings",
+                   "posting_entity": "account_id", "posting_time": "posted_at",
+                   "posting_amount": "signed_amount"}
+OPENING_ROLES = {"statements": "statements", "entity": "account_id", "period": "period",
+                 "opening": "opening_balance", "accounts": "accounts",
+                 "account_opening": "opening_balance"}
+
+
+def _with(spec: dict, **changes) -> dict:
+    return {**copy.deepcopy(spec), **changes}
+
+
+def _with_paid_range(spec: dict, low: float, high: float) -> dict:
+    out = copy.deepcopy(spec)
+    out["tables"]["claims"]["columns"]["amount_paid"].update(min=low, max=high)
+    return out
+
+
+def _write(tables: dict, directory):
+    for name, frame in tables.items():
+        frame.to_parquet(directory / f"{name}.parquet", index=False)
+    return directory
+
+
+# --------------------------------------------------------------------------- #
+# Compiling
+# --------------------------------------------------------------------------- #
+
+def test_binding_compiles_to_a_constraint_and_holds():
+    config = misata.from_dict_schema(SPEC)
+    comp = compile_rules(config)
+    assert comp.rules[0].added == (CAP,)
+    assert comp.conflicts == ()
+    (constraint,) = comp.schema.tables[0].constraints
+    assert constraint == Constraint(name="rule:insurance.paid_le_claimed", type="inequality",
+                                    column_a="amount_paid", operator="<=",
+                                    column_b="amount_claimed", action="cap")
+    tight = misata.from_dict_schema(_with_paid_range(SPEC, 0, 5000))
+    tables = misata.generate_from_schema(tight)
+    assert (tables["claims"]["amount_paid"] > tables["claims"]["amount_claimed"]).sum() == 0
+
+
+def test_without_the_binding_the_tight_range_breaks_the_rule():
+    loose = _with_paid_range(SPEC, 0, 5000)
+    loose.pop("rules")
+    tables = misata.generate_from_schema(misata.from_dict_schema(loose))
+    assert (tables["claims"]["amount_paid"] > tables["claims"]["amount_claimed"]).sum() > 0
+
+
+def test_compile_is_idempotent_and_pure():
+    config = misata.from_dict_schema(SPEC)
+    once = compile_rules(config).schema
+    assert config.tables[0].constraints == []
+    again = compile_rules(once)
+    assert again.rules[0].satisfied == (CAP,) and not again.rules[0].added
+    assert again.schema.tables[0].constraints == once.tables[0].constraints
+
+
+def test_an_equal_constraint_under_another_name_is_already_declared():
+    config = misata.from_dict_schema(SPEC)
+    config.tables[0].constraints.append(Constraint(
+        name="paid_cap", type="inequality", column_a="amount_paid", operator="<=",
+        column_b="amount_claimed", action="cap"))
+    comp = compile_rules(config)
+    assert comp.rules[0].satisfied == (CAP,)
+    assert [c.name for c in comp.schema.tables[0].constraints] == ["paid_cap"]
+
+
+def test_enforce_rules_returns_the_compiled_schema():
+    config = misata.from_dict_schema(SPEC)
+    assert enforce_rules(config).tables[0].constraints[0].name == "rule:insurance.paid_le_claimed"
+
+
+def test_a_schema_without_bindings_compiles_to_itself():
+    config = misata.from_dict_schema(STOCK_SPEC)
+    comp = compile_rules(config)
+    assert comp.rules == () and comp.conflicts == ()
+    assert comp.schema == config and comp.schema is not config
+
+
+def test_every_engine_compiler_is_registered():
+    assert {"constraint", "relationship", "lifecycle", "stock_flow"} <= set(COMPILERS)
+
+
+# --------------------------------------------------------------------------- #
+# Refusing what cannot hold
+# --------------------------------------------------------------------------- #
+
+def test_unenforceable_rule_is_refused_by_name():
+    spec = _with(TELEMETRY, rules=[RUNNING])
+    with pytest.raises(InfeasibleSchema) as e:
+        misata.generate_from_schema(misata.from_dict_schema(spec))
+    conflict = e.value.conflicts[0]
+    assert conflict.kind == "rule_unenforceable"
+    assert "physical.running_draws_power@1" in conflict.arithmetic
+    assert "misata check" in conflict.remedy
+    assert conflict.where == "telemetry"
+    assert conflict.declarations == ["rules: physical.running_draws_power@1"]
+
+
+def test_an_entry_kind_without_a_compiler_is_refused(monkeypatch):
+    monkeypatch.delitem(COMPILERS, "constraint")
+    conflicts = find_conflicts(misata.from_dict_schema(SPEC))
+    assert [c.kind for c in conflicts] == ["rule_unenforceable"]
+    assert "insurance.paid_le_claimed@1" in conflicts[0].arithmetic
+    assert "constraint" in conflicts[0].arithmetic
+
+
+def test_unenforceable_rule_is_refused_before_generation():
+    spec = _with(TELEMETRY, rules=[RUNNING])
+    config = misata.from_dict_schema(spec)
+    with pytest.raises(InfeasibleSchema):
+        enforce_rules(config)
+    assert [c.kind for c in find_conflicts(config)] == ["rule_unenforceable"]
+
+
+def test_relationship_fields_are_set_from_the_binding():
+    config = misata.from_dict_schema(POLICY_CLAIMS_SPEC)
+    comp = compile_rules(config)
+    assert comp.conflicts == ()
+    (rel,) = comp.schema.relationships
+    assert (rel.parent_time, rel.parent_end, rel.child_time) == (
+        "start_date", "end_date", "filed_at")
+    assert comp.rules[0].added == (("claims: relationship policies -> claims "
+                                     "parent_time=start_date, parent_end=end_date, "
+                                     "child_time=filed_at"),)
+    assert config.relationships[0].parent_time is None
+    assert compile_rules(comp.schema).rules[0].satisfied == comp.rules[0].added
+
+
+def test_a_compiled_relationship_holds_in_the_rows():
+    config = misata.from_dict_schema(POLICY_CLAIMS_SPEC)
+    tables = misata.generate_from_schema(config)
+    joined = tables["claims"].merge(tables["policies"], on="policy_id")
+    assert ((joined["filed_at"] < joined["start_date"])
+            | (joined["filed_at"] > joined["end_date"])).sum() == 0
+
+
+def test_conflicting_relationship_field_is_refused():
+    spec = copy.deepcopy(POLICY_CLAIMS_SPEC)
+    spec["tables"]["policies"]["columns"]["expires_at"] = {"type": "date"}
+    spec["relationships"][0].update(parent_time="start_date", parent_end="end_date",
+                                    child_time="filed_at")
+    spec["rules"][0]["roles"] = {**FILED, "end": "expires_at"}
+    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    assert [c.kind for c in conflicts] == ["rule_enforcement_conflict"]
+    assert conflicts[0].where == "claims"
+    assert "parent_end" in conflicts[0].arithmetic and "expires_at" in conflicts[0].arithmetic
+    assert "end_date" in conflicts[0].arithmetic
+
+
+def test_a_missing_relationship_is_unenforceable():
+    spec = copy.deepcopy(POLICY_CLAIMS_SPEC)
+    spec["relationships"] = []
+    spec["rules"][0]["roles"] = {**FILED, "policy": {"keys": [["policy_id", "policy_id"]]}}
+    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    assert [c.kind for c in conflicts] == ["rule_unenforceable"]
+    assert "no relationship" in conflicts[0].arithmetic
+
+
+def test_a_binding_feasibility_refuses_is_not_compiled_twice():
+    spec = _with(SPEC, rules=[{"rule": "insurance.paid_le_claimed",
+                               "roles": {**ROLES, "paid": "amount_payd"}}])
+    config = misata.from_dict_schema(spec)
+    assert compile_rules(config).rules == ()
+    assert [c.kind for c in find_conflicts(config)] == ["rule_role_unbound"]
+
+
+def test_a_non_strict_simulator_compiles_what_it_can():
+    from misata.simulator import DataSimulator
+
+    simulator = DataSimulator(misata.from_dict_schema(_with(TELEMETRY, rules=[RUNNING])),
+                              strict=False)
+    assert simulator.config.tables[0].constraints == []
+    with pytest.raises(InfeasibleSchema):
+        DataSimulator(misata.from_dict_schema(_with(TELEMETRY, rules=[RUNNING])))
+
+
+# --------------------------------------------------------------------------- #
+# Stock flows and lifecycles
+# --------------------------------------------------------------------------- #
+
+def test_a_declared_stock_flow_satisfies_the_rule():
+    spec = _with(STOCK_SPEC, rules=[
+        {"rule": "accounting.opening_equals_prior_closing", "roles": STOCK_ROLES}])
+    comp = compile_rules(misata.from_dict_schema(spec))
+    assert comp.conflicts == ()
+    assert comp.rules[0].satisfied == (("inventory: stock_flow sku_column=sku, "
+                                         "period_column=period, open_column=opening_stock, "
+                                         "close_column=closing_stock"),)
+
+
+def test_a_stock_flow_on_other_columns_conflicts():
+    spec = copy.deepcopy(STOCK_SPEC)
+    spec["tables"]["inventory"]["columns"]["start_stock"] = {"type": "integer"}
+    spec["rules"] = [{"rule": "accounting.opening_equals_prior_closing",
+                      "roles": {**STOCK_ROLES, "opening": "start_stock"}}]
+    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    assert [c.kind for c in conflicts] == ["rule_enforcement_conflict"]
+    assert "open_column" in conflicts[0].arithmetic
+
+
+def test_a_stock_flow_without_periods_cannot_be_added():
+    spec = copy.deepcopy(STOCK_SPEC)
+    spec.pop("stock_flows")
+    spec["rules"] = [{"rule": "accounting.opening_equals_prior_closing", "roles": STOCK_ROLES}]
+    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    assert [c.kind for c in conflicts] == ["rule_unenforceable"]
+    assert "periods" in conflicts[0].arithmetic
+
+
+def test_lifecycle_entries_add_then_match(monkeypatch):
+    from misata.rules.enforce import _compile_lifecycle
+
+    config = misata.from_dict_schema(TELEMETRY)
+    spec = {"name": "rule:demo.states", "table": "telemetry", "state_column": "state",
+            "initial": "idle", "states": [{"name": "idle"}, {"name": "running"}],
+            "transitions": [["idle", "running"]]}
+    assert _compile_lifecycle(config, copy.deepcopy(spec)) == (
+        "added", ("telemetry: lifecycle state_column=state, initial=idle, "
+                  "states=[{name: idle}, {name: running}], transitions=[[idle, running]]"))
+    assert config.lifecycles[0].transitions == [("idle", "running")]
+    assert _compile_lifecycle(config, copy.deepcopy(spec))[0] == "satisfied"
+    with pytest.raises(EnforcementConflict) as e:
+        _compile_lifecycle(config, {**spec, "initial": "running"})
+    assert e.value.kind == "rule_enforcement_conflict" and "initial" in e.value.arithmetic
+
+
+# --------------------------------------------------------------------------- #
+# Rendering enforce entries
+# --------------------------------------------------------------------------- #
+
+def test_param_placeholders_become_their_values():
+    rule = get_rule("accounting.statement_totals_match")
+    binding = RuleBinding(rule=rule.id, roles=STATEMENT_ROLES, params={"period_unit": "day"})
+    spec = render_enforce_spec(rule.enforce[0], rule, binding)
+    assert spec["period_unit"] == "day"
+    assert spec["sources"] == [{"table": "postings", "key": "account_id",
+                                "time_column": "posted_at", "amount_column": "signed_amount",
+                                "direction": "signed"}]
+    default = render_enforce_spec(rule.enforce[0], rule, RuleBinding(rule=rule.id,
+                                                                    roles=STATEMENT_ROLES))
+    assert default["period_unit"] == "month"
+
+
+def test_a_param_outside_its_choices_is_refused_in_enforce():
+    rule = get_rule("accounting.statement_totals_match")
+    binding = RuleBinding(rule=rule.id, roles=STATEMENT_ROLES, params={"period_unit": "week"})
+    with pytest.raises(RuleError, match="period_unit"):
+        render_enforce_spec(rule.enforce[0], rule, binding)
+
+
+def test_a_list_param_stays_a_list():
+    from misata.rules.model import EnforceEntry
+
+    rule = get_rule("physical.running_draws_power")
+    entry = EnforceEntry(kind="constraint", spec={
+        "table": "{table}", "type": "when_then", "when_column": "{state}", "when_op": "in",
+        "when_value": "{$running_values}", "then_column": "{current}", "then": "not_null"})
+    binding = RuleBinding(rule=rule.id, roles=RUNNING["roles"],
+                          params={"running_values": ["running", "busy"]})
+    spec = render_enforce_spec(entry, rule, binding)
+    assert spec["when_value"] == ["running", "busy"] and spec["when_column"] == "state"
+
+
+def test_the_entity_key_comes_from_the_join():
+    rule = get_rule("accounting.first_statement_opening")
+    binding = RuleBinding(rule=rule.id, roles={
+        **OPENING_ROLES, "account": JoinBinding(keys=[("account_id", "acct_id")])})
+    spec = render_enforce_spec(rule.enforce[0], rule, binding)
+    assert spec["entity"] == {"table": "accounts", "opening_column": "opening_balance",
+                              "key": "acct_id"}
+
+
+def test_a_composite_entity_join_is_refused():
+    rule = get_rule("accounting.first_statement_opening")
+    binding = RuleBinding(rule=rule.id, roles={**OPENING_ROLES, "account": JoinBinding(
+        keys=[("account_id", "account_id"), ("period", "period")])})
+    with pytest.raises(RuleError, match="one column"):
+        render_enforce_spec(rule.enforce[0], rule, binding)
+
+
+def test_an_entity_join_off_the_ledger_key_is_refused():
+    rule = get_rule("accounting.first_statement_opening")
+    binding = RuleBinding(rule=rule.id, roles={
+        **OPENING_ROLES, "account": JoinBinding(keys=[("owner_id", "account_id")])})
+    with pytest.raises(RuleError, match="sku"):
+        render_enforce_spec(rule.enforce[0], rule, binding)
+
+
+def test_a_stock_flow_field_the_engine_lacks_is_unenforceable():
+    from misata.rules.enforce import _compile_stock_flow
+
+    config = misata.from_dict_schema(STOCK_SPEC)
+    with pytest.raises(EnforcementConflict) as e:
+        _compile_stock_flow(config, {"table": "inventory", "sku_column": "sku",
+                                     "period_unit": "month"})
+    assert e.value.kind == "rule_unenforceable" and "period_unit" in e.value.arithmetic
+
+
+# --------------------------------------------------------------------------- #
+# Implied rules
+# --------------------------------------------------------------------------- #
+
+def test_implied_rules_never_refuse():
+    for periods in (PERIODS, ["b", "a", "c"]):
+        spec = copy.deepcopy(STOCK_SPEC)
+        spec["stock_flows"][0]["periods"] = periods
+        config = misata.from_dict_schema(spec)
+        comp = compile_rules(config)
+        assert comp.rules == () and comp.conflicts == ()
+        assert find_conflicts(config) == []
+        assert len(misata.generate_from_schema(config)["inventory"]) > 0
+
+
+def test_a_lenient_coherence_check_sees_implied_rules_without_declarations(monkeypatch):
+    import misata.rules.binding as binding_module
+
+    calls = []
+    original = binding_module.bound_rules
+
+    def spy(schema, *, strict=True):
+        calls.append(strict)
+        return original(schema, strict=strict)
+
+    monkeypatch.setattr(binding_module, "bound_rules", spy)
+    assert _detect_domain_rule_violation({}, None) == [] and calls == []
+    config = misata.from_dict_schema(TELEMETRY)
+    assert _detect_domain_rule_violation({}, config) == [] and calls == [False]
+
+
+# --------------------------------------------------------------------------- #
+# Explain, attestation and determinism
+# --------------------------------------------------------------------------- #
+
+def test_explain_lists_rules_and_their_declarations():
+    plan = misata.explain(misata.from_dict_schema(SPEC))
+    entry = plan.to_dict()["rules"][0]
+    assert entry == {"rule": "insurance.paid_le_claimed", "version": 1, "source": "declared",
+                     "table": "claims",
+                     "title": "A claim is never paid above the amount claimed",
+                     "added": [CAP], "satisfied": []}
+    summary = plan.summary()
+    assert "Rules:" in summary and "inequality amount_paid <= amount_claimed" in summary
+    assert ("  insurance.paid_le_claimed@1 [claims] (declared): added 1, already declared 0"
+            in summary)
+    assert any(i["id"] == "claims.amount_paid<=amount_claimed.inequality"
+               for i in plan.invariants)
+
+
+def test_explain_lists_implied_and_omitted_rules():
+    plan = misata.explain(misata.from_dict_schema(STOCK_SPEC))
+    (entry,) = plan.to_dict()["rules"]
+    assert (entry["rule"], entry["source"], entry["table"]) == (
+        "accounting.opening_equals_prior_closing", "implied", "inventory")
+    assert entry["added"] == [] and entry["satisfied"]
+
+    spec = copy.deepcopy(STOCK_SPEC)
+    spec["stock_flows"][0]["periods"] = ["b", "a", "c"]
+    plan = misata.explain(misata.from_dict_schema(spec))
+    assert plan.to_dict()["rules"] == []
+    (omitted,) = plan.to_dict()["omitted_rules"]
+    assert omitted["rule"] == "accounting.opening_equals_prior_closing"
+    assert omitted["reason"] == "period labels do not sort in declared order"
+    assert "omitted: period labels do not sort in declared order" in plan.summary()
+
+
+def test_explain_cli_carries_rules_and_exits_3_on_a_compile_conflict(tmp_path):
+    from misata.cli import main
+
+    good, bad = tmp_path / "good.json", tmp_path / "bad.json"
+    good.write_text(json.dumps(SPEC))
+    bad.write_text(json.dumps(_with(TELEMETRY, rules=[RUNNING])))
+    runner = CliRunner()
+    done = runner.invoke(main, ["explain", str(good), "--json"])
+    assert done.exit_code == 0, done.output
+    assert json.loads(done.stdout)["data"]["explanation"]["rules"][0]["added"] == [CAP]
+    refused = runner.invoke(main, ["explain", str(bad), "--json"])
+    assert refused.exit_code == 3
+    envelope = json.loads(refused.stdout)
+    assert envelope["conflicts"][0]["kind"] == "rule_unenforceable"
+
+
+def test_attest_certifies_the_compiled_declarations(tmp_path):
+    config = misata.from_dict_schema(SPEC)
+    tables = misata.generate_from_schema(config)
+    result = attest(_write(tables, tmp_path), config, write=False)
+    ids = [i["id"] for i in result.invariants]
+    assert "claims.amount_paid<=amount_claimed.inequality" in ids
+    assert result.passed
+    assert "claims.amount_paid<=amount_claimed.inequality" not in [
+        i.id for i in derive_invariants(config)]
+
+
+def test_attest_certifies_an_implied_rule_once_when_also_passed(tmp_path):
+    config = misata.from_dict_schema(STOCK_SPEC)
+    tables = misata.generate_from_schema(config)
+    explicit = RuleBinding(rule="accounting.opening_equals_prior_closing", roles=STOCK_ROLES)
+    result = attest(_write(tables, tmp_path), config, rules=[explicit], write=False)
+    assert [(r["rule"], r["source"]) for r in result.rules] == [
+        ("accounting.opening_equals_prior_closing", "declared")]
+
+
+def test_same_seed_same_fingerprint_with_rules():
+    a = misata.generate_from_schema(misata.from_dict_schema(SPEC))
+    b = misata.generate_from_schema(misata.from_dict_schema(SPEC))
+    assert misata.fingerprint(a)["__all__"] == misata.fingerprint(b)["__all__"]
+
+
+def test_rules_hold_in_small_batches_and_stream_like_a_whole_run():
+    import pandas as pd
+
+    from misata.simulator import DataSimulator
+
+    tight = misata.from_dict_schema(_with_paid_range(SPEC, 0, 5000))
+    whole = misata.generate_from_schema(tight)
+    batches = [frame for name, frame in DataSimulator(tight, batch_size=7).generate_all()
+               if name == "claims"]
+    small = pd.concat(batches, ignore_index=True)
+    assert (small["amount_paid"] > small["amount_claimed"]).sum() == 0
+    streamed: dict = {}
+    for name, frame in misata.generate_stream(tight):
+        streamed.setdefault(name, []).append(frame)
+    streamed = {name: pd.concat(frames, ignore_index=True) for name, frames in streamed.items()}
+    assert misata.fingerprint(streamed)["__all__"] == misata.fingerprint(whole)["__all__"]
+
+
+def test_a_relationship_entry_field_outside_set_is_refused_not_dropped():
+    from misata.rules.enforce import _compile_relationship
+
+    config = misata.from_dict_schema(POLICY_CLAIMS_SPEC)
+    with pytest.raises(EnforcementConflict) as e:
+        _compile_relationship(config, {"parent_table": "policies", "child_table": "claims",
+                                       "min_children": 1})
+    assert e.value.kind == "rule_unenforceable" and "min_children" in e.value.arithmetic
+    assert config.relationships[0].min_children == 0

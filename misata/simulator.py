@@ -320,6 +320,12 @@ class DataSimulator:
         if getattr(config, "preset", None):
             from misata.presets import apply_preset
             config = apply_preset(config, config.preset)
+        # Bound domain rules become the declarations that make them hold.
+        # Strict generation refuses a rule that cannot be compiled; lenient
+        # generation compiles what it can and leaves the rest to attestation.
+        if getattr(config, "rules", None):
+            from misata.rules.enforce import compile_rules, enforce_rules
+            config = enforce_rules(config) if strict else compile_rules(config).schema
         validate_schema(config)
 
 
