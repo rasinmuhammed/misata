@@ -16,7 +16,13 @@
 - Commit messages short and simple. No Co-authored-by trailers.
 - Comments and docstrings describe what the code does and why, in production language; never reference bugs, tasks, audits or history.
 - STABILITY.md holds: no public name removed or renamed. `generate()` keeps returning a mapping of table name to DataFrame.
-- New warnings subclass `ConformanceWarning`, so existing filters on it still catch them.
+- `MisataInterpretationWarning` subclasses `MisataWarning`; it is a sibling of `ConformanceWarning`, not a child. The changelog says so.
+- Rounding: ties round half up (`round_half_up(x) = floor(x + 0.5)`); exact totals split across batches or months use largest remainder (ties to the earlier part). Tests assert `count == round_half_up(rate × rows)`.
+- Every recognised number or choice label in a sentence enters the claim ledger; none goes unaccounted for.
+- Determinism: the same seed gives the same `misata.fingerprint(tables)["__all__"]`.
+- Tests are staged with `git add -f tests/<file>` (tests/* is gitignored but tracked); never stage `__pycache__`.
+- No function may cross cyclomatic complexity 15 (`tools/quality.py` ratchet).
+- Every task review checks the design doc, determinism, and that no comment or docstring refers to defects or this workstream.
 - Quality ratchets: `python tools/quality.py --check` must pass; ruff and mypy counts may not rise.
 - Every change to generated rows is listed under **Output changes** in `CHANGELOG.md`.
 
@@ -63,7 +69,7 @@
   - `@dataclass(frozen=True) class Default: table: str; column: str | None; value: str`
   - `@dataclass(frozen=True) class Interpretation: sentence: str; claims: tuple[Claim, ...]; defaults: tuple[Default, ...]` with properties `declared`, `interpreted`, `not_honored` (each `tuple[Claim, ...]`), methods `located(claim: Claim) -> str`, `summary() -> str`, `to_dict() -> dict[str, Any]`, `with_claims(claims: Iterable[Claim]) -> Interpretation`
   - `class GenerationResult(dict[str, pd.DataFrame])` with `__init__(self, tables: Mapping[str, pd.DataFrame], report: Interpretation)`, attribute `report`, `__str__`, `__reduce__`, `__copy__`
-  - `class MisataInterpretationWarning(ConformanceWarning)`; `class MisataInterpretationError(MisataError)` with `__init__(self, interpretation: Interpretation)` and attribute `interpretation`; `str(err)` is the located explanation of every not-honoured claim
+  - `class MisataInterpretationWarning(MisataWarning)`; `class MisataInterpretationError(MisataError)` with `__init__(self, interpretation: Interpretation)` and attribute `interpretation`; `str(err)` is the located explanation of every not-honoured claim
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -108,8 +114,9 @@ def test_error_carries_interpretation_and_locates_claims():
     assert err.interpretation.not_honored[0].text == "7% refund rate"
     assert "^" * 14 in str(err)
 
-def test_warning_is_a_conformance_warning():
-    assert issubclass(MisataInterpretationWarning, ConformanceWarning)
+def test_warning_is_a_sibling_of_conformance_warning():
+    assert issubclass(MisataInterpretationWarning, MisataWarning)
+    assert not issubclass(MisataInterpretationWarning, ConformanceWarning)
 
 def test_to_dict_round_trips_through_json():
     d = json.loads(json.dumps(_report().to_dict()))
@@ -138,7 +145,7 @@ Run: `pytest tests/test_interpretation.py -v` → PASS
 - Test: `tests/test_exact_rates.py`
 
 **Interfaces:**
-- Produces: `exact_incidence` (`mode: exact`, global `rate`) yields exactly `round(N × rate)` true rows over a table of N rows regardless of batch size; a `RateCurve` whose only anchor is `period: all` yields exactly `round(N × rate)` over the table. Per-group `rates` give `round(n_g × rate_g)` per group over the table.
+- Produces: `exact_incidence` (`mode: exact`, global `rate`) yields exactly `round_half_up(N × rate)` true rows over a table of N rows regardless of batch size; a `RateCurve` whose only anchor is `period: all` does the same. Per-group `rates` give `round_half_up(n_g × rate_g)` per group. Parts (batches, months) are allocated by largest remainder.
 
 - [ ] **Step 1: Write the failing tests** (dict schemas through `misata.from_dict_schema` + `misata.generate_from_schema`)
 
@@ -166,13 +173,29 @@ def test_grouped_exact_incidence_is_exact_per_group_over_the_table(): ...
 
 - [ ] **Step 2: Run and see them fail** — `pytest tests/test_exact_rates.py -v`; expect the 500-row flat curve to give 61 and the multi-batch cases to miss.
 
-- [ ] **Step 3: Implement cumulative rounding.** Keep per-(table, column[, group]) running totals on the simulator: rows seen and trues assigned. For each batch (and for each month inside a flat curve), assign `round(rate × rows_seen_after) − trues_so_far` trues, clamped to the batch's rows. Correct `_apply_exact_incidence`'s docstring to `round`.
+- [ ] **Step 3: Implement largest-remainder allocation.** A documented `round_half_up` helper fixes the table total. Batch sizes are known before generation, so the per-batch shares are allocated up front by largest remainder; within a batch, that share is split across months the same way. Document the tie rule in `_apply_exact_incidence`'s docstring. Add a test that each batch's count is within one of `rate × batch_rows`, and a determinism test on the fingerprint.
 
 - [ ] **Step 4: Run and see them pass** — the new file, then `pytest tests -k "rate_curve or exact_incidence or conformance" -q` → PASS
 
 - [ ] **Step 5: Add the Output changes entry** to `CHANGELOG.md` under the unreleased heading: flat rate curves and `exact_incidence` are exact over the whole table; affected: any schema declaring either.
 
 - [ ] **Step 6: Commit** `git commit -m "Make flat rates exact over the whole table"`
+
+---
+
+### Task 2b: Measure which specs' output changed
+
+**Files:**
+- Create: `tools/output_diff.py`
+- Modify: `CHANGELOG.md`
+
+**Interfaces:**
+- Produces: `python tools/output_diff.py --base <ref>` prints, for every spec in `benchmarks/golden.py`'s set, the conformance suites (`benchmarks/gauntlet.py`, `warren.py`, `ledger.py`, `borough.py`) and every YAML spec under `examples/`, whether `misata.fingerprint(...)["__all__"]` differs between `<ref>` (checked out in a temporary worktree) and the working tree. Exit 0 always; output is a Markdown list.
+
+- [ ] **Step 1:** Write the tool; run `python tools/output_diff.py --base origin/main` after Task 2.
+- [ ] **Step 2:** List every changed spec under **Output changes** in `CHANGELOG.md`, with the declaration responsible. If `benchmarks/golden_fingerprints.json` covers a changed spec, regenerate it with its own command and commit the new fingerprints.
+- [ ] **Step 3:** Rerun in Task 12 and update the list for later output changes.
+- [ ] **Step 4: Commit** `git commit -m "List specs whose output changed"`
 
 ---
 
@@ -280,7 +303,7 @@ def test_period_anchored_rate_stays_a_rate_curve():
 - Test: `tests/test_story_claims.py`
 
 **Interfaces:**
-- Produces: attribute claims `Claim(kind="attribute", declaration="subscriptions.billing_cycle = monthly", ...)`; `Interpretation.defaults` lists every table whose row count was not stated (`rows = N`) and every categorical, boolean or distribution-shaped column with no claim on it (`billing_cycle: monthly 35% / annual 65%`).
+- Produces: attribute claims `Claim(kind="attribute", declaration="subscriptions.billing_cycle = monthly", ...)`. Every recognised choice label anywhere in the sentence is recorded: inside the four-word window before the table noun it binds (`honored`); outside it, `not_honored` with reason starting "unbound"; matching several candidate columns or tables, `not_honored` with reason starting "ambiguous". `Interpretation.defaults` lists every table whose row count was not stated (`rows = N`), every categorical, boolean or distribution-shaped column with no claim on it (`billing_cycle: monthly 35% / annual 65%`), and every unstated date range or time window (`users.signup_date: 2023-01-01 to 2024-12-31`).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -300,14 +323,30 @@ def test_unmentioned_columns_are_listed_as_defaults():
     assert ("subscriptions", "billing_cycle") in d and ("subscriptions", None) in d
     assert ("users", "email") not in d
 
-def test_attribute_words_away_from_the_noun_do_not_bind():
-    p = StoryParser(); s = p.parse("A SaaS company with 500 users, billed in a monthly report")
+@pytest.mark.parametrize("sentence", [
+    "A SaaS company with 500 users and subscriptions billed monthly",
+    "A SaaS company with 500 users and subscriptions that renew monthly",
+    "A SaaS company with 500 users and a monthly report",
+])
+def test_a_label_outside_the_window_is_reported_unbound(sentence):
+    p = StoryParser(); s = p.parse(sentence)
     col = next(c for c in s.get_columns("subscriptions") if c.name == "billing_cycle")
     assert len(col.distribution_params["choices"]) == 2
+    [c] = [c for c in p.interpretation().not_honored if c.text == "monthly"]
+    assert c.kind == "attribute" and c.reason.startswith("unbound")
+
+def test_a_label_matching_two_columns_is_reported_ambiguous():
+    # implementer: pick a template where one label is a choice of two columns
+    # (grep the domain builders); assert reason starts with "ambiguous"
+    ...
+
+def test_unstated_dates_are_listed_as_defaults():
+    p = StoryParser(); p.parse("A SaaS company with 500 users")
+    assert any(d.table == "users" and d.column == "signup_date" for d in p.interpretation().defaults)
 ```
 
 - [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement** `_bind_attributes`: for each table, find its noun (table name, singular, or `_COUNT_SYNONYMS`) in the sentence; take the up-to-four words before it joined by `and`, `or`, `,`; any word equal to a normalised choice label of a categorical column in that table restricts the column to the named labels, weights renormalised from the template. A column already targeted by a rate claim is skipped.
+- [ ] **Step 3: Implement** `_bind_attributes` (label occurrences outside every window, or matching several columns or tables, are recorded as unbound or ambiguous, never dropped): for each table, find its noun (table name, singular, or `_COUNT_SYNONYMS`) in the sentence; take the up-to-four words before it joined by `and`, `or`, `,`; any word equal to a normalised choice label of a categorical column in that table restricts the column to the named labels, weights renormalised from the template. A column already targeted by a rate claim is skipped.
 - [ ] **Step 4: Run and see them pass.**
 - [ ] **Step 5: Commit** `git commit -m "Bind stated attributes and list the defaults used"`
 
@@ -425,9 +464,10 @@ def test_structured_spec_and_quality_retry_paths_return_reports():
 - Test: `tests/test_cli_interpretation.py`, extend the MCP server tests that cover `preview_story`/`generate_dataset`
 
 **Interfaces:**
-- Produces: `misata generate --story S` prints `Interpretation.summary()` before writing; with `--json`, `data.interpretation == Interpretation.to_dict()` and the envelope validates against `misata/_schemas/cli-envelope.schema.json`; `--strict` flag maps to `strict=True` and exits 3 (`infeasible`) with each not-honoured claim in `conflicts` (`kind="interpretation"`, `where`=located text, `declarations=[claim text]`, `arithmetic`=reason, `remedy`). MCP responses gain an `interpretation` key.
+- Produces: `misata generate --story S` prints `Interpretation.summary()` before writing; with `--json`, `data.interpretation == Interpretation.to_dict()` and the envelope validates against `misata/_schemas/cli-envelope.schema.json`; `--strict` flag maps to `strict=True` and exits with the code chosen in Step 0, with each not-honoured claim in `conflicts` (`kind="interpretation"`, `where`=located text, `declarations=[claim text]`, `arithmetic`=reason, `remedy`). MCP responses gain an `interpretation` key.
 
-- [ ] **Step 1: Write the failing tests** with `click.testing.CliRunner`: text output contains "Declared from the sentence"; `--json` envelope validates with `jsonschema` and has `data.interpretation.claims`; `--strict` on the refund sentence exits 3 with one conflict. MCP: `preview_story("SaaS startup with 500 users and 7% refund rate")["interpretation"]["claims"]` has a `not_honored` entry.
+- [ ] **Step 0: Choose the exit code.** Read `misata/_schemas/cli-envelope.schema.json` (`code`: 0 ok, 1 failed, 2 usage, 3 infeasible) and the `EXIT_*` constants imported by `misata/cli.py` (including `EXIT_REFUSED`) with their call sites. Pick the code whose documented meaning fits "the sentence states something that cannot hold" (expected: 3, `infeasible`, unless a constant already documents a closer meaning) and record the reason in `docs/cli.md`.
+- [ ] **Step 1: Write the failing tests** with `click.testing.CliRunner`: text output contains "Declared from the sentence"; `--json` envelope validates with `jsonschema` and has `data.interpretation.claims`; `--strict` on the refund sentence exits with the chosen code and one conflict. MCP: `preview_story("SaaS startup with 500 users and 7% refund rate")["interpretation"]["claims"]` has a `not_honored` entry.
 - [ ] **Step 2: Run and see them fail.**
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run and see them pass**, plus `pytest tests -k "cli or mcp" -q`.
@@ -458,11 +498,12 @@ def test_structured_spec_and_quality_retry_paths_return_reports():
 ### Task 11: Policy and reference docs
 
 **Files:**
-- Modify: `STABILITY.md`, `docs/stability.md`, `CHANGELOG.md`, `AGENTS.md` (sentence row), `docs/generation/` index
+- Modify: `STABILITY.md`, `docs/stability.md`, `CHANGELOG.md`, `LIMITATIONS.md`, `docs/limitations.md`, `AGENTS.md` (sentence row), `docs/generation/` index
 - Create: `docs/generation/interpretation.md`
 
 - [ ] **Step 1:** STABILITY.md (and its docs mirror): a "Sentences" section stating that a sentence's recognised counts, rates and attributes are guarantees, the report lists everything else, and `strict` defaults to `True` from 1.0 (until then `False`, with `MisataInterpretationWarning`). Add it to the pre-1.0 checklist.
-- [ ] **Step 2:** CHANGELOG unreleased: **Added** (`GenerationResult.report`, `strict`, the warning and error classes, CLI `--strict`); **Output changes** (exact sentence rates, bound attributes, SaaS status from churn, table-exact flat rates).
+- [ ] **Step 2:** CHANGELOG unreleased: **Added** (`GenerationResult.report`, `strict`, the warning and error classes, CLI `--strict` and its exit code); **Changed** (`MisataInterpretationWarning` is a sibling of `ConformanceWarning` under `MisataWarning`; a filter on `ConformanceWarning` does not catch it); **Output changes** (exact sentence rates, bound attributes, SaaS status from churn, table-exact flat rates with round-half-up, plus Task 2b's spec list).
+- [ ] **Step 2b:** LIMITATIONS.md (and its docs mirror): per-period churn ("20% monthly churn") is unsupported on the sentence path and refused with an explanation; declare `rate_curves` or state an overall rate instead.
 - [ ] **Step 3:** `docs/generation/interpretation.md`: what the report contains, the three sections with the README sentence's real output pasted from a run, strict mode, and how to fix a not-honoured claim by moving to a dict or YAML schema.
 - [ ] **Step 4:** `mkdocs build --strict` passes (if mkdocs is installed in the dev extra; otherwise state that it was not run).
 - [ ] **Step 5: Commit** `git commit -m "Document sentence interpretation and strict mode"`
@@ -471,6 +512,7 @@ def test_structured_spec_and_quality_retry_paths_return_reports():
 
 ### Task 12: Verification before completion
 
+- [ ] Rerun `python tools/output_diff.py --base origin/main` and update the CHANGELOG list.
 - [ ] Run and show output: `pytest tests -q`, `python -m ruff check misata tests`, `python -m mypy misata`, `python tools/quality.py --check`, `python -m build`.
 - [ ] Run the README one-liner and paste `print(result)` into the PR description.
 - [ ] Request the code review pass, fix findings, open the PR from `claude/ws1-exact-sentences`. Do not merge.

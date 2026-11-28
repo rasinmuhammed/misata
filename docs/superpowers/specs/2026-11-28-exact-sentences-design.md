@@ -48,6 +48,35 @@ not honoured and why.
    docs examples each get a test; any that cannot be honoured is rewritten
    or removed.
 
+### Amendments (maintainer, plan review)
+
+9. **Nothing recognised goes unaccounted for.** The four-word window
+   decides what binds, but every recognised choice label anywhere in the
+   sentence enters the claim ledger. A label outside the window, or one
+   matching more than one candidate column or table, is `not_honored`
+   with reason "unbound" or "ambiguous", and an error under `strict=True`.
+10. **Warning hierarchy.** `MisataInterpretationWarning` subclasses
+    `MisataWarning`, the existing base. `ConformanceWarning` and it are
+    siblings. The changelog says so.
+11. **Defaults cover time.** The defaults list includes unstated date
+    ranges and time windows.
+12. **Rounding.** Ties round half up (`floor(x + 0.5)`), documented. An
+    exact total split across months or batches is allocated by largest
+    remainder, so the table total is exact and every part is within one row
+    of its quota. Tests assert `count == round_half_up(rate × rows)`.
+13. **Output changes are measured.** After the engine change, every
+    conformance and example spec is fingerprinted on `main` and on the
+    branch; every spec whose fingerprint changed is listed under Output
+    changes.
+14. **Exit code.** `--strict` uses an exit code chosen after checking the
+    envelope schema and `cli.py` for existing meanings, and the choice is
+    documented.
+15. **Per-period churn** is refused (approved). LIMITATIONS.md gets an
+    entry; docs using the phrase are rewritten to say something true.
+16. **Review gate.** Every task review checks the design doc, determinism
+    (same seed gives the same fingerprint), and that no comment or
+    docstring refers to defects or to this workstream.
+
 ## Approaches considered
 
 - **A. Patch each extractor in place** and keep `unhandled_claims` as the
@@ -75,7 +104,8 @@ templates and their output stable except where a claim was being violated.
   produced (rendered as text), its target table and column, the stated
   value, the actual value measured from the rows, and a reason.
 - `Default`: a template choice the sentence did not override (table row
-  counts not stated; categorical, boolean and distribution-shaped columns).
+  counts not stated; categorical, boolean and distribution-shaped columns;
+  date ranges and time windows).
   Identifier, key, name, email and other structural text columns are not
   listed: they carry no business claim.
 - `Interpretation`: the sentence, claims, defaults; `summary()` renders
@@ -88,10 +118,9 @@ templates and their output stable except where a claim was being violated.
 ### Engine exactness
 
 - `exact_incidence` and flat (`period: all`) rate curves hit
-  `round(N × rate)` over the whole table, using cumulative rounding across
-  batches and periods (the running target is `round(rate × rows_so_far)`),
-  so the total is exact and each batch or month is within one row of its
-  share. Per-period rate anchors keep per-period rounding.
+  `round_half_up(N × rate)` over the whole table. The total is split across
+  batches, and within a batch across months, by largest remainder, so each
+  part is within one row of its share. Per-period rate anchors keep per-period rounding.
 - When `N × rate` is not whole, the claim is honoured at the nearest whole
   row and the report gives the realised rate.
 
@@ -107,10 +136,14 @@ templates and their output stable except where a claim was being violated.
 - Attributes: a choice label of a categorical column (normalised, e.g.
   `monthly`) appearing in the words that modify that table's noun
   ("monthly subscriptions", "auto and home policies") restricts the column
-  to the named labels. Several named labels keep their template weights,
+  to the named labels. Every other occurrence of a recognised label is
+  recorded as `not_honored` ("unbound" outside the window, "ambiguous"
+  when it matches several columns or tables). Several named labels keep their template weights,
   renormalised.
 - Two claims on the same target with different values are a conflict:
   `not_honored`, and strict mode raises.
+- The warning for a not-honoured claim is `MisataInterpretationWarning`,
+  a sibling of `ConformanceWarning` under `MisataWarning`.
 
 ### SaaS consistency
 
@@ -126,7 +159,8 @@ report states this rule as a derived default.
   generating when the parse already shows a not-honoured claim, and after
   generating when verification finds one.
 - `misata generate --story` prints the summary; `--json` puts
-  `interpretation` in the envelope's `data`.
+  `interpretation` in the envelope's `data`; `--strict` fails with a
+  documented exit code chosen against the existing ones.
 - MCP `preview_story` and `generate_dataset` include `interpretation`.
 
 ## Goals, non-goals, anti-goals
