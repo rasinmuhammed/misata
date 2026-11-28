@@ -1860,6 +1860,14 @@ class SchemaConfig(BaseModel):
     closures: List[TransitiveClosure] = Field(default_factory=list)
     graph_motifs: List[GraphMotifs] = Field(default_factory=list)
     joint_distributions: List[JointDistribution] = Field(default_factory=list)
+    rules: List[RuleBinding] = Field(
+        default_factory=list,
+        description=(
+            "Named domain rules bound to this schema's tables and columns by "
+            "role. Each is refused before generation when it does not fit the "
+            "schema, audited on the generated rows and certified by name."
+        ),
+    )
     generation_mode: Literal["legacy", "anchored"] = Field(
         default="anchored",
         description=(

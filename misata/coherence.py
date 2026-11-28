@@ -2503,6 +2503,47 @@ def story_audit(
     return coherence_audit(tables, repair=repair, seed=seed, schema=schema)
 
 
+def _detect_domain_rule_violation(tables, schema) -> List[CoherenceFinding]:
+    """Each bound domain rule, run on the rows, counts no violation.
+
+    A rule that cannot run here (DuckDB not installed, a binding feasibility
+    refuses, a bound table or column the rows lack, or SQL the column types
+    do not support) is left to feasibility and attestation, which report it;
+    a rule that applies to no rows has nothing to report.
+    """
+    bindings = getattr(schema, "rules", None) or []
+    if not bindings:
+        return []
+    try:
+        import duckdb
+    except ImportError:
+        return []
+    from misata.rules.evaluate import connect_frames, evaluate_rule
+    from misata.rules.loader import get_rule
+    from misata.rules.model import RuleError
+
+    con = connect_frames({name: df for name, df in tables.items()
+                          if isinstance(df, pd.DataFrame)})
+    out: List[CoherenceFinding] = []
+    try:
+        for binding in bindings:
+            try:
+                outcome = evaluate_rule(con, get_rule(binding.rule, binding.version), binding,
+                                        examples=0)
+            except (RuleError, duckdb.Error):
+                continue
+            if outcome.status == "failed":
+                out.append(CoherenceFinding(
+                    kind="domain_rule_violation", severity="high", table=outcome.table,
+                    column=None, rows_affected=int(outcome.violations or 0),
+                    message=(f"{outcome.violations} row(s) break {outcome.key}: "
+                             f"{outcome.title}"),
+                ))
+    finally:
+        con.close()
+    return out
+
+
 def coherence_audit(
     tables: Dict[str, pd.DataFrame],
     *,
@@ -2564,6 +2605,7 @@ def coherence_audit(
         report.findings.extend(_detect_scd2_violations(tables, schema))
         report.findings.extend(_detect_stock_flow_mismatch(tables, schema))
         report.findings.extend(_detect_price_band_violation(tables, schema))
+        report.findings.extend(_detect_domain_rule_violation(tables, schema))
     for name, df in tables.items():
         if not isinstance(df, pd.DataFrame) or df.empty:
             continue

@@ -1527,6 +1527,13 @@
         ],
         "additionalProperties": false
       }
+    },
+    "rules": {
+      "type": "array",
+      "description": "Named domain rules from Misata's rule packs, bound to this schema's tables and columns by role. A binding that does not fit the schema is refused before generation; each bound rule is audited on the rows and certified by name by `misata attest`.",
+      "items": {
+        "$ref": "#/$defs/rule_binding"
+      }
     }
   },
   "$defs": {
@@ -2672,6 +2679,71 @@
         "capsule_file": {
           "type": "string",
           "description": "Path to a realism capsule JSON file."
+        }
+      }
+    },
+    "rule_binding": {
+      "type": "object",
+      "description": "One rule bound to this schema, e.g. {rule: insurance.paid_le_claimed, roles: {claims: claims, paid: amount_paid, claimed: amount_claimed}}.",
+      "required": [
+        "rule"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*(?!\\n)$",
+          "description": "The rule id, <pack>.<name>."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The rule version this binding was written against; a rule whose meaning has since changed is refused rather than certified under its new meaning."
+        },
+        "roles": {
+          "type": "object",
+          "description": "Each of the rule's roles mapped to a table name, a column name, or, for a join role, the column pairs that join its two tables.",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "keys"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "keys": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": "[from column, to column] pairs; several pairs join on a composite key.",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "params": {
+          "type": "object",
+          "description": "Values for the rule's parameters, overriding their defaults."
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "declared",
+            "template"
+          ],
+          "description": "How the binding arose: written by hand (the default) or contributed by a template."
         }
       }
     }

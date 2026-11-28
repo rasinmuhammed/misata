@@ -1293,6 +1293,154 @@ def _check_intervals(config: Any) -> List[Conflict]:
     return out
 
 
+# --------------------------------------------------------------------------- #
+# domain rule bindings
+# --------------------------------------------------------------------------- #
+
+#: A problem with one binding: what does not fit, and what to change.
+_Problem = Tuple[str, str]
+
+
+def _binding_label(binding: Any) -> str:
+    """``rule@version`` as the binding wrote it, or the bare rule id when unpinned."""
+    return f"{binding.rule}@{binding.version}" if binding.version is not None else binding.rule
+
+
+def _binding_where(config: Any, binding: Any) -> str:
+    """The first table the binding names that the schema has, else ``rules``."""
+    tables = {t.name for t in config.tables}
+    return next((v for v in binding.roles.values() if isinstance(v, str) and v in tables),
+                "rules")
+
+
+def _column_role_problems(config: Any, rule: Any, role: str, table: Any,
+                          column: str) -> List[_Problem]:
+    """A column role binds a column of the table its table role is bound to."""
+    tables = {t.name for t in config.tables}
+    if not isinstance(table, str) or table not in tables:
+        return []                       # the table role's own problem says why
+    if column in _columns_of(config, table):
+        return []
+    return [(f"role {role!r} of {rule.key} is bound to {table}.{column}, and {table} has "
+             f"no column {column!r}",
+             f"bind {role} to a column of {table}, or declare {table}.{column}")]
+
+
+def _join_role_problems(config: Any, rule: Any, role: str, spec: Any,
+                        binding: Any) -> List[_Problem]:
+    """Each key pair of a join role names a column of each of the two joined tables."""
+    out: List[_Problem] = []
+    left, right = binding.roles.get(spec.from_), binding.roles.get(spec.to)
+    for from_column, to_column in binding.roles[role].keys:
+        out += _column_role_problems(config, rule, role, left, from_column)
+        out += _column_role_problems(config, rule, role, right, to_column)
+    return out
+
+
+def _role_target_problems(config: Any, rule: Any, binding: Any, role: str) -> List[_Problem]:
+    """What is wrong with what ``role`` is bound to: the wrong kind, or a name the schema lacks."""
+    spec, value = rule.roles[role], binding.roles[role]
+    if (spec.kind == "join") != (not isinstance(value, str)):
+        wanted = "join column pairs ({keys: [[from, to]]})" if spec.kind == "join" else "a name"
+        return [(f"{spec.kind} role {role!r} of {rule.key} is bound to {value!r}, "
+                 f"not {wanted}", f"bind {role} to {wanted}")]
+    if spec.kind == "join":
+        return _join_role_problems(config, rule, role, spec, binding)
+    if spec.kind == "column":
+        return _column_role_problems(config, rule, role, binding.roles.get(spec.table), value)
+    if value in {t.name for t in config.tables}:
+        return []
+    return [(f"role {role!r} of {rule.key} is bound to table {value!r}, which the schema "
+             f"does not declare", f"bind {role} to one of the schema's tables, or declare {value}")]
+
+
+def _role_problems(config: Any, rule: Any, binding: Any) -> List[_Problem]:
+    """Every role left unbound, bound though undeclared, or bound to something absent."""
+    out: List[_Problem] = [
+        (f"role {role!r} ({spec.kind}) of {rule.key} is not bound",
+         f"bind {role} in the binding's roles") for role, spec in rule.roles.items()
+        if role not in binding.roles]
+    declared = ", ".join(rule.roles)
+    out += [(f"the binding binds {role!r}, which {rule.key} does not declare "
+             f"(its roles are {declared})", f"remove {role} from the binding's roles")
+            for role in binding.roles if role not in rule.roles]
+    for role in rule.roles:
+        if role in binding.roles:
+            out += _role_target_problems(config, rule, binding, role)
+    return out
+
+
+def _formula_problems(config: Any, rule: Any, binding: Any) -> List[_Problem]:
+    """A role the rule checks but no enforce entry writes must be a formula column."""
+    out: List[_Problem] = []
+    for role in rule.requires_formula:
+        table, column = binding.roles[rule.roles[role].table], binding.roles[role]
+        col = _columns_of(config, table).get(column)
+        if col is None or (col.distribution_params or {}).get("formula"):
+            continue
+        out.append((f"role {role!r} of {rule.key} is bound to {table}.{column}, a value the "
+                    f"rule checks and no declaration writes, and {table}.{column} has no formula",
+                    f"declare a formula on {table}.{column} that derives it as "
+                    f"{rule.id} states, or bind {role} to a column that has one"))
+    return out
+
+
+def _binding_conflicts(config: Any, rule: Any, binding: Any) -> List[Conflict]:
+    """Every way one binding of a known rule does not fit the schema."""
+    from misata.rules.model import RuleError
+    from misata.rules.render import render
+
+    subject = binding.roles.get(rule.subject_role)
+    where = subject if isinstance(subject, str) else _binding_where(config, binding)
+    decl = [f"rules: {rule.key}"]
+    if binding.version is not None and binding.version != rule.version:
+        return [Conflict("rule_version_mismatch", where, [f"rules: {_binding_label(binding)}"],
+                         f"the binding asks for version {binding.version} of {rule.id}; the "
+                         f"installed pack defines version {rule.version}",
+                         f"check what {rule.id} means at version {rule.version} and bind that "
+                         f"version, or remove the binding")]
+    problems = _role_problems(config, rule, binding)
+    problems = problems or _formula_problems(config, rule, binding)
+    if problems:
+        return [Conflict("rule_role_unbound", where, decl, arithmetic, remedy)
+                for arithmetic, remedy in problems]
+    try:
+        render(rule, binding)
+    except RuleError as exc:
+        return [Conflict("rule_param_invalid", where, decl, str(exc),
+                         f"give each param of {rule.key} a value of its declared kind, and "
+                         f"set only the params it declares ({', '.join(rule.params) or 'none'})")]
+    return []
+
+
+def _check_rule_bindings(config: Any) -> List[Conflict]:
+    """Refuse a rule binding that names no shipped rule or does not fit the schema.
+
+    A bound rule is certified by name, so a binding that cannot be checked as
+    written is refused before generation rather than reported later as a rule
+    that never ran: an unknown rule or version, a role left unbound or bound
+    to a table or column the schema lacks, a param the rule does not accept,
+    or a derived value the rule checks with no formula to derive it.
+    """
+    bindings = getattr(config, "rules", None) or []
+    if not bindings:
+        return []
+    from misata.rules.loader import get_rule
+    from misata.rules.model import RuleError
+
+    out: List[Conflict] = []
+    for binding in bindings:
+        try:
+            rule = get_rule(binding.rule)
+        except RuleError as exc:
+            out.append(Conflict("rule_unknown", _binding_where(config, binding),
+                                [f"rules: {_binding_label(binding)}"], str(exc),
+                                "bind one of the known rules, or remove the binding"))
+            continue
+        out += _binding_conflicts(config, rule, binding)
+    return out
+
+
 _CHECKS = _CHECKS + (
     _check_intervals,
     _check_process_wiring,
@@ -1307,6 +1455,7 @@ _CHECKS = _CHECKS + (
     _check_history_depth,
     _check_closure_source,
     _check_wear_envelope,
+    _check_rule_bindings,
 )
 
 

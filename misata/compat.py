@@ -86,6 +86,7 @@ _ENVELOPE_KEYS: Tuple[Tuple[str, str], ...] = (
     ("joint_distributions", "__joint_distributions__"),
     ("closures", "__closures__"),
     ("processes", "__processes__"),
+    ("rules", "__rules__"),
     ("preset", "__preset__"),
     ("noise", "__noise__"),
     ("realism", "__realism__"),
@@ -695,6 +696,11 @@ _TABLE_HOISTABLE_ENVELOPE_KEYS: Tuple[str, ...] = tuple(
     if dunder not in ("__realism__", "__vocabulary__")
 )
 
+# Hoisted directives whose entries name their tables some other way, so the
+# enclosing table is not written into them: a rule binding names every table it
+# touches through its roles.
+_ROLE_SCOPED_ENVELOPE_KEYS: Tuple[str, ...] = ("__rules__",)
+
 
 def _hoist_table_scoped_envelope_directives(schemas: Dict[str, Any]) -> Dict[str, Any]:
     """A directive nested inside the table it describes is accepted the same
@@ -714,7 +720,7 @@ def _hoist_table_scoped_envelope_directives(schemas: Dict[str, Any]) -> Dict[str
         for dunder in misplaced:
             entries = table_def.pop(dunder) or []
             for entry in entries:
-                if isinstance(entry, dict):
+                if isinstance(entry, dict) and dunder not in _ROLE_SCOPED_ENVELOPE_KEYS:
                     entry = {**entry}
                     entry.setdefault("table", key)
                 hoisted.setdefault(dunder, []).append(entry)
@@ -805,8 +811,8 @@ def _declared_directives(schemas: Dict[str, Any]) -> Dict[str, List[Any]]:
                                Duplicates, EventLog, GraphMotifs,
                                JointDistribution, LateArrival, Lifecycle,
                                Missingness, NoOverlap, Capacity, Outliers,
-                               Process, ScenarioEvent, TimeGrid,
-                               TransitiveClosure, Typos)
+                               Process, RuleBinding, ScenarioEvent,
+                               TimeGrid, TransitiveClosure, Typos)
 
     builders: Tuple[Tuple[str, Callable[[Any], Any]], ...] = (
         ("outcome_curves", lambda raw: OutcomeCurve(**raw)),
@@ -835,6 +841,7 @@ def _declared_directives(schemas: Dict[str, Any]) -> Dict[str, List[Any]]:
         ("joint_distributions", lambda raw: JointDistribution(**raw)),
         ("closures", lambda raw: TransitiveClosure(**raw)),
         ("processes", lambda raw: Process(**raw)),
+        ("rules", lambda raw: RuleBinding(**raw)),
     )
     return {key: _build_entries(key, schemas.get(f"__{key}__"), build)
             for key, build in builders}

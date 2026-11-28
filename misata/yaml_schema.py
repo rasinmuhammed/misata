@@ -49,6 +49,7 @@ from misata.schema import (
     RateCurve,
     RealismConfig,
     Relationship,
+    RuleBinding,
     ScenarioEvent,
     SchemaConfig,
     Table,
@@ -417,6 +418,12 @@ def _parse_rate_curve(raw: Dict[str, Any]) -> RateCurve:
                        f"rate curve on {raw.get('table')}.{raw.get('column')}")
 
 
+def _parse_rule_binding(raw: Any) -> RuleBinding:
+    if not isinstance(raw, dict):
+        raise ValueError(f"a rule binding is a mapping with 'rule' and 'roles', got {raw!r}")
+    return _model_from(RuleBinding, raw, f"rule binding {raw.get('rule', '<unnamed>')!r}")
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -570,6 +577,10 @@ def load_yaml_schema(
                 warn(f"Skipping invalid {key}[{i}] in {path.name}: {e}", ConformanceWarning)
         _declared[key] = parsed
 
+    # Rule bindings are read strictly: a binding skipped with a warning would
+    # leave the dataset uncertified for a rule its author believes is bound.
+    rules = [_parse_rule_binding(item) for item in (raw.get("rules") or [])]
+
     # Declared data-quality defects
     noise_raw = raw.get("noise")
     noise_config = NoiseConfig(**noise_raw) if noise_raw else None
@@ -620,6 +631,7 @@ def load_yaml_schema(
         processes=_declared["processes"],
         graph_motifs=_declared["graph_motifs"],
         joint_distributions=_declared["joint_distributions"],
+        rules=rules,
         preset=raw.get("preset"),
         noise_config=noise_config,
         vocabularies=vocabularies,
@@ -779,7 +791,7 @@ _DECLARATION_KEYS = (
     "stock_flows", "degradations", "lifecycles", "retention", "missingness",
     "late_arrivals", "time_grids", "no_overlap", "capacity", "duplicates", "event_logs", "outliers", "typos",
     "bitemporal", "dag_edges", "closures", "processes", "graph_motifs",
-    "joint_distributions",
+    "joint_distributions", "rules",
 )
 
 #: The four fields the ``parent.key -> child.key`` shorthand carries.

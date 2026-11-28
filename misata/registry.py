@@ -145,6 +145,8 @@ DECLARATIONS: Tuple[Declaration, ...] = (
                 "_check_declared_fractions", "late_arrival_mismatch", linear=False),
     Declaration("degradations", "Units wearing out, and when.",
                 "_check_wear_envelope", "wear_reversed", linear=False),
+    Declaration("rules", "Named domain rules, held by construction and certified by name.",
+                "_check_rule_bindings", "domain_rule_violation", linear=False),
 
     # ── realism: shapes values, declares no arithmetic anyone can check ──
     Declaration("vocabularies", "Value pools for a column.",
