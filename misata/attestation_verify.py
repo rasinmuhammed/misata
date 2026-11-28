@@ -246,10 +246,13 @@ def _verify_rules(con: Any, predicate: Dict[str, Any]) -> Tuple[int, List[str]]:
     warning, and a failure only when the certificate requires every rule to be
     exercised. Any other entry re-runs its ``exercised`` query, which must
     still hold: a rule that stopped selecting rows no longer proves anything.
-    An exercised entry without a complete query cannot be re-checked and fails.
+    An exercised entry without a complete query cannot be re-checked and fails,
+    as does one whose violation invariant is absent from ``invariants``: the
+    rule's verdict is that invariant, so without it nothing was certified.
     """
     failures = 0
     lines: List[str] = []
+    certified = {invariant.get("id") for invariant in predicate["invariants"]}
     for entry in predicate.get("rules", []):
         name, exercised = entry.get("id", "an unnamed rule"), entry.get("exercised")
         if entry.get("status") == "not_exercised":
@@ -258,6 +261,9 @@ def _verify_rules(con: Any, predicate: Dict[str, Any]) -> Tuple[int, List[str]]:
             failures += bool(predicate.get("requireExercised"))
         elif not isinstance(exercised, dict) or not _EXERCISED_KEYS <= exercised.keys():
             lines.append(f"FAIL  {name}: malformed rule entry")
+            failures += 1
+        elif entry.get("invariant") not in certified:
+            lines.append(f"FAIL  {name}: invariant {entry.get('invariant')} missing")
             failures += 1
         elif not evaluate(con, exercised)[1]:
             lines.append(f"FAIL  {name}: no longer exercised")

@@ -54,13 +54,21 @@ def _count_invariant() -> dict:
     return {"id": "rows", "sql": "SELECT COUNT(*) FROM c", "valueType": "integer", "expected": "2"}
 
 
+def _rule_invariant() -> dict:
+    return {"id": RULE_ID, "kind": "domain_rule", "sql": "SELECT 0", "valueType": "integer",
+            "expected": "0"}
+
+
 def _rule_entry(**fields) -> dict:
-    return {"id": RULE_ID, "title": "Paid is at most claimed", **fields}
+    return {"id": RULE_ID, "title": "Paid is at most claimed", "invariant": RULE_ID, **fields}
 
 
-def _with_rules(directory: Path, entry: dict, **predicate) -> dict:
-    statement = _statement(directory, "p\n1\n2\n", [_count_invariant()],
-                           rules=[entry], **predicate)
+def _with_rules(directory: Path, entry: dict, certified: bool = True, **predicate) -> dict:
+    """A Statement carrying ``entry``; an exercised entry's invariant is included when ``certified``."""
+    invariants = [_count_invariant()]
+    if certified and entry.get("status") != "not_exercised":
+        invariants.append(_rule_invariant())
+    statement = _statement(directory, "p\n1\n2\n", invariants, rules=[entry], **predicate)
     _write(directory, statement)
     return statement
 
@@ -99,6 +107,16 @@ def test_an_exercised_rule_is_rechecked_and_must_still_be_exercised(tmp_path):
     assert not ok and f"FAIL  {RULE_ID}: no longer exercised" in lines
 
 
+def test_an_exercised_rule_without_its_invariant_fails(tmp_path):
+    _with_rules(tmp_path, _rule_entry(exercised=POSITIVE), certified=False)
+    ok, lines = verify(tmp_path)
+    assert not ok and f"FAIL  {RULE_ID}: invariant {RULE_ID} missing" in lines
+
+    _with_rules(tmp_path, _rule_entry(exercised=POSITIVE, invariant=None))
+    ok, lines = verify(tmp_path)
+    assert not ok and f"FAIL  {RULE_ID}: invariant None missing" in lines
+
+
 def test_a_certificate_without_rules_reads_as_before(tmp_path):
     _write(tmp_path, _statement(tmp_path, "p\n1\n2\n", [_count_invariant()]))
     ok, lines = verify(tmp_path)
@@ -111,7 +129,7 @@ def test_a_frozen_v1_reader_verifies_a_certificate_that_carries_rules(tmp_path):
     _with_rules(tmp_path, _rule_entry(exercised=POSITIVE), requireExercised=True)
     ok, lines = v1.verify(tmp_path)
     assert ok, lines
-    assert lines[-1].endswith("1 of 1 invariant(s) hold")
+    assert lines[-1].endswith("2 of 2 invariant(s) hold")
 
 
 def test_timestamptz_invariants_give_the_same_verdict_in_any_process_zone(tmp_path):
@@ -273,7 +291,10 @@ def _duckdb_only_path(directory: Path) -> Path:
     site = Path(duckdb.__file__).resolve().parent.parent
     for entry in site.iterdir():
         if entry.name.split("-")[0].split(".")[0] in {"duckdb", "_duckdb"}:
-            (directory / entry.name).symlink_to(entry)
+            try:
+                (directory / entry.name).symlink_to(entry)
+            except OSError as exc:
+                pytest.skip(f"this filesystem cannot hold symbolic links: {exc}")
     return directory
 
 
