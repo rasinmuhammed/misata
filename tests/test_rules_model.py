@@ -1,0 +1,196 @@
+"""Rule packs: the model, the loader and the published JSON Schema."""
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+import misata
+from misata.rules import RuleError, builtin_packs, get_rule, load_pack
+from rules_support import SUPPORT_PACK, support_packs  # noqa: F401
+
+PACK = """
+pack: demo
+description: Rules for tests.
+rules:
+  - id: demo.paid_le_claimed
+    version: 1
+    title: A claim is never paid above the amount claimed
+    statement: For every claim, the amount paid is at most the amount claimed.
+    roles:
+      claims: {kind: table}
+      paid: {kind: column, table: claims, type: numeric}
+      claimed: {kind: column, table: claims, type: numeric}
+    violations: SELECT COUNT(*) FROM {claims} WHERE {paid} > {claimed}
+    enforce:
+      - constraint: {type: inequality, table: "{claims}", column_a: "{paid}", operator: "<=", column_b: "{claimed}", action: cap}
+    fixtures:
+      positive: {roles: {claims: c, paid: p, claimed: q}, tables: {c: [{p: 1, q: 2}]}, violations: 0}
+      negative: {roles: {claims: c, paid: p, claimed: q}, tables: {c: [{p: 3, q: 2}, {p: 1, q: 2}]}, violations: 1}
+"""
+
+NEGATIVE_LINE = (
+    "      negative: {roles: {claims: c, paid: p, claimed: q}, "
+    "tables: {c: [{p: 3, q: 2}, {p: 1, q: 2}]}, violations: 1}\n"
+)
+
+
+def _pack_schema():
+    return json.loads((Path(misata.__file__).parent / "_schemas" / "rule-pack.schema.json").read_text())
+
+
+def _write(tmp_path, text, name="demo.yaml"):
+    path = tmp_path / name
+    path.write_text(text)
+    return path
+
+
+@pytest.fixture
+def demo_packs(tmp_path, monkeypatch):
+    from misata.rules import loader
+
+    _write(tmp_path, PACK)
+    monkeypatch.setattr(loader, "PACKS_DIR", tmp_path)
+    loader.builtin_packs.cache_clear()
+    yield tmp_path
+    loader.builtin_packs.cache_clear()
+
+
+def test_pack_loads_and_keys_rules(tmp_path):
+    pack = load_pack(_write(tmp_path, PACK))
+    rule = pack.rules[0]
+    assert rule.key == "demo.paid_le_claimed@1"
+    assert rule.subject_role == "claims"
+    assert rule.enforce[0].kind == "constraint"
+    assert rule.enforce[0].spec["operator"] == "<="
+
+
+def test_rule_id_must_carry_its_pack(tmp_path):
+    with pytest.raises(RuleError, match="demo.paid_le_claimed"):
+        load_pack(_write(tmp_path, PACK.replace("pack: demo", "pack: other")))
+
+
+def test_column_role_must_name_a_table_role(tmp_path):
+    text = PACK.replace("table: claims, type: numeric}\n      claimed",
+                        "table: nope, type: numeric}\n      claimed")
+    with pytest.raises(RuleError, match="nope"):
+        load_pack(_write(tmp_path, text))
+
+
+def test_a_rule_without_a_negative_fixture_is_refused(tmp_path):
+    assert NEGATIVE_LINE in PACK
+    with pytest.raises(RuleError, match="negative"):
+        load_pack(_write(tmp_path, PACK.replace(NEGATIVE_LINE, "")))
+
+
+def test_a_negative_fixture_must_violate(tmp_path):
+    text = PACK.replace("{p: 1, q: 2}]}, violations: 1}", "{p: 1, q: 2}]}, violations: 0}")
+    with pytest.raises(RuleError, match="negative"):
+        load_pack(_write(tmp_path, text))
+
+
+def test_join_roles_must_name_table_roles(tmp_path):
+    text = PACK.replace("      claimed: {kind: column",
+                        "      link: {kind: join, from: claims, to: ghosts}\n"
+                        "      claimed: {kind: column")
+    with pytest.raises(RuleError, match="ghosts"):
+        load_pack(_write(tmp_path, text))
+
+
+def test_subject_must_name_a_table_role(tmp_path):
+    text = PACK.replace("    violations:", "    subject: paid\n    violations:")
+    with pytest.raises(RuleError, match="subject"):
+        load_pack(_write(tmp_path, text))
+
+
+def test_duplicate_rule_ids_are_refused(tmp_path):
+    body = PACK.split("rules:\n", 1)[1]
+    with pytest.raises(RuleError, match="demo.paid_le_claimed"):
+        load_pack(_write(tmp_path, PACK + body))
+
+
+def test_unknown_keys_are_refused(tmp_path):
+    with pytest.raises(RuleError, match="colour"):
+        load_pack(_write(tmp_path, PACK.replace("    version: 1", "    version: 1\n    colour: red")))
+
+
+def test_enforce_entry_takes_exactly_one_known_kind(tmp_path):
+    text = PACK.replace("      - constraint: {", "      - teleport: {")
+    with pytest.raises(RuleError, match="teleport"):
+        load_pack(_write(tmp_path, text))
+
+
+def test_invalid_hint_regex_is_refused(tmp_path):
+    text = PACK.replace("paid: {kind: column, table: claims, type: numeric}",
+                        "paid: {kind: column, table: claims, type: numeric, hints: ['(paid']}")
+    with pytest.raises(RuleError, match="hint"):
+        load_pack(_write(tmp_path, text))
+
+
+def test_errors_name_the_pack_file(tmp_path):
+    path = _write(tmp_path, PACK.replace("version: 1", "version: 0"), name="broken.yaml")
+    with pytest.raises(RuleError, match="broken.yaml.*demo.paid_le_claimed"):
+        load_pack(path)
+
+
+def test_unknown_rule_and_version_mismatch_are_named(demo_packs):
+    assert get_rule("demo.paid_le_claimed").version == 1
+    with pytest.raises(RuleError, match="demo.nope"):
+        get_rule("demo.nope")
+    with pytest.raises(RuleError, match="version 2.*version 1|version 1.*version 2"):
+        get_rule("demo.paid_le_claimed", version=2)
+
+
+def test_builtin_packs_are_sorted_and_cached(demo_packs):
+    _write(demo_packs, PACK.replace("demo", "alpha"), name="alpha.yaml")
+    from misata.rules import loader
+    loader.builtin_packs.cache_clear()
+    packs = builtin_packs()
+    assert list(packs) == ["alpha", "demo"]
+    assert builtin_packs() is packs
+
+
+def test_two_files_declaring_one_pack_are_refused(demo_packs):
+    _write(demo_packs, PACK, name="again.yaml")
+    with pytest.raises(RuleError, match="demo"):
+        builtin_packs()
+
+
+def test_support_pack_loads_through_the_fixture(support_packs):  # noqa: F811
+    rule = get_rule("insurance.filed_within_policy", version=1)
+    assert rule.roles["policy"].from_ == "claims"
+    assert rule.roles["policy"].to == "policies"
+    assert rule.fixtures["negative"].violations == 2
+    assert get_rule("insurance.paid_le_claimed").subject_role == "claims"
+    assert all(spec.hints for spec in rule.roles.values() if spec.kind == "column")
+
+
+def test_pack_schema_copies_match():
+    root = Path(__file__).resolve().parents[1]
+    assert (root / "schema" / "rule-pack.schema.json").read_text() == \
+        (root / "misata" / "_schemas" / "rule-pack.schema.json").read_text()
+
+
+@pytest.mark.parametrize("text", [PACK, SUPPORT_PACK], ids=["demo", "support"])
+def test_packs_validate_against_the_json_schema(text):
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = _pack_schema()
+    jsonschema.Draft202012Validator.check_schema(schema)
+    assert list(jsonschema.Draft202012Validator(schema).iter_errors(yaml.safe_load(text))) == []
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda d: d["rules"][0].update(colour="red"),
+    lambda d: d["rules"][0]["enforce"].append({"teleport": {}}),
+    lambda d: d["rules"][0]["enforce"].append({"constraint": {}, "relationship": {}}),
+    lambda d: d["rules"][0]["fixtures"].pop("negative"),
+    lambda d: d["rules"][0]["roles"]["paid"].pop("table"),
+    lambda d: d["rules"][0].update(id="Demo.x"),
+], ids=["unknown-key", "unknown-enforce", "two-enforce-kinds", "no-negative",
+        "column-without-table", "bad-id"])
+def test_json_schema_refuses_malformed_packs(mutate):
+    jsonschema = pytest.importorskip("jsonschema")
+    data = yaml.safe_load(PACK)
+    mutate(data)
+    assert list(jsonschema.Draft202012Validator(_pack_schema()).iter_errors(data))

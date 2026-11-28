@@ -1,0 +1,213 @@
+"""The rule-pack data model.
+
+A rule pack is a YAML file of named, versioned domain rules. Each rule names
+the roles a binding must supply (tables, columns and the joins between
+tables), the SQL that counts the rows breaking it, how a Misata schema makes
+it hold, and two fixtures that prove the SQL: one the rule holds on and one
+that breaks it a known number of times. The models below validate that shape
+and the references inside it; rendering and evaluation live elsewhere.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Dict, List, Literal, Optional, get_args
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from misata.exceptions import MisataError
+
+RoleKind = Literal["table", "column", "join"]
+ColumnType = Literal["numeric", "integer", "temporal", "string", "boolean", "any"]
+ParamKind = Literal["string", "string_list", "number", "window"]
+EnforceKind = Literal["constraint", "relationship", "lifecycle", "stock_flow", "sensor_bound",
+                      "window_label"]
+
+ENFORCE_KINDS = get_args(EnforceKind)
+RULE_ID_PATTERN = r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$"
+PACK_NAME_PATTERN = r"^[a-z][a-z0-9_]*$"
+
+
+class RuleError(MisataError):
+    """A rule pack, rule reference or rule binding is invalid."""
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class RoleSpec(_Strict):
+    """What a binding must supply for one role of a rule.
+
+    A ``table`` role binds a table; a ``column`` role binds a column of the
+    table bound to its ``table`` role; a ``join`` role binds the column pairs
+    that link the table bound to ``from`` to the table bound to ``to``.
+    ``hints`` are regular expressions over names that ``suggest`` uses to
+    propose bindings.
+    """
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    kind: RoleKind
+    table: Optional[str] = None
+    type: ColumnType = "any"
+    from_: Optional[str] = Field(None, alias="from")
+    to: Optional[str] = None
+    hints: List[str] = Field(default_factory=list)
+    description: Optional[str] = None
+
+    @field_validator("hints")
+    @classmethod
+    def _hints_compile(cls, hints: List[str]) -> List[str]:
+        for hint in hints:
+            try:
+                re.compile(hint)
+            except re.error as exc:
+                raise ValueError(f"hint {hint!r} is not a regular expression: {exc}") from exc
+        return hints
+
+    @model_validator(mode="after")
+    def _fields_fit_kind(self) -> "RoleSpec":
+        if self.kind == "column" and not self.table:
+            raise ValueError("a column role names the table role it lives in with 'table'")
+        if self.kind == "join" and not (self.from_ and self.to):
+            raise ValueError("a join role names its table roles with 'from' and 'to'")
+        if self.kind != "column" and self.table:
+            raise ValueError(f"'table' applies to column roles, not {self.kind} roles")
+        if self.kind != "join" and (self.from_ or self.to):
+            raise ValueError(f"'from' and 'to' apply to join roles, not {self.kind} roles")
+        return self
+
+
+class ParamSpec(_Strict):
+    """A value a binding may set, falling back to ``default``."""
+
+    kind: ParamKind
+    default: Optional[Any] = None
+    description: Optional[str] = None
+
+
+class EnforceEntry(_Strict):
+    """One declaration a bound rule compiles into before generation.
+
+    Packs write it in the single-key form ``{constraint: {...}}``; the model
+    holds it as ``kind`` and ``spec``.
+    """
+
+    kind: EnforceKind
+    spec: Dict[str, Any]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _single_key_form(cls, data: Any) -> Any:
+        if not isinstance(data, dict) or set(data) == {"kind", "spec"}:
+            return data
+        if len(data) != 1:
+            raise ValueError(f"an enforce entry has exactly one key from {list(ENFORCE_KINDS)}, "
+                             f"got {sorted(data)}")
+        (kind, spec), = data.items()
+        if kind not in ENFORCE_KINDS:
+            raise ValueError(f"unknown enforce kind {kind!r}; expected one of {list(ENFORCE_KINDS)}")
+        return {"kind": kind, "spec": spec}
+
+
+class RuleFixture(_Strict):
+    """Tables a rule is evaluated on, with the violation count it must report."""
+
+    roles: Dict[str, Any]
+    params: Dict[str, Any] = Field(default_factory=dict)
+    tables: Dict[str, List[Dict[str, Any]]]
+    violations: int = Field(ge=0)
+
+
+class Rule(_Strict):
+    """A named, versioned domain rule.
+
+    ``violations`` is SQL returning one integer, the count of rows breaking
+    the rule; ``exercised`` counts the rows it applies to and defaults to the
+    subject table filtered by ``applies_when``. Placeholders in braces name
+    roles, ``$params`` and ``applies_when``.
+    """
+
+    id: str = Field(pattern=RULE_ID_PATTERN)
+    version: int = Field(ge=1)
+    title: str
+    statement: str
+    roles: Dict[str, RoleSpec]
+    subject: Optional[str] = None
+    params: Dict[str, ParamSpec] = Field(default_factory=dict)
+    applies_when: Optional[str] = None
+    violations: str
+    exercised: Optional[str] = None
+    examples: Optional[str] = None
+    enforce: List[EnforceEntry] = Field(default_factory=list)
+    requires_formula: List[str] = Field(default_factory=list)
+    citation: Optional[str] = None
+    fixtures: Dict[Literal["positive", "negative"], RuleFixture]
+
+    @property
+    def key(self) -> str:
+        """``id@version``, the name a certificate records the rule under."""
+        return f"{self.id}@{self.version}"
+
+    @property
+    def subject_role(self) -> str:
+        """The table role the rule is about: ``subject``, else the first table role."""
+        if self.subject:
+            return self.subject
+        for name, spec in self.roles.items():
+            if spec.kind == "table":
+                return name
+        raise RuleError(f"rule {self.id} declares no table role")
+
+
+def _role_problems(rule: Rule) -> List[str]:
+    tables = {name for name, spec in rule.roles.items() if spec.kind == "table"}
+    problems = [] if tables else ["declares no table role"]
+    for name, spec in rule.roles.items():
+        targets = {"column": [spec.table], "join": [spec.from_, spec.to]}.get(spec.kind, [])
+        problems.extend(f"role {name!r} refers to {target!r}, which is not a table role"
+                        for target in targets if target not in tables)
+    if rule.subject is not None and rule.subject not in tables:
+        problems.append(f"subject {rule.subject!r} is not a table role")
+    for name in rule.requires_formula:
+        if name not in rule.roles or rule.roles[name].kind != "column":
+            problems.append(f"requires_formula names {name!r}, which is not a column role")
+    return problems
+
+
+def _fixture_problems(rule: Rule) -> List[str]:
+    problems = [f"has no {which} fixture" for which in ("positive", "negative")
+                if which not in rule.fixtures]
+    negative = rule.fixtures.get("negative")
+    if negative is not None and negative.violations == 0:
+        problems.append("negative fixture must report at least one violation")
+    return problems
+
+
+def rule_problems(rule: Rule) -> List[str]:
+    """Every reference inside ``rule`` that does not resolve, one line each."""
+    return _role_problems(rule) + _fixture_problems(rule)
+
+
+class RulePack(_Strict):
+    """A file of rules sharing one namespace: every rule id is ``<pack>.<name>``."""
+
+    pack: str = Field(pattern=PACK_NAME_PATTERN)
+    description: str
+    rules: List[Rule]
+
+    @model_validator(mode="after")
+    def _rules_are_consistent(self) -> "RulePack":
+        problems: List[str] = []
+        seen: set = set()
+        for rule in self.rules:
+            if not rule.id.startswith(f"{self.pack}."):
+                problems.append(f"rule {rule.id}: id is outside pack {self.pack!r}")
+            if rule.id in seen:
+                problems.append(f"rule {rule.id}: id is declared more than once")
+            seen.add(rule.id)
+            problems.extend(f"rule {rule.id}: {problem}" for problem in rule_problems(rule))
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self

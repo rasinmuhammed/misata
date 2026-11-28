@@ -1,0 +1,367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/rasinmuhammed/misata/main/schema/rule-pack.schema.json",
+  "title": "Misata Rule Pack",
+  "description": "Named, versioned domain rules. Each rule names the roles a binding supplies, SQL counting the rows that break it, how a Misata schema makes it hold, and fixtures proving the SQL. https://github.com/rasinmuhammed/misata",
+  "type": "object",
+  "required": [
+    "pack",
+    "description",
+    "rules"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "pack": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Namespace of the pack; every rule id starts with '<pack>.'."
+    },
+    "description": {
+      "type": "string",
+      "description": "What the pack's rules cover."
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    }
+  },
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "required": [
+        "id",
+        "version",
+        "title",
+        "statement",
+        "roles",
+        "violations",
+        "fixtures"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$",
+          "description": "Stable '<pack>.<name>' id, never reused."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Bumped whenever the rule's meaning changes."
+        },
+        "title": {
+          "type": "string",
+          "description": "One-line name of the rule."
+        },
+        "statement": {
+          "type": "string",
+          "description": "The rule in plain language."
+        },
+        "roles": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z_][a-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/role"
+          },
+          "description": "What a binding supplies: tables, their columns and the joins between them."
+        },
+        "subject": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Table role the rule is about; defaults to the first table role."
+        },
+        "params": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z_][a-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/param"
+          }
+        },
+        "applies_when": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "SQL predicate over roles selecting the rows the rule applies to."
+        },
+        "violations": {
+          "type": "string",
+          "description": "SQL returning one integer: the count of rows breaking the rule."
+        },
+        "exercised": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "SQL counting the rows the rule applies to; defaults to the subject filtered by applies_when."
+        },
+        "examples": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "SQL selecting the rows breaking the rule."
+        },
+        "enforce": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/enforce"
+          },
+          "description": "Declarations a bound rule compiles into before generation."
+        },
+        "requires_formula": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z_][a-z0-9_]*$"
+          },
+          "description": "Column roles whose bound column must carry a formula."
+        },
+        "citation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Regulation or standard the rule restates."
+        },
+        "fixtures": {
+          "type": "object",
+          "required": [
+            "positive",
+            "negative"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "positive": {
+              "$ref": "#/$defs/fixture"
+            },
+            "negative": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/fixture"
+                },
+                {
+                  "properties": {
+                    "violations": {
+                      "minimum": 1
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "role": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "table",
+            "column",
+            "join"
+          ]
+        },
+        "table": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Column roles: the table role the column lives in."
+        },
+        "type": {
+          "enum": [
+            "numeric",
+            "integer",
+            "temporal",
+            "string",
+            "boolean",
+            "any"
+          ]
+        },
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Join roles: the table role the join starts from."
+        },
+        "to": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Join roles: the table role the join reaches."
+        },
+        "hints": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "regex"
+          },
+          "description": "Regular expressions over names, used to suggest bindings."
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "column"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "table"
+            ],
+            "properties": {
+              "table": {
+                "type": "string"
+              },
+              "from": false,
+              "to": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "join"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "table": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "table"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "table": false,
+              "from": false,
+              "to": false
+            }
+          }
+        }
+      ]
+    },
+    "param": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "string",
+            "string_list",
+            "number",
+            "window"
+          ]
+        },
+        "default": {
+          "description": "Value used when a binding does not set the param."
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "enforce": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "enum": [
+          "constraint",
+          "relationship",
+          "lifecycle",
+          "stock_flow",
+          "sensor_bound",
+          "window_label"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object"
+      },
+      "description": "Exactly one key naming the declaration kind, mapping to its fields."
+    },
+    "fixture": {
+      "type": "object",
+      "required": [
+        "roles",
+        "tables",
+        "violations"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "roles": {
+          "type": "object",
+          "description": "Binding of the rule's roles to the fixture's tables and columns."
+        },
+        "params": {
+          "type": "object"
+        },
+        "tables": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "violations": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}
