@@ -13,7 +13,7 @@ Every `tx_hash` is unique. Every wallet address is correct EVM format. Token pri
 import misata
 
 tables = misata.generate(
-    "A crypto exchange with wallets, blockchain transactions, and token prices",
+    "A crypto trading platform with wallets, blockchain transactions, and token prices",
     rows=2000,
     seed=42,
 )
@@ -73,17 +73,6 @@ assert tables["wallets"]["address"].str.startswith("0x").all()
 - **Price feed and oracle testing**: use `token_prices` with realistic volume and market cap to test price feed consumers and TWAP calculations
 - **Portfolio analytics development**: test P&L calculations, position tracking, and performance attribution against multi-token wallet histories
 
-## Advanced: DeFi activity narrative
-
-```python
-tables = misata.generate(
-    "DeFi protocol with high swap volume in Q1 liquidity mining campaign, "
-    "declining activity in Q2, bear market transaction drop in Q3",
-    rows=5000,
-    seed=42,
-)
-```
-
 ## Advanced: multi-chain generation
 
 ```python
@@ -98,7 +87,7 @@ tables = misata.generate("Solana DeFi protocol with wallet transactions", rows=1
 
 ```python
 tables = misata.generate(
-    "Crypto exchange with 2k wallets",
+    "Crypto trading platform with 2k wallets",
     min_quality_score=85,
     smart_correlations=True,  # auto-adds gas_fee↔transaction_type complexity
     rows=2000,

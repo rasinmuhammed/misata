@@ -66,7 +66,7 @@ print(tables["orders"]["status"].value_counts(normalize=True))
 
 ```python
 tables = misata.generate(
-    "Marketplace with 1k sellers: Black Friday GMV spike, slow January, growing through the year",
+    "Marketplace with 1k sellers: Black Friday GMV spike, slow Q1",
     rows=5000,
     seed=42,
 )

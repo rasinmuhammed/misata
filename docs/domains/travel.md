@@ -82,17 +82,6 @@ print(merged.groupby("loyalty_tier")["rating"].mean())
 - **Customer support tooling**: test support dashboards with realistic booking histories, cancellation reasons, and review text
 - **Loyalty program analytics**: analyse tier upgrade patterns and booking frequency across a realistic loyalty tier distribution
 
-## Advanced: seasonal booking narrative
-
-```python
-tables = misata.generate(
-    "European travel platform: summer beach holiday peak in July-August, "
-    "winter ski bookings in December-January, autumn shoulder season",
-    rows=5000,
-    seed=42,
-)
-```
-
 ## Advanced: locale-aware generation
 
 ```python

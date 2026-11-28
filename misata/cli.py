@@ -22,6 +22,7 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table as RichTable
 
 from misata import DataSimulator, SchemaConfig, __version__
+from misata.cli_interpretation import SentenceCheck, parsed_interpretation
 from misata.cli_output import (
     EXIT_FAILED,
     EXIT_OK,
@@ -152,6 +153,16 @@ def _serialize_validation_report(report: Any) -> Dict[str, Any]:
     }
 
 
+def _open_sink(schema_config: SchemaConfig, output_dir: str, fmt: str,
+               partition_by: str | None) -> "Sink":
+    from misata.sinks import SinkError, open_sink
+
+    try:
+        return open_sink(fmt, output_dir, schema_config, partition_by=partition_by)
+    except (SinkError, ImportError) as exc:
+        fail(str(exc), EXIT_USAGE)
+
+
 def _generate_tables(
     schema_config: SchemaConfig,
     output_dir: str,
@@ -161,14 +172,17 @@ def _generate_tables(
     batch_size: int,
     fmt: str = "csv",
     partition_by: Optional[str] = None,
+    check: SentenceCheck | None = None,
 ) -> "Sink":
-    """Generate every table into ``output_dir``, batch by batch; return the closed sink."""
-    from misata.sinks import SinkError, open_sink
+    """Generate every table into ``output_dir``, batch by batch; return the closed sink.
 
-    try:
-        sink = open_sink(fmt, output_dir, schema_config, partition_by=partition_by)
-    except (SinkError, ImportError) as exc:
-        fail(str(exc), EXIT_USAGE)
+    With a strict ``check`` the batches are held and measured first, and the
+    output directory is only created once the sentence's claims have held.
+    """
+    from misata.sinks import SinkError
+
+    held = check if check is not None and check.strict else None
+    early = None if held else _open_sink(schema_config, output_dir, fmt, partition_by)
     console.print("\n⚙️  Initializing simulator...")
     simulator = DataSimulator(
         schema_config,
@@ -179,6 +193,11 @@ def _generate_tables(
 
     console.print(f"\n🔧 Generating {len(schema_config.tables)} table(s)...\n")
 
+    batches = simulator.generate_all(bounded_memory=True)
+    if held is not None:
+        batches = held.vet_held(batches)
+    sink = early if early is not None else _open_sink(schema_config, output_dir, fmt, partition_by)
+
     with sink, Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
@@ -187,12 +206,15 @@ def _generate_tables(
     ) as progress:
         task = progress.add_task("Generating data...", total=None)
 
-        for table_name, batch_df in simulator.generate_all(bounded_memory=True):
+        for table_name, batch_df in batches:
             try:
                 sink.write(table_name, batch_df)
             except SinkError as exc:
                 fail(str(exc), EXIT_USAGE)
             progress.update(task, advance=len(batch_df), description=f"Generating {table_name}...")
+
+    if check is not None and held is None:
+        check.vet_written(sink)
 
     console.print("\n" + "=" * 70)
     console.print(simulator.get_summary())
@@ -442,6 +464,14 @@ def init(db: Optional[str], story: Optional[str], output: str,
          "attestation.dsse.json and verify.py, and exits 1 if a declaration does not hold.",
 )
 @click.option(
+    "--strict",
+    is_flag=True,
+    default=False,
+    help="With --story, refuse (exit 3, nothing written) when any part of the sentence is not "
+         "honoured, judged from the parse and again from the generated rows, which are held "
+         "in memory until measured, before any file or database row is written.",
+)
+@click.option(
     "--capsule",
     type=click.Path(exists=True),
     default=None,
@@ -479,6 +509,7 @@ def generate(
     output_format: str = "csv",
     partition_by: Optional[str] = None,
     attest_output: bool = False,
+    strict: bool = False,
 ) -> None:
     """
     Generate synthetic data from a story or configuration file.
@@ -495,6 +526,7 @@ def generate(
         misata generate --config config.yaml --output-dir ./data
     """
     print_banner()
+    story_report = None
 
     # Auto-detect misata.yaml when no source is given
     if not story and not config and not sqlalchemy and not db_url:
@@ -504,6 +536,8 @@ def generate(
         else:
             fail("Provide --story, --config, --sqlalchemy or --db-url, or run "
                  "`misata init` to scaffold a misata.yaml file.", EXIT_USAGE)
+
+    _require_sentence_for_strict(strict, story, config, sqlalchemy, use_llm)
 
     if sum(1 for x in [story, config, sqlalchemy] if x) > 1:
         console.print("[yellow]Warning: Multiple schema sources provided. Using priority: config > sqlalchemy > story.[/yellow]")
@@ -553,6 +587,7 @@ def generate(
             # Rule-based parsing (original)
             parser = StoryParser()
             schema_config = parser.parse(story, default_rows=rows)
+            story_report = parsed_interpretation(parser, strict)
 
             if parser.detected_domain:
                 console.print(f"✓ Detected domain: [green]{parser.detected_domain}[/green]")
@@ -631,6 +666,7 @@ def generate(
 
     # Export script or generate data
     if export_script:
+        _show_interpretation(story_report)
         console.print("\n📝 Generating standalone script...")
         generator = ScriptGenerator(schema_config)
         generator.generate(
@@ -646,37 +682,15 @@ def generate(
         return
 
     if db_url:
-        batch_size = db_batch_size if db_batch_size is not None else 10_000
-        console.print("\n🗄️  Seeding database...")
-        report = seed_database(
-            schema_config,
-            db_url,
-            create=db_create,
-            truncate=db_truncate,
-            batch_size=batch_size,
-            smart_mode=smart,
-            use_llm=not smart_no_llm,
-        )
-        console.print(f"[green]✓ Seeded {report.total_rows:,} rows into {report.dialect}[/green]")
-        console.print(f"⏱️  Time: [cyan]{report.duration_seconds:.2f} seconds[/cyan]")
-        if oracle:
-            output_path = Path(output_dir)
-            output_path.mkdir(parents=True, exist_ok=True)
-            tables = load_tables_from_db(db_url, tables=list(report.table_rows.keys()))
-            oracle_payload = build_oracle_report(
-                tables,
-                schema_config,
-                seed=schema_config.seed,
-                row_counts=report.table_rows,
-            )
-            oracle_path = output_path / "oracle_report.json"
-            _write_json(oracle_path, oracle_payload)
-            console.print(f"🔮 Oracle report: [cyan]{oracle_path}[/cyan]")
+        _seed_generated(schema_config, db_url, story_report, strict=strict, create=db_create,
+                        truncate=db_truncate, batch_size=db_batch_size, smart=smart,
+                        smart_no_llm=smart_no_llm, oracle_dir=output_dir if oracle else None)
         return
 
     # Generate data
     batch_size = db_batch_size if db_batch_size is not None else 10_000
     start_time = time.time()
+    check = SentenceCheck(story_report, schema_config, strict) if story_report is not None else None
     sink = _generate_tables(
         schema_config,
         output_dir,
@@ -685,8 +699,11 @@ def generate(
         batch_size=batch_size,
         fmt=output_format,
         partition_by=partition_by,
+        check=check,
     )
     table_rows = sink.rows
+    if check is not None:
+        _show_interpretation(check.report)
 
     elapsed = time.time() - start_time
 
@@ -729,6 +746,64 @@ def generate(
 
     console.print("\n[bold green]✓ Done![/bold green]")
     _studio_hint(console)
+
+
+def _seed_generated(schema_config: SchemaConfig, db_url: str, story_report: Any, *, strict: bool,
+                    create: bool, truncate: bool, batch_size: int | None, smart: bool,
+                    smart_no_llm: bool, oracle_dir: str | None) -> None:
+    """Seed ``db_url`` with the generated rows, optionally writing an oracle report.
+
+    In strict mode the rows are held and measured against the sentence before
+    any is inserted; a claim they contradict refuses the run and the seed's
+    transaction rolls back, so nothing is written.
+    """
+    check = SentenceCheck(story_report, schema_config, strict) if story_report is not None and strict else None
+    if check is None:
+        _show_interpretation(story_report)
+    console.print("\n🗄️  Seeding database...")
+    report = seed_database(
+        schema_config,
+        db_url,
+        create=create,
+        truncate=truncate,
+        batch_size=batch_size if batch_size is not None else 10_000,
+        smart_mode=smart,
+        use_llm=not smart_no_llm,
+        review=check.vet_held if check is not None else None,
+    )
+    if check is not None:
+        _show_interpretation(check.report)
+    console.print(f"[green]✓ Seeded {report.total_rows:,} rows into {report.dialect}[/green]")
+    console.print(f"⏱️  Time: [cyan]{report.duration_seconds:.2f} seconds[/cyan]")
+    if oracle_dir is not None:
+        output_path = Path(oracle_dir)
+        output_path.mkdir(parents=True, exist_ok=True)
+        tables = load_tables_from_db(db_url, tables=list(report.table_rows.keys()))
+        oracle_payload = build_oracle_report(
+            tables,
+            schema_config,
+            seed=schema_config.seed,
+            row_counts=report.table_rows,
+        )
+        oracle_path = output_path / "oracle_report.json"
+        _write_json(oracle_path, oracle_payload)
+        console.print(f"🔮 Oracle report: [cyan]{oracle_path}[/cyan]")
+
+
+def _require_sentence_for_strict(strict: bool, story: Optional[str], config: Optional[str],
+                                 sqlalchemy: Optional[str], use_llm: bool) -> None:
+    """Refuse ``--strict`` when no sentence read by the rule parser will be generated from."""
+    if strict and (not story or config or sqlalchemy or use_llm):
+        fail("--strict checks a --story sentence read by the rule parser; it does not apply "
+             "to --config, --sqlalchemy, --db-url without --story, or --use-llm.", EXIT_USAGE)
+
+
+def _show_interpretation(report: Any) -> None:
+    """Print how the sentence was read, and carry the same report in the JSON envelope."""
+    if report is None:
+        return
+    console.print("\n" + report.summary(), markup=False, highlight=False)
+    emit(interpretation=report.to_dict())
 
 
 def _attestation_data(attestation: Any) -> Dict[str, Any]:

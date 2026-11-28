@@ -9,6 +9,7 @@ This module implements vectorized data generation with support for:
 - Pure Python text generation (no external dependencies)
 """
 
+import math
 import os
 import re
 import zlib
@@ -242,6 +243,29 @@ def _truncate_text(values: np.ndarray, max_len: int) -> np.ndarray:
     return out
 
 
+def round_half_up(x: float) -> int:
+    """Round to the nearest integer with ties going up: ``floor(x + 0.5)``."""
+    return int(math.floor(x + 0.5))
+
+
+def largest_remainder_split(quotas: List[float], total: int) -> List[int]:
+    """Split ``total`` units over parts as close to their ``quotas`` as integers allow.
+
+    Every part gets ``floor(quota)``; the units left over go to the parts with
+    the largest fractional remainders, earlier parts first on ties, so the
+    result is deterministic, sums to ``total`` and differs from each quota by
+    less than one.
+    """
+    counts = [int(math.floor(q)) for q in quotas]
+    if not counts:
+        return counts
+    leftover = total - sum(counts)
+    order = sorted(range(len(quotas)), key=lambda i: (-(quotas[i] - counts[i]), i))
+    for k in range(max(0, leftover)):
+        counts[order[k % len(order)]] += 1
+    return counts
+
+
 class DataSimulator:
     """
     High-performance synthetic data simulator.
@@ -309,6 +333,12 @@ class DataSimulator:
         self._unique_text_seen: Dict[tuple, set] = {}
         # (table, column) -> parent keys a unique foreign key has already used.
         self._unique_fk_used: Dict[Tuple[str, str], np.ndarray] = {}
+        # (table, kind, column) -> the table-wide split of an exact rate over its
+        # batches, keyed by each batch's starting row offset.
+        self._exact_rate_state: Dict[tuple, Dict[int, int]] = {}
+        # (table, kind, column, group) -> (rows seen, positives assigned) for
+        # groups whose size is unknown before generation.
+        self._exact_rate_totals: Dict[tuple, Tuple[int, int]] = {}
         self.text_gen = TextGenerator(seed=config.seed)
         self.batch_size = batch_size
         self.smart_mode = smart_mode
@@ -3715,6 +3745,8 @@ class DataSimulator:
         if table is None:
             raise ValueError(f"Table '{table_name}' not found in schema")
 
+        self._reset_exact_rate_state(table_name)
+
         # Reference table with inline data - yield as single batch
         if table.is_reference and table.inline_data:
             df = pd.DataFrame(table.inline_data)
@@ -3792,7 +3824,8 @@ class DataSimulator:
 
             # Apply exact incidence control (exact_incidence mode)
             df_batch = self._run_pass("exact_incidence", table_name, rows_generated,
-                                      self._apply_exact_incidence, df_batch, table_name)
+                                      self._apply_exact_incidence, df_batch, table_name,
+                                      rows_generated)
 
             # Apply within-entity time-series autocorrelation (time_series spec)
             df_batch = self._run_pass("time_series", table_name, rows_generated,
@@ -3860,7 +3893,8 @@ class DataSimulator:
             # Enforce RateCurve targets with a post-generation proportional pass.
             # Runs after apply_outcome_curves so numeric aggregates are untouched.
             df_batch = self._run_pass("rate_curves", table_name, rows_generated,
-                                      self._apply_rate_curves, df_batch, table_name)
+                                      self._apply_rate_curves, df_batch, table_name,
+                                      rows_generated)
 
             # Relative-curve cross-batch sum correction. For tables using relative curves (not exact), accumulate running
             # per-period totals and apply a correction factor per batch so the
@@ -4060,7 +4094,60 @@ class DataSimulator:
     # RateCurve enforcement
     # ------------------------------------------------------------------
 
-    def _apply_rate_curves(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame:
+    def _batch_plan(self, key: tuple, table_name: str, rate: float) -> Dict[int, int]:
+        """Return the table-wide split of ``round_half_up(rate * rows)`` over its batches.
+
+        Batch sizes follow from the planned row count and ``batch_size``, so the
+        split is known before the first batch is generated. The result maps each
+        batch's starting row offset to the positives that batch owes.
+        """
+        plan = self._exact_rate_state.get(key)
+        if plan is None:
+            table = self.config.get_table(table_name)
+            total = self._planned_row_count(table_name, table.row_count if table else 0)
+            offsets = list(range(0, total, self.batch_size))
+            sizes = [min(self.batch_size, total - start) for start in offsets]
+            shares = largest_remainder_split(
+                [rate * size for size in sizes], round_half_up(rate * total))
+            plan = self._exact_rate_state[key] = dict(zip(offsets, shares, strict=True))
+        return plan
+
+    def _batch_quota(self, key: tuple, table_name: str, rate: float, n_rows: int,
+                     row_offset: Optional[int]) -> int:
+        """Positives owed by the ``n_rows`` rows starting at ``row_offset``.
+
+        A batch takes the share planned for its starting offset. A pass over a
+        whole table (``row_offset`` is None) is exact on its own:
+        ``round_half_up(rate * n_rows)``.
+        """
+        if row_offset is not None:
+            share = self._batch_plan(key, table_name, rate).get(row_offset)
+            if share is not None:
+                return min(n_rows, share)
+        return min(n_rows, round_half_up(rate * n_rows))
+
+    def _cumulative_quota(self, key: tuple, rate: float, n_rows: int) -> int:
+        """Positives owed by the next ``n_rows`` rows of a group of unknown size.
+
+        Running totals per ``key`` keep the positives assigned so far equal to
+        ``round_half_up(rate * rows_seen)``, so the group total is exact and
+        each step stays within one of ``rate * n_rows``.
+        """
+        state = self._exact_rate_totals
+        seen, assigned = state.get(key, (0, 0))
+        seen += n_rows
+        quota = max(0, min(n_rows, round_half_up(rate * seen) - assigned))
+        state[key] = (seen, assigned + quota)
+        return int(quota)
+
+    def _reset_exact_rate_state(self, table_name: str) -> None:
+        """Forget the running totals of ``table_name`` before a fresh generation."""
+        for store in (self._exact_rate_state, self._exact_rate_totals):
+            for key in [k for k in store if k[0] == table_name]:
+                del store[key]
+
+    def _apply_rate_curves(self, df: pd.DataFrame, table_name: str,
+                           row_offset: Optional[int] = None) -> pd.DataFrame:
         """Enforce exact per-period rate targets for boolean/categorical columns.
 
         For each ``RateCurve`` attached to this table, the method:
@@ -4068,7 +4155,7 @@ class DataSimulator:
         1. Groups rows by period using the declared ``time_column``.
         2. Resolves the target rate for each observed period via optional linear
            interpolation between anchor points (``RateCurve.interpolate=True``).
-        3. Flips exactly ``round(n_period × rate)`` rows to ``true_value`` using
+        3. Flips exactly ``round_half_up(n_period × rate)`` rows to ``true_value`` using
            the integer-rounding and remainder-correction step the FactEngine
            uses for aggregate targets, so each period's rate is exact to the
            nearest row.
@@ -4102,20 +4189,43 @@ class DataSimulator:
                 continue
             if not rc.rate_points:
                 continue
-            df = self._enforce_rate_curve(df, rc)
+            df = self._enforce_rate_curve(df, rc, row_offset)
 
         return df
 
-    def _enforce_rate_curve(self, df: pd.DataFrame, rc: Any) -> pd.DataFrame:
+    def _flat_month_counts(self, df: pd.DataFrame, rc: Any, row_month_idx: Any,
+                           month_to_rate: Dict[int, float], rate: float,
+                           row_offset: Optional[int]) -> Dict[int, int]:
+        """Split a flat curve's batch share over the months present in ``df``.
+
+        The batch owes its planned share of the table total; months receive it
+        by largest remainder against ``rate * month_rows``.
+        """
+        months = [m for m in month_to_rate if (row_month_idx == m).any()]
+        sizes = [int((row_month_idx == m).sum()) for m in months]
+        table_name = str(rc.table)
+        share = self._batch_quota((table_name, "rate_curve", rc.column),
+                                  table_name, rate, len(df), row_offset)
+        counts = largest_remainder_split([rate * n for n in sizes], min(share, sum(sizes)))
+        return {m: min(c, n) for m, c, n in zip(months, counts, sizes, strict=True)}
+
+    def _enforce_rate_curve(self, df: pd.DataFrame, rc: Any,
+                            row_offset: Optional[int] = None) -> pd.DataFrame:
         """Enforce one ``RateCurve`` with remainder-corrected rounding.
 
         For each observed monthly period, the target rate is resolved (with
-        optional interpolation), then exactly ``round(n_period × rate)`` rows
-        are randomly selected to carry ``rc.true_value``.
+        optional interpolation), then exactly ``round_half_up(n_period × rate)`` rows
+        are randomly selected to carry ``rc.true_value``; a month whose rows
+        span several batches is counted cumulatively, so the whole month holds
+        that many. A flat curve (the
+        single anchor ``period: all``) is instead exact over the whole table,
+        counting cumulatively across months and batches.
 
         Args:
             df: The table DataFrame to mutate (a copy is made internally).
             rc: A ``RateCurve`` Pydantic model instance.
+            row_offset: Starting row of ``df`` within its table when ``df`` is
+                one batch; None when ``df`` is the whole table.
         Returns:
             Modified copy of ``df`` with the rate constraint enforced.
         """
@@ -4275,6 +4385,17 @@ class DataSimulator:
                 if v != true_val and pd.notna(v)
             ]
 
+        # A curve whose only anchor is "all" is one flat rate for the whole
+        # table: its positives are counted cumulatively across months and
+        # batches so the total is exactly round_half_up(N * rate). Per-period anchors
+        # are each exact within their own period.
+        is_flat = (all_period_rate is not None and not ym_anchors
+                   and not calendar_month_anchors and not bare_anchors)
+        flat_counts: Dict[int, int] = {}
+        if is_flat and all_period_rate is not None:
+            flat_counts = self._flat_month_counts(
+                df, rc, row_month_idx, month_to_rate, all_period_rate, row_offset)
+
         for month_idx, target_rate in month_to_rate.items():
             period_mask = row_month_idx == month_idx
             if not period_mask.any():
@@ -4283,37 +4404,53 @@ class DataSimulator:
             period_indices = df.index[period_mask].to_numpy()
             n_period = len(period_indices)
 
-            # Exact positive-class count: round(n * rate)
-            target_count = int(round(n_period * target_rate))
-            target_count = max(0, min(n_period, target_count))
+            if is_flat:
+                target_count = flat_counts.get(month_idx, 0)
+            else:
+                calendar_period = start_year * 12 + start_month - 1 + month_idx - 1
+                target_count = self._period_quota(rc, calendar_period, target_rate, n_period, row_offset)
 
             # Randomly choose which rows become the positive class
             chosen_pos = self.rng.choice(period_indices, size=target_count, replace=False)
             chosen_neg = period_indices[~np.isin(period_indices, chosen_pos)]
 
             df.loc[chosen_pos, rc.column] = true_val
-
-            # Assign negative class
-            if isinstance(true_val, bool):
-                df.loc[chosen_neg, rc.column] = not true_val
-            elif true_val is True:
-                df.loc[chosen_neg, rc.column] = False
-            elif true_val is False:
-                df.loc[chosen_neg, rc.column] = True
-            elif isinstance(true_val, (int, float)):
-                # For numeric "flags" (0 vs true_val): set non-positives to 0
-                df.loc[chosen_neg, rc.column] = 0
-            elif other_labels:
-                # String categorical: any negative row currently holding true_val
-                # would leak above the target rate. Reassign those to another label
-                # so the realised rate of true_val equals the declared rate exactly.
-                neg_vals = df.loc[chosen_neg, rc.column].to_numpy()
-                leak = chosen_neg[neg_vals == true_val]
-                if len(leak) > 0:
-                    df.loc[leak, rc.column] = self.rng.choice(other_labels, size=len(leak))
-            # (no other labels available → degenerate single-category column, leave as-is)
+            self._assign_rate_negatives(df, rc.column, true_val, chosen_neg, other_labels)
 
         return df
+
+    def _period_quota(self, rc: Any, calendar_period: int, rate: float, n_rows: int,
+                      row_offset: int | None) -> int:
+        """Positives owed by the ``n_rows`` rows of one calendar month of a rate curve.
+
+        A month's rows can arrive over several batches, so batches count
+        cumulatively per month (``calendar_period`` is ``year * 12 + month - 1``)
+        and the month as a whole holds exactly ``round_half_up(rate * rows)``.
+        A pass over a whole table (``row_offset`` is None) is exact on its own.
+        """
+        if row_offset is None:
+            return max(0, min(n_rows, round_half_up(n_rows * rate)))
+        return self._cumulative_quota((str(rc.table), "rate_curve_period", rc.column, calendar_period),
+                                      rate, n_rows)
+
+    def _assign_rate_negatives(self, df: pd.DataFrame, column: str, true_val: Any,
+                               chosen_neg: np.ndarray, other_labels: list[Any] | None) -> None:
+        """Give the rows a rate curve did not choose a value other than ``true_val``, in place.
+
+        A boolean flag takes its opposite and a numeric flag 0. On a string
+        categorical only rows already holding ``true_val`` are reassigned, to
+        another of the column's labels, so the realised rate equals the
+        declared one; a column with no other label is left as it is.
+        """
+        if isinstance(true_val, bool):
+            df.loc[chosen_neg, column] = not true_val
+        elif isinstance(true_val, (int, float)):
+            df.loc[chosen_neg, column] = 0
+        elif other_labels:
+            neg_vals = df.loc[chosen_neg, column].to_numpy()
+            leak = chosen_neg[neg_vals == true_val]
+            if len(leak) > 0:
+                df.loc[leak, column] = self.rng.choice(other_labels, size=len(leak))
 
     # ------------------------------------------------------------------
     # Relative-curve cross-batch accumulation
@@ -5824,7 +5961,8 @@ class DataSimulator:
     # Exact incidence control (#4)
     # ------------------------------------------------------------------
 
-    def _apply_exact_incidence(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame:
+    def _apply_exact_incidence(self, df: pd.DataFrame, table_name: str,
+                               row_offset: Optional[int] = None) -> pd.DataFrame:
         """Replace probabilistic boolean/categorical incidence with exact counts.
 
         Column spec (boolean example):
@@ -5839,10 +5977,15 @@ class DataSimulator:
                   low_dose: 0.22
                   high_dose: 0.08
 
-        Under ``mode: exact`` the engine computes ``floor(n * rate)`` True
-        values and distributes them randomly within the group.  The remaining
-        rows are always False.  This eliminates Bernoulli sampling noise so
-        the generated dataset is auditable against its own spec.
+        Under ``mode: exact`` the engine assigns True to exactly
+        ``round_half_up(rows * rate)`` rows of the table (ties round up) and
+        distributes them randomly.  The remaining rows are always False.
+        The total is split over the batches by largest remainder, so each
+        batch holds within one of ``rate * batch_rows`` and the table total
+        does not depend on the batch size.  With ``group_by`` and ``rates``
+        each group's total is ``round_half_up(group_rows * rate)``.  This eliminates
+        Bernoulli sampling noise so the generated dataset is auditable
+        against its own spec.
         """
         columns = self.config.columns.get(table_name, [])
         for col in columns:
@@ -5860,15 +6003,16 @@ class DataSimulator:
                 values = np.zeros(len(df), dtype=bool)
                 for grp, rate in per_group_rates.items():
                     idx = np.where(df[group_by].astype(str) == str(grp))[0]
-                    n_true = int(round(len(idx) * float(rate)))
-                    n_true = min(n_true, len(idx))
+                    key = (table_name, "exact_incidence", col.name, str(grp))
+                    n_true = self._cumulative_quota(key, float(rate), len(idx))
                     if n_true > 0:
                         chosen = self.rng.choice(len(idx), size=n_true, replace=False)
                         values[idx[chosen]] = True
                 df[col.name] = values
             else:
                 n = len(df)
-                n_true = int(round(n * global_rate))
+                key_all = (table_name, "exact_incidence", col.name)
+                n_true = self._batch_quota(key_all, table_name, global_rate, n, row_offset)
                 values = np.zeros(n, dtype=bool)
                 chosen = self.rng.choice(n, size=n_true, replace=False)
                 values[chosen] = True

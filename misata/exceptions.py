@@ -8,7 +8,10 @@ and more informative error messages.
 import os
 import sys
 import warnings
-from typing import Any, Dict, List, Optional, Type
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Type
+
+if TYPE_CHECKING:
+    from misata.interpretation import Interpretation
 
 _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
 
@@ -48,6 +51,36 @@ class ConformanceWarning(MisataWarning):
     ``warnings.simplefilter("error", misata.ConformanceWarning)`` is the
     setting for CI that should only fail on these.
     """
+
+
+class MisataInterpretationWarning(MisataWarning):
+    """A claim in a plain-English sentence was not honoured.
+
+    Emitted for phrases the sentence parser recognised but could not apply, or
+    could not map to any table or column. It is a sibling of
+    ``ConformanceWarning``, so a filter on either one leaves the other alone.
+    The message locates each phrase in the sentence;
+    the full report is on ``SentenceResult.report``.
+    """
+
+
+class MisataInterpretationError(MisataError):
+    """A sentence contains claims that were not honoured and strict mode is on.
+
+    ``interpretation`` holds the complete report. ``str(error)`` locates every
+    not-honoured claim in the sentence and gives the reason for each.
+    """
+
+    def __init__(self, interpretation: "Interpretation"):
+        self.interpretation = interpretation
+        blocks = [
+            f"{interpretation.located(claim)}\n  {claim.reason or claim.kind}"
+            for claim in interpretation.not_honored
+        ]
+        super().__init__("\n\n".join(blocks))
+
+    def __reduce__(self) -> Tuple[Any, ...]:
+        return (type(self), (self.interpretation,))
 
 
 def warn(message: str, category: Type[MisataWarning] = MisataWarning) -> None:

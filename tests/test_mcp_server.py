@@ -764,3 +764,24 @@ def test_create_and_query_sandbox(tmp_path):
     assert bad_res["ok"] is False
     assert bad_res["error"] == "ReadOnlyViolation"
 
+
+
+# ---------------------------------------------------------------------------
+# interpretation of a sentence
+# ---------------------------------------------------------------------------
+
+
+def test_preview_story_reports_claims_the_parse_could_not_apply():
+    result = preview_story(story="SaaS startup with 500 users and 7% refund rate")
+    claims = result["interpretation"]["claims"]
+    assert any(c["status"] == "not_honored" and c["text"] == "7% refund rate" for c in claims)
+    assert result["domain"] == "saas"
+
+
+def test_generate_dataset_reports_the_measured_interpretation(tmp_path):
+    result = generate_dataset(story="A SaaS company with 200 users and 20% churn in Q3",
+                              rows=200, seed=3, output_dir=str(tmp_path))
+    assert result["ok"] is True
+    claims = result["interpretation"]["claims"]
+    assert any(c["actual"] is not None for c in claims)
+    assert result["files"]

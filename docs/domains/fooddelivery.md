@@ -17,13 +17,13 @@ tables = misata.generate(
     rows=2000,
     seed=42,
 )
-print(list(tables.keys()))   # ['restaurants', 'customers', 'couriers', 'orders', 'order_items']
+print(list(tables.keys()))   # ['customers', 'couriers', 'restaurants']
 print(tables["orders"][["total_amount", "delivery_fee", "status"]].describe())
 ```
 
 ## What Misata generates
 
-Five tables: `restaurants`, `customers`, `couriers`, `orders` (linking all three), and `order_items` (line items per order). Complete referential integrity throughout.
+A sentence that states only restaurants, customers and couriers builds those three tables. A sentence that also states orders ("300 restaurants and 1k orders") builds five: `restaurants`, `customers`, `couriers`, `orders` (linking all three) and `order_items` (line items per order). Complete referential integrity throughout; check `list(tables)` for the sentence you use.
 
 ### Tables and columns
 
@@ -77,22 +77,11 @@ print(delivered["delivery_minutes"].describe())
 - **Restaurant analytics tools**: develop order volume, revenue, and rating trend reports before real restaurant data is available
 - **Customer LTV and retention models**: generate customer order histories with realistic reorder rates and recency patterns
 
-## Advanced: peak hour curves
-
-```python
-tables = misata.generate(
-    "Food delivery app with lunchtime and dinner peaks, low overnight volume, "
-    "Friday and Saturday surge",
-    rows=3000,
-    seed=42,
-)
-```
-
 ## Advanced: locale-aware generation
 
 ```python
 # Indian food delivery: Indian cuisines, INR pricing, Indian cities
-tables = misata.generate("Indian food delivery app with 200 restaurants in Mumbai and Delhi", rows=1000)
+tables = misata.generate("Food delivery app in India with 200 restaurants in Mumbai and Delhi", rows=1000)
 
 # UK platform: British and international cuisines, GBP pricing, UK cities
 tables = misata.generate("UK food delivery platform with 150 restaurants in London", rows=800)

@@ -13,10 +13,10 @@ Misata generates country-accurate data automatically, names, salary distribution
 import misata
 
 # Locale detected from story, no extra flag needed
-tables = misata.generate("German SaaS company in Berlin with 2k enterprise customers")
+tables = misata.generate("German SaaS company in Berlin with 2k customers")
 # → de_DE names, salary ~ lognormal median €45k, 5-digit postcodes, GmbH/AG suffixes
 
-tables = misata.generate("Brazilian fintech with R$ payments and CPF verification")
+tables = misata.generate("Brazilian fintech with R$ transactions and CPF verification")
 # → pt_BR names, salary median ~R$33.6k, national IDs in CPF format ###.###.###-##
 
 tables = misata.generate("Indian startup in Bangalore with ₹ salary bands and Aadhaar KYC")
@@ -26,8 +26,8 @@ tables = misata.generate("Indian startup in Bangalore with ₹ salary bands and 
 ## Explicit locale
 
 ```python
-# Override detected locale
-tables = misata.generate("Ecommerce store with 10k orders", locale="ja_JP")
+# Name the country in the sentence: "Japanese" selects ja_JP
+tables = misata.generate("Japanese ecommerce store with 10k orders")
 
 # Or via CLI
 # misata generate --story "Ecommerce store" --locale ja_JP

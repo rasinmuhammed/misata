@@ -131,7 +131,7 @@ misata validate customers.csv
 misata validate orders.csv --schema misata.yaml
 
 # Parse a story and validate the CSV against it
-misata validate orders.csv --story "A SaaS company with an orders table"
+misata validate orders.csv --story "An ecommerce store with customers and orders"
 ```
 
 Example output:

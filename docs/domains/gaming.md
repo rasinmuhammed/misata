@@ -12,7 +12,7 @@ Whether you're testing a leaderboard API, training a churn prediction model on p
 ```python
 import misata
 
-tables = misata.generate("A competitive FPS game with 10k players and ranked matchmaking", rows=10_000, seed=42)
+tables = misata.generate("A competitive FPS game with 10k players and ranked matches", rows=10_000, seed=42)
 print(list(tables.keys()))   # ['players', 'matches', 'sessions', 'achievements']
 print(tables["players"][["level", "xp", "rank"]].describe())
 ```
@@ -43,7 +43,7 @@ Four tables: `players`, `matches`, `sessions` (linking players to matches with p
 ```python
 import misata
 
-tables = misata.generate("An esports platform with 5k ranked players", rows=5000, seed=42)
+tables = misata.generate("An esports platform with 5k players and ranked matches", rows=5000, seed=42)
 
 # K/D analysis
 sessions = tables["sessions"]
@@ -67,25 +67,14 @@ print(top_players)
 - **Achievement system QA**: validate badge unlock logic against thousands of achievements across varied categories and point values
 - **Anti-cheat detection training**: inject anomalous K/D ratios and XP progression patterns to develop detection rule classifiers
 
-## Advanced: player growth narrative
-
-```python
-tables = misata.generate(
-    "Battle royale game that launched 18 months ago: player surge at launch, "
-    "plateau through mid-year, spike after a major update in month 12",
-    rows=10_000,
-    seed=42,
-)
-```
-
 ## Advanced: locale-aware generation
 
 ```python
 # Southeast Asian mobile game: regional usernames, Asian country distribution
-tables = misata.generate("Mobile MOBA popular in Southeast Asia with 5k players", rows=5000)
+tables = misata.generate("MOBA game popular in Southeast Asia with 5k players", rows=5000)
 
 # European esports: European player distribution, competitive ranks
-tables = misata.generate("European esports platform with 3k ranked players", rows=3000)
+tables = misata.generate("European esports platform with 3k players and ranked matches", rows=3000)
 ```
 
 ## Advanced: quality-guaranteed generation

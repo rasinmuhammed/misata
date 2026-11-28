@@ -78,17 +78,6 @@ print(tables["subscribers"]["plan"].value_counts(normalize=True))
 - **Personalization engine testing**: validate recommendation ranking logic and fallback strategies against a full content catalog
 - **Subscriber lifecycle QA**: test onboarding, upgrade, downgrade, and cancellation workflows against subscribers with realistic join and churn patterns
 
-## Advanced: viral growth narrative
-
-```python
-tables = misata.generate(
-    "Streaming service that gained subscribers rapidly after a viral original series, "
-    "now facing increasing churn as the content catalog ages",
-    rows=10_000,
-    seed=42,
-)
-```
-
 ## Advanced: locale-aware generation
 
 ```python
@@ -96,7 +85,7 @@ tables = misata.generate(
 tables = misata.generate("Latin American streaming platform with Spanish content library", rows=5000)
 
 # Asian streaming: Korean, Japanese, and Chinese content types
-tables = misata.generate("Asian streaming platform with K-drama and anime content", rows=5000)
+tables = misata.generate("Asian streaming platform with drama and animation content", rows=5000)
 ```
 
 ## Advanced: quality-guaranteed generation

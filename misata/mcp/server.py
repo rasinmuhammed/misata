@@ -304,16 +304,19 @@ def preview_story(story: str, rows: int = 1000) -> Dict[str, Any]:
     """Inspect what Misata would generate from a story — without generating any rows.
 
     Returns the detected domain, confidence, near-misses, locale, scale,
-    and a preview of the tables that would be produced. Use this to
-    confirm interpretation before committing to a (potentially large)
-    generation.
+    and a preview of the tables that would be produced. ``interpretation``
+    lists every claim the sentence makes and which ones the parse could not
+    apply (``not_honored``, each with its reason). Use this to confirm
+    interpretation before committing to a (potentially large) generation.
 
     Args:
         story: Plain-English description of the dataset.
         rows:  Default row count for the primary table (affects preview only).
     """
     try:
-        report = misata.preview(story, rows=rows)
+        parser = StoryParser()
+        parser.parse(story, default_rows=rows)
+        report = parser.detection_report()
         return {
             "ok": True,
             "domain": report.domain,
@@ -327,6 +330,7 @@ def preview_story(story: str, rows: int = 1000) -> Dict[str, Any]:
             "total_rows": report.total_rows,
             "warnings": report.warnings,
             "summary": report.summary(),
+            "interpretation": parser.interpretation().to_dict(),
         }
     except Exception as exc:  # noqa: BLE001 - a tool returns every failure as a structured error
         return _tool_error(
@@ -444,6 +448,8 @@ def generate_dataset(
     Returns the output directory, file paths, row counts per table, and a
     small sample of rows for each table so the agent can show the user what
     was produced without loading every row into context.
+    ``interpretation`` reports each claim of the sentence as measured from the
+    generated rows; check it for ``not_honored`` claims before reporting success.
 
     Args:
         story:        Plain-English description of the dataset.
@@ -492,6 +498,7 @@ def generate_dataset(
         "table_count": len(files),
         "seed": seed,
         "coherence": _coherence_block(tables),
+        "interpretation": tables.report.to_dict(),
     }
 
 

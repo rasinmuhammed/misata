@@ -47,7 +47,7 @@ Five tables: `instructors` → `courses` → `enrollments` (linking students to 
 import misata
 
 tables = misata.generate(
-    "An edtech platform with 5k students: back to school surge, New Year spike in programming courses",
+    "An edtech platform with 5k students and programming courses",
     rows=5000,
     seed=42,
 )
@@ -56,7 +56,7 @@ tables = misata.generate(
 import pandas as pd
 enrollments = tables["enrollments"].copy()
 enrollments["month"] = pd.to_datetime(enrollments["enrolled_at"]).dt.month
-print(enrollments.groupby("month").size())   # spikes in Jan and Sep
+print(enrollments.groupby("month").size())
 
 # Certificate issuance rate
 cert_rate = tables["enrollments"]["certificate_issued"].mean()
@@ -78,17 +78,6 @@ print(merged.groupby("difficulty")["passed"].mean())
 - **Revenue and subscription analytics**: test cohort revenue, course monetization, and refund rate calculations before real sales data exists
 - **Adaptive learning system testing**: validate quiz difficulty adaptation logic against thousands of attempts with varied score distributions
 - **Integrations without student records**: test vendor integrations against a generated student body instead of real records
-
-## Advanced: enrollment narrative curves
-
-```python
-tables = misata.generate(
-    "Edtech platform with 10k students: January New Year resolution spike, "
-    "August back-to-school surge, summer lull in June-July",
-    rows=10_000,
-    seed=42,
-)
-```
 
 ## Advanced: locale-aware generation
 

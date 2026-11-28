@@ -69,19 +69,6 @@ print(employees.groupby("seniority")["salary"].describe())
 - **Compensation benchmarking tools**: build salary comparison features against synthetic market data without licensing real salary surveys
 - **Applicant tracking system (ATS) load testing**: generate realistic employee databases with department hierarchies for performance testing
 
-## Advanced: headcount growth curves
-
-Model headcount evolution over time, hiring sprees, layoffs, and department restructuring:
-
-```python
-tables = misata.generate(
-    "Tech company with 1000 employees: engineering headcount doubled in 2022, "
-    "layoffs in Q1 2023, rehiring from Q3 2023",
-    rows=1000,
-    seed=42,
-)
-```
-
 ## Advanced: locale-aware generation
 
 ```python

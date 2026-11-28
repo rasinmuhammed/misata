@@ -5,7 +5,7 @@ description: Generate realistic ecommerce synthetic datasets in Python, customer
 
 # Generate Ecommerce Synthetic Data in Python
 
-Ecommerce data is inherently relational: customers place orders, orders contain items, items reference products. If you generate these tables independently you get orphaned foreign keys, negative delivery times, and order amounts that don't match line-item totals. Misata generates a fully wired ecommerce dataset, customers, products, orders, and order_items, where every FK relationship is valid, every `delivered_at` is after `shipped_at`, and order amounts follow realistic lognormal distributions.
+Ecommerce data is inherently relational: customers place orders, orders contain items, items reference products. If you generate these tables independently you get orphaned foreign keys, negative delivery times, and order amounts that don't match line-item totals. Misata generates a fully wired ecommerce dataset, customers, products and orders, where every FK relationship is valid, and order amounts follow a long-tailed distribution.
 
 Whether you're building a Shopify analytics tool, training a product recommendation model, or demoing a warehouse management system, you can have a realistic ecommerce dataset running in under 10 seconds.
 
@@ -13,30 +13,27 @@ Whether you're building a Shopify analytics tool, training a product recommendat
 import misata
 
 tables = misata.generate("An ecommerce store with 10k customers", rows=10_000, seed=42)
-print(list(tables.keys()))   # ['customers', 'products', 'orders', 'order_items']
+print(list(tables.keys()))   # ['customers', 'products', 'orders']
 print(tables["orders"][["amount", "status", "ordered_at"]].describe())
 ```
 
 ## What Misata generates
 
-Four tables with complete referential integrity: `customers` → `orders` → `order_items` → `products`. Temporal columns respect real-world constraints: `shipped_at` is always after `ordered_at`, `delivered_at` is always after `shipped_at`.
+The sentence above builds three tables with complete referential integrity: every order references a real customer and a real product. Check `list(tables)` for the sentence you use.
 
 ### Tables and columns
 
 | Table | Key columns |
 |:--|:--|
-| `customers` | `customer_id`, `name`, `email`, `city`, `country`, `signup_date`, `lifetime_value` |
-| `products` | `product_id`, `name`, `category`, `price`, `cost`, `stock_count`, `rating` |
-| `orders` | `order_id`, `customer_id`, `amount`, `status`, `ordered_at`, `shipped_at`, `delivered_at` |
-| `order_items` | `item_id`, `order_id`, `product_id`, `quantity`, `unit_price`, `discount` |
+| `customers` | `customer_id`, `name`, `email`, `signup_date`, `country` |
+| `products` | `product_id`, `name`, `category`, `price`, `stock_count`, `rating` |
+| `orders` | `order_id`, `customer_id`, `product_id`, `quantity`, `order_date`, `amount`, `status`, `payment_method` |
 
 ### Realistic distributions
 
-- **Order amounts** are lognormal with median ~$85, matching real consumer ecommerce spend patterns
-- **Order status distribution:** ~88% delivered, ~8% returned, ~4% in other states (pending, shipped, cancelled)
-- **Temporal coherence:** `shipped_at` is always 1–5 days after `ordered_at`; `delivered_at` is always after `shipped_at`
-- **Product prices** are lognormal with heavy right tail (cheap commodities + premium items)
-- **Customer lifetime value** correlates with order history, high-CLV customers have more orders
+- **Order status** is completed 72%, shipped 12%, pending 8%, returned 5%, cancelled 3%
+- **Order amounts** have a median near $88, with a long right tail
+- **Every order references a real customer and a real product**, and `quantity` and `amount` are positive
 
 ## Quick start
 
@@ -49,15 +46,12 @@ tables = misata.generate(
     seed=42,
 )
 
-# Verify temporal coherence
-orders = tables["orders"].copy()
-orders["ordered_at"] = orders["ordered_at"].astype("datetime64[ns]")
-orders["shipped_at"] = orders["shipped_at"].astype("datetime64[ns]")
-assert (orders["shipped_at"] >= orders["ordered_at"]).all()
+# Every order references a real customer
+assert tables["orders"]["customer_id"].isin(tables["customers"]["customer_id"]).all()
 
-# Revenue by category via order_items join
-items = tables["order_items"].merge(tables["products"], on="product_id")
-print(items.groupby("category")["unit_price"].sum().sort_values(ascending=False))
+# Revenue by category via the orders-to-products join
+orders = tables["orders"].merge(tables["products"], on="product_id")
+print(orders.groupby("category")["amount"].sum().sort_values(ascending=False))
 ```
 
 ## Common use cases
@@ -76,8 +70,7 @@ Ecommerce revenue is highly seasonal, Black Friday, Christmas, and post-holiday 
 ```python
 tables = misata.generate(
     "Ecommerce store with 10k customers: "
-    "Black Friday spike in November, Christmas peak in December, Q1 slump, "
-    "steady growth through the year from $500k to $2M",
+    "Black Friday spike, steady growth through the year from $500k to $2M",
     rows=10_000,
     seed=42,
 )

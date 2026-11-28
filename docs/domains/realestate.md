@@ -65,8 +65,7 @@ print(f"Total commission revenue: ${transactions['commission'].sum():,.0f}")
 
 ```python
 tables = misata.generate(
-    "Real estate market with rising prices through mid-year, rate hike slowdown in Q3, "
-    "slight recovery in Q4",
+    "Real estate market with sales strong in Q2, Q3 dip",
     rows=1000,
     seed=42,
 )
@@ -75,10 +74,12 @@ tables = misata.generate(
 ## Advanced: locale-aware generation
 
 ```python
-# UK property market: GBP pricing, British address format, UK cities
-tables = misata.generate("UK estate agency with 300 properties in London and Manchester", rows=300)
+# UK agency: "UK" selects the en_GB locale for people's names; property cities and
+# states come from the template's list, which is mostly US cities
+tables = misata.generate("UK real estate agency with 300 properties in London and Manchester", rows=300)
 
-# Australian market: AUD pricing, Australian cities, state codes
+# Australian agency: no locale is detected from "Australian", so names and places
+# follow the template's US defaults
 tables = misata.generate("Australian real estate agency with 400 properties", rows=400)
 ```
 
