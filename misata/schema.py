@@ -906,8 +906,9 @@ class SensorResponse(BaseModel):
         decimals: Rounding, so a column reads like an instrument rather than
             like a float.
         floor / ceiling: Physical bounds on the reading, unset by default. A
-            reading the noise carries past a bound is held at the bound
-            before rounding, so the bound holds in every row. Set one only
+            reading the noise carries past a bound is reflected back inside
+            it before rounding (clipped for a monotonic response), so the
+            bound holds in every row. Set one only
             for a quantity that cannot cross it (a wear depth or an energy
             cannot be negative); a signed sensor such as a temperature delta
             is left unbounded.
@@ -1118,6 +1119,17 @@ class Degradation(BaseModel):
     # generation time, which is itself declared, not hidden -- the default
     # exists so realism does not depend on a caller knowing to set it.
     maintenance_min_cooldown_cycles: Optional[int] = None
+
+    def written_columns(self) -> set[str]:
+        """The columns this degradation writes on its table under names it declares.
+
+        Its labels and sensor responses. The bearing and sideband frequency
+        columns are named by the engine rather than declared, so they are
+        not listed.
+        """
+        named = {self.unit_column, self.cycle_column, self.rul_column, self.failure_column,
+                 self.damage_column, self.failure_mode_column}
+        return {name for name in named if name} | {r.column for r in self.responses}
 
 
 class StockFlowIdentity(BaseModel):

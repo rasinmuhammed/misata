@@ -66,14 +66,50 @@ def test_floor_holds_before_rounding():
     assert (df["delta_t"] < 0).sum() > 0          # an unbounded signed sensor keeps its sign
 
 
-def test_the_floor_only_moves_values_that_fell_below_it():
+def test_the_floor_reflects_only_values_that_fell_below_it():
     bounded = degradation.generate(WEAR, seed=2020)
     free = degradation.generate(_unbounded(WEAR), seed=2020)
     below = free["wear"] < 0
     assert below.sum() > 0
-    assert (bounded.loc[below, "wear"] == 0).all()
+    pd.testing.assert_series_equal(bounded.loc[below, "wear"], -free.loc[below, "wear"])
     pd.testing.assert_series_equal(bounded.loc[~below, "wear"], free.loc[~below, "wear"])
     pd.testing.assert_series_equal(bounded["delta_t"], free["delta_t"])
+
+
+def test_a_monotonic_response_is_clipped_at_the_floor():
+    wear = SensorResponse(column="wear", baseline=0.0, at_failure=1.0, noise=0.2, decimals=3,
+                          monotonic=True, floor=0.0)
+    spec = WEAR.model_copy(update={"responses": [wear]})
+    bounded = degradation.generate(spec, seed=2020)
+    free = degradation.generate(_unbounded(spec), seed=2020)
+    below = free["wear"] < 0
+    assert below.sum() > 0
+    assert (bounded.loc[below, "wear"] == 0).all()
+    pd.testing.assert_series_equal(bounded.loc[~below, "wear"], free.loc[~below, "wear"])
+
+
+#: A non-negative energy whose healthy reading sits a noise width above zero.
+ENERGY = Degradation(table="readings", units=100, life_mean=220, life_std=45, life_min=40,
+                     life_max=1200, responses=[
+                         SensorResponse(column="ae_energy_mv2s", baseline=0.02, at_failure=1.8,
+                                        shape="exponential", noise=0.02, decimals=3,
+                                        floor=0.0)])
+
+
+@pytest.mark.parametrize("seed", [2020, 42])
+def test_readings_do_not_pile_up_at_the_floor(seed):
+    values = degradation.generate(ENERGY, seed=seed)["ae_energy_mv2s"]
+    assert (values < 0).sum() == 0 and _negative_zeros(values) == 0
+    counts = values.round(3).value_counts()
+    lowest = counts.get(0.0, 0)
+    neighbours = (counts.get(0.001, 0) + counts.get(0.002, 0)) / 2
+    assert neighbours > 0 and lowest <= 2 * neighbours
+
+
+def test_same_seed_same_readings_with_a_reflecting_floor():
+    a = degradation.generate(ENERGY, seed=7)
+    b = degradation.generate(ENERGY, seed=7)
+    assert misata.fingerprint({"r": a})["__all__"] == misata.fingerprint({"r": b})["__all__"]
 
 
 def test_ceiling_holds_and_keeps_a_monotonic_response_monotonic():
@@ -302,12 +338,46 @@ def test_sensor_bound_without_a_response_is_unenforceable():
     assert "readings.rpm" in conflicts[0].arithmetic
 
 
-def test_a_different_declared_floor_conflicts_with_the_rule():
+def test_a_stricter_declared_floor_satisfies_the_rule():
     spec = WEAR.model_copy(update={"responses": [
         SensorResponse(column="wear", baseline=1.0, at_failure=2.0, floor=0.5)]})
+    compilation = compile_rules(misata.from_dict_schema(_schema_with(spec, rules=[NON_NEGATIVE])))
+    assert compilation.conflicts == ()
+    assert compilation.rules[0].satisfied == ("readings: sensor_bound column=wear, floor=0",)
+    assert compilation.schema.degradations[0].responses[0].floor == 0.5
+
+
+def test_a_looser_declared_floor_conflicts_with_the_rule():
+    spec = WEAR.model_copy(update={"responses": [
+        SensorResponse(column="wear", baseline=1.0, at_failure=2.0, floor=-0.5)]})
     conflicts = find_conflicts(misata.from_dict_schema(_schema_with(spec, rules=[NON_NEGATIVE])))
     assert [c.kind for c in conflicts] == ["rule_enforcement_conflict"]
-    assert "floor=0.5" in conflicts[0].arithmetic
+    assert "floor=-0.5" in conflicts[0].arithmetic
+
+
+@pytest.mark.parametrize("floor, decimals, holds", [
+    (0.5, 0, True), (0.0004, 3, True), (0.001, 3, True), (0.0, 3, False)])
+def test_a_kelvin_floor_is_compared_on_the_rounding_grid(floor, decimals, holds):
+    spec = Degradation(table="readings", units=5, responses=[
+        SensorResponse(column="temp_k", baseline=2.0, at_failure=3.0, decimals=decimals,
+                       floor=floor)])
+    rule = {"rule": "physical.kelvin_positive",
+            "roles": {"table": "readings", "temperature": "temp_k"}}
+    conflicts = compile_rules(misata.from_dict_schema(_schema_with(spec, rules=[rule]))).conflicts
+    assert [c.kind for c in conflicts] == ([] if holds else ["rule_enforcement_conflict"])
+
+
+def test_a_declared_ceiling_holds_a_rule_ceiling_only_when_at_or_below_it():
+    from misata.rules.enforce import EnforcementConflict, _compile_sensor_bound
+
+    spec = WEAR.model_copy(update={"responses": [
+        SensorResponse(column="wear", baseline=0.0, at_failure=1.0, ceiling=1.5)]})
+    entry = {"table": "readings", "column": "wear", "ceiling": 2}
+    config = misata.from_dict_schema(_schema_with(spec))
+    assert _compile_sensor_bound(config, entry)[0] == "satisfied"
+    with pytest.raises(EnforcementConflict) as e:
+        _compile_sensor_bound(config, {**entry, "ceiling": 1.2})
+    assert e.value.kind == "rule_enforcement_conflict" and "ceiling=1.5" in e.value.arithmetic
 
 
 def test_a_rule_floor_that_excludes_the_baseline_is_refused():

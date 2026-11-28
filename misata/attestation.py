@@ -290,10 +290,10 @@ _ROW_RULE_OPERATORS = {">", ">=", "<", "<="}
 
 
 def _written_columns(schema: SchemaConfig, table: str) -> set[str]:
-    """The columns of ``table``: those it declares and the sensor responses a degradation writes."""
+    """The columns of ``table``: those it declares and those a degradation writes on it."""
     declared = {c.name for c in schema.get_columns(table)}
-    return declared | {response.column for spec in schema.degradations if spec.table == table
-                       for response in spec.responses}
+    return declared.union(*(spec.written_columns() for spec in schema.degradations
+                            if spec.table == table))
 
 
 def disturbed_columns(schema: "SchemaConfig") -> Optional[set]:

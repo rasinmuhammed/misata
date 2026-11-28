@@ -135,13 +135,19 @@ def _respond(damage: np.ndarray, spec: SensorResponse,
     flat until it does not.
 
     A declared floor or ceiling is applied after the noise and the monotonic
-    pass and before rounding. A reading lands exactly on a bound only when
-    its noisy value fell past it, so the share of readings at the floor is
-    the share of the noise tail below it, and no reading inside the bounds
-    moves. The bounds are first moved inward onto the rounding grid, so
-    rounding cannot carry a clipped reading back across them; clipping and
-    rounding both preserve order, so a monotonic response stays monotonic.
-    Zero is returned without a sign.
+    pass and before rounding, with both bounds first moved inward onto the
+    rounding grid so rounding cannot carry a reading back across them. A
+    reading inside the bounds never moves. One the noise carried past a
+    bound is reflected back inside it (``2 * floor - x``, ``2 * ceiling - x``),
+    so the readings near a bound keep the density of their neighbours rather
+    than piling onto the bound; a reflection that overshoots the opposite
+    bound is clipped to it. Readings reach the floor value itself only by
+    rounding there, as any other rounded value does.
+
+    A monotonic response is clipped instead, since reflecting would reverse
+    its order: a reading sits on the floor exactly while its running maximum
+    is still below it, and clipping and rounding both preserve order, so the
+    response stays monotonic. Zero is returned without a sign.
     """
     if spec.shape == "linear":
         frac = damage
@@ -177,11 +183,26 @@ def _respond(damage: np.ndarray, spec: SensorResponse,
             values if spec.at_failure >= spec.baseline else -values)
         if spec.at_failure < spec.baseline:
             values = -values
-    low, high = spec.rounded_bounds()
-    if low is not None or high is not None:
-        values = np.clip(values, low, high)
+    values = _bounded(values, spec)
     rounded: np.ndarray = np.round(values, spec.decimals)
     return rounded + 0.0
+
+
+def _bounded(values: np.ndarray, spec: SensorResponse) -> np.ndarray:
+    """``values`` held within the response's grid-aligned floor and ceiling.
+
+    Reflected at each bound, then clipped, for an ordinary response; only
+    clipped for a monotonic one, whose order reflection would break.
+    """
+    low, high = spec.rounded_bounds()
+    if low is None and high is None:
+        return values
+    if not spec.monotonic:
+        if low is not None:
+            values = np.where(values < low, 2.0 * low - values, values)
+        if high is not None:
+            values = np.where(values > high, 2.0 * high - values, values)
+    return np.clip(values, low, high)
 
 
 def _simulate_damage(spec: Degradation, life_nominal: float,

@@ -400,13 +400,33 @@ def _sensor_response(schema: SchemaConfig, table: str, column: Any) -> tuple[Any
                          f"{table}, or check the data with `misata check`")
 
 
+def _looser_bounds(current: SensorResponse, wanted: SensorResponse,
+                   names: Iterable[str]) -> list[str]:
+    """The bounds ``current`` declares that admit readings ``wanted`` excludes.
+
+    Bounds are compared where readings land, on the rounding grid: a declared
+    floor at or above the rule's floor, or a ceiling at or below its ceiling,
+    already holds the rule. An unset bound is not looser; it is set instead.
+    """
+    have, need = current.rounded_bounds(), wanted.rounded_bounds()
+    looser = []
+    for name in names:
+        index = _SENSOR_BOUNDS.index(name)
+        declared, required = have[index], need[index]
+        if declared is None or required is None:
+            continue
+        if (declared < required) if name == "floor" else (declared > required):
+            looser.append(name)
+    return looser
+
+
 def _compile_sensor_bound(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[str, str]:
     """Set the floor or ceiling the entry names on the sensor response it locates.
 
-    A bound left unset is set, one already equal is declared, and one holding
-    any other value is a conflict. A bound that would exclude the response's
-    own baseline or failure reading is a conflict too, since the response
-    could no longer run between them.
+    A bound left unset is set. A declared bound at least as strict as the
+    entry's already holds the rule and is kept; a looser one is a conflict.
+    A bound that would exclude the response's own baseline or failure reading
+    is a conflict too, since the response could no longer run between them.
     """
     where = str(spec.get("table"))
     _known_fields(("table", "column", *_SENSOR_BOUNDS), spec, "sensor_bound", where)
@@ -419,25 +439,27 @@ def _compile_sensor_bound(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[s
     current: SensorResponse = degradation.responses[index]
     wanted: SensorResponse = _validated(SensorResponse, {**current.model_dump(), **bounds},
                                         "sensor_bound", where)
-    differing = [name for name in bounds if getattr(current, name) is not None
-                 and getattr(current, name) != getattr(wanted, name)]
-    if differing:
+    looser = _looser_bounds(current, wanted, bounds)
+    if looser:
         listed = ", ".join(f"{name}={getattr(current, name):g} (the rule needs "
-                           f"{name}={getattr(wanted, name):g})" for name in differing)
+                           f"{name}={getattr(wanted, name):g})" for name in looser)
         raise EnforcementConflict(ENFORCEMENT_CONFLICT, where,
                                   f"the sensor response {column} on {where} declares {listed}",
-                                  f"bind the rule to another quantity, or change the "
-                                  f"response's {' and '.join(differing)} to what the rule needs")
+                                  f"bind the rule to another quantity, or tighten the "
+                                  f"response's {' and '.join(looser)} to what the rule needs")
     text = _describe("sensor_bound", spec)
-    if all(getattr(current, name) is not None for name in bounds):
+    unset = {name: value for name, value in bounds.items() if getattr(current, name) is None}
+    if not unset:
         return SATISFIED, text
-    outside = wanted.readings_outside_bounds()
+    bounded: SensorResponse = _validated(SensorResponse, {**current.model_dump(), **unset},
+                                         "sensor_bound", where)
+    outside = bounded.readings_outside_bounds()
     if outside:
         raise EnforcementConflict(ENFORCEMENT_CONFLICT, where,
                                   f"the sensor response {column} on {where}: {'; '.join(outside)}",
                                   "bind the rule to a quantity whose readings it admits, or "
                                   "change the response's baseline and at_failure")
-    degradation.responses[index] = wanted
+    degradation.responses[index] = bounded
     return ADDED, text
 
 

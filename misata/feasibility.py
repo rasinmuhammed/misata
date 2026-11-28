@@ -1344,20 +1344,9 @@ def _binding_where(config: Any, binding: Any) -> str:
 
 
 def _degradation_columns(config: Any, table: str) -> set[str]:
-    """Columns a degradation writes on ``table`` under names it declares.
-
-    A degraded table's rows come from its trajectory, so its labels and
-    sensor responses are columns of the table though no column entry
-    declares them.
-    """
-    out: set[str] = set()
-    for spec in getattr(config, "degradations", None) or []:
-        if spec.table != table:
-            continue
-        out |= {spec.unit_column, spec.cycle_column, spec.rul_column, spec.failure_column}
-        out |= {name for name in (spec.damage_column, spec.failure_mode_column) if name}
-        out |= {response.column for response in spec.responses}
-    return out
+    """Columns the degradations on ``table`` write, though no column entry declares them."""
+    return {name for spec in getattr(config, "degradations", None) or []
+            if spec.table == table for name in spec.written_columns()}
 
 
 def _column_role_problems(config: Any, rule: Any, role: str, table: Any,

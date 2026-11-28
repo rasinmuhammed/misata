@@ -79,14 +79,18 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   rows.
 - A degradation's sensor response takes `floor` and `ceiling`, unset by
   default. The bound is applied after the noise and the monotonic pass and
-  before rounding, so it holds in every row and a reading sits on it only
-  when its noisy value fell past it. A bound that excludes the response's
-  `baseline` or `at_failure` is refused as `sensor_bound_excludes_baseline`.
-  Attestation certifies each bound as a `sensor_floor` or `sensor_ceiling`
-  invariant, and a floor of zero or above implies `physical.non_negative`
-  for the column. Binding `physical.non_negative` or
-  `physical.kelvin_positive` to a sensor response sets its floor; a response
-  that declares a different floor is refused as `rule_enforcement_conflict`.
+  before rounding, so it holds in every row. A reading the noise carried past
+  a bound is reflected back inside it, so readings near the bound keep the
+  density of their neighbours instead of piling onto it; a monotonic
+  response is clipped instead, which keeps its order. A bound that excludes
+  the response's `baseline` or `at_failure` is refused as
+  `sensor_bound_excludes_baseline`. Attestation certifies each bound as a
+  `sensor_floor` or `sensor_ceiling` invariant, and a floor of zero or above
+  implies `physical.non_negative` for the column. Binding
+  `physical.non_negative` or `physical.kelvin_positive` to a sensor response
+  sets its floor when none is declared. A declared floor at or above the
+  rule's, compared on the rounding grid, already holds the rule and is kept;
+  only a lower one is refused as `rule_enforcement_conflict`.
 
 ### Changed
 
@@ -104,8 +108,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
-- Every float column is written without negative zero: a `-0.0` produced by
-  rounding or a formula is written as `0.0`. The values compare equal, so
+- Float columns are returned and written without negative zero: a `-0.0`
+  produced by rounding or a formula becomes `0.0` in every batch Misata
+  yields, so in-memory DataFrames, streamed batches and every file or
+  database written from them change alike. The values compare equal, so
   fingerprints do not change, but a CSV or text export no longer prints
   `-0.0`. Affected: any schema whose float columns produced `-0.0`, such as
   a degradation sensor response with noise around a zero reading
@@ -116,8 +122,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   changed).
 - Sensor floors and ceilings change readings only in schemas that set them.
   `examples/predictive_maintenance_full.py` now floors `ae_energy_mv2s` at
-  zero: its 237 negative readings (of 81,323) read `0.0`, and every other
-  reading is unchanged.
+  zero: its 237 negative readings (of 81,323) are reflected above zero, and
+  every other reading is unchanged.
 
 - Flat rates are exact over the whole table. A rate curve whose only anchor is
   `period: all`, and an `exact_incidence` column with `mode: exact`, now yield

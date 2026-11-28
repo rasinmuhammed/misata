@@ -66,8 +66,8 @@ def build(units: int = 100, seed: int = 42):
                             shape="kurtosis", noise=0.15, decimals=2),
             SensorResponse(column="mcsa_sideband_amplitude_db", baseline=-45.0, at_failure=-18.0,
                             shape="exponential", noise=0.4, decimals=1),
-            # Acoustic energy cannot be negative; the floor holds the noise
-            # on a near-zero healthy reading at zero rather than below it.
+            # Acoustic energy cannot be negative; the floor reflects noise on
+            # a near-zero healthy reading back above zero.
             SensorResponse(column="ae_energy_mv2s", baseline=0.02, at_failure=1.8,
                             shape="exponential", noise=0.02, decimals=3, floor=0.0),
             SensorResponse(column="bearing_temperature_c", baseline=42.0, at_failure=71.0,
