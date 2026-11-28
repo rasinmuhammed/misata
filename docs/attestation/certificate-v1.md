@@ -137,6 +137,14 @@ to check it.
    (`read_parquet` with `union_by_name`), with Hive partition columns taken
    from `column=value` folders. A `.duckdb` subject is attached read-only
    and each of its tables becomes a view.
+   A row-format subject (CSV, TSV, JSON) may carry
+   `annotations.columnTypes`, a map from column to one of `BIGINT`,
+   `DOUBLE`, `DATE`, `TIMESTAMP` or `BOOLEAN`: the schema's type for each
+   column its reader would otherwise type differently, such as a CSV column
+   with no values, which is read as text. Read those columns through
+   `TRY_CAST` to the given type and every other column as detected. The key
+   is optional and appears only when needed; a reader that ignores it reads
+   the file as detected.
 3. Run each invariant's `sql`, write the value as `valueType` at the
    precision of `expected`, and compare with `comparator`.
 4. The predicate passes only when every subject's digest matches and every

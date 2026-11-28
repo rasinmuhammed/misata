@@ -16,13 +16,13 @@ import decimal
 import math
 import numbers
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Literal, Mapping, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Literal, Mapping, Optional, Sequence, Set, Tuple
 
 import pandas as pd
 from pydantic import ValidationError
 
 from misata.rules.model import ColumnType, Rule, RuleError, RuleFixture, RulePack
-from misata.rules.render import RenderedRule, render
+from misata.rules.render import CAST_TYPES, RenderedRule, render
 from misata.schema import RuleBinding
 from misata.sqlutil import quote_ident
 
@@ -33,6 +33,7 @@ __all__ = [
     "connect_frames",
     "evaluate_rule",
     "missing_bindings",
+    "missing_reason",
     "run_fixture",
     "validate_pack",
 ]
@@ -42,14 +43,7 @@ FixtureKind = Literal["positive", "negative"]
 FIXTURE_KINDS: Tuple[FixtureKind, ...] = ("positive", "negative")
 
 #: The DuckDB type a pack's dry run gives a column of each declared role type.
-SQL_TYPES: Dict[ColumnType, str] = {
-    "numeric": "DOUBLE",
-    "integer": "BIGINT",
-    "temporal": "TIMESTAMP",
-    "string": "VARCHAR",
-    "boolean": "BOOLEAN",
-    "any": "VARCHAR",
-}
+SQL_TYPES: Dict[ColumnType, str] = {**CAST_TYPES, "any": "VARCHAR"}
 
 NOT_APPLICABLE = "applies to no rows"
 
@@ -149,9 +143,11 @@ def connect_frames(tables: Mapping[str, pd.DataFrame]) -> Any:
 
 
 def missing_bindings(con: Any, rendered: RenderedRule) -> List[str]:
-    """Every bound table and column the connection lacks, as ``table t`` or ``column t.c``.
+    """Every bound table the connection lacks, then every bound column its tables lack.
 
-    Names match without regard to case, as DuckDB resolves identifiers.
+    Items read ``table t`` or ``column t.c``; the columns of a missing table
+    are not listed again. Names match without regard to case, as DuckDB
+    resolves identifiers.
     """
     present: Dict[str, Set[str]] = {}
     rows = con.execute("SELECT table_name, column_name FROM information_schema.columns").fetchall()
@@ -159,8 +155,13 @@ def missing_bindings(con: Any, rendered: RenderedRule) -> List[str]:
         present.setdefault(str(table).lower(), set()).add(str(column).lower())
     missing = [f"table {table}" for table in rendered.tables if table.lower() not in present]
     missing += [f"column {table}.{column}" for table, column in rendered.columns
-                if column.lower() not in present.get(table.lower(), set())]
+                if table.lower() in present and column.lower() not in present[table.lower()]]
     return missing
+
+
+def missing_reason(missing: Sequence[str]) -> str:
+    """Why a rule was not exercised on data lacking ``missing``: ``table t not found, ...``."""
+    return ", ".join(f"{item} not found" for item in missing)
 
 
 def _count(con: Any, sql: str, label: str) -> int:
@@ -201,8 +202,7 @@ def evaluate_rule(con: Any, rule: Rule, binding: RuleBinding, *, examples: int =
     rendered = render(rule, binding)
     missing = missing_bindings(con, rendered)
     if missing:
-        return _outcome(rule, rendered, "not_exercised",
-                        reason=f"the data has no {', '.join(missing)}")
+        return _outcome(rule, rendered, "not_exercised", reason=missing_reason(missing))
     try:
         exercised = _count(con, rendered.exercised_sql, "exercised")
         if exercised == 0:

@@ -59,6 +59,12 @@ A certificate with no bound rule has neither key. ``verify.py`` re-runs every
 invariant, re-runs each exercised rule's companion query, which must still
 count at least one row, and honours ``requireExercised``.
 
+A CSV or JSON subject whose reader would type a column otherwise than the
+schema declares, as it reads a CSV column with no values as text, carries
+``annotations.columnTypes``; both ``attest`` and ``verify.py`` read those
+columns through ``TRY_CAST`` to the declared type. Files read as declared
+carry no such key.
+
 Signing is left to the tools built for it; see ``docs/guides/attest.md``.
 """
 
@@ -806,7 +812,7 @@ def _rule_entry(con: Any, binding: "RuleBinding", taken: Set[str]
     invariant. Both queries run through the verifier's own ``evaluate``, so
     the observed values recorded here are the ones ``verify.py`` recomputes.
     """
-    from misata.rules.evaluate import NOT_APPLICABLE, missing_bindings
+    from misata.rules.evaluate import NOT_APPLICABLE, missing_bindings, missing_reason
     from misata.rules.loader import get_rule
     from misata.rules.render import render
 
@@ -822,7 +828,7 @@ def _rule_entry(con: Any, binding: "RuleBinding", taken: Set[str]
     }
     missing = missing_bindings(con, rendered)
     if missing:
-        entry["reason"] = f"the data has no {', '.join(missing)}"
+        entry["reason"] = missing_reason(missing)
         return entry, None
     entry["exercised"] = exercised = _checked(con, exercised_invariant(rendered))
     if exercised["observed"] in ("0", "null"):
@@ -837,6 +843,56 @@ def _rule_entry(con: Any, binding: "RuleBinding", taken: Set[str]
 # --------------------------------------------------------------------------- #
 # The Statement
 # --------------------------------------------------------------------------- #
+
+#: The DuckDB type each schema column type is read as when a row-format reader
+#: would type it otherwise; text-like types are always read as detected.
+_DECLARED_TYPES = {"int": "BIGINT", "foreign_key": "BIGINT", "float": "DOUBLE",
+                   "date": "DATE", "datetime": "TIMESTAMP", "boolean": "BOOLEAN"}
+_ROW_FORMATS = (".csv", ".tsv", ".json", ".jsonl")
+_NUMERIC_TYPES = ("TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT",
+                  "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT", "FLOAT", "DOUBLE", "DECIMAL")
+
+
+def _type_family(sql_type: str) -> str:
+    """``numeric``, ``temporal``, ``boolean`` or ``other``: what comparisons a type supports."""
+    upper = sql_type.upper()
+    if upper.startswith(_NUMERIC_TYPES):
+        return "numeric"
+    if upper.startswith(("DATE", "TIMESTAMP")):
+        return "temporal"
+    return "boolean" if upper == "BOOLEAN" else "other"
+
+
+def _schema_column_types(schema: SchemaConfig) -> dict[str, dict[str, str]]:
+    """The DuckDB type each typed schema column is read as, by table."""
+    return {table: {column.name: _DECLARED_TYPES[column.type] for column in columns
+                    if column.type in _DECLARED_TYPES}
+            for table, columns in schema.columns.items()}
+
+
+def _annotate_column_types(directory: Path, subjects: list[dict[str, Any]],
+                           column_types: dict[str, dict[str, str]]) -> None:
+    """Record ``columnTypes`` on each row-format subject its reader would mistype.
+
+    A column is recorded when the type its reader detects supports other
+    comparisons than its declared type, as a CSV column with no values is
+    read as text. A subject whose columns all read as declared is left as it
+    is, so the certificate is unchanged for data that needs no help.
+    """
+    for subject in subjects:
+        path = directory / subject["name"]
+        held = subject["annotations"]["tables"]
+        declared = {column: sql_type for table in held
+                    for column, sql_type in column_types.get(table, {}).items()}
+        if not declared or path.suffix.lower() not in _ROW_FORMATS:
+            continue
+        detected = attestation_verify.detected_types(directory, path)
+        mistyped = {column: sql_type for column, sql_type in declared.items()
+                    if column in detected
+                    and _type_family(detected[column]) != _type_family(sql_type)}
+        if mistyped:
+            subject["annotations"]["columnTypes"] = mistyped
+
 
 def _duckdb_tables(database: Path) -> list[str]:
     """The tables a DuckDB file holds, read without changing it."""
@@ -883,41 +939,73 @@ def available_tables(directory: Path) -> list[str]:
     return sorted(names)
 
 
-def _table_sources(directory: Path, tables: List[str]) -> List[Tuple[Path, List[str]]]:
-    """Every file holding a schema table, with the tables it holds.
+def _files_named(folder: Path, name: str) -> list[Path]:
+    """``<name>.parquet``, ``.csv`` or ``.jsonl`` in ``folder`` (in that order), else its Parquet parts."""
+    single = next((folder / f"{name}{s}" for s in TABLE_SUFFIXES
+                   if (folder / f"{name}{s}").is_file()), None)
+    if single is not None:
+        return [single]
+    parts = folder / name
+    return sorted(parts.rglob("*.parquet")) if parts.is_dir() else []
+
+
+def _spelling(folder: Path, name: str) -> str | None:
+    """The table file or folder name in ``folder`` equal to ``name`` without regard to case."""
+    if not folder.is_dir():
+        return None
+    entries = sorted(entry.stem if entry.is_file() else entry.name for entry in folder.iterdir()
+                     if entry.is_dir() or entry.suffix in TABLE_SUFFIXES)
+    return next((entry for entry in entries if entry.lower() == name.lower()), None)
+
+
+def _table_files(directory: Path, name: str) -> list[Path]:
+    """The files holding table ``name``, in ``directory`` before its ``tables/`` folder.
+
+    An exact name is looked for in both folders first; then one that differs
+    only in case, as DuckDB resolves identifiers that way.
+    """
+    folders = (directory, directory / "tables")
+    for folder in folders:
+        files = _files_named(folder, name)
+        if files:
+            return files
+    for folder in folders:
+        spelling = _spelling(folder, name)
+        files = _files_named(folder, spelling) if spelling is not None else []
+        if files:
+            return files
+    return []
+
+
+def _table_sources(directory: Path, tables: List[str], *,
+                   required: bool = True) -> List[Tuple[Path, List[str]]]:
+    """Every file holding one of ``tables``, with the tables it holds.
 
     A table is ``<table>.parquet``, ``.csv`` or ``.jsonl`` (in that order), a
     ``<table>/`` folder of Parquet parts, which may be Hive-partitioned, in
     the directory or its ``tables/`` folder, or a table inside
-    ``data.duckdb``.
+    ``data.duckdb``; a name differing only in case is taken when no exact
+    one exists. A table found nowhere is refused when ``required`` and left
+    out otherwise.
     """
     from misata.sinks import DUCKDB_FILE
 
     sources: List[Tuple[Path, List[str]]] = []
     found: set = set()
-    for folder in (directory, directory / "tables"):
-        for name in tables:
-            if name in found:
-                continue
-            single = next((folder / f"{name}{s}" for s in TABLE_SUFFIXES
-                           if (folder / f"{name}{s}").is_file()), None)
-            parts = sorted((folder / name).rglob("*.parquet")) if (folder / name).is_dir() else []
-            if single is not None:
-                sources.append((single, [name]))
-            elif parts:
-                sources.extend((part, [name]) for part in parts)
-            else:
-                continue
+    for name in tables:
+        files = _table_files(directory, name)
+        sources.extend((path, [name]) for path in files)
+        if files:
             found.add(name)
     database = directory / DUCKDB_FILE
     if database.is_file() and len(found) < len(tables):
-        held = set(_duckdb_tables(database))
-        inside = [name for name in tables if name not in found and name in held]
+        held = {table.lower() for table in _duckdb_tables(database)}
+        inside = [name for name in tables if name not in found and name.lower() in held]
         if inside:
             sources.append((database, inside))
             found.update(inside)
     missing = [name for name in tables if name not in found]
-    if missing:
+    if missing and required:
         raise AttestationError(
             f"no file for table(s) {', '.join(missing)} in {directory} or {directory / 'tables'}; "
             f"expected <table>.parquet, <table>.csv, a <table>/ folder of Parquet parts, "
@@ -1012,7 +1100,8 @@ def attest(
         )
     return _certify(Path(data_dir), [t.name for t in schema.tables], invariants, bindings,
                     spec=spec_reference(schema, spec_path), seed=schema.seed,
-                    require_exercised=require_exercised, write=write, script_name=script_name)
+                    require_exercised=require_exercised, write=write, script_name=script_name,
+                    column_types=_schema_column_types(declared))
 
 
 def _certify(
@@ -1026,12 +1115,16 @@ def _certify(
     require_exercised: bool,
     write: bool,
     script_name: str,
+    column_types: dict[str, dict[str, str]] | None = None,
 ) -> Attestation:
     """Pin the tables' files, check every invariant and bound rule on them, and record it.
 
     The invariants and rules run on one DuckDB connection over the pinned
     files, opened by the verifier's own ``connect`` (and so in UTC), so this
     certificate and a later ``verify.py`` run read the files identically.
+    ``column_types`` gives each table's declared column types; a row-format
+    file whose reader would type a column otherwise records them for both
+    readers to apply.
     """
     import duckdb
 
@@ -1043,6 +1136,7 @@ def _certify(
          "annotations": {"tables": held}}
         for path, held in _table_sources(directory, list(table_names))
     ]
+    _annotate_column_types(directory, subjects, column_types or {})
     con = attestation_verify.connect(directory, subjects)
     try:
         checked = [_checked(con, invariant) for invariant in invariants]

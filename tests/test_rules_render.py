@@ -178,7 +178,7 @@ def test_number_params_render_with_repr_and_fall_back_to_default():
 
 
 @pytest.mark.parametrize("limit", [True, np.True_, "10", float("nan"), float("-inf"),
-                                   np.float32("nan"), Decimal("1"), [1]],
+                                   np.float32("nan"), Decimal(1), [1]],
                          ids=["bool", "numpy-bool", "text", "nan", "inf", "numpy-nan",
                               "decimal", "list"])
 def test_number_params_refuse_non_numbers(limit):
@@ -391,3 +391,34 @@ def test_a_default_outside_the_choices_is_refused():
     with pytest.raises(ValueError, match="default.*choices"):
         _rule("demo.unit", {"t": {"kind": "table"}}, "SELECT 0 FROM {t}",
               params={"unit": {"kind": "string", "default": "week", "choices": ["day"]}})
+
+
+TYPED_ROLES = {
+    "claims": {"kind": "table"},
+    "paid": {"kind": "column", "table": "claims", "type": "numeric"},
+    "claimed": {"kind": "column", "table": "claims", "type": "numeric"},
+    "filed": {"kind": "column", "table": "claims", "type": "temporal"},
+    "note": {"kind": "column", "table": "claims"},
+}
+TYPED_RULE = _rule("demo.typed", TYPED_ROLES,
+                   "SELECT COUNT(*) FROM {claims} WHERE {paid} > {claimed} AND {filed} IS NOT NULL")
+
+
+def test_typed_columns_are_read_as_their_declared_types():
+    roles = {"claims": "c", "paid": "p", "claimed": "p", "filed": "f", "note": "n"}
+    out = render(TYPED_RULE, RuleBinding(rule="demo.typed", roles=roles))
+    assert out.violations_sql == (
+        'SELECT COUNT(*) FROM (SELECT * REPLACE (TRY_CAST("p" AS DOUBLE) AS "p", '
+        'TRY_CAST("f" AS TIMESTAMP) AS "f") FROM "c") AS "claims" '
+        'WHERE "p" > "p" AND "f" IS NOT NULL')
+
+
+def test_typed_columns_compare_as_values_whatever_the_stored_type():
+    con = duckdb.connect()
+    con.execute("CREATE TABLE c AS SELECT * FROM (VALUES ('10', '9', NULL, 'x'), "
+                "('2', '9', '2024-01-01', 'y'), ('n/a', '1', 'bad', 'z')) t(p, q, f, n)")
+    roles = {"claims": "c", "paid": "p", "claimed": "q", "filed": "f", "note": "n"}
+    out = render(TYPED_RULE, RuleBinding(rule="demo.typed", roles=roles))
+    assert con.execute(out.violations_sql).fetchone()[0] == 0
+    con.execute("UPDATE c SET f = '2024-02-01' WHERE p = '10'")
+    assert con.execute(out.violations_sql).fetchone()[0] == 1

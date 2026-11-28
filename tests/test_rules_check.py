@@ -268,7 +268,7 @@ def test_summary_lists_each_rule_and_its_examples(tmp_path):
     lines = check(tmp_path, [BINDING_DICT]).summary().splitlines()
     assert lines[0] == (f"FAIL  {TITLE}  [insurance.paid_le_claimed@1 on claims]  "
                         f"violations 1 of 3")
-    assert lines[1] == "      amount_paid=300, amount_claimed=200"
+    assert lines[1] == "      amount_paid=300.0, amount_claimed=200.0"
 
 
 def test_summary_warns_on_unexercised_and_fails_them_when_required(tmp_path):
@@ -312,7 +312,7 @@ def test_cli_check_prints_rules_and_writes_nothing(tmp_path):
     before = _listing(bad)
     result = CliRunner().invoke(main, ["check", str(bad), "--rules",
                                        str(_bindings_file(tmp_path / "rules.yaml"))])
-    assert "FAIL  " + TITLE in result.output and "amount_paid=300" in result.output
+    assert "FAIL  " + TITLE in result.output and "amount_paid=300.0" in result.output
     assert _listing(bad) == before
 
 
@@ -365,3 +365,46 @@ def test_cli_attest_require_exercised_fails_an_unexercised_rule(tmp_path):
     env = json.loads(strict.output)
     assert env["exit_code"] == 1
     assert env["data"]["statement"]["predicate"]["requireExercised"] is True
+
+
+# --------------------------------------------------------------------------- #
+# Typed reads, table lookup and error messages
+# --------------------------------------------------------------------------- #
+
+def test_an_all_empty_bound_column_is_read_as_its_declared_type(tmp_path):
+    pd.DataFrame({"id": [1, 2], "start_date": ["2024-01-01", "2024-06-01"],
+                  "end_date": [None, None]}).to_csv(tmp_path / "policies.csv", index=False)
+    pd.DataFrame({"claim_id": [1, 2, 3], "policy_id": [1, 2, 2],
+                  "filed_at": ["2025-03-01", "2024-02-01", "2026-07-01"]}).to_csv(
+        tmp_path / "claims.csv", index=False)
+    (o,) = check(tmp_path, [FILED]).outcomes
+    assert (o.status, o.violations, o.exercised) == ("failed", 1, 3)
+    assert o.examples[0]["claim_id"] == 2
+
+
+def test_a_parquet_part_table_named_tables_is_found(tmp_path):
+    parts = tmp_path / "tables"
+    parts.mkdir()
+    frame = pd.DataFrame({"amount_paid": [10, 300, 5], "amount_claimed": [20, 200, 5]})
+    frame.to_parquet(parts / "part-0.parquet", index=False)
+    binding = {"rule": "insurance.paid_le_claimed", "roles": {**ROLES, "claims": "tables"}}
+    (o,) = check(tmp_path, [binding]).outcomes
+    assert (o.status, o.violations, o.exercised) == ("failed", 1, 3)
+
+
+def test_cli_names_the_bindings_file_or_the_data_file(tmp_path):
+    data = _claims(tmp_path / "data")
+    unknown = tmp_path / "unknown.yaml"
+    unknown.write_text("rules: [{rule: nobody.nothing, roles: {}}]\n", encoding="utf-8")
+    runner = CliRunner()
+    env = json.loads(runner.invoke(main, ["check", str(data), "-r", str(unknown),
+                                          "--json"]).output)
+    assert env["message"].startswith(f"{unknown}: unknown rule")
+    (data / "claims.csv").unlink()
+    (data / "claims.parquet").write_bytes(b"PAR1 not parquet")
+    bindings = _bindings_file(tmp_path / "rules.yaml")
+    env = json.loads(runner.invoke(main, ["check", str(data), "-r", str(bindings),
+                                          "--json"]).output)
+    jsonschema.validate(env, ENVELOPE)
+    assert env["exit_code"] == 2 and "claims.parquet" in env["message"]
+    assert not env["message"].startswith(str(bindings))

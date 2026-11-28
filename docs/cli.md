@@ -210,7 +210,7 @@ rows in a fixed order:
 
 ```text
 FAIL  A claim is never paid above the amount claimed  [insurance.paid_le_claimed@1 on claims]  violations 1 of 3
-      claim_id=2, policy_id=1, filed_at="2024-02-01", amount_paid=300, amount_claimed=200
+      claim_id=2, policy_id=1, filed_at="2024-02-01", amount_paid=300.0, amount_claimed=200.0
 WARN  A claim is filed within its policy's coverage window  [insurance.filed_within_policy@1 on claims]  not exercised: table policies not found
 2 rule(s) on exports: 0 passed, 1 failed, 1 not exercised
 ```

@@ -225,7 +225,9 @@ def test_a_rule_whose_tables_are_absent_is_not_exercised_with_the_reason(tmp_pat
     result = attest(_claims_dir(tmp_path, paid=[1], claimed=[2]), SCHEMA, rules=[UNEXERCISED])
     entry = result.rules[0]
     assert entry["status"] == "not_exercised" and entry["exercised"] is None
-    assert "table policies" in entry["reason"] and result.not_exercised == [entry]
+    assert entry["reason"] == ("table policies not found, column claims.filed_at not found, "
+                               "column claims.policy_id not found")
+    assert result.not_exercised == [entry]
     assert result.passed
 
 
@@ -257,7 +259,7 @@ def test_summary_counts_rules_and_warns_on_unexercised_ones(tmp_path):
                      rules=[BINDING, UNEXERCISED], write=False).summary()
     assert "  rules: 1 passed, 0 failed, 1 not exercised" in summary
     assert ("  warn rule.insurance.filed_within_policy@1[claims]: not exercised "
-            "(the data has no table policies") in summary
+            "(table policies not found") in summary
 
 
 def test_attest_evaluates_in_utc_whatever_the_process_zone(tmp_path):
@@ -336,3 +338,80 @@ def test_dataset_card_lists_rules_by_title(tmp_path):
     assert ("| A claim is never paid above the amount claimed | "
             "`insurance.paid_le_claimed@1` | `claims` | passed |") in card
     assert "`insurance.filed_within_policy@1` | `claims` | not exercised |" in card
+
+
+# --------------------------------------------------------------------------- #
+# Row-format files read with the schema's column types
+# --------------------------------------------------------------------------- #
+
+PAID_SCHEMA = {"name": "c", "seed": 1, "tables": {"claims": {"rows": 2, "columns": {
+    "claim_id": {"type": "int"}, "amount_paid": {"type": "float"},
+    "amount_claimed": {"type": "float"}}}},
+    "rules": [{"rule": "insurance.paid_le_claimed", "roles": {
+        "claims": "claims", "paid": "amount_paid", "claimed": "amount_claimed"}}]}
+
+
+def _unpaid_claims(directory: Path, suffix: str) -> Path:
+    directory.mkdir()
+    frame = pd.DataFrame({"claim_id": [1, 2], "amount_paid": [None, None],
+                          "amount_claimed": [1.0, 2.0]})
+    if suffix == ".csv":
+        frame.to_csv(directory / "claims.csv", index=False)
+    else:
+        frame.astype({"amount_paid": "float64"}).to_parquet(directory / "claims.parquet",
+                                                            index=False)
+    return directory
+
+
+def _paid_schema(tmp_path: Path) -> Path:
+    path = tmp_path / "misata.yaml"
+    path.write_text(yaml.safe_dump(PAID_SCHEMA), encoding="utf-8")
+    return path
+
+
+def _verdict(result) -> tuple:
+    predicate = result.statement["predicate"]
+    return (predicate["result"],
+            [(i["id"], i["observed"]) for i in predicate["invariants"]],
+            [(r["id"], r["status"], r["reason"]) for r in predicate["rules"]])
+
+
+def test_csv_and_parquet_attest_to_the_same_verdict(tmp_path):
+    schema = misata.load_yaml_schema(_paid_schema(tmp_path))
+    csv = attest(_unpaid_claims(tmp_path / "csv", ".csv"), schema)
+    parquet = attest(_unpaid_claims(tmp_path / "pq", ".parquet"), schema)
+    assert csv.passed and _verdict(csv) == _verdict(parquet)
+    (subject,) = csv.statement["subject"]
+    assert subject["annotations"]["columnTypes"] == {"amount_paid": "DOUBLE"}
+    assert "columnTypes" not in parquet.statement["subject"][0]["annotations"]
+    done = subprocess.run([sys.executable, "-I", str(tmp_path / "csv" / "verify.py")],
+                          capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stdout
+
+
+def test_a_csv_read_as_declared_records_no_column_types(tmp_path):
+    (tmp_path / "claims.csv").write_text("claim_id,paid,claimed\n1,1.5,2\n2,2,2\n",
+                                         encoding="utf-8")
+    result = attest(tmp_path, SCHEMA, rules=[BINDING], write=False)
+    assert result.statement["subject"][0]["annotations"] == {"tables": ["claims"]}
+
+
+def test_v1_reader_verifies_a_certificate_carrying_column_types(tmp_path):
+    (tmp_path / "claims.csv").write_text("claim_id,paid,claimed\n1,,2\n2,,2\n",
+                                         encoding="utf-8")
+    result = attest(tmp_path, SCHEMA, rules=[BINDING])
+    assert result.statement["subject"][0]["annotations"]["columnTypes"] == {"paid": "DOUBLE"}
+    v1 = Path(__file__).parent / "fixtures" / "attestation_verify_v1.py"
+    done = subprocess.run([sys.executable, "-I", str(v1), str(tmp_path)], capture_output=True,
+                          text=True, check=False)
+    assert done.returncode == 0, done.stdout
+
+
+def test_an_unsupported_column_type_is_a_failed_read(tmp_path):
+    (tmp_path / "claims.csv").write_text("claim_id,paid,claimed\n1,,2\n", encoding="utf-8")
+    attest(tmp_path, SCHEMA, rules=[BINDING])
+    statement = json.loads((tmp_path / STATEMENT_FILE).read_text(encoding="utf-8"))
+    statement["subject"][0]["annotations"]["columnTypes"] = {"paid": "DOUBLE) FROM x; --"}
+    _write(tmp_path, statement)
+    passed, lines = verify(tmp_path)
+    assert not passed and any("unsupported column type" in line for line in lines)

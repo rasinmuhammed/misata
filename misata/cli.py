@@ -3215,11 +3215,10 @@ def _run_check(data_dir: str, rules_path: str, *, require_exercised: bool, attes
     """``misata.check`` over the folder, stopping with exit 2 when its input cannot be read.
 
     Unreadable input is a bindings file that cannot be read or does not bind
-    known rules, a data file DuckDB cannot read, or a rule whose query cannot
-    run on the columns the folder holds.
+    known rules (the message names the bindings file), a data file DuckDB
+    cannot read (the message names the data file), or a rule whose query
+    cannot run on the columns the folder holds.
     """
-    import duckdb
-
     from misata.attestation import AttestationError
     from misata.rules.check import check
     from misata.rules.model import RuleError
@@ -3227,8 +3226,8 @@ def _run_check(data_dir: str, rules_path: str, *, require_exercised: bool, attes
     try:
         return check(data_dir, rules_path, require_exercised=require_exercised,
                      attest=attest, examples=examples)
-    except (RuleError, AttestationError, OSError, ValueError, duckdb.Error) as exc:
-        fail(f"{rules_path}: {exc}" if isinstance(exc, OSError) else str(exc), EXIT_USAGE)
+    except (RuleError, AttestationError, OSError, ValueError) as exc:
+        fail(str(exc), EXIT_USAGE)
 
 
 @main.command("check")

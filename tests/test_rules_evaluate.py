@@ -74,10 +74,10 @@ def test_missing_tables_and_columns_are_named_and_not_exercised():
     con = connect_frames({"c": pd.DataFrame({"p": [1.0]})})
     rendered = render(RULE, BINDING)
     assert missing_bindings(con, rendered) == ["column c.q"]
-    assert missing_bindings(connect_frames({}), rendered) == [
-        "table c", "column c.p", "column c.q"]
+    assert missing_bindings(connect_frames({}), rendered) == ["table c"]
+    assert evaluate_rule(connect_frames({}), RULE, BINDING).reason == "table c not found"
     out = evaluate_rule(con, RULE, BINDING)
-    assert out.status == "not_exercised" and out.reason == "the data has no column c.q"
+    assert out.status == "not_exercised" and out.reason == "column c.q not found"
     assert out.violations is None and out.exercised is None
 
 

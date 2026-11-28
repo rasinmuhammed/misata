@@ -117,13 +117,33 @@ def check_subjects(directory: Path, subjects: List[Dict[str, Any]]) -> List[str]
     return problems
 
 
+#: The types ``annotations.columnTypes`` may give a column of a row-format file.
+COLUMN_TYPES = ("BIGINT", "DOUBLE", "DATE", "TIMESTAMP", "BOOLEAN")
+
+
+def _typed(source: str, column_types: dict[str, str]) -> str:
+    """``source`` with each column of ``column_types`` read through ``TRY_CAST`` to its type."""
+    unknown = sorted(t for t in column_types.values() if t not in COLUMN_TYPES)
+    if unknown:
+        raise ValueError(f"unsupported column type(s) {', '.join(unknown)}; "
+                         f"expected {', '.join(COLUMN_TYPES)}")
+    if not column_types:
+        return source
+    casts = ", ".join(f"TRY_CAST({_ident(column)} AS {sql_type}) AS {_ident(column)}"
+                      for column, sql_type in column_types.items())
+    return f"(SELECT * REPLACE ({casts}) FROM {source})"
+
+
 def connect(directory: Path, subjects: List[Dict[str, Any]]) -> Any:
     """A DuckDB connection with one view per table.
 
     A subject's ``annotations.tables`` names the tables it holds; without it,
     the file holds one table named by its stem. A table spread over several
     Parquet parts is read as one, with Hive partition columns taken from the
-    folder names. A DuckDB file is attached read-only.
+    folder names. A DuckDB file is attached read-only. A row-format subject's
+    ``annotations.columnTypes`` maps columns its reader would type otherwise
+    than their schema declares to the declared type; they are read through
+    ``TRY_CAST`` to it, and every other column as the reader detects it.
     """
     import duckdb
 
@@ -132,9 +152,11 @@ def connect(directory: Path, subjects: List[Dict[str, Any]]) -> Any:
     # running the check, so every session evaluates in UTC.
     con.execute("SET TimeZone = 'UTC'")
     parts: Dict[str, List[Path]] = {}
+    column_types: dict[str, dict[str, str]] = {}
     for index, subject in enumerate(subjects):
         path = subject_path(directory, subject["name"])
-        tables = (subject.get("annotations") or {}).get("tables") or [path.stem]
+        annotations = subject.get("annotations") or {}
+        tables = annotations.get("tables") or [path.stem]
         if path.suffix.lower() == ".duckdb":
             alias = f"attested_{index}"
             con.execute(f"ATTACH {_literal(str(path.resolve()))} AS {alias} (READ_ONLY)")
@@ -143,12 +165,23 @@ def connect(directory: Path, subjects: List[Dict[str, Any]]) -> Any:
             continue
         for table in tables:
             parts.setdefault(table, []).append(path)
+            column_types.setdefault(table, {}).update(annotations.get("columnTypes") or {})
     for table, paths in parts.items():
         # Row formats are parsed once into a table; Parquet is columnar and
         # stays a view, so a large dataset is never copied into memory.
         kind = "VIEW" if all(p.suffix.lower() == ".parquet" for p in paths) else "TABLE"
-        con.execute(f"CREATE {kind} {_ident(table)} AS SELECT * FROM {_source(directory, paths)}")
+        source = _typed(_source(directory, paths), column_types.get(table, {}))
+        con.execute(f"CREATE {kind} {_ident(table)} AS SELECT * FROM {source}")
     return con
+
+
+def detected_types(directory: Path, path: Path) -> dict[str, str]:
+    """Each column of the file at ``path`` with the DuckDB type its reader detects."""
+    import duckdb
+
+    with duckdb.connect() as con:
+        rows = con.execute(f"DESCRIBE SELECT * FROM {_source(directory, [path])}").fetchall()
+    return {str(row[0]): str(row[1]) for row in rows}
 
 
 def _source(directory: Path, paths: List[Path]) -> str:

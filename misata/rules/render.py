@@ -12,6 +12,13 @@ A table placeholder declares its table under the role's name
 qualified and join placeholders refer to tables through those aliases. Two
 roles bound to one table, such as an employee and their manager, therefore
 render as an unambiguous self-join.
+
+A column role with a declared type reads its column through ``TRY_CAST`` to
+that type, inside the table placeholder (``(SELECT * REPLACE (TRY_CAST("c"
+AS DOUBLE) AS "c") FROM "t") AS "role"``). A rule therefore compares typed
+values whatever the file format, such as a CSV column with no values, which
+a reader types as text, and a value that does not convert reads as null.
+Column names are kept, so queries that select columns or ``*`` are unchanged.
 """
 
 from __future__ import annotations
@@ -26,6 +33,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from misata.rules.model import (
     APPLIES_WHEN,
     PLACEHOLDER,
+    ColumnType,
     ParamKind,
     Rule,
     RuleError,
@@ -35,7 +43,16 @@ from misata.rules.model import (
 from misata.schema import JoinBinding, RuleBinding
 from misata.sqlutil import quote_ident, quote_literal
 
-__all__ = ["PLACEHOLDER", "RenderedRule", "param_value", "placeholder_problems", "render"]
+__all__ = ["CAST_TYPES", "PLACEHOLDER", "RenderedRule", "param_value", "placeholder_problems", "render"]
+
+#: The DuckDB type a column of each declared role type is read as; ``any`` is read as stored.
+CAST_TYPES: dict[ColumnType, str] = {
+    "numeric": "DOUBLE",
+    "integer": "BIGINT",
+    "temporal": "TIMESTAMP",
+    "string": "VARCHAR",
+    "boolean": "BOOLEAN",
+}
 
 # ASCII digits only: ``\d`` also matches other scripts' digits, which are not SQL.
 _DURATION = re.compile(r"([0-9]+)(m|h|d)")
@@ -199,18 +216,42 @@ def _join_sql(rule: Rule, role: str, join: JoinBinding) -> str:
                         for left, right in join.keys)
 
 
-def _table_sql(rule: Rule, role: str, table: str) -> str:
-    """The bound table, aliased to the role name unless the two already agree."""
+def _typed_columns(rule: Rule, binding: RuleBinding, table_role: str) -> dict[str, str]:
+    """Each column a typed column role of ``table_role`` binds, with the type it is read as.
+
+    When two roles bind one column, the first role's type is kept.
+    """
+    typed: dict[str, str] = {}
+    for role, spec in rule.roles.items():
+        column = binding.roles.get(role)
+        if (spec.kind == "column" and spec.table == table_role and isinstance(column, str)
+                and spec.type in CAST_TYPES):
+            typed.setdefault(column, CAST_TYPES[spec.type])
+    return typed
+
+
+def _table_sql(rule: Rule, binding: RuleBinding, role: str, table: str) -> str:
+    """The bound table under the role name, its typed columns read as their declared types.
+
+    A table with no typed column renders as itself, aliased to the role name
+    unless the two already agree.
+    """
     quoted = _ident(rule, role, table)
-    return quoted if table == role else f"{quoted} AS {quote_ident(role)}"
+    typed = _typed_columns(rule, binding, role)
+    if not typed:
+        return quoted if table == role else f"{quoted} AS {quote_ident(role)}"
+    casts = ", ".join(f"TRY_CAST({_ident(rule, role, column)} AS {sql_type}) "
+                      f"AS {_ident(rule, role, column)}" for column, sql_type in typed.items())
+    return f"(SELECT * REPLACE ({casts}) FROM {quoted}) AS {quote_ident(role)}"
 
 
 def _bind_roles(rule: Rule, binding: RuleBinding
                 ) -> Tuple[Dict[str, str], Dict[str, str], List[Tuple[str, str]]]:
     """Each role's SQL, each table role's bound table, and every bound ``(table, column)``.
 
-    A table role renders as its table aliased to the role; a column role as
-    the bare column; a join role as equalities between the two aliases.
+    A table role renders as its table aliased to the role, its typed columns
+    cast; a column role as the bare column; a join role as equalities
+    between the two aliases.
     """
     names = {role: value for role, value in binding.roles.items() if isinstance(value, str)}
     tables = {role: names[role] for role, spec in rule.roles.items() if spec.kind == "table"}
@@ -224,7 +265,7 @@ def _bind_roles(rule: Rule, binding: RuleBinding
             for left, right in value.keys:
                 columns += [(from_table, left), (to_table, right)]
         elif spec.kind == "table":
-            sql[role] = _table_sql(rule, role, value)
+            sql[role] = _table_sql(rule, binding, role, value)
         else:
             sql[role] = _ident(rule, role, value)
             columns.append((tables[str(spec.table)], value))

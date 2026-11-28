@@ -18,7 +18,6 @@ unless ``attest`` asks for the certificate ``misata attest`` writes.
 
 from __future__ import annotations
 
-import dataclasses
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
@@ -75,7 +74,7 @@ def _schema_bindings(path: Path) -> list[RuleBinding]:
     try:
         schema = load_schema_file(path)
     except ValueError as exc:
-        raise RuleError(f"{path}: {exc}") from exc
+        raise RuleError(str(exc)) from exc
     return bound_rules(schema)
 
 
@@ -84,12 +83,12 @@ def _file_bindings(path: Path) -> list[RuleBinding]:
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (UnicodeDecodeError, yaml.YAMLError) as exc:
-        raise RuleError(f"{path}: cannot read bindings: {exc}") from exc
+        raise RuleError(f"cannot read bindings: {exc}") from exc
     if isinstance(raw, dict) and "tables" in raw:
         return _schema_bindings(path)
     if not isinstance(raw, dict) or not isinstance(raw.get("rules"), list):
-        raise RuleError(f"{path}: a bindings file is a mapping with 'rules', a list of rule "
-                        f"bindings, or a schema with 'tables'")
+        raise RuleError("a bindings file is a mapping with 'rules', a list of rule bindings, "
+                        "or a schema with 'tables'")
     return [_binding(entry) for entry in raw["rules"]]
 
 
@@ -120,14 +119,16 @@ def load_bindings(source: BindingsSource) -> list[RuleBinding]:
         RuleError: the file is not a bindings file or schema, a binding is
             malformed, names an unknown rule or version, leaves a join role
             without ``keys`` (the message names the role), or does not fit
-            its rule's roles and params.
+            its rule's roles and params. A file's errors open with its path.
         OSError: the file cannot be read.
     """
-    if isinstance(source, (str, Path)):
-        bindings = _file_bindings(Path(source))
-    else:
-        bindings = [_binding(entry) for entry in source]
-    return [_validated(binding) for binding in bindings]
+    if not isinstance(source, (str, Path)):
+        return [_validated(_binding(entry)) for entry in source]
+    path = Path(source)
+    try:
+        return [_validated(binding) for binding in _file_bindings(path)]
+    except RuleError as exc:
+        raise RuleError(f"{path}: {exc}") from exc
 
 
 def _spec(source: BindingsSource, bindings: Sequence[RuleBinding]) -> dict[str, Any]:
@@ -155,57 +156,50 @@ def _rendered(binding: RuleBinding) -> RenderedRule:
     return render(get_rule(binding.rule, binding.version), binding)
 
 
-def _held_tables(directory: Path, rendered: Sequence[RenderedRule]) -> list[str]:
-    """The folder's tables the rules bind, matched by name without regard to case.
+def _sources(directory: Path, rendered: Sequence[RenderedRule]) -> list[tuple[Path, list[str]]]:
+    """The files holding the tables the rules bind, found as ``attest`` finds them.
 
-    An exact match wins; otherwise a table whose name differs only in case is
-    taken, as DuckDB resolves identifiers that way.
+    Each table is named once, its first spelling kept, as DuckDB resolves
+    names without regard to case; a table the folder lacks is left out.
     """
-    from misata.attestation import available_tables
+    from misata.attestation import _table_sources
 
-    available = available_tables(directory)
-    folded = {name.lower(): name for name in reversed(available)}
-    held: set[str] = set()
+    names: dict[str, str] = {}
     for table in (table for item in rendered for table in item.tables):
-        match = table if table in available else folded.get(table.lower())
-        if match is not None:
-            held.add(match)
-    return sorted(held)
-
-
-def _absent(con: Any, rendered: RenderedRule) -> list[str]:
-    """The bound tables the folder lacks, then the bound columns its tables lack."""
-    present: dict[str, set[str]] = {}
-    rows = con.execute("SELECT table_name, column_name FROM information_schema.columns").fetchall()
-    for table, column in rows:
-        present.setdefault(str(table).lower(), set()).add(str(column).lower())
-    tables = [f"table {table}" for table in rendered.tables if table.lower() not in present]
-    columns = [f"column {table}.{column}" for table, column in rendered.columns
-               if table.lower() in present and column.lower() not in present[table.lower()]]
-    return tables + columns
+        names.setdefault(table.lower(), table)
+    return _table_sources(directory, list(names.values()), required=False)
 
 
 def _evaluate(con: Any, rendered: RenderedRule, examples: int) -> RuleOutcome:
-    """One bound rule's outcome on ``con``, naming what the folder lacks when it does."""
+    """One bound rule's outcome on ``con``; a query DuckDB cannot run is a ``RuleError``."""
+    import duckdb
+
     from misata.rules.evaluate import evaluate_rule
 
-    outcome = evaluate_rule(con, rendered.rule, rendered.binding, examples=examples)
-    absent = _absent(con, rendered)
-    if absent:
-        outcome = dataclasses.replace(outcome, reason=", ".join(f"{item} not found"
-                                                                for item in absent))
-    return outcome
+    try:
+        return evaluate_rule(con, rendered.rule, rendered.binding, examples=examples)
+    except duckdb.Error as exc:
+        raise RuleError(f"rule {rendered.rule.key} on {rendered.table} cannot run on the "
+                        f"data: {exc}") from exc
 
 
-def _outcomes(directory: Path, tables: list[str], rendered: Sequence[RenderedRule],
-              examples: int) -> list[RuleOutcome]:
-    """Every rule's outcome on one connection that reads the tables as ``verify.py`` does."""
-    from misata.attestation import _table_sources
+def _outcomes(directory: Path, sources: Sequence[tuple[Path, list[str]]],
+              rendered: Sequence[RenderedRule], examples: int) -> list[RuleOutcome]:
+    """Every rule's outcome on one connection that reads the files as ``verify.py`` does.
+
+    Raises:
+        ValueError: DuckDB cannot read a data file; its message names the file.
+    """
+    import duckdb
+
     from misata.attestation_verify import connect
 
     subjects = [{"name": path.relative_to(directory).as_posix(), "annotations": {"tables": held}}
-                for path, held in _table_sources(directory, tables)]
-    con = connect(directory, subjects)
+                for path, held in sources]
+    try:
+        con = connect(directory, subjects)
+    except duckdb.Error as exc:
+        raise ValueError(f"cannot read the data in {directory}: {exc}") from exc
     try:
         return [_evaluate(con, item, examples) for item in rendered]
     finally:
@@ -323,10 +317,9 @@ def check(data_dir: str | Path, rules: BindingsSource, *,
     Raises:
         NotADirectoryError: ``data_dir`` is not a folder.
         RuleError: the bindings cannot be read or bind no rule, or a rule's
-            query does not return one count.
+            query cannot run on the data or does not return one count.
         OSError: the bindings file cannot be read.
-        duckdb.Error: a data file cannot be read, or a rule's query cannot
-            run on the columns the folder holds.
+        ValueError: a data file cannot be read; the message names it.
     """
     from misata.attestation import _certify
 
@@ -337,9 +330,10 @@ def check(data_dir: str | Path, rules: BindingsSource, *,
     if not bindings:
         raise RuleError("the bindings given bind no rule; list at least one")
     rendered = [_rendered(binding) for binding in bindings]
-    tables = _held_tables(directory, rendered)
+    sources = _sources(directory, rendered)
+    tables = list(dict.fromkeys(name for _, held in sources for name in held))
     report = CheckReport(directory=directory, require_exercised=require_exercised,
-                         outcomes=_outcomes(directory, tables, rendered, examples))
+                         outcomes=_outcomes(directory, sources, rendered, examples))
     if attest:
         report.attestation = _certify(directory, tables, [], bindings,
                                       spec=_spec(rules, bindings), seed=None,
