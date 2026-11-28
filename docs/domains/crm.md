@@ -44,7 +44,7 @@ Four tables: `companies` → `contacts` and `deals` (both linked to companies), 
 import misata
 
 tables = misata.generate(
-    "B2B SaaS company with 500 accounts and a 6-month sales pipeline",
+    "B2B CRM with 500 companies and a sales pipeline",
     rows=500,
     seed=42,
 )
@@ -69,32 +69,21 @@ print(f"Win rate: {len(closed)/len(tables['deals']):.1%}")
 - **Sales analytics dashboards**: build conversion rate, activity cadence, and pipeline velocity reports on realistic CRM data
 - **Integration QA**: test webhooks, sync jobs, and API integrations against realistic email formats, phone numbers, and company sizes
 
-## Advanced: Q4 close push narrative
-
-```python
-tables = misata.generate(
-    "SaaS company with aggressive Q4 close push: deal activity spikes in October-November, "
-    "strong closed-won in December",
-    rows=1000,
-    seed=42,
-)
-```
-
 ## Advanced: locale-aware generation
 
 ```python
 # European B2B: German, French, Spanish company names and contacts
-tables = misata.generate("European B2B software company with accounts in Germany and France", rows=500)
+tables = misata.generate("European B2B CRM with 500 companies", rows=500)
 
 # US enterprise: US company names, enterprise deal sizes
-tables = misata.generate("US enterprise software company with Fortune 500 accounts", rows=300)
+tables = misata.generate("US enterprise software CRM with 300 companies", rows=300)
 ```
 
 ## Advanced: quality-guaranteed generation
 
 ```python
 tables = misata.generate(
-    "B2B SaaS CRM with 500 accounts",
+    "B2B CRM with 500 companies",
     min_quality_score=85,
     smart_correlations=True,  # auto-adds company_revenue↔deal_value correlation
     rows=500,

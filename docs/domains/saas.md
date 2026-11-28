@@ -12,7 +12,7 @@ The generated data reflects how real SaaS businesses look: MRR follows a lognorm
 ```python
 import misata
 
-tables = misata.generate("A SaaS company with 5k users and 20% monthly churn", rows=5000, seed=42)
+tables = misata.generate("A SaaS company with 5k users and 20% churn", rows=5000, seed=42)
 print(list(tables.keys()))        # ['users', 'subscriptions', 'invoices']
 print(tables["users"].head())
 print(tables["subscriptions"][["plan", "mrr", "status"]].describe())
@@ -34,7 +34,7 @@ Three tables with full referential integrity: `users` → `subscriptions` → `i
 
 - **MRR** is lognormal with median ~$150/month, the right shape for a freemium SaaS (long tail of enterprise deals)
 - **Plan split:** free 55%, pro 30%, enterprise 15%, configurable by mentioning specific numbers in the story
-- **Churn rate** is extracted from the story (`"20% churn"`, `"high churn"`, `"5% monthly churn"`) and applied as a probability
+- **Churn rate** is extracted from the story (`"20% churn"`) and applied exactly: 20% of 5,000 users is 1,000 churned users
 - **`churned_at`** is only non-null for churned subscriptions, guaranteed, not just probable
 - **Invoice amounts** match the subscription's MRR with realistic variation for usage-based billing
 
@@ -69,8 +69,7 @@ The most powerful SaaS feature is outcome curves, you describe a revenue narrati
 
 ```python
 tables = misata.generate(
-    "SaaS startup: MRR from $50k in January growing to $200k by December, "
-    "Q3 slump, strong Q4 push, doubled by year end",
+    "SaaS startup: MRR $50k in January, Q3 slump, doubled by year end",
     rows=5000,
     seed=42,
 )
@@ -90,7 +89,7 @@ Misata detects locale from the story and applies the right currency, name format
 tables = misata.generate("A German SaaS company with 2000 users, EUR pricing", rows=2000)
 
 # Multi-region: mixed locale names and country distribution
-tables = misata.generate("A global SaaS with users across US, UK, India, and Germany", rows=10_000)
+tables = misata.generate("A global SaaS with 10k users", rows=10_000)
 ```
 
 ## Advanced: quality-guaranteed generation

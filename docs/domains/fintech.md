@@ -43,7 +43,7 @@ Three tables: `customers` → `accounts` → `transactions`. Every transaction r
 import misata
 
 tables = misata.generate(
-    "Brazilian fintech with 2k customers, R$ payments, CPF verification, 3% fraud rate",
+    "Brazilian fintech with 2k customers, R$ transactions, CPF verification, 3% fraud rate",
     rows=2000,
     seed=42,
 )
@@ -70,12 +70,11 @@ print(tables["accounts"]["iban"].head())  # BR## format
 
 ## Advanced: fraud scenario curves
 
-Generate a dataset where fraud spikes during a specific period, useful for training models on temporal fraud patterns:
+Generate a dataset where the fraud rate changes over the year, useful for training models on temporal fraud patterns:
 
 ```python
 tables = misata.generate(
-    "Fintech with 5k customers: fraud spike in March due to phishing campaign, "
-    "normal rate 1%, March rate 8%, back to normal by April",
+    "Fintech with 5k customers: 1% fraud in Q1 rising to 8% by Q4",
     rows=5000,
     seed=42,
 )
@@ -85,13 +84,13 @@ tables = misata.generate(
 
 ```python
 # German banking: EUR, German IBANs (DE##...), German names
-tables = misata.generate("German neo-bank with 3k customers, SEPA payments", rows=3000)
+tables = misata.generate("German neo-bank with 3k customers, SEPA transactions", rows=3000)
 
 # US fintech: USD, US credit scores, SSN-format verification
 tables = misata.generate("US lending fintech with 5k customers, FICO scoring", rows=5000)
 
 # Indian fintech: INR, UPI payments, Aadhaar verification
-tables = misata.generate("Indian fintech with UPI payments and 2k customers", rows=2000)
+tables = misata.generate("Indian fintech with UPI transactions and 2k customers", rows=2000)
 ```
 
 ## Advanced: quality-guaranteed generation

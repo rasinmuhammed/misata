@@ -236,7 +236,7 @@ Returns a list of all 18 domain objects, each with `name`, `keywords`, and `samp
     {
       "name": "saas",
       "keywords": ["saas", "subscription", "mrr", "arr", "churn"],
-      "sample_story": "A SaaS startup with 5k users, 20% monthly churn, MRR $50k"
+      "sample_story": "A SaaS company with 5k users and 20% churn"
     },
     ...
   ]

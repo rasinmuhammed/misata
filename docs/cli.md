@@ -304,7 +304,7 @@ Profile a CSV and optionally check it against a schema.
 ```bash
 misata validate customers.csv
 misata validate orders.csv --schema misata.yaml
-misata validate orders.csv --story "A SaaS company with orders table"
+misata validate orders.csv --story "An ecommerce store with customers and orders"
 misata validate orders.csv --table orders            # specify table name in schema
 ```
 

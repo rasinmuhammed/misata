@@ -110,20 +110,19 @@ Describe a growth trajectory in plain English, Misata builds exact per-month tar
 tables = misata.generate(
     "Ecommerce store with 10k customers: "
     "revenue from $200k in Jan to $350k in Sep, "
-    "Black Friday spike, Christmas peak, Q1 slump after holidays",
+    "Black Friday spike, Christmas peak",
     rows=10_000, seed=42
 )
 
 # SaaS hockey-stick
 tables = misata.generate(
-    "SaaS startup with 2k users: MRR $5k in January, 10x growth over the year, "
-    "strong Q4 push",
+    "SaaS startup with 2k users: MRR $5k in January, 10x growth over the year",
     rows=2000, seed=42
 )
 
 # B2B with summer slump
 tables = misata.generate(
-    "B2B SaaS platform with 1k enterprise customers: "
+    "B2B SaaS platform with 1k customers: "
     "ARR $500k in Jan, doubled by December, summer slump",
     rows=1000, seed=42
 )

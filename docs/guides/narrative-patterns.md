@@ -13,10 +13,10 @@ Describe a growth trajectory in plain English and Misata builds an exact per-mon
 import misata
 
 # These all produce precisely shaped data:
-tables = misata.generate("SaaS company: MRR from $50k in Jan to $200k in Dec, Q3 slump")
+tables = misata.generate("SaaS company: MRR from $50k in Jan to $100k in Dec, Q3 slump")
 tables = misata.generate("Ecommerce orders: Black Friday spike, Christmas peak, Q1 slump")
 tables = misata.generate("SaaS startup: MRR 10x growth over the year")
-tables = misata.generate("Fintech payments: strong Q4, flat Q2, dip in March")
+tables = misata.generate("Fintech transactions: strong Q4, flat Q2, dip in March")
 ```
 
 ---
@@ -292,8 +292,7 @@ Curve: subscriptions.mrr
 
 ```python
 tables = misata.generate(
-    "SaaS startup with 2k users: MRR $5k in January, 10x growth over the year, "
-    "strong Q4 push, slow Q1 next year",
+    "SaaS startup with 2k users: MRR $5k in January, 10x growth over the year",
     rows=2000, seed=42
 )
 ```
@@ -304,7 +303,7 @@ tables = misata.generate(
 tables = misata.generate(
     "Ecommerce store with 10k customers: "
     "revenue from $200k in Jan to $350k in Sep, "
-    "Black Friday spike, Christmas peak, Q1 slump after holidays",
+    "Black Friday spike, Christmas peak",
     rows=10_000, seed=42
 )
 ```
@@ -314,7 +313,7 @@ tables = misata.generate(
 ```python
 tables = misata.generate(
     "Fintech with 5k customers: transaction volume strong Q4, "
-    "flat Q2, tax season bump in April, Q1 slow start",
+    "tax season bump in April, Q1 slow start",
     rows=5000, seed=42
 )
 ```
@@ -323,20 +322,9 @@ tables = misata.generate(
 
 ```python
 tables = misata.generate(
-    "B2B SaaS platform with 1k enterprise customers: "
+    "B2B SaaS platform with 1k customers: "
     "ARR $500k in Jan, doubled by December, summer slump",
     rows=1000, seed=42
-)
-```
-
-### Streaming service with content drops
-
-```python
-tables = misata.generate(
-    "Netflix-like streaming with 20k subscribers: "
-    "watch hours spike in Q4 holiday season, summer slump, "
-    "watch volume from $1M in Jan to $2.5M in Dec",
-    rows=20_000, seed=42
 )
 ```
 

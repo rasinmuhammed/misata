@@ -81,8 +81,7 @@ print(delivered["delivery_minutes"].describe())
 
 ```python
 tables = misata.generate(
-    "Food delivery app with lunchtime and dinner peaks, low overnight volume, "
-    "Friday and Saturday surge",
+    "Food delivery app with lunchtime and dinner peaks and low overnight volume",
     rows=3000,
     seed=42,
 )
@@ -92,7 +91,7 @@ tables = misata.generate(
 
 ```python
 # Indian food delivery: Indian cuisines, INR pricing, Indian cities
-tables = misata.generate("Indian food delivery app with 200 restaurants in Mumbai and Delhi", rows=1000)
+tables = misata.generate("Food delivery app in India with 200 restaurants in Mumbai and Delhi", rows=1000)
 
 # UK platform: British and international cuisines, GBP pricing, UK cities
 tables = misata.generate("UK food delivery platform with 150 restaurants in London", rows=800)

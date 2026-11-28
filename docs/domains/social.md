@@ -10,7 +10,7 @@ Social media data has a signature structure that random generators get completel
 ```python
 import misata
 
-tables = misata.generate("A social media app with 10k creators, posts, and viral content", rows=10_000, seed=42)
+tables = misata.generate("A social media app with 10k users, posts, and viral content", rows=10_000, seed=42)
 print(list(tables.keys()))   # ['users', 'posts', 'follows', 'reactions', 'comments']
 print(tables["users"][["follower_count", "is_verified"]].describe())
 ```
@@ -65,17 +65,6 @@ print(verified["follower_count"].describe())
 - **Feed ranking algorithm testing**: validate chronological and ranked feed logic against realistic like/comment/share distributions
 - **A/B test framework validation**: generate user cohorts with varied follower counts and engagement rates for experiment design testing
 
-## Advanced: viral content curves
-
-```python
-tables = misata.generate(
-    "Social platform where a viral post caused a follower spike in March, "
-    "engagement doubled for 2 weeks then normalized",
-    rows=5000,
-    seed=42,
-)
-```
-
 ## Advanced: locale-aware generation
 
 ```python
@@ -83,14 +72,14 @@ tables = misata.generate(
 tables = misata.generate("Indian social media platform with 5k users", rows=5000)
 
 # Latin American creator economy: Spanish captions, regional trends
-tables = misata.generate("Latin American creator platform with 3k influencers", rows=3000)
+tables = misata.generate("Latin American social media app with 3k users", rows=3000)
 ```
 
 ## Advanced: quality-guaranteed generation
 
 ```python
 tables = misata.generate(
-    "Social platform with 5k users and creator economy",
+    "Social media app with 5k users",
     min_quality_score=85,
     smart_correlations=True,  # auto-adds follower_count↔like_count correlation
     rows=5000,

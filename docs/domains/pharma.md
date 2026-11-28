@@ -10,7 +10,7 @@ Pharmaceutical and clinical research data is among the most regulated in any ind
 ```python
 import misata
 
-tables = misata.generate("A pharma research company with 200 researchers and clinical trials", rows=200, seed=42)
+tables = misata.generate("A pharma research company with 200 employees and clinical trials", rows=200, seed=42)
 print(list(tables.keys()))   # ['researchers', 'projects', 'trials', 'timesheets']
 print(tables["trials"][["phase", "success_rate", "participants"]].describe())
 ```
@@ -42,7 +42,7 @@ Four tables: `researchers` (staff), `projects` (research programs), `trials` (cl
 import misata
 
 tables = misata.generate(
-    "A pharma company with 200 researchers, oncology and rare disease projects, Phase I-III trials",
+    "A pharma company with 200 employees, oncology and rare disease projects",
     rows=200,
     seed=42,
 )
@@ -66,31 +66,21 @@ print(tables["timesheets"].groupby("task_type")["hours_logged"].sum())
 - **Grant management system development**: test budget tracking, milestone reporting, and researcher allocation features against synthetic project financials
 - **R&D analytics dashboards**: build pipeline stage, success rate, and resource utilization reports before connecting to real CTMS data
 
-## Advanced: R&D pipeline narrative
-
-```python
-tables = misata.generate(
-    "Pharma company with a major Phase III trial success in Q2 driving new project launches in Q3-Q4",
-    rows=300,
-    seed=42,
-)
-```
-
 ## Advanced: locale-aware generation
 
 ```python
 # European pharma: EU-style trial phases and researcher records
-tables = misata.generate("European pharma research company with 150 researchers", rows=150)
+tables = misata.generate("European pharma research company with 150 employees", rows=150)
 
 # US pharma: FDA-track trials, US institutional affiliations
-tables = misata.generate("US oncology research company with Phase I-III trials", rows=200)
+tables = misata.generate("US oncology research company with clinical trials", rows=200)
 ```
 
 ## Advanced: quality-guaranteed generation
 
 ```python
 tables = misata.generate(
-    "Pharma company with 200 researchers",
+    "Pharma company with 200 employees",
     min_quality_score=85,
     smart_correlations=True,
     rows=200,

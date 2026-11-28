@@ -76,8 +76,7 @@ Ecommerce revenue is highly seasonal, Black Friday, Christmas, and post-holiday 
 ```python
 tables = misata.generate(
     "Ecommerce store with 10k customers: "
-    "Black Friday spike in November, Christmas peak in December, Q1 slump, "
-    "steady growth through the year from $500k to $2M",
+    "Black Friday spike, steady growth through the year from $500k to $2M",
     rows=10_000,
     seed=42,
 )
