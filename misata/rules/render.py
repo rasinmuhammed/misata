@@ -236,6 +236,14 @@ def _typed_columns(rule: Rule, binding: RuleBinding, table_role: str) -> dict[st
     return typed
 
 
+def _finite_columns(rule: Rule, binding: RuleBinding, table_role: str) -> frozenset[str]:
+    """The columns of ``table_role`` bound by a ``finite`` role."""
+    return frozenset(
+        column for role, spec in rule.roles.items()
+        if spec.finite and spec.table == table_role
+        and isinstance(column := binding.roles.get(role), str))
+
+
 def _table_sql(rule: Rule, binding: RuleBinding, role: str, table: str) -> str:
     """The bound table under the role name, its typed columns read as their declared types.
 
@@ -246,7 +254,8 @@ def _table_sql(rule: Rule, binding: RuleBinding, role: str, table: str) -> str:
     typed = _typed_columns(rule, binding, role)
     if not typed:
         return quoted if table == role else f"{quoted} AS {quote_ident(role)}"
-    return f"{typed_source(quoted, typed)} AS {quote_ident(role)}"
+    finite = _finite_columns(rule, binding, role)
+    return f"{typed_source(quoted, typed, finite=finite)} AS {quote_ident(role)}"
 
 
 @dataclass(frozen=True)
@@ -261,12 +270,15 @@ class Conversion:
     table: str
     column: str
     sql_type: str
+    finite: bool = False
 
     def _unconverted(self) -> str:
         column = quote_ident(self.column)
+        typed = f"TRY_CAST({column} AS {self.sql_type})"
+        failing = f"{typed} IS NULL" + (f" OR NOT isfinite({typed})" if self.finite else "")
         return (f"FROM {quote_ident(self.table)} "
                 f"WHERE {column} IS NOT NULL AND TRIM(CAST({column} AS VARCHAR)) <> '' "
-                f"AND TRY_CAST({column} AS {self.sql_type}) IS NULL")
+                f"AND ({failing})")
 
     @property
     def count_sql(self) -> str:
@@ -282,14 +294,16 @@ class Conversion:
         """``count`` such values, said as ``2 values of t.c are not DOUBLE``."""
         values = "1 value" if count == 1 else f"{count} values"
         verb = "is" if count == 1 else "are"
-        return f"{values} of {self.table}.{self.column} {verb} not {self.sql_type}"
+        kind = f"finite {self.sql_type}" if self.finite else self.sql_type
+        return f"{values} of {self.table}.{self.column} {verb} not {kind}"
 
 
 def _conversions(rule: Rule, binding: RuleBinding, tables: dict[str, str]
                  ) -> tuple[Conversion, ...]:
     """Every typed bound column whose stored values may fail to convert, once each."""
-    found = [Conversion(tables[role], column, sql_type)
+    found = [Conversion(tables[role], column, sql_type, column in finite)
              for role in tables
+             for finite in [_finite_columns(rule, binding, role)]
              for column, sql_type in _typed_columns(rule, binding, role).items()
              if sql_type != CAST_TYPES["string"]]
     return _unique(found)

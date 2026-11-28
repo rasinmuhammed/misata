@@ -409,7 +409,7 @@ def test_typed_columns_are_read_as_their_declared_types():
     out = render(TYPED_RULE, RuleBinding(rule="demo.typed", roles=roles))
     unconverted = [
         f'(SELECT COUNT(*) FROM "c" WHERE "{c}" IS NOT NULL '
-        f'AND TRIM(CAST("{c}" AS VARCHAR)) <> \'\' AND TRY_CAST("{c}" AS {t}) IS NULL)'
+        f'AND TRIM(CAST("{c}" AS VARCHAR)) <> \'\' AND (TRY_CAST("{c}" AS {t}) IS NULL))'
         for c, t in (("p", "DOUBLE"), ("f", "TIMESTAMP"))]
     assert out.violations_sql == (
         'SELECT COALESCE((SELECT COUNT(*) FROM (SELECT * REPLACE (TRY_CAST("p" AS DOUBLE) AS "p", '

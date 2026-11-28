@@ -427,3 +427,24 @@ def test_an_unreadable_end_date_does_not_read_as_an_open_policy(tmp_path):
     (o,) = check(tmp_path, [FILED]).outcomes
     assert (o.status, o.violations) == ("failed", 1)
     assert o.reason == "1 value of policies.end_date is not TIMESTAMP"
+
+
+def test_nan_money_counts_as_a_violation_not_an_error(tmp_path):
+    (tmp_path / "journal.csv").write_text(
+        "entry_id,debit,credit\n1,100,0\n1,0,100\n2,nan,0\n2,0,5\n")
+    roles = {"lines": "journal", "entry": "entry_id", "debit": "debit", "credit": "credit"}
+    entries = [{"rule": "accounting.journal_balanced", "roles": roles},
+               {"rule": "accounting.trial_balance_zero", "roles": roles}]
+    report = check(tmp_path, entries)
+    assert [o.status for o in report.outcomes] == ["failed", "failed"]
+    assert all("journal.debit" in o.reason and "not finite" in o.reason for o in report.outcomes)
+    assert report.outcomes[0].violations == 2  # entry 2 is unbalanced; the NaN counts once
+
+
+def test_nan_money_fails_the_certificate_rule_not_the_run(tmp_path):
+    (tmp_path / "journal.csv").write_text("entry_id,debit,credit\n1,100,0\n1,0,100\n2,nan,0\n")
+    roles = {"lines": "journal", "entry": "entry_id", "debit": "debit", "credit": "credit"}
+    report = check(tmp_path, [{"rule": "accounting.journal_balanced", "roles": roles}],
+                   attest=True)
+    (entry,) = report.attestation.rules
+    assert entry["status"] == "failed" and "not finite" in entry["reason"]

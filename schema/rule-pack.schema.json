@@ -208,6 +208,10 @@
           ],
           "description": "Join roles: the table role the join reaches."
         },
+        "finite": {
+          "type": "boolean",
+          "description": "Numeric column roles: a NaN or infinite value counts as a violation of the rule."
+        },
         "hints": {
           "type": "array",
           "items": {

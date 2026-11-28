@@ -47,6 +47,9 @@ _NUMERIC_TYPES = frozenset({"FLOAT", "DOUBLE", "REAL"})
 _TEMPORAL_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMP_S", "TIMESTAMP_MS", "TIMESTAMP_NS",
                              "TIMESTAMP WITH TIME ZONE"})
 
+#: Hints that match every name; they can complete a binding but never start one.
+_CATCH_ALL = frozenset({".*", ".+"})
+
 Columns = Mapping[str, Sequence[tuple[str, str]]]
 Relationship = tuple[str, str, str, str]
 
@@ -60,6 +63,15 @@ def _hinted(names: Sequence[str], role: RoleSpec) -> list[str]:
     """The ``names`` that match one of the role's hints as a whole, ignoring case."""
     patterns = [re.compile(hint, re.IGNORECASE) for hint in role.hints]
     return [name for name in names if any(p.fullmatch(name) for p in patterns)]
+
+
+def _is_anchored(rule: Rule, values: Mapping[str, str]) -> bool:
+    """Whether some bound table or column matches a hint more specific than a catch-all."""
+    for name, value in values.items():
+        hints = (hint for hint in rule.roles[name].hints if hint not in _CATCH_ALL)
+        if any(re.fullmatch(hint, value, re.IGNORECASE) for hint in hints):
+            return True
+    return False
 
 
 def _only(candidates: Sequence[str]) -> str | None:
@@ -142,7 +154,7 @@ def _suggest(rule: Rule, tables: Columns, relationships: Sequence[Relationship]
     """The binding for ``rule`` when every role resolves to exactly one name, else None."""
     named = _table_roles(rule, tables)
     columns = _column_roles(rule, tables, named) if named is not None else None
-    if named is None or columns is None:
+    if named is None or columns is None or not _is_anchored(rule, {**named, **columns}):
         return None
     roles: dict[str, str | JoinBinding] = {}
     for name, spec in rule.roles.items():
@@ -175,7 +187,9 @@ def suggest_bindings(tables: Columns, relationships: Sequence[Relationship] = ()
     A rule is bound only when each table and column role matches exactly one
     candidate by a case-insensitive whole-name match of its ``hints`` and a
     compatible type, and each join role resolves to exactly one key pair.
-    Parameters are left at their defaults.
+    At least one role must match a hint more specific than ``.*``: a
+    catch-all hint completes a binding but cannot start one. Parameters are
+    left at their defaults.
     """
     suggestions = (_suggest(rule, tables, relationships)
                    for pack in builtin_packs().values() for rule in pack.rules)

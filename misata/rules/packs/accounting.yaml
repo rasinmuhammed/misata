@@ -12,7 +12,8 @@ rules:
       Under double-entry bookkeeping every journal entry records equal debits
       and credits: for each entry, the sum of its lines' debit amounts equals
       the sum of their credit amounts, each amount rounded to the cent and
-      the sums taken exactly. A missing amount counts as zero; lines with no
+      the sums taken exactly. A missing amount counts as zero; a NaN or
+      infinite amount is invalid and counts as a violation; lines with no
       entry are not checked.
     roles:
       lines: {kind: table, hints: ["journal|ledger|lines|entries|postings"]}
@@ -24,11 +25,13 @@ rules:
         kind: column
         table: lines
         type: numeric
+        finite: true
         hints: ["debit|dr"]
       credit:
         kind: column
         table: lines
         type: numeric
+        finite: true
         hints: ["credit|cr"]
     applies_when: "{entry} IS NOT NULL"
     exercised: SELECT COUNT(DISTINCT {entry}) FROM {lines} WHERE {applies_when}
@@ -80,7 +83,8 @@ rules:
       Under double-entry bookkeeping the trial balance nets to zero: across
       every line of the ledger, total debits equal total credits, each amount
       rounded to the cent and the totals taken exactly. A missing amount
-      counts as zero. The ledger is checked as a whole: it is one exercised
+      counts as zero; a NaN or infinite amount is invalid and counts as a
+      violation. The ledger is checked as a whole: it is one exercised
       unit when it has any line, and one violation when the totals differ.
     roles:
       lines: {kind: table, hints: ["journal|ledger|lines|entries|postings"]}
@@ -92,11 +96,13 @@ rules:
         kind: column
         table: lines
         type: numeric
+        finite: true
         hints: ["debit|dr"]
       credit:
         kind: column
         table: lines
         type: numeric
+        finite: true
         hints: ["credit|cr"]
     exercised: SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END FROM {lines}
     violations: >-

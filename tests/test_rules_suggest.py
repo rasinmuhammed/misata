@@ -137,3 +137,21 @@ def test_cli_suggest_envelope(tmp_path):
     result = CliRunner().invoke(main, ["rules", "suggest", str(_claims_folder(tmp_path)), "--json"])
     data = json.loads(result.output)["data"]
     assert data["suggestions"][0]["rule"] == PAID
+
+
+def test_a_catch_all_hint_cannot_start_a_suggestion():
+    assert not suggest_bindings({"risk_rank": [("rank", "numeric")]})
+    assert not suggest_bindings({"bank": [("balance", "integer")]})
+    (binding,) = [s for s in suggest_bindings({"readings": [("air_temp_k", "numeric")]})
+                  if s.rule == "physical.kelvin_positive"]
+    assert binding.roles == {"table": "readings", "temperature": "air_temp_k"}
+
+
+@pytest.mark.parametrize("column,bound", [
+    ("process_temperature_k", True), ("air_temperature_k", True), ("temp_k", True),
+    ("temperature_kelvin", True), ("kelvin", True), ("revenue_k", False), ("work_k", False),
+    ("temperature", False), ("k", False)])
+def test_the_kelvin_hint_names_temperatures_only(column, bound):
+    found = [s for s in suggest_bindings({"readings": [(column, "numeric")]})
+             if s.rule == "physical.kelvin_positive"]
+    assert bool(found) is bound

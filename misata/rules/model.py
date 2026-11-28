@@ -59,7 +59,9 @@ class RoleSpec(_Strict):
     table bound to its ``table`` role; a ``join`` role binds the column pairs
     that link the table bound to ``from`` to the table bound to ``to``.
     ``hints`` are regular expressions over names that ``suggest`` uses to
-    propose bindings.
+    propose bindings. A ``finite`` numeric column reads NaN and infinite
+    values as missing and counts each stored one as a violation of the rule,
+    for rules whose arithmetic cannot take them.
     """
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
@@ -70,6 +72,7 @@ class RoleSpec(_Strict):
     from_: Optional[str] = Field(None, alias="from")
     to: Optional[str] = None
     hints: List[str] = Field(default_factory=list)
+    finite: bool = False
     description: Optional[str] = None
 
     @field_validator("hints")
@@ -88,6 +91,8 @@ class RoleSpec(_Strict):
             raise ValueError("a column role names the table role it lives in with 'table'")
         if self.kind == "join" and not (self.from_ and self.to):
             raise ValueError("a join role names its table roles with 'from' and 'to'")
+        if self.finite and not (self.kind == "column" and self.type == "numeric"):
+            raise ValueError("'finite' applies to numeric column roles")
         if self.kind != "column" and self.table:
             raise ValueError(f"'table' applies to column roles, not {self.kind} roles")
         if self.kind != "join" and (self.from_ or self.to):

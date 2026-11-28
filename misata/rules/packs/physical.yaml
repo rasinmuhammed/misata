@@ -65,7 +65,7 @@ rules:
         kind: column
         table: table
         type: numeric
-        hints: ["kelvin|.*_k"]
+        hints: ["kelvin|.*_kelvin|.*temp(erature)?_k"]
     applies_when: "{temperature} IS NOT NULL"
     violations: >-
       SELECT COUNT(*) FROM {table} WHERE {applies_when}

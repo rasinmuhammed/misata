@@ -121,7 +121,14 @@ def check_subjects(directory: Path, subjects: List[Dict[str, Any]]) -> List[str]
 COLUMN_TYPES = ("BIGINT", "DOUBLE", "DATE", "TIMESTAMP", "BOOLEAN")
 
 
-def typed_source(source: str, column_types: dict[str, str], *, reader: bool = False) -> str:
+def _cast(column: str, sql_type: str, finite: bool) -> str:
+    """``column`` through ``TRY_CAST`` to ``sql_type``, a non-finite result read as null when ``finite``."""
+    cast = f"TRY_CAST({_ident(column)} AS {sql_type})"
+    return f"CASE WHEN isfinite({cast}) THEN {cast} END" if finite else cast
+
+
+def typed_source(source: str, column_types: dict[str, str], *, reader: bool = False,
+                 finite: frozenset[str] = frozenset()) -> str:
     """``source`` with each column of ``column_types`` read through ``TRY_CAST`` to its type.
 
     ``source`` is a table name or a table function. When it is a file reader
@@ -129,12 +136,12 @@ def typed_source(source: str, column_types: dict[str, str], *, reader: bool = Fa
     which the optimiser does not fold, before the casts apply: a cast placed
     directly on a CSV reader is pushed into it and applied strictly, so one
     unparsable value would stop the read instead of reading as null. A table
-    or view needs no such fence. Every other column is read as the source
-    gives it.
+    or view needs no such fence. A column named in ``finite`` reads NaN and
+    infinite values as null. Every other column is read as the source gives it.
     """
     if not column_types:
         return source
-    casts = ", ".join(f"TRY_CAST({_ident(column)} AS {sql_type}) AS {_ident(column)}"
+    casts = ", ".join(f"{_cast(column, sql_type, column in finite)} AS {_ident(column)}"
                       for column, sql_type in column_types.items())
     inner = f"(SELECT * FROM {source} OFFSET 0)" if reader else source
     return f"(SELECT * REPLACE ({casts}) FROM {inner})"
