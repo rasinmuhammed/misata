@@ -441,51 +441,6 @@ Generates a full dataset and writes one CSV per table to `output_dir` (defaults 
 each count, rate and attribute claim carries its `actual` value, and a claim
 the rows contradict is `not_honored`. Check it before reporting success.
 
-The agent can tell you: *"Generated and verified: 0 orphaned foreign keys, every
-customer's `lifetime_value` reconciles exactly with their orders, and the data
-scores 96/100 for coherence with no reader-visible contradictions."*
-
-If the coherence score is low, the `findings` array names what a reader would
-catch: a column that is 98% one value, a `total` that does not equal
-`quantity * unit_price`, a `shipped_at` before its `ordered_at`. Fix those in
-the schema and regenerate.
-
----
-
-### `generate_dataset`
-
-Generates a full dataset and writes one CSV per table to `output_dir` (defaults to a temp directory).
-
-**Input:**
-```json
-{
-  "story": "Ecommerce store: 5k customers, Black Friday spike, Q1 slump",
-  "rows": 5000,
-  "seed": 42,
-  "output_dir": "/tmp/misata_out"
-}
-```
-
-**Output:**
-```json
-{
-  "ok": true,
-  "output_dir": "/tmp/misata_out",
-  "files": [
-    {"table": "customers",   "path": "/tmp/misata_out/customers.csv",   "rows": 5000},
-    {"table": "products",    "path": "/tmp/misata_out/products.csv",    "rows": 200},
-    {"table": "orders",      "path": "/tmp/misata_out/orders.csv",      "rows": 15000},
-    {"table": "order_items", "path": "/tmp/misata_out/order_items.csv", "rows": 45000}
-  ],
-  "preview": {
-    "customers": [
-      {"customer_id": 1, "email": "alice@example.com", "country": "US", ...},
-      ...
-    ]
-  }
-}
-```
-
 The agent can tell you: *"Generated 10,882 rows across 3 tables. Files are at `/tmp/misata_out/`. Here's a preview of the customers table…"*
 
 The `coherence` block is identical in shape to `generate_from_schema`'s.

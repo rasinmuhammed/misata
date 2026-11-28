@@ -143,9 +143,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   ("drama, comedy and documentary content") binds none of them, and a word
   listed with an unbound label ("the US and Germany") is reported as not a
   value of the label's column. Connectors and commas no longer count toward
-  the four-word window, so a list of four labels binds. A function-word label ("US" and "IN" in some country and
-  state columns) is read when the sentence capitalises it. Affected:
-  sentences with such lists or capitalised codes.
+  the four-word window, so a list of four labels binds. A function-word label
+  ("US" and "IN" in some country and state columns) is read when the sentence
+  capitalises it. Affected: sentences with such lists or capitalised codes.
 - A count before one choice label and a table noun ("500 US users",
   "300 monthly subscriptions") sizes the table and binds the label; before,
   it was refused as a count per label. A split by category is still refused
@@ -169,6 +169,16 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   "dip in January" does; before, it had no effect. "May" is not read this
   way, since "sales may peak" uses the verb. Affected: curve sentences with
   such phrases.
+- Month and quarter names match as whole words: "markets", "decline", "mayor"
+  and "junior" no longer anchor a month inside a rate or curve phrase. Affected:
+  curve and rate sentences containing such words, whose curve months and rates
+  change.
+- A rate's period qualifier binds only to its own rate. "12% churn in a year"
+  and "12% churn over a year" are an overall rate, and "80% active and 20%
+  inactive" no longer reads as two conflicting values for one rate. A
+  percentage read from part of a larger figure ("1,500%") is refused rather
+  than taken as 500%. Affected: sentences that state more than one rate, or a
+  year or other period near a rate.
 - A real-estate sentence's `transactions.close_date` window starts in January
   2022 instead of February, so a revenue curve's month 1 is January and "$5M in
   January" or "strong Q4" land in the calendar month they name. Affected:
