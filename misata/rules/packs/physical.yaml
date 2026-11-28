@@ -97,8 +97,8 @@ rules:
     version: 1
     title: A running machine draws current and turns
     statement: >-
-      Every row whose state is one of the running values, compared without
-      regard to case, records both a current and a speed, and neither is zero
+      Every row whose state is one of the running values, compared as text
+      without regard to case (so integer state codes work), records both a current and a speed, and neither is zero
       or NaN: a machine that is running draws power and moves. Rows in any
       other state are not checked.
     roles:
@@ -124,7 +124,7 @@ rules:
         default: [running]
         description: The state values that mean the machine is running.
     applies_when: >-
-      lower({state}) IN (SELECT lower(running_value)
+      lower(CAST({state} AS VARCHAR)) IN (SELECT lower(CAST(running_value AS VARCHAR))
       FROM unnest([{$running_values}]) AS running_values(running_value))
     violations: >-
       SELECT COUNT(*) FROM {table} WHERE {applies_when}

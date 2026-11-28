@@ -233,9 +233,10 @@ rules:
       postings dated in the statement's period, and its debits equal the sum
       of the absolute values of the entity's negative postings in that period,
       each within half a cent. Periods are calendar months labelled YYYY-MM
-      or days labelled YYYY-MM-DD, as period_unit sets; a statement period
-      held as a date or timestamp stands for the month or day containing it,
-      and postings are placed in periods by their UTC time. A period with no
+      or days labelled YYYY-MM-DD, as period_unit sets. A statement period
+      must be YYYY-MM or YYYY-MM-DD text, or a date or timestamp: an integer
+      month carries no year and cannot be placed. A period held as a date
+      or timestamp stands for the month or day containing it, and postings are placed in periods by their UTC time. A period with no
       postings totals zero, a posting with no amount counts as zero, and a
       posting with no time belongs to no period. A missing statement total
       counts as a difference. Every statement is checked, including two

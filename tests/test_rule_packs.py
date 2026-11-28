@@ -277,6 +277,15 @@ def test_running_states_match_without_case_and_nan_draws_nothing():
     assert (out.violations, out.exercised) == (2, 3)
 
 
+def test_running_states_held_as_integer_codes_compare_as_text():
+    con = _duckdb("CREATE TABLE t AS SELECT * FROM (VALUES "
+                  "(1, 5.0, 1400.0), (1, 0.0, 1400.0), (0, 0.0, 0.0)) v(s, a, rpm)")
+    out = _evaluate("physical.running_draws_power",
+                    {"table": "t", "state": "s", "current": "a", "speed": "rpm"},
+                    params={"running_values": ["1"]}, con=con)
+    assert (out.status, out.violations, out.exercised) == ("failed", 1, 2)
+
+
 @pytest.mark.parametrize("name,matches", [
     ("item_count", True), ("count", True), ("count_total", True),
     ("account_balance", False), ("discount", False),
