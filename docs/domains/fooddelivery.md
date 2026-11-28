@@ -77,16 +77,6 @@ print(delivered["delivery_minutes"].describe())
 - **Restaurant analytics tools**: develop order volume, revenue, and rating trend reports before real restaurant data is available
 - **Customer LTV and retention models**: generate customer order histories with realistic reorder rates and recency patterns
 
-## Advanced: peak hour curves
-
-```python
-tables = misata.generate(
-    "Food delivery app with lunchtime and dinner peaks and low overnight volume",
-    rows=3000,
-    seed=42,
-)
-```
-
 ## Advanced: locale-aware generation
 
 ```python

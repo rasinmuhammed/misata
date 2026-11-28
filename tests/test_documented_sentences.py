@@ -27,16 +27,18 @@ _MONTHS = {name.lower(): i for i, name in enumerate(calendar.month_abbr) if name
 
 def _runs() -> list[DocumentedCall]:
     """Each distinct way the documentation runs a registered sentence, in page order."""
-    seen: dict[tuple[str, int | None, int], DocumentedCall] = {}
+    seen: dict[tuple, DocumentedCall] = {}
     for call in documented_calls():
         seed = call.seed if call.seed is not None else 42
-        seen.setdefault((call.sentence, call.rows, seed), DocumentedCall(call.sentence, call.path, call.rows, seed))
+        seen.setdefault((call.sentence, call.rows, seed, call.options),
+                        DocumentedCall(call.sentence, call.path, call.rows, seed, call.options))
     return list(seen.values())
 
 
 def _run_id(call: DocumentedCall) -> str:
     rows = "" if call.rows is None else f"-rows{call.rows}"
-    return f"{call.sentence[:60]}{rows}-seed{call.seed}"
+    options = "".join(f"-{key}" for key, _ in call.options)
+    return f"{call.sentence[:60]}{rows}-seed{call.seed}{options}"
 
 
 def test_every_documented_sentence_is_registered():
@@ -105,6 +107,32 @@ def _check_attributes(expect: Expect, tables) -> None:
         assert seen and seen <= labels, f"{table}.{column} holds {sorted(seen)}, stated {sorted(labels)}"
 
 
+def _period_rates(call: DocumentedCall, tables: dict[str, pd.DataFrame], column: str,
+                  labels: set[str]) -> dict[str, float]:
+    """The share of rows carrying the rate curve's counted value of ``column``, in each named period."""
+    from misata.story_parser import StoryParser
+
+    kwargs = {} if call.rows is None else {"default_rows": call.rows}
+    schema = StoryParser().parse(call.sentence, **kwargs)
+    [curve] = [c for c in schema.rate_curves or [] if c.column == column]
+    df = tables[curve.table]
+    hit = df[column] == curve.true_value
+    stamps = pd.to_datetime(df[curve.time_column], errors="coerce")
+    rates = {}
+    for label in labels:
+        in_period = stamps.map(lambda stamp, lab=label: pd.notna(stamp) and _in_period(stamp, lab))
+        assert in_period.any(), f"no {curve.table} row falls in {label}"
+        rates[label] = float(hit[in_period].mean())
+    return rates
+
+
+def _check_rate_directions(expect: Expect, call: DocumentedCall, tables) -> None:
+    for column, left, op, right in expect.rate_directions:
+        rates = _period_rates(call, tables, column, {left, right})
+        assert _COMPARE[op](rates[left], rates[right]), (
+            f"{column} rate {left} {op} {right} fails: {rates[left]:.4f} vs {rates[right]:.4f}")
+
+
 def _check_directions(expect: Expect, call: DocumentedCall, tables) -> None:
     if not expect.directions:
         return
@@ -122,7 +150,9 @@ def test_documented_sentence(call: DocumentedCall):
     expect = EXAMPLES.get(call.sentence)
     if expect is None:
         pytest.fail(f"{call.sentence!r} ({call.path}) has no registry entry")
-    kwargs = {"seed": call.seed} if call.rows is None else {"seed": call.seed, "rows": call.rows}
+    kwargs = {"seed": call.seed, **dict(call.options)}
+    if call.rows is not None:
+        kwargs["rows"] = call.rows
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tables = misata.generate(call.sentence, **kwargs)
@@ -133,3 +163,4 @@ def test_documented_sentence(call: DocumentedCall):
     _check_rates(expect, tables)
     _check_attributes(expect, tables)
     _check_directions(expect, call, tables)
+    _check_rate_directions(expect, call, tables)

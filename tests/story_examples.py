@@ -2,8 +2,9 @@
 
 ``documented_calls`` reads every literal first argument of
 ``misata.generate(`` and every ``--story "..."`` in the README, the PyPI
-page, the quickstart and ``docs/``, together with the ``rows`` and ``seed``
-the example passes. ``EXAMPLES`` records, for each of those sentences, the
+page, the quickstart and ``docs/``, together with every literal keyword
+argument the example passes and, for a command, its ``--rows`` and
+``--seed`` or the command's own default row count. ``EXAMPLES`` records, for each of those sentences, the
 facts its own words state, so a test can hold the generated rows to them.
 """
 
@@ -15,6 +16,7 @@ import re
 import tokenize
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -23,8 +25,12 @@ PLACEHOLDERS = frozenset({"...", "…"})
 
 _CALL_RE = re.compile(r"\bmisata[._]generate\(")
 _STORY_RE = re.compile(r"--story\s+(?:\"(?P<dq>[^\"]*)\"|'(?P<sq>[^']*)')")
-_ROWS_FLAG_RE = re.compile(r"--rows\s+(\d[\d_]*)")
+_ROWS_FLAG_RE = re.compile(r"(?:--rows|-n)\s+(\d[\d_]*)")
 _SEED_FLAG_RE = re.compile(r"--seed\s+(\d+)")
+_COMMAND_RE = re.compile(r"\bmisata\s+([a-z][a-z-]*)")
+
+#: Row counts of the commands whose default differs from ``misata.generate``'s.
+CLI_DEFAULT_ROWS = {"init": 1000, "dbt-seed": 1000}
 
 
 @dataclass(frozen=True)
@@ -35,6 +41,8 @@ class DocumentedCall:
     path: str
     rows: int | None = None
     seed: int | None = None
+    #: Every other literal keyword argument of the call, in the order written.
+    options: tuple[tuple[str, Any], ...] = ()
 
 
 def documented_files() -> list[Path]:
@@ -64,9 +72,11 @@ def _closing_paren(text: str, open_at: int) -> int | None:
     return None
 
 
-def _literal_int(node: ast.expr) -> int | None:
-    value = node.value if isinstance(node, ast.Constant) else None
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
+def _literal(node: ast.expr) -> tuple[bool, Any]:
+    try:
+        return True, ast.literal_eval(node)
+    except ValueError:
+        return False, None
 
 
 def _python_call(text: str, match: re.Match[str], path: str) -> DocumentedCall | None:
@@ -84,8 +94,10 @@ def _python_call(text: str, match: re.Match[str], path: str) -> DocumentedCall |
     first = call.args[0]
     if not (isinstance(first, ast.Constant) and isinstance(first.value, str)):
         return None
-    kwargs = {k.arg: _literal_int(k.value) for k in call.keywords if k.arg in ("rows", "seed")}
-    return DocumentedCall(first.value, path, kwargs.get("rows"), kwargs.get("seed"))
+    kwargs = {k.arg: value for k in call.keywords if k.arg is not None
+              for known, value in [_literal(k.value)] if known}
+    rows, seed = kwargs.pop("rows", None), kwargs.pop("seed", None)
+    return DocumentedCall(first.value, path, rows, seed, tuple(kwargs.items()))
 
 
 def _command_line(text: str, at: int) -> str:
@@ -107,9 +119,11 @@ def _cli_call(text: str, match: re.Match[str], path: str) -> DocumentedCall:
     command = _command_line(text, match.start())
     rows = _ROWS_FLAG_RE.search(command)
     seed = _SEED_FLAG_RE.search(command)
+    name = _COMMAND_RE.search(command)
+    default_rows = CLI_DEFAULT_ROWS.get(name.group(1)) if name else None
     return DocumentedCall(match.group("dq") if match.group("dq") is not None else match.group("sq"),
                           path,
-                          int(rows.group(1).replace("_", "")) if rows else None,
+                          int(rows.group(1).replace("_", "")) if rows else default_rows,
                           int(seed.group(1)) if seed else None)
 
 
@@ -147,7 +161,10 @@ class Expect:
     ``(table, column)`` to the stated share of true rows. ``attributes`` maps
     a ``(table, column)`` to the labels its values must come from.
     ``directions`` holds ``(period, op, period)`` comparisons of the
-    sentence's outcome curve, such as ``("Q4", ">", "Q3")``. ``not_honored``
+    sentence's outcome curve, such as ``("Q4", ">", "Q3")``, and
+    ``rate_directions`` holds ``(column, period, op, period)`` comparisons of
+    a rate curve's share of rows, such as ``("is_fraud", "Q4", ">", "Q1")``.
+    ``not_honored``
     lists the phrases a deliberately refused sentence must report as not
     honoured; it is empty for every sentence the documentation offers as
     working.
@@ -157,6 +174,7 @@ class Expect:
     rates: dict[tuple[str, str], float] = field(default_factory=dict)
     attributes: dict[tuple[str, str], set[str]] = field(default_factory=dict)
     directions: list[tuple[str, str, str]] = field(default_factory=list)
+    rate_directions: list[tuple[str, str, str, str]] = field(default_factory=list)
     not_honored: tuple[str, ...] = ()
 
 
@@ -222,7 +240,7 @@ EXAMPLES: dict[str, Expect] = {
     'Brazilian fintech with 2k customers, R$ transactions, CPF verification, 3% fraud rate':
         Expect(counts={'customers': 2000}, rates={('transactions', 'is_fraud'): 0.03}),
     'Fintech with 5k customers: 1% fraud in Q1 rising to 8% by Q4':
-        Expect(counts={'customers': 5000}),
+        Expect(counts={'customers': 5000}, rate_directions=[('is_fraud', 'Q4', '>', 'Q1')]),
     'German neo-bank with 3k customers, SEPA transactions':
         Expect(counts={'customers': 3000}),
     'US lending fintech with 5k customers, FICO scoring':
@@ -235,9 +253,6 @@ EXAMPLES: dict[str, Expect] = {
         Expect(counts={'restaurants': 500, 'customers': 2000, 'couriers': 1000}),
     'Food delivery app in a major city with 300 restaurants and 1k orders':
         Expect(counts={'restaurants': 300, 'orders': 1000}),
-    # The hour-of-day profile is the template's own; no period total states it.
-    'Food delivery app with lunchtime and dinner peaks and low overnight volume':
-        Expect(),
     'Food delivery app in India with 200 restaurants in Mumbai and Delhi':
         Expect(counts={'restaurants': 200}),
     'UK food delivery platform with 150 restaurants in London':
@@ -466,7 +481,7 @@ EXAMPLES: dict[str, Expect] = {
         Expect(),
     'Indian startup in Bangalore with ₹ salary bands and Aadhaar KYC':
         Expect(),
-    'Ecommerce store with 10k orders':
+    'Japanese ecommerce store with 10k orders':
         Expect(counts={'orders': 10000}),
     'Ecommerce store':
         Expect(),

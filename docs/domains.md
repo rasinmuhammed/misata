@@ -284,7 +284,7 @@ tables = misata.generate(
 | `enrollments` | `enrollment_id`, `student_id`, `course_id`, `enrolled_at`, `completion_pct`, `completed_at`, `certificate_issued` |
 | `quiz_attempts` | `attempt_id`, `enrollment_id`, `quiz_name`, `score`, `passed`, `attempted_at` |
 
-**Narrative support:** none yet. The EdTech template declares no outcome curve, so seasonal phrases such as `back to school` have no effect on its tables.
+**Narrative support:** none yet. The EdTech template declares no outcome curve, so a seasonal phrase such as `back to school surge` is reported as not honoured, with the reason that a trend needs an outcome curve.
 
 ```python
 tables = misata.generate(

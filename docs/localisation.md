@@ -26,8 +26,8 @@ tables = misata.generate("Indian startup in Bangalore with ₹ salary bands and 
 ## Explicit locale
 
 ```python
-# Override detected locale
-tables = misata.generate("Ecommerce store with 10k orders", locale="ja_JP")
+# Name the country in the sentence: "Japanese" selects ja_JP
+tables = misata.generate("Japanese ecommerce store with 10k orders")
 
 # Or via CLI
 # misata generate --story "Ecommerce store" --locale ja_JP
