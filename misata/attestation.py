@@ -22,7 +22,40 @@ totals and their row plan, rate anchors, foreign keys, unique columns, ledger
 identities, group shares, waterfalls, row rules, minimum children per parent,
 partitioned relationships, declared graph structure and lifecycles. Expected
 and observed values are written as decimal strings at a fixed precision, so
-float formatting can never decide equality. ``result`` is ``PASSED`` only when every invariant holds.
+float formatting can never decide equality. ``result`` is ``PASSED`` only when
+every invariant holds.
+
+Domain rules bound with ``rules=`` are certified by name. Each exercised rule
+adds an invariant of kind ``domain_rule`` that counts its violations and must
+observe ``0``, and every bound rule adds one entry to the predicate's
+optional ``rules`` list, in binding order:
+
+    id          the certificate id, ``rule.<rule id>@<version>[<table>]``, with
+                ``#<n>`` appended when the same id is bound again
+    rule        the rule id, ``<pack>.<name>``
+    version     the rule version the data was checked against
+    title       one line naming the property
+    statement   the property in full, as the rule pack states it
+    citation    where the property comes from, or null
+    source      how the binding arose: ``declared``, ``template`` or ``implied``
+    table       the table bound to the rule's subject role
+    status      ``passed``, ``failed`` or ``not_exercised``
+    reason      why the rule was not exercised, or null
+    invariant   the id of the rule's ``domain_rule`` invariant in
+                ``invariants``, or null when the rule was not exercised
+    exercised   the companion query counting the rows the rule applies to:
+                an invariant object (``id``, ``kind`` ``domain_rule_exercised``,
+                ``table``, ``sql``, ``expected`` ``"0"``, ``observed``,
+                ``valueType`` ``integer``, ``comparator`` ``gt``, ``passed``), or
+                null when the data lacks a table or column the binding names
+
+A rule that applies to no rows is ``not_exercised``: listed, kept out of
+``invariants`` and out of the verdict, because passing on no rows proves
+nothing. With ``require_exercised`` the predicate also carries
+``"requireExercised": true`` and any unexercised rule fails the certificate.
+A certificate with no bound rule has neither key. ``verify.py`` re-runs every
+invariant, re-runs each exercised rule's companion query, which must still
+count at least one row, and honours ``requireExercised``.
 
 Signing is left to the tools built for it; see ``docs/guides/attest.md``.
 """
@@ -39,7 +72,7 @@ from datetime import datetime, timezone
 from itertools import pairwise
 from decimal import Decimal
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 from pydantic import BaseModel
 
@@ -50,18 +83,23 @@ from misata.exceptions import MisataError
 from misata.sqlutil import quote_ident, quote_literal
 
 if TYPE_CHECKING:  # pragma: no cover
-    from misata.schema import SchemaConfig
+    from misata.rules.render import RenderedRule
+    from misata.schema import RuleBinding, SchemaConfig
 
 __all__ = [
     "DSSE_FILE",
     "PAYLOAD_TYPE",
     "PREDICATE_TYPE",
+    "RULE_EXERCISED_KIND",
+    "RULE_KIND",
     "STATEMENT_FILE",
     "AttestationError",
     "Attestation",
     "Invariant",
     "attest",
     "derive_invariants",
+    "exercised_invariant",
+    "rule_invariant",
     "spec_reference",
     "to_odcs",
     "to_openlineage",
@@ -70,6 +108,8 @@ __all__ = [
 DSSE_FILE = "attestation.dsse.json"
 PAYLOAD_TYPE = "application/vnd.in-toto+json"
 TABLE_SUFFIXES = (".parquet", ".csv", ".jsonl")
+RULE_KIND = "domain_rule"
+RULE_EXERCISED_KIND = "domain_rule_exercised"
 
 PathLike = Union[str, Path]
 
@@ -88,7 +128,7 @@ class Invariant:
     expected: str
     value_type: str  # "decimal" | "integer" | "boolean" | "string"
     table: str = ""
-    comparator: str = "eq"  # "eq" | "within_tolerance"
+    comparator: str = "eq"  # "eq" | "within_tolerance" | "gt"
     #: Relative tolerance as a decimal string, for ``within_tolerance`` only.
     tolerance: Optional[str] = None
 
@@ -129,6 +169,16 @@ class Attestation:
     def failures(self) -> List[Dict[str, Any]]:
         return [i for i in self.invariants if not i["passed"]]
 
+    @property
+    def rules(self) -> List[Dict[str, Any]]:
+        """The certificate's bound domain rules, in binding order; empty when none were bound."""
+        return list(self.statement["predicate"].get("rules", []))
+
+    @property
+    def not_exercised(self) -> List[Dict[str, Any]]:
+        """The bound rules that applied to no row of the data."""
+        return [rule for rule in self.rules if rule["status"] == "not_exercised"]
+
     def summary(self) -> str:
         invariants = self.invariants
         held = len(invariants) - len(self.failures)
@@ -138,9 +188,17 @@ class Attestation:
             f"  files pinned: {len(self.statement['subject'])}",
             f"  invariants held: {held} of {len(invariants)}",
         ]
+        rules = self.rules
+        if rules:
+            counts = {status: sum(1 for rule in rules if rule["status"] == status)
+                      for status in ("passed", "failed", "not_exercised")}
+            lines.append(f"  rules: {counts['passed']} passed, {counts['failed']} failed, "
+                         f"{counts['not_exercised']} not exercised")
         for failure in self.failures:
             lines.append(f"  FAIL {failure['id']}: expected {failure['expected']}, "
                          f"observed {failure['observed']}")
+        for rule in self.not_exercised:
+            lines.append(f"  warn {rule['id']}: not exercised ({rule['reason']})")
         return "\n".join(lines)
 
 
@@ -704,6 +762,76 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
 
 
 # --------------------------------------------------------------------------- #
+# Domain rules: bound by role, certified by name
+# --------------------------------------------------------------------------- #
+
+def rule_invariant(rendered: "RenderedRule") -> Invariant:
+    """The invariant that a bound rule has no violating row."""
+    return Invariant(id=rendered.invariant_id, kind=RULE_KIND, sql=rendered.violations_sql,
+                     expected="0", value_type="integer", table=rendered.table)
+
+
+def exercised_invariant(rendered: "RenderedRule") -> Invariant:
+    """The companion invariant that a bound rule applies to at least one row."""
+    return Invariant(id=f"{rendered.invariant_id}.exercised", kind=RULE_EXERCISED_KIND,
+                     sql=rendered.exercised_sql, expected="0", value_type="integer",
+                     table=rendered.table, comparator="gt")
+
+
+def _claim_id(base: str, taken: Set[str]) -> str:
+    """``base``, or ``base#<n>`` for the lowest ``n`` from 2 not yet in ``taken``; claimed."""
+    candidate, count = base, 1
+    while candidate in taken:
+        count += 1
+        candidate = f"{base}#{count}"
+    taken.add(candidate)
+    return candidate
+
+
+def _checked(con: Any, invariant: Invariant) -> Dict[str, Any]:
+    """``invariant`` run on ``con``, as the predicate entry the verifier re-checks."""
+    observed, held = attestation_verify.evaluate(con, invariant.to_predicate("", False))
+    return invariant.to_predicate(observed, held)
+
+
+def _rule_entry(con: Any, binding: "RuleBinding", taken: Set[str]
+                ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
+    """Check one bound rule; return its ``rules`` entry and its violation invariant.
+
+    The rule is ``not_exercised`` when the data lacks a bound table or column,
+    or when its companion query counts no row; it then contributes no
+    invariant. Both queries run through the verifier's own ``evaluate``, so
+    the observed values recorded here are the ones ``verify.py`` recomputes.
+    """
+    from misata.rules.evaluate import NOT_APPLICABLE, missing_bindings
+    from misata.rules.loader import get_rule
+    from misata.rules.render import render
+
+    rule = get_rule(binding.rule, binding.version)
+    rendered = render(rule, binding)
+    certified_id = _claim_id(rendered.invariant_id, taken)
+    rendered = dataclasses.replace(rendered, invariant_id=certified_id)
+    entry: Dict[str, Any] = {
+        "id": certified_id, "rule": rule.id, "version": rule.version, "title": rule.title,
+        "statement": rule.statement.strip(), "citation": rule.citation,
+        "source": binding.source, "table": rendered.table,
+        "status": "not_exercised", "reason": None, "invariant": None, "exercised": None,
+    }
+    missing = missing_bindings(con, rendered)
+    if missing:
+        entry["reason"] = f"the data has no {', '.join(missing)}"
+        return entry, None
+    entry["exercised"] = exercised = _checked(con, exercised_invariant(rendered))
+    if exercised["observed"] in ("0", "null"):
+        entry["reason"] = NOT_APPLICABLE
+        return entry, None
+    violations = _checked(con, rule_invariant(rendered))
+    held = exercised["passed"] and violations["passed"]
+    entry.update(status="passed" if held else "failed", invariant=certified_id)
+    return entry, violations
+
+
+# --------------------------------------------------------------------------- #
 # The Statement
 # --------------------------------------------------------------------------- #
 
@@ -785,6 +913,8 @@ def attest(
     write: bool = True,
     script_name: str = "verify.py",
     extra_invariants: Sequence[Invariant] = (),
+    rules: Sequence["RuleBinding"] = (),
+    require_exercised: bool = False,
 ) -> Attestation:
     """Check a written dataset against its schema and record the result.
 
@@ -800,68 +930,116 @@ def attest(
         extra_invariants: Checks beyond what the schema implies, appended after
                      the derived ones; :func:`misata.solve` adds its solved
                      targets here.
+        rules:       Domain rules bound to the data, certified by name in the
+                     predicate's ``rules`` section, in this order.
+        require_exercised: Fail the certificate when a bound rule applies to
+                     no row of the data, instead of only listing it.
 
     Returns:
         An :class:`Attestation`; ``.passed`` is True when every invariant holds.
 
     Raises:
         AttestationError: a schema table has no file, or the schema declares
-            nothing that can be checked.
+            nothing that can be checked and no rule is bound.
+        RuleError: a binding names an unknown rule or version, or does not fit
+            the rule's roles and params.
+    """
+    invariants = derive_invariants(schema) + list(extra_invariants)
+    if not invariants and not rules:
+        raise AttestationError(
+            "the schema declares nothing to attest: add a relationship, a unique "
+            "column, an outcome curve, a rate curve, group shares, a ledger or a "
+            "domain rule"
+        )
+    return _certify(Path(data_dir), [t.name for t in schema.tables], invariants, rules,
+                    spec=spec_reference(schema, spec_path), seed=schema.seed,
+                    require_exercised=require_exercised, write=write, script_name=script_name)
+
+
+def _certify(
+    directory: Path,
+    table_names: Sequence[str],
+    invariants: Sequence[Invariant],
+    bindings: Sequence["RuleBinding"],
+    *,
+    spec: Dict[str, Any],
+    seed: Optional[int],
+    require_exercised: bool,
+    write: bool,
+    script_name: str,
+) -> Attestation:
+    """Pin the tables' files, check every invariant and bound rule on them, and record it.
+
+    The invariants and rules run on one DuckDB connection over the pinned
+    files, opened by the verifier's own ``connect`` (and so in UTC), so this
+    certificate and a later ``verify.py`` run read the files identically.
     """
     import duckdb
 
     import misata
 
-    directory = Path(data_dir)
     subjects = [
         {"name": path.relative_to(directory).as_posix(),
          "digest": {"sha256": attestation_verify.sha256_file(path)},
          "annotations": {"tables": held}}
-        for path, held in _table_sources(directory, [t.name for t in schema.tables])
+        for path, held in _table_sources(directory, list(table_names))
     ]
-
-    invariants = derive_invariants(schema) + list(extra_invariants)
-    if not invariants:
-        raise AttestationError(
-            "the schema declares nothing to attest: add a relationship, a unique "
-            "column, an outcome curve, a rate curve, group shares or a ledger"
-        )
-
     con = attestation_verify.connect(directory, subjects)
-    checked = []
-    for invariant in invariants:
-        observed, held = attestation_verify.evaluate(con, invariant.to_predicate("", False))
-        checked.append(invariant.to_predicate(observed, held))
-    con.close()
+    try:
+        checked = [_checked(con, invariant) for invariant in invariants]
+        taken = {invariant["id"] for invariant in checked}
+        entries = []
+        for binding in bindings:
+            entry, violations = _rule_entry(con, binding, taken)
+            entries.append(entry)
+            if violations is not None:
+                checked.append(violations)
+    finally:
+        con.close()
 
+    passed = all(c["passed"] for c in checked) and not any(
+        e["status"] == "failed" or (require_exercised and e["status"] == "not_exercised")
+        for e in entries)
+    predicate: Dict[str, Any] = {
+        "result": "PASSED" if passed else "FAILED",
+        "spec": spec,
+        "producer": {"name": "misata", "uri": f"pkg:pypi/misata@{misata.__version__}"},
+        "seed": seed,
+        "verifiedAt": _now(),
+        "engine": {"name": "duckdb", "version": duckdb.__version__},
+        "invariants": checked,
+    }
+    if entries:
+        predicate["rules"] = entries
+    if require_exercised:
+        predicate["requireExercised"] = True
     statement: Dict[str, Any] = {
         "_type": STATEMENT_TYPE,
         "subject": subjects,
         "predicateType": PREDICATE_TYPE,
-        "predicate": {
-            "result": "PASSED" if all(c["passed"] for c in checked) else "FAILED",
-            "spec": spec_reference(schema, spec_path),
-            "producer": {"name": "misata", "uri": f"pkg:pypi/misata@{misata.__version__}"},
-            "seed": schema.seed,
-            "verifiedAt": _now(),
-            "engine": {"name": "duckdb", "version": duckdb.__version__},
-            "invariants": checked,
-        },
+        "predicate": predicate,
     }
     result = Attestation(directory=directory, statement=statement)
     if write:
-        payload = (json.dumps(statement, indent=2) + "\n").encode("utf-8")
-        result.files = {
-            "statement": directory / STATEMENT_FILE,
-            "envelope": directory / DSSE_FILE,
-            "verifier": directory / script_name,
-        }
-        result.files["statement"].write_bytes(payload)
-        result.files["envelope"].write_text(
-            json.dumps(dsse_envelope(payload), indent=2) + "\n", encoding="utf-8")
-        result.files["verifier"].write_text(
-            Path(attestation_verify.__file__).read_text(encoding="utf-8"), encoding="utf-8")
+        result.files = _write_certificate(directory, statement, script_name)
     return result
+
+
+def _write_certificate(directory: Path, statement: Dict[str, Any],
+                       script_name: str) -> Dict[str, Path]:
+    """Write the Statement, its DSSE envelope and the verifier; return their paths."""
+    payload = (json.dumps(statement, indent=2) + "\n").encode("utf-8")
+    files = {
+        "statement": directory / STATEMENT_FILE,
+        "envelope": directory / DSSE_FILE,
+        "verifier": directory / script_name,
+    }
+    files["statement"].write_bytes(payload)
+    files["envelope"].write_text(
+        json.dumps(dsse_envelope(payload), indent=2) + "\n", encoding="utf-8")
+    files["verifier"].write_text(
+        Path(attestation_verify.__file__).read_text(encoding="utf-8"), encoding="utf-8")
+    return files
 
 
 # --------------------------------------------------------------------------- #

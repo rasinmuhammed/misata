@@ -235,6 +235,10 @@ def verify(directory: Path) -> Tuple[bool, List[str]]:
     return not problems and broken == 0 and rule_failures == 0, lines
 
 
+#: The fields ``evaluate`` reads from a rule entry's ``exercised`` query.
+_EXERCISED_KEYS = frozenset({"sql", "valueType", "expected"})
+
+
 def _verify_rules(con: Any, predicate: Dict[str, Any]) -> Tuple[int, List[str]]:
     """Check the ``rules`` section; return how many entries fail the run and the report lines.
 
@@ -242,15 +246,21 @@ def _verify_rules(con: Any, predicate: Dict[str, Any]) -> Tuple[int, List[str]]:
     warning, and a failure only when the certificate requires every rule to be
     exercised. Any other entry re-runs its ``exercised`` query, which must
     still hold: a rule that stopped selecting rows no longer proves anything.
+    An exercised entry without a complete query cannot be re-checked and fails.
     """
     failures = 0
     lines: List[str] = []
     for entry in predicate.get("rules", []):
+        name, exercised = entry.get("id", "an unnamed rule"), entry.get("exercised")
         if entry.get("status") == "not_exercised":
-            lines.append(f"warn  {entry['id']}: not exercised ({entry.get('reason', 'no reason given')})")
+            lines.append(f"warn  {name}: not exercised "
+                         f"({entry.get('reason') or 'no reason given'})")
             failures += bool(predicate.get("requireExercised"))
-        elif not evaluate(con, entry["exercised"])[1]:
-            lines.append(f"FAIL  {entry['id']}: no longer exercised")
+        elif not isinstance(exercised, dict) or not _EXERCISED_KEYS <= exercised.keys():
+            lines.append(f"FAIL  {name}: malformed rule entry")
+            failures += 1
+        elif not evaluate(con, exercised)[1]:
+            lines.append(f"FAIL  {name}: no longer exercised")
             failures += 1
     return failures, lines
 

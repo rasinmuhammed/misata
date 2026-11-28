@@ -408,6 +408,20 @@ def _invariant_rows(invariants: List[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def _rule_section(rules: List[Dict[str, Any]]) -> str:
+    """The card's ``Domain rules`` section, one row per bound rule; empty when none are bound."""
+    if not rules:
+        return ""
+    lines = ["## Domain rules", "",
+             "Each rule is named in the certificate and re-checked by `verify.py`. A rule "
+             "that applies to no row is listed as not exercised and proves nothing here.", "",
+             "| Rule | Id | Table | Status |", "|---|---|---|---|"]
+    lines += [f"| {_cell(rule['title'])} | `{_cell(rule['rule'])}@{rule['version']}` | "
+              f"`{_cell(rule['table'])}` | {str(rule['status']).replace('_', ' ')} |"
+              for rule in rules]
+    return "\n".join(lines) + "\n\n"
+
+
 def _dataset_body(name: str, spec: Dict[str, Any], spec_name: str, predicate: Dict[str, Any],
                   rows: Dict[str, int], fitted: bool, fmt: str) -> str:
     producer = predicate.get("producer", {}).get("uri", "pkg:pypi/misata")
@@ -451,7 +465,7 @@ misata generate -c {spec_name} -o regenerated --format {fmt}
 
 {_invariant_rows(invariants)}
 
-## Re-verify
+{_rule_section(predicate.get("rules", []))}## Re-verify
 
 ```bash
 pip install duckdb

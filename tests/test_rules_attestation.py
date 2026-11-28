@@ -1,4 +1,10 @@
-"""The standalone verifier: the ``gt`` comparator, the ``rules`` section and UTC evaluation."""
+"""Domain rules in the certificate: what ``attest`` writes and what ``verify.py`` reads.
+
+The verifier half covers the ``gt`` comparator, the ``rules`` section and UTC
+evaluation on hand-written Statements; the writer half binds the support
+pack's insurance rules, attests real files and re-verifies them with the
+script the certificate ships.
+"""
 
 import hashlib
 import json
@@ -8,7 +14,13 @@ import sys
 from pathlib import Path
 
 import duckdb
+import pandas as pd
+import pytest
+import yaml
+from rules_support import support_packs  # noqa: F401
 
+import misata
+from misata.attestation import AttestationError, attest
 from misata.attestation_verify import (
     PREDICATE_TYPE,
     STATEMENT_FILE,
@@ -17,6 +29,7 @@ from misata.attestation_verify import (
     greater_than,
     verify,
 )
+from misata.schema import RuleBinding
 
 RULE_ID = "rule.demo.paid_le_claimed@1[c]"
 POSITIVE = {"sql": "SELECT 3", "valueType": "integer", "expected": "0", "comparator": "gt"}
@@ -112,3 +125,193 @@ def test_timestamptz_invariants_give_the_same_verdict_in_any_process_zone(tmp_pa
         done = subprocess.run([sys.executable, "-c", script, str(tmp_path)], check=False,
                               capture_output=True, text=True, env={**os.environ, "TZ": zone})
         assert done.stdout.startswith("True"), (zone, done.stdout, done.stderr)
+
+
+def test_a_malformed_rule_entry_fails_without_stopping_the_run(tmp_path):
+    _with_rules(tmp_path, _rule_entry(status="passed"))
+    ok, lines = verify(tmp_path)
+    assert not ok and f"FAIL  {RULE_ID}: malformed rule entry" in lines
+    assert lines[-1].endswith("; 1 rule(s), 0 not exercised")
+
+
+# --------------------------------------------------------------------------- #
+# The writer: attest() with bound rules
+# --------------------------------------------------------------------------- #
+
+SPEC = {
+    "name": "claims",
+    "description": "Insurance claims with the amount claimed and the amount paid.",
+    "seed": 3,
+    "tables": {"claims": {"rows": 2, "columns": {
+        "claim_id": {"type": "int", "unique": True, "min": 1, "max": 1000},
+        "paid": {"type": "float", "min": 0, "max": 100},
+        "claimed": {"type": "float", "min": 0, "max": 100}}}},
+}
+SCHEMA = misata.from_dict_schema(
+    {"claims": {"__rows__": 2, "claim_id": {"type": "integer", "unique": True},
+                "paid": {"type": "float"}, "claimed": {"type": "float"}}}, seed=3)
+PAID_LE_CLAIMED = "rule.insurance.paid_le_claimed@1[claims]"
+BINDING = RuleBinding(rule="insurance.paid_le_claimed",
+                      roles={"claims": "claims", "paid": "paid", "claimed": "claimed"})
+UNEXERCISED = RuleBinding(rule="insurance.filed_within_policy", roles={
+    "claims": "claims", "filed": "filed_at", "policies": "policies", "start": "start_date",
+    "end": "end_date", "policy": {"keys": [["policy_id", "policy_id"]]}})
+
+pytestmark = pytest.mark.usefixtures("support_packs")
+
+
+def _claims_dir(directory: Path, paid: list, claimed: list) -> Path:
+    """``directory`` holding ``claims.parquet`` with one row per paid and claimed pair."""
+    pd.DataFrame({"claim_id": pd.Series(range(1, len(paid) + 1), dtype="int64"),
+                  "paid": pd.Series(paid, dtype="float64"),
+                  "claimed": pd.Series(claimed, dtype="float64")},
+                 ).to_parquet(directory / "claims.parquet", index=False)
+    return directory
+
+
+def test_bound_rule_is_certified_by_name(tmp_path):
+    result = attest(_claims_dir(tmp_path, paid=[1, 2], claimed=[2, 2]), SCHEMA, rules=[BINDING])
+    rule = result.rules[0]
+    assert rule["id"] == PAID_LE_CLAIMED and rule["status"] == "passed"
+    assert rule["title"] == "A claim is never paid above the amount claimed"
+    assert (rule["rule"], rule["version"], rule["table"], rule["source"]) == (
+        "insurance.paid_le_claimed", 1, "claims", "declared")
+    assert rule["invariant"] == PAID_LE_CLAIMED and rule["reason"] is None
+    assert any(i["id"] == rule["id"] and i["kind"] == "domain_rule" for i in result.invariants)
+    assert rule["exercised"]["comparator"] == "gt" and rule["exercised"]["observed"] == "2"
+    assert rule["exercised"]["id"] == f"{PAID_LE_CLAIMED}.exercised"
+    assert rule["exercised"]["kind"] == "domain_rule_exercised" and rule["exercised"]["passed"]
+    assert result.passed and "requireExercised" not in result.statement["predicate"]
+
+
+def test_violated_rule_fails_the_certificate(tmp_path):
+    result = attest(_claims_dir(tmp_path, paid=[3, 1], claimed=[2, 2]), SCHEMA, rules=[BINDING])
+    assert not result.passed and result.rules[0]["status"] == "failed"
+    failure = next(f for f in result.failures if f["id"] == PAID_LE_CLAIMED)
+    assert failure["observed"] == "1" and failure["expected"] == "0"
+
+
+def test_zero_row_table_is_not_exercised(tmp_path):
+    result = attest(_claims_dir(tmp_path, paid=[], claimed=[]), SCHEMA, rules=[BINDING])
+    assert result.passed and result.rules[0]["status"] == "not_exercised"
+    assert result.rules[0]["invariant"] is None
+    assert result.rules[0]["exercised"]["observed"] == "0"
+    assert not result.rules[0]["exercised"]["passed"]
+    assert not any(i["kind"] == "domain_rule" for i in result.invariants)
+    required = attest(_claims_dir(tmp_path, paid=[], claimed=[]), SCHEMA, rules=[BINDING],
+                      require_exercised=True)
+    assert not required.passed and required.statement["predicate"]["requireExercised"] is True
+
+
+def test_a_rule_whose_tables_are_absent_is_not_exercised_with_the_reason(tmp_path):
+    result = attest(_claims_dir(tmp_path, paid=[1], claimed=[2]), SCHEMA, rules=[UNEXERCISED])
+    entry = result.rules[0]
+    assert entry["status"] == "not_exercised" and entry["exercised"] is None
+    assert "table policies" in entry["reason"] and result.not_exercised == [entry]
+    assert result.passed
+
+
+def test_certificate_without_rules_has_no_rules_key(tmp_path):
+    predicate = attest(_claims_dir(tmp_path, [1], [2]), SCHEMA).statement["predicate"]
+    assert "rules" not in predicate and "requireExercised" not in predicate
+
+
+def test_one_rule_bound_twice_to_a_table_gets_distinct_ids(tmp_path):
+    result = attest(_claims_dir(tmp_path, [1], [2]), SCHEMA, rules=[BINDING, BINDING])
+    ids = [entry["id"] for entry in result.rules]
+    assert ids == [PAID_LE_CLAIMED, f"{PAID_LE_CLAIMED}#2"]
+    assert result.rules[1]["exercised"]["id"] == f"{PAID_LE_CLAIMED}#2.exercised"
+    assert set(ids) <= {i["id"] for i in result.invariants}
+
+
+def test_rules_alone_are_something_to_attest(tmp_path):
+    bare = misata.from_dict_schema({"claims": {"__rows__": 2, "paid": {"type": "float"},
+                                               "claimed": {"type": "float"}}}, seed=1)
+    pd.DataFrame({"paid": [1.0], "claimed": [2.0]}).to_csv(tmp_path / "claims.csv", index=False)
+    with pytest.raises(AttestationError, match="nothing to attest"):
+        attest(tmp_path, bare)
+    result = attest(tmp_path, bare, rules=[BINDING])
+    assert result.passed and [i["id"] for i in result.invariants] == [PAID_LE_CLAIMED]
+
+
+def test_summary_counts_rules_and_warns_on_unexercised_ones(tmp_path):
+    summary = attest(_claims_dir(tmp_path, [1], [2]), SCHEMA,
+                     rules=[BINDING, UNEXERCISED], write=False).summary()
+    assert "  rules: 1 passed, 0 failed, 1 not exercised" in summary
+    assert ("  warn rule.insurance.filed_within_policy@1[claims]: not exercised "
+            "(the data has no table policies") in summary
+
+
+def test_attest_evaluates_in_utc_whatever_the_process_zone(tmp_path):
+    _claims_dir(tmp_path, [1], [2])
+    script = (
+        "import sys, misata\n"
+        "from misata.attestation import Invariant, attest\n"
+        "zone = Invariant(id='session.zone', kind='session', expected='UTC',\n"
+        "                 sql=\"SELECT current_setting('TimeZone')\", value_type='string')\n"
+        "schema = misata.from_dict_schema({'claims': {'__rows__': 1, 'paid': {'type': 'float'}}})\n"
+        "print(attest(sys.argv[1], schema, write=False, extra_invariants=[zone]).passed)\n")
+    for zone in ("America/Los_Angeles", "Asia/Kolkata"):
+        done = subprocess.run([sys.executable, "-c", script, str(tmp_path)], check=False,
+                              capture_output=True, text=True, env={**os.environ, "TZ": zone})
+        assert done.stdout.startswith("True"), (zone, done.stdout, done.stderr)
+
+
+def test_v1_reader_verifies_a_certificate_carrying_rules(tmp_path):
+    attest(_claims_dir(tmp_path, paid=[1, 2], claimed=[2, 2]), SCHEMA, rules=[BINDING, UNEXERCISED])
+    v1 = Path(__file__).parent / "fixtures" / "attestation_verify_v1.py"
+    done = subprocess.run([sys.executable, "-I", str(v1), str(tmp_path)], capture_output=True,
+                          text=True, check=False)
+    assert done.returncode == 0, done.stdout
+    assert subprocess.run([sys.executable, "-I", str(tmp_path / "verify.py")],
+                          capture_output=True, check=False).returncode == 0
+
+
+def _duckdb_only_path(directory: Path) -> Path:
+    """A directory holding links to DuckDB and its metadata, and nothing else importable."""
+    directory.mkdir()
+    site = Path(duckdb.__file__).resolve().parent.parent
+    for entry in site.iterdir():
+        if entry.name.split("-")[0].split(".")[0] in {"duckdb", "_duckdb"}:
+            (directory / entry.name).symlink_to(entry)
+    return directory
+
+
+def _shipped_verifier(directory: Path, path: Path) -> subprocess.CompletedProcess:
+    """Run ``verify.py`` with the standard library and DuckDB alone on its import path."""
+    return subprocess.run(
+        [sys.executable, "-S", "-s", str(directory / "verify.py")], capture_output=True,
+        text=True, check=False, cwd=path, env={"PYTHONPATH": str(path), "PATH": ""})
+
+
+def test_the_shipped_verifier_rechecks_rules_and_names_a_broken_one(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    attest(_claims_dir(data, paid=[1, 2], claimed=[2, 2]), SCHEMA, rules=[BINDING, UNEXERCISED])
+    path = _duckdb_only_path(tmp_path / "path")
+
+    done = _shipped_verifier(data, path)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "warn  rule.insurance.filed_within_policy@1[claims]: not exercised" in done.stdout
+    assert done.stdout.rstrip().endswith("; 2 rule(s), 1 not exercised")
+
+    _claims_dir(data, paid=[1, 5], claimed=[2, 2])
+    done = _shipped_verifier(data, path)
+    assert done.returncode == 1
+    assert f"FAIL  {PAID_LE_CLAIMED}: expected 0, observed 1" in done.stdout
+
+
+def test_dataset_card_lists_rules_by_title(tmp_path):
+    from misata.publish import prepare_hub_release
+    from misata.yaml_schema import load_yaml_schema
+
+    spec_path = tmp_path / "misata.yaml"
+    spec_path.write_text(yaml.safe_dump(SPEC, sort_keys=False), encoding="utf-8")
+    _claims_dir(tmp_path, paid=[1, 2], claimed=[2, 2])
+    attest(tmp_path, load_yaml_schema(spec_path), spec_path=spec_path,
+           rules=[BINDING, UNEXERCISED])
+    card = prepare_hub_release(tmp_path, "acme/claims").card
+    assert card.index("## Verified invariants") < card.index("## Domain rules")
+    assert ("| A claim is never paid above the amount claimed | "
+            "`insurance.paid_le_claimed@1` | `claims` | passed |") in card
+    assert "`insurance.filed_within_policy@1` | `claims` | not exercised |" in card

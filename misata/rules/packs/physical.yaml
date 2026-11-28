@@ -98,9 +98,9 @@ rules:
     title: A running machine draws current and turns
     statement: >-
       Every row whose state is one of the running values, compared as text
-      without regard to case (so integer state codes work), records both a current and a speed, and neither is zero
-      or NaN: a machine that is running draws power and moves. Rows in any
-      other state are not checked.
+      without regard to case (so integer state codes work), records both a
+      current and a speed, and neither is zero or NaN: a machine that is
+      running draws power and moves. Rows in any other state are not checked.
     roles:
       table: {kind: table, hints: [".*"]}
       state:
