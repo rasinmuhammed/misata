@@ -448,3 +448,49 @@ def test_values_that_do_not_convert_are_violations_and_exercise_the_rule():
     assert counts == [1, 0, 1]
     assert out.conversions[0].reason(1) == "1 value of c.p is not DOUBLE"
     assert out.conversions[2].reason(3) == "3 values of c.f are not TIMESTAMP"
+
+
+UNCONVERTED_RULE = _rule(
+    "demo.unconverted", TYPED_ROLES,
+    "SELECT COUNT(*) FROM {claims} WHERE NOT EXISTS (SELECT 1 FROM {unconverted:claims})")
+
+
+def test_the_unconverted_rows_of_a_table_render_typed_under_its_role():
+    roles = {"claims": "c", "paid": "p", "claimed": "p", "filed": "f", "note": "n"}
+    out = render(UNCONVERTED_RULE, RuleBinding(rule="demo.unconverted", roles=roles))
+    unconverted = " OR ".join(
+        f'("{c}" IS NOT NULL '
+        f'AND TRIM(CAST("{c}" AS VARCHAR)) <> \'\' AND (TRY_CAST("{c}" AS {t}) IS NULL))'
+        for c, t in (("p", "DOUBLE"), ("f", "TIMESTAMP")))
+    typed = 'SELECT * REPLACE (TRY_CAST("p" AS DOUBLE) AS "p", TRY_CAST("f" AS TIMESTAMP) AS "f")'
+    assert out.violations_sql.startswith(
+        f'SELECT COALESCE((SELECT COUNT(*) FROM ({typed} FROM (SELECT * FROM "c" WHERE NOT ('
+        f'{unconverted}))) AS "claims" WHERE NOT EXISTS (SELECT 1 FROM ({typed} FROM '
+        f'(SELECT * FROM "c" WHERE {unconverted})) AS "claims")), 0)')
+
+
+def test_a_table_with_no_typed_column_has_no_unconverted_rows():
+    rule = _rule("demo.none", CLAIM_ROLES,
+                 "SELECT COUNT(*) FROM {unconverted:claims}")
+    out = render(rule, RuleBinding(rule="demo.none", roles={
+        "claims": "c", "paid": "p", "claimed": "q"}))
+    assert out.violations_sql == 'SELECT COUNT(*) FROM (SELECT * FROM "c" WHERE FALSE) AS "claims"'
+    con = duckdb.connect()
+    con.execute("CREATE TABLE c AS SELECT 1 AS p, 2 AS q")
+    assert con.execute(out.violations_sql).fetchone() == (0,)
+
+
+def test_a_hostile_name_is_not_read_as_an_unconverted_placeholder():
+    roles = {"claims": "{unconverted:claims}", "paid": "p", "claimed": "q"}
+    out = render(_rule("demo.none", CLAIM_ROLES, "SELECT COUNT(*) FROM {claims}"),
+                 RuleBinding(rule="demo.none", roles=roles))
+    assert out.violations_sql == 'SELECT COUNT(*) FROM "{unconverted:claims}" AS "claims"'
+
+
+@pytest.mark.parametrize("sql,problem", [
+    ("SELECT COUNT(*) FROM {unconverted:nothing}", "names no declared table role"),
+    ("SELECT COUNT(*) FROM {unconverted:paid}", "names no declared table role"),
+])
+def test_an_unconverted_placeholder_names_a_table_role(sql, problem):
+    rule = _rule("demo.bad", CLAIM_ROLES, sql)
+    assert any(problem in line for line in placeholder_problems(rule))

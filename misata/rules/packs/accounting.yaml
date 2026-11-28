@@ -12,9 +12,10 @@ rules:
       Under double-entry bookkeeping every journal entry records equal debits
       and credits: for each entry, the sum of its lines' debit amounts equals
       the sum of their credit amounts, each amount rounded to the cent and
-      the sums taken exactly. A missing amount counts as zero; a NaN or
-      infinite amount is invalid and counts as a violation; lines with no
-      entry are not checked.
+      the sums taken exactly. A missing amount counts as zero; a NaN,
+      infinite or non-numeric amount is invalid and counts as one violation,
+      and its entry is not also checked for balance, since its sums are
+      unknown; lines with no entry are not checked.
     roles:
       lines: {kind: table, hints: ["journal|ledger|lines|entries|postings"]}
       entry:
@@ -37,12 +38,16 @@ rules:
     exercised: SELECT COUNT(DISTINCT {entry}) FROM {lines} WHERE {applies_when}
     violations: >-
       SELECT COUNT(*) FROM (
-        SELECT {entry} FROM {lines} WHERE {applies_when} GROUP BY {entry}
+        SELECT {entry} FROM {lines} WHERE {applies_when}
+          AND {entry} NOT IN (SELECT {entry} FROM {unconverted:lines} WHERE {entry} IS NOT NULL)
+        GROUP BY {entry}
         HAVING COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) <> COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0)
       )
     examples: >-
       SELECT {entry}, COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) AS total_debit, COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0) AS total_credit
-      FROM {lines} WHERE {applies_when} GROUP BY {entry}
+      FROM {lines} WHERE {applies_when}
+        AND {entry} NOT IN (SELECT {entry} FROM {unconverted:lines} WHERE {entry} IS NOT NULL)
+      GROUP BY {entry}
       HAVING COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) <> COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0)
     enforce:
       - constraint:
@@ -83,9 +88,11 @@ rules:
       Under double-entry bookkeeping the trial balance nets to zero: across
       every line of the ledger, total debits equal total credits, each amount
       rounded to the cent and the totals taken exactly. A missing amount
-      counts as zero; a NaN or infinite amount is invalid and counts as a
-      violation. The ledger is checked as a whole: it is one exercised
-      unit when it has any line, and one violation when the totals differ.
+      counts as zero; a NaN, infinite or non-numeric amount is invalid and
+      counts as one violation, and the ledger is then not also checked for
+      balance, since its totals are unknown. The ledger is checked as a
+      whole: it is one exercised unit when it has any line, and one
+      violation when the totals differ.
     roles:
       lines: {kind: table, hints: ["journal|ledger|lines|entries|postings"]}
       entry:
@@ -106,11 +113,13 @@ rules:
         hints: ["credit|cr"]
     exercised: SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END FROM {lines}
     violations: >-
-      SELECT CASE WHEN COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) <> COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0) THEN 1 ELSE 0 END FROM {lines}
+      SELECT CASE WHEN EXISTS (SELECT 1 FROM {unconverted:lines}) THEN 0
+        WHEN COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) <> COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0) THEN 1 ELSE 0 END FROM {lines}
     examples: >-
       SELECT COUNT(DISTINCT {entry}) AS entries, COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) AS total_debit,
       COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0) AS total_credit FROM {lines}
-      HAVING COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) <> COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0)
+      HAVING NOT EXISTS (SELECT 1 FROM {unconverted:lines})
+        AND COALESCE(SUM(CAST(ROUND({debit}, 2) AS DECIMAL(38, 2))), 0) <> COALESCE(SUM(CAST(ROUND({credit}, 2) AS DECIMAL(38, 2))), 0)
     enforce:
       - constraint:
           type: balanced_ledger
@@ -246,8 +255,11 @@ rules:
       placed in periods by their UTC time. A period with no postings totals
       zero, a posting with no amount counts as zero, and a posting with no
       time belongs to no period. A missing statement total counts as a
-      difference. Every statement is checked, including two statements for the
-      same entity and period.
+      difference. A stored amount or time that is not a number or a time
+      counts as one violation, and the statements of the period that posting
+      falls in are not also checked, since their totals are unknown. Every
+      other statement is checked, including two statements for the same
+      entity and period.
     roles:
       statements: {kind: table, hints: ["statements?|balances|daily_balances"]}
       entity:
@@ -302,6 +314,13 @@ rules:
         FROM {postings}
         WHERE {postings.posting_entity} IS NOT NULL AND {postings.posting_time} IS NOT NULL
         GROUP BY 1, 2
+      ),
+      unchecked AS (
+        SELECT DISTINCT {postings.posting_entity} AS unchecked_entity,
+          strftime(CAST({postings.posting_time} AS TIMESTAMP),
+            CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END) AS unchecked_period
+        FROM {unconverted:postings}
+        WHERE {postings.posting_entity} IS NOT NULL AND {postings.posting_time} IS NOT NULL
       )
       SELECT COUNT(*) FROM {statements} LEFT JOIN flows
         ON flows.flow_entity = {statements.entity}
@@ -309,6 +328,11 @@ rules:
           strftime(TRY_CAST({statements.period} AS TIMESTAMP), CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END),
           CAST({statements.period} AS VARCHAR))
       WHERE {applies_when}
+        AND NOT EXISTS (SELECT 1 FROM unchecked
+          WHERE unchecked.unchecked_entity = {statements.entity}
+          AND unchecked.unchecked_period = COALESCE(
+            strftime(TRY_CAST({statements.period} AS TIMESTAMP), CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END),
+            CAST({statements.period} AS VARCHAR)))
         AND ({statements.credits} IS NULL OR {statements.debits} IS NULL
           OR ABS({statements.credits} - COALESCE(flows.flow_credits, 0)) > 0.005
           OR ABS({statements.debits} - COALESCE(flows.flow_debits, 0)) > 0.005)
@@ -324,6 +348,13 @@ rules:
         FROM {postings}
         WHERE {postings.posting_entity} IS NOT NULL AND {postings.posting_time} IS NOT NULL
         GROUP BY 1, 2
+      ),
+      unchecked AS (
+        SELECT DISTINCT {postings.posting_entity} AS unchecked_entity,
+          strftime(CAST({postings.posting_time} AS TIMESTAMP),
+            CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END) AS unchecked_period
+        FROM {unconverted:postings}
+        WHERE {postings.posting_entity} IS NOT NULL AND {postings.posting_time} IS NOT NULL
       )
       SELECT * FROM {statements} LEFT JOIN flows
         ON flows.flow_entity = {statements.entity}
@@ -331,6 +362,11 @@ rules:
           strftime(TRY_CAST({statements.period} AS TIMESTAMP), CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END),
           CAST({statements.period} AS VARCHAR))
       WHERE {applies_when}
+        AND NOT EXISTS (SELECT 1 FROM unchecked
+          WHERE unchecked.unchecked_entity = {statements.entity}
+          AND unchecked.unchecked_period = COALESCE(
+            strftime(TRY_CAST({statements.period} AS TIMESTAMP), CASE {$period_unit} WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END),
+            CAST({statements.period} AS VARCHAR)))
         AND ({statements.credits} IS NULL OR {statements.debits} IS NULL
           OR ABS({statements.credits} - COALESCE(flows.flow_credits, 0)) > 0.005
           OR ABS({statements.debits} - COALESCE(flows.flow_debits, 0)) > 0.005)

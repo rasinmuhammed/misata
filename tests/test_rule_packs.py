@@ -142,6 +142,35 @@ def test_a_large_ledger_a_cent_out_fails():
     assert (journal.status, journal.violations) == ("failed", 1)
 
 
+def test_an_unconverted_line_leaves_its_entry_unchecked_for_the_imbalance():
+    lines = pd.DataFrame({"entry_id": [1, 1, 2, 2], "debit": ["100", None, "5", None],
+                          "credit": [None, "abc", None, "5"]})
+    journal = _evaluate("accounting.journal_balanced", LEDGER_ROLES, {"j": lines})
+    assert (journal.status, journal.violations) == ("failed", 1)
+    assert "1 value of j.credit is not finite DOUBLE" in journal.reason
+    trial = _evaluate("accounting.trial_balance_zero", LEDGER_ROLES, {"j": lines})
+    assert (trial.status, trial.violations) == ("failed", 1)
+
+
+def test_an_unconverted_line_leaves_only_its_own_entry_unchecked():
+    lines = pd.DataFrame({"entry_id": [1, 1, 2, 2], "debit": ["100", None, "5", None],
+                          "credit": [None, "abc", None, "4"]})
+    out = _evaluate("accounting.journal_balanced", LEDGER_ROLES, {"j": lines})
+    assert out.violations == 2
+
+
+def test_an_unconverted_posting_leaves_its_statement_unchecked():
+    postings = pd.DataFrame({"account_id": [1, 1, 2],
+                             "posted_at": ["2024-01-03", "2024-01-09", "2024-01-05"],
+                             "amount": ["100", "abc", "7"]})
+    statements = pd.DataFrame({"account_id": [1, 1, 2],
+                               "period": ["2024-01", "2024-02", "2024-01"],
+                               "credits": [150.0, 0.0, 6.0], "debits": [0.0, 0.0, 0.0]})
+    out = _evaluate("accounting.statement_totals_match", STATEMENT_ROLES,
+                    {"s": statements, "p": postings})
+    assert (out.violations, out.exercised) == (2, 4)
+
+
 CHAIN_ROLES = {"ledger": "b", "entity": "account_id", "period": "period",
                "opening": "opening_balance", "closing": "closing_balance"}
 

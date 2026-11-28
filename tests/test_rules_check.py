@@ -435,7 +435,8 @@ def test_nan_money_counts_as_a_violation_not_an_error(tmp_path):
     report = check(tmp_path, entries)
     assert [o.status for o in report.outcomes] == ["failed", "failed"]
     assert all("journal.debit" in o.reason and "not finite" in o.reason for o in report.outcomes)
-    assert report.outcomes[0].violations == 2  # entry 2 is unbalanced; the NaN counts once
+    # The NaN counts once, and entry 2, whose sums it makes unknown, is not also unbalanced.
+    assert [o.violations for o in report.outcomes] == [1, 1]
 
 
 def test_nan_money_fails_the_certificate_rule_not_the_run(tmp_path):

@@ -37,6 +37,7 @@ from misata.attestation_verify import typed_source
 from misata.rules.model import (
     APPLIES_WHEN,
     PLACEHOLDER,
+    UNCONVERTED,
     ColumnType,
     ParamKind,
     Rule,
@@ -57,6 +58,10 @@ CAST_TYPES: dict[ColumnType, str] = {
     "string": "VARCHAR",
     "boolean": "BOOLEAN",
 }
+
+# Every placeholder, found in one pass so that text a substitution produces,
+# such as a quoted name holding braces, is never read as another placeholder.
+_TOKEN = re.compile(f"{UNCONVERTED.pattern}|{PLACEHOLDER.pattern}")
 
 # ASCII digits only: ``\d`` also matches other scripts' digits, which are not SQL.
 _DURATION = re.compile(r"([0-9]+)(m|h|d)")
@@ -248,23 +253,34 @@ def _finite_columns(rule: Rule, binding: RuleBinding, table_role: str) -> frozen
         and isinstance(column := binding.roles.get(role), str))
 
 
-def _table_sql(rule: Rule, binding: RuleBinding, role: str, table: str) -> str:
-    """The bound table under the role name, its typed columns read as their declared types.
+def _table_sql(rule: Rule, binding: RuleBinding, role: str, table: str) -> tuple[str, str]:
+    """The bound table under the role name, and its unconverted rows under the same name.
 
-    A table with no typed column renders as itself, aliased to the role name
-    unless the two already agree. A row holding a value that does not
-    convert is left out: the conversion count already counts it, once.
+    Typed columns read as their declared types. A table with no typed column
+    renders as itself, aliased to the role name unless the two already agree.
+    A row holding a value that does not convert is left out of the table:
+    the conversion count already counts it, once. The second form holds
+    exactly those rows, typed the same way, for ``{unconverted:role}``; it is
+    empty when no column can fail to convert.
     """
     quoted = _ident(rule, role, table)
+    alias = quote_ident(role)
     typed = _typed_columns(rule, binding, role)
-    if not typed:
-        return quoted if table == role else f"{quoted} AS {quote_ident(role)}"
     finite = _finite_columns(rule, binding, role)
     checked = [Conversion(table, column, sql_type, column in finite)
                for column, sql_type in typed.items() if sql_type != CAST_TYPES["string"]]
-    source = (f"(SELECT * FROM {quoted} WHERE NOT ({_any_unconverted(checked)}))"
-              if checked else quoted)
-    return f"{typed_source(source, typed, finite=finite)} AS {quote_ident(role)}"
+    if not checked:
+        whole = quoted if table == role else f"{quoted} AS {alias}"
+        if typed:
+            whole = f"{typed_source(quoted, typed, finite=finite)} AS {alias}"
+        return whole, f"(SELECT * FROM {quoted} WHERE FALSE) AS {alias}"
+    failing = _any_unconverted(checked)
+
+    def rows(where: str) -> str:
+        source = f"(SELECT * FROM {quoted} WHERE {where})"
+        return f"{typed_source(source, typed, finite=finite)} AS {alias}"
+
+    return rows(f"NOT ({failing})"), rows(failing)
 
 
 @dataclass(frozen=True)
@@ -342,8 +358,21 @@ def _with_conversions(sql: str, conversions: tuple[Conversion, ...]) -> str:
     return f"SELECT COALESCE(({sql}), 0) + {added}"
 
 
-def _bind_roles(rule: Rule, binding: RuleBinding
-                ) -> Tuple[Dict[str, str], Dict[str, str], List[Tuple[str, str]]]:
+@dataclass(frozen=True)
+class _BoundRoles:
+    """What each role renders as, each table role's table, and every bound ``(table, column)``.
+
+    ``sql`` maps each role to its placeholder's SQL and ``unconverted`` each
+    table role to its ``{unconverted:role}`` SQL.
+    """
+
+    sql: dict[str, str]
+    unconverted: dict[str, str]
+    tables: dict[str, str]
+    columns: list[tuple[str, str]]
+
+
+def _bind_roles(rule: Rule, binding: RuleBinding) -> _BoundRoles:
     """Each role's SQL, each table role's bound table, and every bound ``(table, column)``.
 
     A table role renders as its table aliased to the role, its typed columns
@@ -352,8 +381,9 @@ def _bind_roles(rule: Rule, binding: RuleBinding
     """
     names = {role: value for role, value in binding.roles.items() if isinstance(value, str)}
     tables = {role: names[role] for role, spec in rule.roles.items() if spec.kind == "table"}
-    sql: Dict[str, str] = {}
-    columns: List[Tuple[str, str]] = []
+    sql: dict[str, str] = {}
+    unconverted: dict[str, str] = {}
+    columns: list[tuple[str, str]] = []
     for role, spec in rule.roles.items():
         value = binding.roles[role]
         if isinstance(value, JoinBinding):
@@ -362,11 +392,11 @@ def _bind_roles(rule: Rule, binding: RuleBinding
             for left, right in value.keys:
                 columns += [(from_table, left), (to_table, right)]
         elif spec.kind == "table":
-            sql[role] = _table_sql(rule, binding, role, value)
+            sql[role], unconverted[role] = _table_sql(rule, binding, role, value)
         else:
             sql[role] = _ident(rule, role, value)
             columns.append((tables[str(spec.table)], value))
-    return sql, tables, columns
+    return _BoundRoles(sql, unconverted, tables, columns)
 
 
 def _unique(items: List[Any]) -> Tuple[Any, ...]:
@@ -382,19 +412,22 @@ def render(rule: Rule, binding: RuleBinding) -> RenderedRule:
     gives a param a value its kind does not allow.
     """
     _check_binding(rule, binding)
-    roles, tables, columns = _bind_roles(rule, binding)
+    bound = _bind_roles(rule, binding)
+    roles, tables, columns = bound.sql, bound.tables, bound.columns
     params = _render_params(rule, binding)
 
     def substitute(sql: str, applies_when: str) -> str:
         def resolve(match: re.Match[str]) -> str:
-            name, column = match.group(1), match.group(2)
+            unconverted, name, column = match.group(1, 2, 3)
+            if unconverted is not None:
+                return bound.unconverted[unconverted]
             if column is not None:
                 return f"{quote_ident(name)}.{roles[column]}"
             if name.startswith("$"):
                 return params[name[1:]]
             return applies_when if name == APPLIES_WHEN else roles[name]
 
-        return PLACEHOLDER.sub(resolve, sql)
+        return _TOKEN.sub(resolve, sql)
 
     guard = f"({substitute(rule.applies_when, '')})" if rule.applies_when else "TRUE"
     subject = rule.subject_role

@@ -288,6 +288,10 @@ def _fixture_problems(rule: Rule) -> List[str]:
 
 # ``{role}``, ``{$param}``, ``{applies_when}`` or ``{table_role.column_role}``.
 PLACEHOLDER = re.compile(r"\{(\$?[a-z_][a-z0-9_]*)(?:\.([a-z_][a-z0-9_]*))?\}")
+# ``{unconverted:table_role}``: the rows of a table holding a typed value that
+# does not convert, so a rule over sums can leave the groups they fall in
+# unchecked rather than count them a second time.
+UNCONVERTED = re.compile(r"\{unconverted:([a-z_][a-z0-9_]*)\}")
 APPLIES_WHEN = "applies_when"
 SQL_FIELDS = ("violations", "exercised", "examples", APPLIES_WHEN)
 
@@ -324,6 +328,7 @@ def placeholder_problems(rule: Rule) -> List[str]:
     ``{a.b}`` names a table role ``a`` and a column role ``b`` of that table.
     A table placeholder renders as the table aliased to its role, so it cannot
     itself qualify a column (``{a}.x``).
+    ``{unconverted:a}`` names a table role ``a``.
     A role cannot be called ``applies_when``, which would make the placeholder
     ambiguous.
     """
@@ -331,6 +336,9 @@ def placeholder_problems(rule: Rule) -> List[str]:
                 if name == APPLIES_WHEN]
     for field in SQL_FIELDS:
         sql = getattr(rule, field) or ""
+        problems += [f"{field}: placeholder {match.group(0)} names no declared table role"
+                     for match in UNCONVERTED.finditer(sql)
+                     if getattr(rule.roles.get(match.group(1)), "kind", None) != "table"]
         for match in PLACEHOLDER.finditer(sql):
             problem = _placeholder_problem(rule, field, match.group(1), match.group(2))
             if problem is None and _qualifies_table(rule, match, sql):
