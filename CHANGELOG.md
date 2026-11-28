@@ -16,6 +16,16 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   each counted, rate, curve and year phrase with its character span and what
   became of it. Any figure in the sentence that no extractor consumed is
   recorded as an `unrecognized` claim that was not honoured.
+- `Interpretation.defaults` lists what the template chose because the
+  sentence did not say: each table's row count unless a stated count was
+  honoured, each categorical, boolean and numeric distribution (as
+  `monthly 35% / annual 65%`, `true 15%`, `lognormal mu=4.6 sigma=0.9, min 0`)
+  and each date window (`2022-01-01 to 2024-12-31`). Identifier, key and
+  structural text columns are not listed.
+- A choice label of a categorical column anywhere in a sentence is an
+  `attribute` claim. Labels outside the words directly before a table's
+  noun are reported as unbound, and a label naming several columns as
+  ambiguous, each with a `MisataInterpretationWarning`.
 
 ### Changed
 
@@ -57,6 +67,16 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   refused with a `MisataInterpretationWarning`, and the column keeps its
   template distribution; before, the first was read as overall churn and the
   first value of the second won. Affected: sentences that state a rate.
+- Choice labels written before a table's noun bind: "monthly subscriptions"
+  makes every `subscriptions.billing_cycle` monthly, and "auto and home
+  policies" restricts `policy_type` to those two, keeping their template
+  weights renormalised. The window is up to four words of labels joined by
+  "and", "or" and commas, ending directly before the noun. Before, the label
+  was ignored and the template split applied (382 of 600 subscriptions were
+  annual for "SaaS startup with 500 users, monthly subscriptions, and 12%
+  churn"). A column a stated rate declares is not restricted. Affected:
+  sentences that put a choice label before a table noun; the golden story
+  cases are unchanged.
 
 ## [0.9.8.1] - 2026-11-01
 

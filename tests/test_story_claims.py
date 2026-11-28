@@ -499,3 +499,171 @@ def test_a_month_inside_a_word_does_not_anchor_a_rate(sentence, column, rate):
     col = next(c for c in schema.get_columns(table) if c.name == column)
     assert col.distribution_params["exact_incidence"] == {"mode": "exact", "rate": rate}
     assert not [rc for rc in schema.rate_curves if rc.column == column]
+
+
+# ── stated attributes and the defaults behind them ────────────────────────
+
+MONTHLY = "SaaS startup with 500 users, monthly subscriptions, and 12% churn"
+
+
+def _column(schema, table, name):
+    return next(c for c in schema.get_columns(table) if c.name == name)
+
+
+def _attribute_claims(parser):
+    return [c for c in parser.interpretation().claims if c.kind == "attribute"]
+
+
+def test_monthly_subscriptions_are_all_monthly():
+    import misata
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        t = misata.generate(MONTHLY, seed=42)
+    assert set(t["subscriptions"]["billing_cycle"]) == {"monthly"}
+
+
+def test_a_bound_label_is_an_honoured_attribute_claim():
+    p, schema, caught = _parse(MONTHLY)
+    [claim] = _attribute_claims(p)
+    assert (claim.text, claim.status, claim.table, claim.column, claim.stated) == (
+        "monthly", "honored", "subscriptions", "billing_cycle", "monthly")
+    assert claim.declaration == "subscriptions.billing_cycle = monthly"
+    assert MONTHLY[claim.span[0]:claim.span[1]] == "monthly"
+    params = _column(schema, "subscriptions", "billing_cycle").distribution_params
+    assert params["choices"] == ["monthly"] and params["probabilities"] == [1.0]
+    assert not _interpretation_warnings(caught)
+
+
+def test_two_named_labels_keep_both():
+    p, schema, _ = _parse("A SaaS company with 500 users and monthly and annual subscriptions")
+    params = _column(schema, "subscriptions", "billing_cycle").distribution_params
+    assert sorted(params["choices"]) == ["annual", "monthly"]
+    assert dict(zip(params["choices"], params["probabilities"], strict=True)) == pytest.approx(
+        {"monthly": 0.35, "annual": 0.65})
+    assert [c.status for c in _attribute_claims(p)] == ["honored", "honored"]
+
+
+def test_named_labels_keep_their_template_weights_renormalised():
+    _, schema, _ = _parse("A SaaS company with 500 users and pro or enterprise subscriptions")
+    params = _column(schema, "subscriptions", "plan").distribution_params
+    assert params["choices"] == ["pro", "enterprise"]
+    assert params["probabilities"] == pytest.approx([0.25 / 0.30, 0.05 / 0.30])
+
+
+@pytest.mark.parametrize("sentence", [
+    "A SaaS company with 500 users and subscriptions billed monthly",
+    "A SaaS company with 500 users and subscriptions that renew monthly",
+    "A SaaS company with 500 users and a monthly report",
+])
+def test_a_label_outside_the_window_is_reported_unbound(sentence):
+    p, s, caught = _parse(sentence)
+    col = _column(s, "subscriptions", "billing_cycle")
+    assert len(col.distribution_params["choices"]) == 2
+    [c] = [c for c in p.interpretation().not_honored if c.text == "monthly"]
+    assert c.kind == "attribute" and c.reason.startswith("unbound")
+    assert "subscriptions.billing_cycle" in c.reason
+    assert sentence[c.span[0]:c.span[1]] == "monthly"
+    assert any("'monthly'" in m for m in _interpretation_warnings(caught))
+
+
+def test_a_label_matching_two_columns_is_reported_ambiguous():
+    # "programming" is both an instructor's expertise and a course category.
+    sentence = "An online learning platform with 500 students and 40 instructors teaching programming"
+    p, schema, _ = _parse(sentence)
+    [c] = [c for c in p.interpretation().not_honored if c.text == "programming"]
+    assert c.kind == "attribute" and c.reason.startswith("ambiguous")
+    assert "instructors.expertise" in c.reason and "courses.category" in c.reason
+    assert len(_column(schema, "courses", "category").distribution_params["choices"]) > 1
+    assert len(_column(schema, "instructors", "expertise").distribution_params["choices"]) > 1
+
+
+def test_the_noun_a_label_modifies_settles_which_column_it_sets():
+    p, schema, _ = _parse("An online learning platform with 500 students and programming courses")
+    [c] = _attribute_claims(p)
+    assert (c.status, c.declaration) == ("honored", "courses.category = programming")
+    assert _column(schema, "courses", "category").distribution_params["choices"] == ["programming"]
+    assert len(_column(schema, "instructors", "expertise").distribution_params["choices"]) > 1
+
+
+def test_a_label_on_a_column_a_rate_declares_is_not_bound():
+    sentence = "A SaaS company with 500 users, active subscriptions and a 10% cancellation rate"
+    p, schema, _ = _parse(sentence)
+    [c] = _attribute_claims(p)
+    assert (c.text, c.status) == ("active", "not_honored")
+    assert "10% cancellation" in c.reason
+    assert len(_column(schema, "subscriptions", "status").distribution_params["choices"]) == 4
+
+
+def test_a_label_inside_another_claim_is_not_recorded_again():
+    p, _, _ = _parse("A SaaS startup with 10K subscribers. Monthly churn rate of 3%.")
+    assert _attribute_claims(p) == []
+
+
+def test_function_word_labels_are_not_read_as_choices():
+    # "IN" is a state code in the insurance template and "US" a country code
+    # in the travel one; as words they are almost never a choice.
+    p, _, _ = _parse("An insurance company with 1000 customers in 5 states")
+    assert _attribute_claims(p) == []
+    p, _, _ = _parse("A travel site with 500 users and 50 hotels near us")
+    assert _attribute_claims(p) == []
+
+
+def test_a_bound_sentence_is_deterministic():
+    import misata
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        first = misata.fingerprint(misata.generate(MONTHLY, seed=7))["__all__"]
+        second = misata.fingerprint(misata.generate(MONTHLY, seed=7))["__all__"]
+    assert first == second
+
+
+def _defaults(sentence):
+    p, _, _ = _parse(sentence)
+    return {(d.table, d.column): d.value for d in p.interpretation().defaults}
+
+
+def test_unmentioned_columns_are_listed_as_defaults():
+    d = _defaults("A SaaS company with 500 users")
+    assert ("subscriptions", "billing_cycle") in d and ("subscriptions", None) in d
+    assert ("users", "email") not in d
+
+
+def test_defaults_render_the_template_choice():
+    d = _defaults("A SaaS company with 500 users")
+    assert d[("subscriptions", None)] == "rows = 600"
+    assert ("users", None) not in d
+    assert d[("subscriptions", "billing_cycle")] == "monthly 35% / annual 65%"
+    assert d[("users", "churned")] == "true 15%"
+    assert d[("users", "signup_date")] == "2022-01-01 to 2024-12-31"
+    assert d[("subscriptions", "mrr")].startswith("by plan:")
+    for structural in [("users", "user_id"), ("users", "name"), ("subscriptions", "user_id"),
+                       ("subscriptions", "subscription_id")]:
+        assert structural not in d
+
+
+def test_a_stated_column_is_not_a_default():
+    d = _defaults(MONTHLY)
+    assert ("subscriptions", "billing_cycle") not in d
+    assert ("users", "churned") not in d
+    assert ("subscriptions", "plan") in d
+
+
+def test_unstated_dates_are_listed_as_defaults():
+    p, _, _ = _parse("A SaaS company with 500 users")
+    assert any(d.table == "users" and d.column == "signup_date" for d in p.interpretation().defaults)
+
+
+def test_a_numeric_distribution_is_listed_with_its_parameters():
+    d = _defaults("An online shop with 1000 customers and 5000 orders")
+    assert [k for k in d if k[0] == "orders"] and all(isinstance(v, str) and v for v in d.values())
+    shaped = [v for (t, _), v in d.items() if v.startswith(("lognormal", "normal", "uniform", "beta"))]
+    assert shaped
+
+
+def test_defaults_follow_table_then_column_order():
+    p, schema, _ = _parse("A SaaS company with 500 users")
+    order = {t.name: i for i, t in enumerate(schema.tables)}
+    cols = {(t.name, c.name): j for t in schema.tables for j, c in enumerate(schema.get_columns(t.name))}
+    keys = [(order[d.table], -1 if d.column is None else cols[(d.table, d.column)])
+            for d in p.interpretation().defaults]
+    assert keys == sorted(keys)

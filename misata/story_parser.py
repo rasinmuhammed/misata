@@ -17,7 +17,8 @@ import numpy as np
 
 from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relationship, ScenarioEvent, SchemaConfig, Table
 from misata.exceptions import MisataInterpretationWarning, warn
-from misata.interpretation import Claim, ClaimStatus, Interpretation
+from misata.interpretation import Claim, ClaimStatus, Default, Interpretation
+from misata.story_attributes import apply_bindings, bind_attributes, collect_defaults
 from misata.story_claims import (
     NUMBER_TOKEN,
     UNRECOGNISED_REASON,
@@ -1396,6 +1397,7 @@ class StoryParser:
         self._story = story
         self._ledger = ClaimLedger()
         self._curve_claims = []
+        self._defaults: tuple[Default, ...] = ()
         if looks_like_spec(story):
             schema, report = parse_spec(story, default_rows=default_rows)
             # Untranslated rules are claims of their own and warn below, once each.
@@ -1465,10 +1467,12 @@ class StoryParser:
         schema = self._enrich_schema_text_types(schema)
         self._apply_explicit_counts(story, schema)
         self._timestamps_for_moments(schema)
+        attributes = self._bind_attributes(story, schema, rates.claims)
 
         # Account for every claim, so a story whose counts, splits or rates
         # produced no declaration never looks like a complete success.
-        self._account_for_claims(story, schema, rates.claims)
+        self._account_for_claims(story, schema, rates.claims + attributes)
+        self._defaults = self._collect_defaults(schema)
         self._warn_not_honoured()
 
         # Cache the produced schema so detection_report() can preview tables
@@ -1808,7 +1812,35 @@ class StoryParser:
         ``actual`` is unset on every claim: it is measured from generated rows,
         which parsing does not produce.
         """
-        return Interpretation(sentence=self._story, claims=self._ledger.claims(), defaults=())
+        return Interpretation(sentence=self._story, claims=self._ledger.claims(),
+                              defaults=self._defaults)
+
+    def _bind_attributes(self, story: str, schema: "SchemaConfig", rate_claims: list[Claim]) -> list[Claim]:
+        """Restrict each column whose choice labels modify its table's noun.
+
+        Labels inside words another extractor read (a rate, a count, a curve)
+        are not read again, and a column a rate declares is not restricted.
+        Returns a claim for every label occurrence, bound or not.
+        """
+        by_name = {t.name.lower(): t for t in schema.tables}
+
+        def noun_table(noun: str) -> str | None:
+            table = self._noun_table(noun, by_name)
+            return table.name if table is not None else None
+
+        excluded = [c.span for c in rate_claims + self._curve_claims]
+        excluded += [span for *_, span in self._explicit_count_matches(story, schema)]
+        excluded += [m.span() for *_, m in (*self._scale_matches(story), *self._temporal_matches(story))]
+        locked = {(c.table, c.column): c.text for c in rate_claims
+                  if c.table and c.column and c.status != "not_honored"}
+        binding = bind_attributes(story, schema, noun_table, excluded, locked,
+                                  domain_words=getattr(self, "_matched_keywords", ()))
+        apply_bindings(schema, binding.restricted)
+        return binding.claims
+
+    def _collect_defaults(self, schema: "SchemaConfig") -> tuple[Default, ...]:
+        """The template choices the sentence left alone, for the report."""
+        return collect_defaults(schema, self._ledger.claims())
 
     def _account_for_claims(
         self,
