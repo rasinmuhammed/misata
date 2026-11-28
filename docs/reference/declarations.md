@@ -148,16 +148,30 @@ the children those parents keep. Temporal eligibility and `partition_by`
 are kept while rows move. The condition reads the parent as its lifecycles
 leave it, so `{status: discharged}` on a lifecycle state works.
 
-Refused before any row exists: a `min_children` of 0, a self-referencing or
-unique key, a column the parent does not have or that a later pass rewrites
-(typos, missingness, outliers, cascades and the like), a value outside the
-column's choices or the lifecycle's states (`min_children_when_invalid`),
-and more owed parents than the child table can cover
-(`min_children_exceeds_capacity`, counting the matching share of parents
-when the column's probabilities, a boolean's probability or a lifecycle's
-weights declare it). Attestation certifies it as the relationship's
-`min_children` invariant, which counts only the matching parents, each
-condition compared as the column's declared type.
+Refused before any row exists (`min_children_when_invalid`): a
+`min_children` of 0, a self-referencing or unique key, a column the parent
+does not have or that a later pass rewrites (typos, missingness, outliers,
+cascades and the like), a value outside the column's choices or the
+lifecycle's states, and a condition or filter value the column's type cannot
+hold. Values are read as the column's declared type, so `"3"` on an integer
+column means 3 in generation and in the certificate alike, and `"2025-01-02"`
+on a date column means that day.
+
+Child capacity (`min_children_exceeds_capacity`) is checked twice. Before
+any row exists, the expected number of matching parents is used when the
+column's probabilities, a boolean's probability or a lifecycle's weights
+declare it; when the share is unknown this step is skipped. Once the parent
+table is generated, the realised number of matching parents is counted, and
+a child table too small to give each of them `min_children` refuses the
+schema then; with `strict=False` it warns and covers as many as it can.
+Size the child table with a margin above the expected count, since the
+realised count varies with the seed.
+
+Attestation certifies it as the relationship's `min_children` invariant,
+which counts only the matching parents, each condition compared as the
+column's declared type. When a dirt declaration or noise disturbs a
+condition column, the claim is listed under `skipped` with the reason
+instead.
 
 ### `constraints`, row-level rules
 

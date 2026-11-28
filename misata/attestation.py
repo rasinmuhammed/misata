@@ -401,59 +401,92 @@ def _condition_sql_type(schema: SchemaConfig, table: str, column: str,
     return "VARCHAR"
 
 
+def _condition_literal(value: Any, sql_type: str) -> str:
+    """``value`` as a SQL literal of ``sql_type``; a timestamp is written in ISO form."""
+    if hasattr(value, "isoformat") and not isinstance(value, str):
+        text = value.date().isoformat() if sql_type == "DATE" else value.isoformat(sep=" ")
+        return f"TRY_CAST({quote_literal(text)} AS {sql_type})"
+    return f"TRY_CAST({quote_literal(value)} AS {sql_type})"
+
+
 def _parent_condition(schema: SchemaConfig, table: str, column: str, value: Any) -> str:
     """``p.column`` holds ``value``, or one of them for a list, compared as typed values.
 
-    Both sides are read through the same type, so a value stored as text in
-    a CSV compares equal to the declared number, date or boolean it spells.
+    The values are read as the column's declared type, exactly as generation
+    reads them (:func:`misata.conditions.coerce_condition`), and both sides
+    of the comparison go through the same SQL type, so a value stored as
+    text in a CSV compares equal to the number, date or boolean it spells.
     """
-    values = list(value) if isinstance(value, (list, tuple, set)) else [value]
+    from misata.conditions import coerce_condition, condition_values
+
+    declared = next((c for c in schema.get_columns(table) if c.name == column), None)
+    try:
+        values = coerce_condition(declared, value)
+    except ValueError:
+        values = condition_values(value)
     sql_type = _condition_sql_type(schema, table, column, values)
-    literals = ", ".join(f"TRY_CAST({quote_literal(v)} AS {sql_type})" for v in values)
+    literals = ", ".join(_condition_literal(v, sql_type) for v in values)
     return f"TRY_CAST(p.{quote_ident(column)} AS {sql_type}) IN ({literals})"
 
 
-def _owed_parents(schema: SchemaConfig, rel: Relationship) -> str | None:
-    """The SQL predicate selecting the parents ``rel`` owes children, ``""`` for every parent.
-
-    None when the relationship is not certified: ``filters`` without
-    ``min_children_when`` leave every unmatched parent childless by design,
-    and a condition column a dirt declaration disturbs no longer says which
-    parents were owed children.
-    """
-    if not rel.min_children_when:
-        return None if rel.filters else ""
+def _disturbed_conditions(schema: SchemaConfig, rel: Relationship) -> str | None:
+    """Why the parents ``rel`` owes children can no longer be read off its columns, or None."""
+    columns = [*(rel.filters or {}), *(rel.min_children_when or {})]
     disturbed = disturbed_columns(schema)
-    conditions = [*(rel.filters or {}).items(), *rel.min_children_when.items()]
-    if disturbed is None or any((rel.parent_table, c) in disturbed for c, _ in conditions):
-        return None
-    return " AND " + " AND ".join(_parent_condition(schema, rel.parent_table, column, value)
-                                  for column, value in conditions)
+    if disturbed is None:
+        return (f"noise_config plants nulls, outliers or typos in every column, including "
+                f"{rel.parent_table}.{', '.join(columns)}, which decide the parents owed children")
+    hit = [c for c in columns if (rel.parent_table, c) in disturbed]
+    if hit:
+        return (f"{', '.join(f'{rel.parent_table}.{c}' for c in hit)} is disturbed by a dirt "
+                f"declaration after the children were drawn, so it no longer says which "
+                f"parents were owed children")
+    return None
 
 
-def _min_children_invariants(schema: SchemaConfig) -> list[Invariant]:
+def _min_children_invariant(rel: Relationship, owed: str) -> Invariant:
+    parent, child = quote_ident(rel.parent_table), quote_ident(rel.child_table)
+    pk, fk = quote_ident(rel.parent_key), quote_ident(rel.child_key)
+    return Invariant(
+        id=f"{rel.parent_table}.{rel.parent_key}->{rel.child_table}.{rel.child_key}"
+           f".min_children",
+        kind="min_children",
+        sql=(f"SELECT COUNT(*) FROM {parent} p LEFT JOIN (SELECT {fk} AS k, COUNT(*) AS n "
+             f"FROM {child} GROUP BY {fk}) c ON c.k = p.{pk} "
+             f"WHERE COALESCE(c.n, 0) < {int(rel.min_children)}{owed}"),
+        expected="0", value_type="integer", table=rel.child_table,
+    )
+
+
+def _min_children_claims(schema: SchemaConfig) -> tuple[list[Invariant], list[dict[str, str]]]:
     """Every parent a relationship owes children has at least its declared minimum.
 
     A relationship with ``min_children_when`` owes children only to the
-    parents matching it and its ``filters``; the rest are not counted.
+    parents matching it and its ``filters``; the rest are not counted. One
+    whose condition columns a dirt declaration disturbs is skipped and named
+    with the reason. ``filters`` without ``min_children_when`` leave every
+    unmatched parent childless by design, so that relationship is not
+    certified.
     """
-    out = []
+    held: list[Invariant] = []
+    skipped: list[dict[str, str]] = []
     for rel in schema.relationships:
-        owed = _owed_parents(schema, rel) if rel.min_children >= 1 else None
-        if owed is None:
+        if rel.min_children < 1 or (rel.filters and not rel.min_children_when):
             continue
-        parent, child = quote_ident(rel.parent_table), quote_ident(rel.child_table)
-        pk, fk = quote_ident(rel.parent_key), quote_ident(rel.child_key)
-        out.append(Invariant(
-            id=f"{rel.parent_table}.{rel.parent_key}->{rel.child_table}.{rel.child_key}"
-               f".min_children",
-            kind="min_children",
-            sql=(f"SELECT COUNT(*) FROM {parent} p LEFT JOIN (SELECT {fk} AS k, COUNT(*) AS n "
-                 f"FROM {child} GROUP BY {fk}) c ON c.k = p.{pk} "
-                 f"WHERE COALESCE(c.n, 0) < {int(rel.min_children)}{owed}"),
-            expected="0", value_type="integer", table=rel.child_table,
-        ))
-    return out
+        if not rel.min_children_when:
+            held.append(_min_children_invariant(rel, ""))
+            continue
+        conditions = [*(rel.filters or {}).items(), *rel.min_children_when.items()]
+        owed = " AND " + " AND ".join(_parent_condition(schema, rel.parent_table, column, value)
+                                      for column, value in conditions)
+        invariant = _min_children_invariant(rel, owed)
+        reason = _disturbed_conditions(schema, rel)
+        if reason:
+            skipped.append({"id": invariant.id, "kind": invariant.kind,
+                            "table": invariant.table, "reason": reason})
+        else:
+            held.append(invariant)
+    return held, skipped
 
 
 def _partition_invariants(schema: "SchemaConfig") -> List[Invariant]:
@@ -993,9 +1026,11 @@ def skipped_claims(schema: SchemaConfig) -> list[dict[str, str]]:
     """The declared guarantees an attestation does not certify, each with the reason.
 
     A degradation's claims on a column another declaration rewrites after
-    generation are listed here instead of among the invariants.
+    generation, and a conditional ``min_children`` whose condition columns a
+    dirt declaration disturbs, are listed here instead of among the
+    invariants.
     """
-    return _degradation_claims(schema)[1]
+    return _degradation_claims(schema)[1] + _min_children_claims(schema)[1]
 
 
 def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
@@ -1025,7 +1060,7 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     invariants += _rate_invariants(schema)
     invariants += _unique_invariants(schema)
     invariants += _row_rule_invariants(schema)
-    invariants += _min_children_invariants(schema)
+    invariants += _min_children_claims(schema)[0]
     invariants += _partition_invariants(schema)
     invariants += _graph_invariants(schema)
     invariants += _lifecycle_invariants(schema)

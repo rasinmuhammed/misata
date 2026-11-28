@@ -20,7 +20,6 @@ replace, because they block work that was actually valid.
 
 from __future__ import annotations
 
-import math
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Set, Tuple
@@ -363,7 +362,8 @@ def _check_min_children(config: Any) -> List[Conflict]:
     categorical with declared choices (equally likely unless probabilities
     are given), a boolean with a declared probability or a lifecycle state
     with declared weights. With any other column the share is unknown and
-    every parent is counted.
+    the check is left to generation, which counts the matching parents once
+    the parent table exists and refuses the schema there.
     """
     out: List[Conflict] = []
     for rel in (getattr(config, "relationships", None) or []):
@@ -377,6 +377,8 @@ def _check_min_children(config: Any) -> List[Conflict]:
         if not parents or not children:
             continue
         share = _matching_share(config, rel) if rel.min_children_when else None
+        if rel.min_children_when and share is None:
+            continue
         owed = parents if share is None else round(parents * share)
         needed = n * owed
         if needed > children:
@@ -402,15 +404,11 @@ def _condition_text(conditions: dict[str, Any]) -> str:
     return ", ".join(f"{column}={value!r}" for column, value in conditions.items())
 
 
-def _condition_values(value: Any) -> list[Any] | None:
-    """The values a condition accepts, or None when it is not a scalar or a non-empty list of them."""
-    values = list(value) if isinstance(value, (list, tuple, set)) else [value]
-    scalar = (str, bool, int, float)
-    if not values or not all(isinstance(v, scalar) for v in values):
-        return None
-    if any(isinstance(v, float) and not math.isfinite(v) for v in values):
-        return None
-    return values
+def _typed_values(config: Any, table: str, column: str, value: Any) -> list[Any]:
+    """``value`` read as ``table.column``'s declared type; raises ValueError when it cannot be."""
+    from misata.conditions import coerce_condition
+
+    return coerce_condition(_columns_of(config, table).get(column), value)
 
 
 def _column_share(config: Any, table: str, column: str, values: list[Any]) -> float | None:
@@ -443,11 +441,18 @@ def _column_share(config: Any, table: str, column: str, values: list[Any]) -> fl
 def _matching_share(config: Any, rel: Any) -> float | None:
     """The expected share of parents ``min_children_when`` matches; None when any column's is unknown.
 
-    Columns are drawn independently, so the shares multiply.
+    Columns are drawn independently, so the shares multiply. ``filters`` are
+    not counted: they can only shrink the set of parents owed children, so
+    leaving them out overstates the rows needed and never refuses a schema
+    whose owed parents fit.
     """
     share = 1.0
     for column, value in rel.min_children_when.items():
-        part = _column_share(config, rel.parent_table, column, _condition_values(value) or [])
+        try:
+            values = _typed_values(config, rel.parent_table, column, value)
+        except ValueError:
+            return None
+        part = _column_share(config, rel.parent_table, column, values)
         if part is None:
             return None
         share *= part
@@ -473,9 +478,10 @@ def _condition_column_problem(config: Any, rel: Any, column: str, value: Any) ->
     from misata.composition import column_writers, writers_after
 
     table = rel.parent_table
-    values = _condition_values(value)
-    if values is None:
-        return f"{column}={value!r} is not a value or a non-empty list of values"
+    try:
+        values = _typed_values(config, table, column, value)
+    except ValueError as exc:
+        return f"{table}.{column}: {exc}"
     if column not in _columns_of(config, table) and column not in column_writers(config, table):
         return f"{table} has no column {column}"
     late = writers_after(config, table, column, "lifecycle")
@@ -487,6 +493,22 @@ def _condition_column_problem(config: Any, rel: Any, column: str, value: Any) ->
     if outside:
         return (f"{table}.{column} holds only {domain}, so {outside} never matches")
     return None
+
+
+def _filter_value_problems(config: Any, rel: Any) -> list[str]:
+    """Filter values of a conditional relationship its columns' types cannot hold.
+
+    The owed parents are those matching ``filters`` as well, read the same
+    way in generation and in the certificate, so a filter value the column
+    cannot hold would leave the two disagreeing.
+    """
+    out = []
+    for column, value in (rel.filters or {}).items():
+        try:
+            _typed_values(config, rel.parent_table, column, value)
+        except ValueError as exc:
+            out.append(f"{rel.parent_table}.{column} filter: {exc}")
+    return out
 
 
 def _min_children_when_problems(config: Any, rel: Any, n: int) -> list[Conflict]:
@@ -511,6 +533,7 @@ def _min_children_when_problems(config: Any, rel: Any, n: int) -> list[Conflict]
         reason = _condition_column_problem(config, rel, column, value)
         if reason:
             reasons.append(reason)
+    reasons.extend(_filter_value_problems(config, rel))
     link = f"{rel.parent_table}→{rel.child_table}"
     return [Conflict(
         kind="min_children_when_invalid",

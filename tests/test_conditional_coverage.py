@@ -422,3 +422,125 @@ def test_a_condition_on_a_unique_key_is_refused():
     spec = _spec()
     spec["claims"]["encounter_id"]["unique"] = True
     assert "min_children_when_invalid" in _kinds(spec)
+
+
+# --------------------------------------------------------------------------- #
+# Realised capacity, typed values, skipped claims
+# --------------------------------------------------------------------------- #
+
+def _near_capacity(seed: int) -> dict:
+    spec = _spec()
+    spec["__seed__"] = seed
+    spec["encounters"]["__rows__"] = 1000
+    spec["encounters"]["encounter_id"]["max"] = 1000
+    spec["claims"]["__rows__"] = 150
+    spec["claims"]["claim_id"]["max"] = 150
+    return spec
+
+
+def test_matching_parents_beyond_the_child_rows_are_refused_or_all_covered():
+    refused = covered = 0
+    for seed in range(12):
+        try:
+            tables = _generate(_near_capacity(seed))
+        except InfeasibleSchema as exc:
+            assert [c.kind for c in exc.conflicts] == ["min_children_exceeds_capacity"]
+            assert "generated encounters rows match" in exc.conflicts[0].arithmetic
+            refused += 1
+            continue
+        assert _per_parent(tables)[_matching(tables, ["inpatient"])].min() >= 1
+        covered += 1
+    assert refused and covered
+
+
+def test_lenient_generation_warns_instead_of_refusing_realised_capacity():
+    schema = misata.from_dict_schema(_near_capacity(next(
+        seed for seed in range(12) if _realised_inpatient(seed) > 150)))
+    with pytest.warns(Warning, match="min_children=1 needs at least"):
+        tables = misata.generate_from_schema(schema, strict=False)
+    assert len(tables["claims"]) == 150
+
+
+def _realised_inpatient(seed: int) -> int:
+    spec = _near_capacity(seed)
+    del spec["__relationships__"]
+    spec["claims"]["encounter_id"] = {"type": "integer", "min": 1, "max": 1000}
+    tables = _generate(spec)
+    return int((tables["encounters"]["encounter_type"] == "inpatient").sum())
+
+
+def test_an_unknown_matching_share_is_left_to_the_realised_count():
+    spec = _spec(min_children_when={"severity": 3})
+    spec["encounters"]["severity"] = {"type": "integer", "min": 1, "max": 5}
+    assert "min_children_exceeds_capacity" not in _kinds(spec)
+    tables = _generate(spec)
+    severe = (tables["encounters"]["severity"] == 3).to_numpy()
+    assert severe.any() and _per_parent(tables)[severe].min() >= 1
+
+
+@pytest.mark.parametrize("column, declared, written, typed", [
+    ("severity", {"type": "integer", "min": 1, "max": 5}, "3", 3),
+    ("ward", {"type": "categorical", "choices": ["1", "2", "3"]}, 2, "2"),
+    ("seen_on", {"type": "date", "start": "2025-01-01", "end": "2025-01-04"},
+     "2025-01-02", pd.Timestamp("2025-01-02")),
+    ("urgent", {"type": "boolean", "probability": 0.2}, "true", True),
+])
+def test_a_condition_value_is_read_as_the_column_type(tmp_path, column, declared, written,
+                                                      typed):
+    spec = _spec(min_children_when={column: written})
+    spec["encounters"][column] = declared
+    schema = misata.from_dict_schema(spec)
+    assert "min_children_when_invalid" not in {c.kind for c in find_conflicts(schema)}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = misata.generate_from_schema(schema)
+    values = tables["encounters"][column]
+    if isinstance(typed, pd.Timestamp):
+        values = pd.to_datetime(values)
+    matching = (values == typed).to_numpy()
+    assert matching.any() and _per_parent(tables)[matching].min() >= 1
+    result = attest(_write(tables, tmp_path), schema, write=False)
+    assert result.passed, result.summary()
+    assert INVARIANT in {i["id"] for i in result.invariants}
+
+
+def test_a_text_column_reads_a_number_as_its_text():
+    from misata.conditions import coerce_condition
+    from misata.schema import Column
+
+    assert coerce_condition(Column(name="code", type="text"), [3, "a"]) == ["3", "a"]
+
+
+@pytest.mark.parametrize("declared, written", [
+    ({"type": "integer", "min": 1, "max": 5}, "three"),
+    ({"type": "integer", "min": 1, "max": 5}, 2.5),
+    ({"type": "date", "start": "2025-01-01", "end": "2025-01-04"}, "someday"),
+    ({"type": "boolean"}, "maybe"),
+])
+def test_a_condition_value_the_column_cannot_hold_is_refused(declared, written):
+    spec = _spec(min_children_when={"extra": written})
+    spec["encounters"]["extra"] = declared
+    conflicts = [c for c in find_conflicts(misata.from_dict_schema(spec))
+                 if c.kind == "min_children_when_invalid"]
+    assert conflicts and "cannot be read as" in conflicts[0].arithmetic
+
+
+def test_a_filter_value_the_column_cannot_hold_is_refused():
+    spec = _spec()
+    spec["encounters"]["severity"] = {"type": "integer", "min": 1, "max": 5}
+    spec["__relationships__"][0]["filters"] = {"severity": "high"}
+    assert "min_children_when_invalid" in _kinds(spec)
+
+
+def test_noise_on_a_condition_column_names_the_claim_as_skipped(tmp_path):
+    spec = _spec()
+    spec["__noise__"] = {"typo_rate": 0.01}
+    schema = misata.from_dict_schema(spec)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = misata.generate_from_schema(schema)
+    result = attest(_write(tables, tmp_path), schema, write=False)
+    assert INVARIANT not in {i["id"] for i in result.invariants}
+    skipped = [s for s in result.skipped if s["id"] == INVARIANT]
+    assert skipped and skipped[0]["kind"] == "min_children"
+    assert "encounter_type" in skipped[0]["reason"]

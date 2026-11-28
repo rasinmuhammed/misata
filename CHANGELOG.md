@@ -142,15 +142,22 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   weighting still shapes the children they keep. The condition reads the
   parent as its lifecycles leave it, covers parents beyond the context cap
   and parents already stored when seeding with `append=True`, and holds in
-  any batch size. Feasibility counts only the matching share of parents
-  when it is declared (categorical probabilities, a boolean's probability,
-  lifecycle weights) in `min_children_exceeds_capacity`, and refuses as
-  `min_children_when_invalid` a condition with `min_children` of 0, on a
+  any batch size. Condition values are read as the column's declared type
+  (`misata.conditions.coerce_condition`) in generation, feasibility and the
+  certificate alike. Feasibility counts only the matching share of parents
+  in `min_children_exceeds_capacity` when it is declared (categorical
+  probabilities, a boolean's probability, lifecycle weights) and skips the
+  check when it is not; generation then counts the realised matching
+  parents and refuses the schema with the same kind when the child table
+  cannot cover them (it warns with `strict=False`). Refused as
+  `min_children_when_invalid`: a condition with `min_children` of 0, on a
   self-referencing or unique key, on a column the parent does not have or
-  that a later pass rewrites, or with a value outside the column's choices
-  or states. Attestation certifies it as the relationship's `min_children`
-  invariant, counting only the parents matching `filters` and the condition,
-  each compared as the column's declared type. `misata.composition` records
+  that a later pass rewrites, with a value outside the column's choices or
+  states, or with a condition or filter value the column's type cannot
+  hold. Attestation certifies it as the relationship's `min_children`
+  invariant, counting only the parents matching `filters` and the
+  condition; when noise or a dirt declaration disturbs a condition column
+  the claim is listed under `skipped` with the reason. `misata.composition` records
   the columns `filters` and `min_children_when` read
   (`column_readers`, `writers_after`). Accepted in the dict (including an
   inline `foreign_key`), YAML and published JSON Schema forms.

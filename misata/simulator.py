@@ -1061,11 +1061,29 @@ class DataSimulator:
             if (rel.parent_table != table_name or rel.child_table == table_name
                     or not rel.min_children_when or rel.parent_key not in df.columns):
                 continue
-            mask = _parent_match(df, rel.filters or {}) & _parent_match(df, rel.min_children_when)
+            mask = (_parent_match(df, self._typed_conditions(table_name, rel.filters or {}))
+                    & _parent_match(df, self._typed_conditions(table_name, rel.min_children_when)))
             ids = df.loc[mask, rel.parent_key].dropna().to_numpy()
             key = self._relationship_key(rel)
             kept = self._coverage_store.get(key) if append else None
             self._coverage_store[key] = ids if kept is None else np.concatenate([kept, ids])
+
+    def _typed_conditions(self, table_name: str, conditions: dict[str, Any]) -> dict[str, Any]:
+        """``conditions`` with each value read as its column's declared type.
+
+        A value the type cannot hold is refused by feasibility; when the
+        schema is generated without that check it is kept as written.
+        """
+        from misata.conditions import coerce_condition
+
+        columns = {c.name: c for c in self.config.get_columns(table_name)}
+        typed: dict[str, Any] = {}
+        for column, value in conditions.items():
+            try:
+                typed[column] = coerce_condition(columns.get(column), value)
+            except ValueError:
+                typed[column] = value
+        return typed
 
     # ----------------------------------------------------------------- #
     # temporal eligibility
@@ -1417,6 +1435,9 @@ class DataSimulator:
                    if table is not None else len(values))
         last_batch = rows_so_far + len(values) >= planned
         if not warned and min_children * len(covered) > planned:
+            if self.strict and covered is not parent_ids:
+                self._refuse_conditional_capacity(relationship, min_children, len(covered),
+                                                  planned)
             warn(
                 f"Relationship {relationship.parent_table}->{relationship.child_table}: "
                 f"min_children={min_children} needs at least "
@@ -1470,6 +1491,32 @@ class DataSimulator:
                     ConformanceWarning,
                 )
         return values
+
+    @staticmethod
+    def _refuse_conditional_capacity(relationship: Any, min_children: int, owed: int,
+                                     planned: int) -> None:
+        """Refuse a conditional ``min_children`` the generated parents put out of reach.
+
+        Which parents match ``min_children_when`` is known only once the
+        parent table exists, so this is the check feasibility can only
+        estimate: the realised count of matching parents against the child
+        table's rows.
+        """
+        from misata.feasibility import Conflict, InfeasibleSchema
+
+        needed = min_children * owed
+        link = f"{relationship.parent_table}→{relationship.child_table}"
+        raise InfeasibleSchema([Conflict(
+            kind="min_children_exceeds_capacity",
+            where=f"{relationship.child_table}.{relationship.child_key}",
+            declarations=[f"min_children={min_children} with min_children_when on {link}",
+                          f"row_count on {relationship.child_table}"],
+            arithmetic=(f"{owed} generated {relationship.parent_table} rows match "
+                        f"min_children_when × {min_children} children = {needed} rows needed, "
+                        f"but {relationship.child_table} has only {planned}"),
+            remedy=(f"raise {relationship.child_table}.row_count to at least {needed} with a "
+                    f"margin for the draw, lower min_children, or narrow the condition"),
+        )])
 
     def _coverage_minimum(self, relationship: Any, parents: int, rows: int) -> int:
         """The children each covered parent is owed: the declared ``min_children``.
