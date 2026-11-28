@@ -23,7 +23,7 @@ from typing import Any
 from misata.rules.model import Rule, RuleError
 from misata.schema import JoinBinding, RuleBinding, SchemaConfig, StockFlowIdentity
 
-__all__ = ["ImpliedRule", "bindings_document", "bound_rules", "complete_joins",
+__all__ = ["ImpliedRule", "bindings_document", "bound_rules", "complete_joins", "covers",
            "implied_bindings", "implied_rules"]
 
 OPENING_EQUALS_PRIOR_CLOSING = "accounting.opening_equals_prior_closing"
@@ -182,7 +182,8 @@ def implied_bindings(schema: SchemaConfig) -> list[RuleBinding]:
 # Everything a schema binds
 # --------------------------------------------------------------------------- #
 
-def _covers(binding: RuleBinding, other: RuleBinding) -> bool:
+def covers(binding: RuleBinding, other: RuleBinding) -> bool:
+    """Whether ``binding`` binds the same rule to the same roles as ``other``."""
     return binding.rule == other.rule and binding.roles == other.roles
 
 
@@ -217,7 +218,7 @@ def bound_rules(schema: SchemaConfig, *, strict: bool = True,
     written = [binding for binding in completed if binding is not None]
     stated = written + list(extra)
     implied = [binding for binding in implied_bindings(schema)
-               if not any(_covers(own, binding) for own in stated)]
+               if not any(covers(own, binding) for own in stated)]
     return written + implied + list(extra)
 
 

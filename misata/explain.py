@@ -141,14 +141,14 @@ def _rules(schema: SchemaConfig, compilation: Any) -> tuple[list[dict[str, Any]]
     already declared; implied rules list the declaration that makes them
     hold. A binding feasibility refuses is named among the conflicts instead.
     """
-    from misata.rules.binding import implied_rules
+    from misata.rules.binding import covers, implied_rules
     from misata.rules.loader import get_rule
 
     out = [_rule_entry(c.binding, c.rule, c.added, c.satisfied) for c in compilation.rules]
-    stated = [(b.rule, b.roles) for b in schema.rules]
+    stated = list(schema.rules) + [c.binding for c in compilation.rules]
     omitted = []
     for implied in implied_rules(schema):
-        if (implied.binding.rule, implied.binding.roles) in stated:
+        if any(covers(own, implied.binding) for own in stated):
             continue
         entry = _rule_entry(implied.binding, get_rule(implied.binding.rule), (),
                             (implied.basis,))

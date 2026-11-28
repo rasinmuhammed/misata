@@ -247,14 +247,27 @@ def test_a_binding_feasibility_refuses_is_not_compiled_twice():
     assert [c.kind for c in find_conflicts(config)] == ["rule_role_unbound"]
 
 
-def test_a_non_strict_simulator_compiles_what_it_can():
+def test_a_non_strict_simulator_warns_about_each_rule_it_cannot_enforce():
+    from misata.exceptions import ConformanceWarning
     from misata.simulator import DataSimulator
 
-    simulator = DataSimulator(misata.from_dict_schema(_with(TELEMETRY, rules=[RUNNING])),
-                              strict=False)
+    config = misata.from_dict_schema(_with(TELEMETRY, rules=[RUNNING]))
+    with pytest.warns(ConformanceWarning, match=r"physical\.running_draws_power@1") as caught:
+        simulator = DataSimulator(config, strict=False)
+    (warning,) = [w for w in caught if "running_draws_power" in str(w.message)]
+    assert "misata check" in str(warning.message)
     assert simulator.config.tables[0].constraints == []
-    with pytest.raises(InfeasibleSchema):
-        DataSimulator(misata.from_dict_schema(_with(TELEMETRY, rules=[RUNNING])))
+    tables = dict(simulator.generate_all())
+    assert len(tables["telemetry"]) == 20
+
+
+def test_strict_generation_names_every_conflict_at_once():
+    spec = _with(TELEMETRY, rules=[RUNNING])
+    spec["tables"]["telemetry"]["columns"]["reading_id"].update(max=5)
+    with pytest.raises(InfeasibleSchema) as e:
+        misata.generate_from_schema(misata.from_dict_schema(spec))
+    kinds = [c.kind for c in e.value.conflicts]
+    assert "unique_range_too_narrow" in kinds and "rule_unenforceable" in kinds
 
 
 # --------------------------------------------------------------------------- #
@@ -515,3 +528,11 @@ def test_a_relationship_entry_field_outside_set_is_refused_not_dropped():
                                        "min_children": 1})
     assert e.value.kind == "rule_unenforceable" and "min_children" in e.value.arithmetic
     assert config.relationships[0].min_children == 0
+
+
+def test_explain_lists_an_implied_rule_once_when_it_is_also_declared():
+    spec = _with(STOCK_SPEC, rules=[
+        {"rule": "accounting.opening_equals_prior_closing", "roles": STOCK_ROLES}])
+    rules = misata.explain(misata.from_dict_schema(spec)).to_dict()["rules"]
+    assert [(r["rule"], r["source"]) for r in rules] == [
+        ("accounting.opening_equals_prior_closing", "declared")]

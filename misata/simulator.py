@@ -266,6 +266,26 @@ def largest_remainder_split(quotas: List[float], total: int) -> List[int]:
     return counts
 
 
+def _with_rules_compiled(config: SchemaConfig, strict: bool) -> SchemaConfig:
+    """``config`` with its bound domain rules compiled into the declarations that make them hold.
+
+    A rule that cannot be compiled is left out here: strict generation
+    refuses it in ``generate_all``, where feasibility reports it alongside
+    every other conflict, and lenient generation warns once for each and
+    generates without it.
+    """
+    if not getattr(config, "rules", None):
+        return config
+    from misata.rules.enforce import compile_rules
+
+    compilation = compile_rules(config)
+    if not strict:
+        for conflict in compilation.conflicts:
+            warn(f"{conflict.arithmetic}; generating without it. {conflict.remedy}",
+                 ConformanceWarning)
+    return compilation.schema
+
+
 class DataSimulator:
     """
     High-performance synthetic data simulator.
@@ -320,12 +340,7 @@ class DataSimulator:
         if getattr(config, "preset", None):
             from misata.presets import apply_preset
             config = apply_preset(config, config.preset)
-        # Bound domain rules become the declarations that make them hold.
-        # Strict generation refuses a rule that cannot be compiled; lenient
-        # generation compiles what it can and leaves the rest to attestation.
-        if getattr(config, "rules", None):
-            from misata.rules.enforce import compile_rules, enforce_rules
-            config = enforce_rules(config) if strict else compile_rules(config).schema
+        config = _with_rules_compiled(config, strict)
         validate_schema(config)
 
 
