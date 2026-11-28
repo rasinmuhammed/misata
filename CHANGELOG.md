@@ -392,6 +392,21 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `interpreted` attribute claim, "describes the business, not a column",
   instead of an unbound one, so strict mode accepts it. The report changes;
   the rows do not.
+- A relationship whose `parent_end` is a `date` column now contains a
+  child moment anywhere in the end day, not only up to its first instant: a
+  claim may be filed at 15:00 on a policy's last covered date. Generation
+  moves fewer children, and the `temporal_containment` invariant and the
+  audit accept the whole end day. Affected: relationships with a date
+  `parent_end` and a datetime `child_time`. A `parent_end` that is a
+  datetime is unchanged.
+- A relationship `filters` or `min_children_when` value on a categorical
+  column whose choices are numbers (`choices: [0, 1]`) matches the rows
+  holding that choice, which Misata stores as text; before, `filters: {code:
+  1}` matched none of them.
+  Affected: such filters only. None of the golden cases, the four
+  conformance suites or the YAML specs under `examples/` declare either
+  case (`python tools/output_diff.py --base origin/main`: 20 specs, 0
+  changed).
 
 ## [0.9.8.1] - 2026-11-01
 

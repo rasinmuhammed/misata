@@ -407,14 +407,16 @@ TYPED_RULE = _rule("demo.typed", TYPED_ROLES,
 def test_typed_columns_are_read_as_their_declared_types():
     roles = {"claims": "c", "paid": "p", "claimed": "p", "filed": "f", "note": "n"}
     out = render(TYPED_RULE, RuleBinding(rule="demo.typed", roles=roles))
-    unconverted = [
-        f'(SELECT COUNT(*) FROM "c" WHERE "{c}" IS NOT NULL '
+    unconverted = " OR ".join(
+        f'("{c}" IS NOT NULL '
         f'AND TRIM(CAST("{c}" AS VARCHAR)) <> \'\' AND (TRY_CAST("{c}" AS {t}) IS NULL))'
-        for c, t in (("p", "DOUBLE"), ("f", "TIMESTAMP"))]
+        for c, t in (("p", "DOUBLE"), ("f", "TIMESTAMP")))
     assert out.violations_sql == (
         'SELECT COALESCE((SELECT COUNT(*) FROM (SELECT * REPLACE (TRY_CAST("p" AS DOUBLE) AS "p", '
-        'TRY_CAST("f" AS TIMESTAMP) AS "f") FROM "c") AS "claims" '
-        'WHERE "p" > "p" AND "f" IS NOT NULL), 0) + ' + " + ".join(unconverted))
+        'TRY_CAST("f" AS TIMESTAMP) AS "f") FROM (SELECT * FROM "c" WHERE NOT ('
+        + unconverted + '))) AS "claims" '
+        'WHERE "p" > "p" AND "f" IS NOT NULL), 0) + '
+        '(SELECT COUNT(*) FROM "c" WHERE ' + unconverted + ')')
     assert [(c.table, c.column, c.sql_type) for c in out.conversions] == [
         ("c", "p", "DOUBLE"), ("c", "f", "TIMESTAMP")]
     assert all(c.sql_type != "VARCHAR" for c in out.conversions)
@@ -439,7 +441,9 @@ def test_values_that_do_not_convert_are_violations_and_exercise_the_rule():
     con, out = _typed_claims([("abc", "9", "2024-01-01", "not a date"),
                               ("1", "9", "2024-13-40", "x"), ("", "9", None, " ")])
     assert con.execute(out.violations_sql).fetchone()[0] == 2
-    assert con.execute(out.exercised_sql).fetchone()[0] == 3 + 2
+    # Each row is counted once: the two rows holding a value that does not
+    # convert by the conversion term, the blank one by the rule itself.
+    assert con.execute(out.exercised_sql).fetchone()[0] == 3
     counts = [con.execute(c.count_sql).fetchone()[0] for c in out.conversions]
     assert counts == [1, 0, 1]
     assert out.conversions[0].reason(1) == "1 value of c.p is not DOUBLE"

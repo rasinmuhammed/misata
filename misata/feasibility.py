@@ -1951,6 +1951,37 @@ def _window_label_read(config: Any, spec: Any, decl: str) -> List[Conflict]:
                      "event columns instead, or label from the finished data")]
 
 
+def _window_where_conflict(config: Any, spec: Any, decl: str) -> List[Conflict]:
+    """Each ``where`` value reads as its column's type and is a value the column can hold.
+
+    Generation, the certificate and the implied rule all read the values as
+    the column's type, so one that cannot be read would leave them
+    disagreeing, and one outside the column's choices never matches.
+    """
+    from misata.conditions import coerce_condition
+    from misata.windowlabels import where_columns
+
+    table = spec.event.table
+    columns = where_columns(config, table)
+    out: List[Conflict] = []
+    for column, value in (spec.event.where or {}).items():
+        try:
+            values = coerce_condition(columns.get(column), value)
+        except ValueError as exc:
+            reason = f"{table}.{column}: {exc}"
+        else:
+            domain = _condition_domain(config, table, column)
+            outside = [v for v in values if domain is not None and v not in domain]
+            if not outside:
+                continue
+            reason = f"{table}.{column} holds only {domain}, so {outside} never matches"
+        out.append(Conflict("window_label_where_invalid", f"{table}.{column}", [decl],
+                            f"event.where {reason}",
+                            f"give event.where values {table}.{column} can hold, written "
+                            f"as its declared type"))
+    return out
+
+
 def _check_window_labels(config: Any) -> List[Conflict]:
     """A window label reads declared columns, in matching units, and writes a column of its own.
 
@@ -1966,6 +1997,7 @@ def _check_window_labels(config: Any) -> List[Conflict]:
         if not unknown:
             out += _window_unit_conflict(config, spec, decl)
             out += _window_entity_conflict(config, spec, decl)
+            out += _window_where_conflict(config, spec, decl)
         out += _window_extent_conflict(spec, decl)
         overwritten = _window_label_overwrite(config, spec, decl)
         out += overwritten or _window_label_read(config, spec, decl)

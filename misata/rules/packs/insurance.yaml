@@ -112,11 +112,14 @@ rules:
     version: 1
     title: A claim is filed within its policy's coverage window
     statement: >-
-      Every claim is filed on or after its policy's start date and, when the
-      policy has an end date, on or before that end date; a policy with no
-      end date covers every date from its start. A claim with no filing
-      date, a claim whose policy has no start date, and a claim that names
-      no policy present in the policies table are not checked.
+      Every claim is filed on or after its policy's start and, when the
+      policy has an end, no later than that end; a policy with no end covers
+      every moment from its start. An end that is a date, or a timestamp at
+      midnight, covers the whole of that day, so a claim filed at 15:00 on
+      the last covered date is within cover; an end with a time of day is
+      the last covered instant. A claim with no filing date, a claim whose
+      policy has no start, and a claim that names no policy present in the
+      policies table are not checked.
     roles:
       claims: {kind: table, hints: ["(.+_)?claims?"]}
       filed:
@@ -142,11 +145,17 @@ rules:
     violations: >-
       SELECT COUNT(*) FROM {claims} JOIN {policies} ON {policy}
       WHERE {claims.filed} IS NOT NULL AND {policies.start} IS NOT NULL
-      AND ({claims.filed} < {policies.start} OR {claims.filed} > {policies.end})
+      AND ({claims.filed} < {policies.start} OR CASE
+        WHEN {policies.end} = date_trunc('day', {policies.end})
+        THEN CAST({claims.filed} AS DATE) > CAST({policies.end} AS DATE)
+        ELSE {claims.filed} > {policies.end} END)
     examples: >-
       SELECT * FROM {claims} JOIN {policies} ON {policy}
       WHERE {claims.filed} IS NOT NULL AND {policies.start} IS NOT NULL
-      AND ({claims.filed} < {policies.start} OR {claims.filed} > {policies.end})
+      AND ({claims.filed} < {policies.start} OR CASE
+        WHEN {policies.end} = date_trunc('day', {policies.end})
+        THEN CAST({claims.filed} AS DATE) > CAST({policies.end} AS DATE)
+        ELSE {claims.filed} > {policies.end} END)
     enforce:
       - relationship:
           parent_table: "{policies}"
@@ -154,7 +163,8 @@ rules:
           set: {parent_time: "{start}", parent_end: "{end}", child_time: "{filed}"}
     fixtures:
       positive:
-        # Filed on the first and last covered days, and under an open-ended policy.
+        # Filed on the first covered day, at midnight and at 15:00 on the last
+        # covered date, before a timestamp end, and under an open-ended policy.
         roles:
           claims: claims
           filed: filed_on
@@ -166,9 +176,12 @@ rules:
           policies:
             - {policy_id: 1, start_date: "2024-01-01", end_date: "2024-12-31"}
             - {policy_id: 2, start_date: "2024-06-01", end_date: null}
+            - {policy_id: 3, start_date: "2024-01-01", end_date: "2024-06-30T12:00:00"}
           claims:
             - {policy_id: 1, filed_on: "2024-01-01"}
             - {policy_id: 1, filed_on: "2024-12-31"}
+            - {policy_id: 1, filed_on: "2024-12-31T15:00:00"}
+            - {policy_id: 3, filed_on: "2024-06-30T11:59:59"}
             - {policy_id: 2, filed_on: "2031-03-15"}
             - {policy_id: 2, filed_on: null}
         violations: 0

@@ -470,6 +470,27 @@ def test_an_open_ended_policy_covers_every_later_claim():
     assert (out.violations, out.exercised) == (1, 2)
 
 
+@pytest.mark.parametrize("end,violations", [
+    (pd.Timestamp("2024-06-30"), 0), (pd.Timestamp("2024-06-30 12:00"), 1),
+], ids=["date-end-covers-the-day", "timestamp-end-is-an-instant"])
+def test_a_date_end_covers_its_whole_last_day(end, violations):
+    policies = pd.DataFrame({"policy_id": [1], "start_date": [pd.Timestamp("2024-01-01")],
+                             "end_date": [end]})
+    claims = pd.DataFrame({"policy_id": [1, 1],
+                           "filed_on": pd.to_datetime(["2024-06-30 15:00", "2024-07-01 00:00"])})
+    out = _evaluate("insurance.filed_within_policy", FILED_ROLES, {"c": claims, "p": policies})
+    assert (out.violations, out.exercised) == (1 + violations, 2)
+
+
+def test_a_date_end_held_as_a_date_covers_its_whole_last_day():
+    con = _duckdb("CREATE TABLE p AS SELECT 1 AS policy_id, DATE '2024-01-01' AS start_date, "
+                  "DATE '2024-06-30' AS end_date")
+    con.execute("CREATE TABLE c AS SELECT 1 AS policy_id, "
+                "TIMESTAMP '2024-06-30 15:00:00' AS filed_on")
+    out = _evaluate("insurance.filed_within_policy", FILED_ROLES, con=con)
+    assert (out.status, out.exercised) == ("passed", 1)
+
+
 def test_a_claim_is_resolved_on_or_after_filing():
     claims = pd.DataFrame({"filed_at": pd.to_datetime(["2024-03-01", "2024-03-01", "2024-03-02"]),
                            "closed_at": pd.to_datetime(["2024-03-01", None, "2024-03-01"])})
@@ -490,3 +511,64 @@ def test_insurance_rules_are_suggested_from_column_names():
         tables, [("policies", "policy_id", "claims", "policy_id")])}
     assert {"insurance.paid_le_claimed", "insurance.resolved_after_filed",
             "insurance.filed_within_policy"} <= found
+
+
+def test_a_label_that_does_not_convert_is_counted_once():
+    rows = pd.DataFrame({"unit": [1, 1], "t": [1, 2], "soon": ["abc", "0"]})
+    events = pd.DataFrame({"unit": [1], "t": [9], "failed": [1]})
+    out = _window_rule(rows, events, 2)
+    assert (out.status, out.violations, out.exercised) == ("failed", 1, 2)
+
+
+@pytest.mark.parametrize("paid,claimed", [("abc", "10"), ("abc", "xyz"), ("nan", "10")])
+def test_a_row_with_unconvertible_amounts_is_counted_once(paid, claimed):
+    claims = pd.DataFrame({"paid": [paid, "5"], "claimed": [claimed, "10"]})
+    out = _evaluate("insurance.paid_le_claimed", CLAIM_ROLES, {"c": claims})
+    assert (out.violations, out.exercised) == (1, 2)
+
+
+def test_an_unconvertible_row_is_counted_once_in_every_shipped_row_rule():
+    claims = pd.DataFrame({"filed_at": ["2024-03-01", "garbage"],
+                           "closed_at": ["2024-03-02", "2024-01-01"]})
+    out = _evaluate("insurance.resolved_after_filed",
+                    {"claims": "c", "filed": "filed_at", "resolved": "closed_at"}, {"c": claims})
+    assert (out.violations, out.exercised) == (1, 2)
+    con = _duckdb("CREATE TABLE r AS SELECT * FROM (VALUES ('-1'), ('x'), ('2')) v(q)")
+    out = _evaluate("physical.non_negative", {"table": "r", "quantity": "q"}, con=con)
+    assert (out.violations, out.exercised) == (2, 3)
+
+
+def test_claims_bound_to_filed_within_policy_use_the_whole_last_day(tmp_path):
+    import misata
+    from misata.attestation import attest
+
+    config = misata.from_dict_schema({
+        "name": "cover", "seed": 11,
+        "tables": {
+            "policies": {"rows": 40, "columns": {
+                "policy_id": {"type": "int", "unique": True, "min": 1, "max": 40},
+                "start_date": {"type": "date", "start": "2024-01-01", "end": "2024-01-01"},
+                "end_date": {"type": "date", "start": "2024-01-02", "end": "2024-01-03"}}},
+            "claims": {"rows": 600, "columns": {
+                "claim_id": {"type": "int", "unique": True, "min": 1, "max": 600},
+                "policy_id": {"type": "foreign_key"},
+                "filed_at": {"type": "datetime", "start": "2023-12-25",
+                             "end": "2024-01-10"}}}},
+        "relationships": [{"parent_table": "policies", "child_table": "claims",
+                           "parent_key": "policy_id", "child_key": "policy_id"}],
+        "rules": [{"rule": "insurance.filed_within_policy", "roles": {
+            "claims": "claims", "filed": "filed_at", "policies": "policies",
+            "start": "start_date", "end": "end_date"}}]})
+    tables = misata.generate_from_schema(config)
+    claims = tables["claims"].merge(tables["policies"], on="policy_id")
+    end = pd.to_datetime(claims["end_date"])
+    filed = pd.to_datetime(claims["filed_at"])
+    assert (filed < end + pd.Timedelta(days=1)).all()
+    assert ((filed > end) & (filed.dt.normalize() == end)).any()
+    out = tmp_path / "out"
+    out.mkdir()
+    for name, frame in tables.items():
+        frame.to_csv(out / f"{name}.csv", index=False)
+    result = attest(out, config)
+    assert result.passed, result.summary()
+    assert [r["status"] for r in result.rules] == ["passed"]

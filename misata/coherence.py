@@ -1016,8 +1016,11 @@ def _detect_temporal_eligibility_violation(tables, schema) -> List[CoherenceFind
     Re-derived from the tables alone, by the same JOIN a human would write:
     resolve each child row's moment, look up the referenced parent's birth, and
     count the rows where the parent had not been born yet. The generator's
-    sampling logic is not consulted, which is the point.
+    sampling logic is not consulted, which is the point. A date end covers
+    its whole day.
     """
+    from misata.intervals import end_is_whole_day
+
     out: List[CoherenceFinding] = []
     for rel in (getattr(schema, "relationships", None) or []):
         ptime = getattr(rel, "parent_time", None)
@@ -1075,6 +1078,8 @@ def _detect_temporal_eligibility_violation(tables, schema) -> List[CoherenceFind
                              index=parent[rel.parent_key].values)
             ends = ends[~ends.index.duplicated(keep="first")]
             parent_until = pd.to_datetime(child[rel.child_key].map(ends), errors="coerce")
+            if end_is_whole_day(schema, rel):
+                parent_until = parent_until + pd.Timedelta(days=1) - pd.Timedelta(1, "ns")
             late = int((child_when > parent_until).sum())
             if late:
                 out.append(CoherenceFinding(
@@ -1683,15 +1688,17 @@ def _window_times(values: pd.Series, temporal: bool) -> List[Any]:
     return list(pd.to_numeric(values, errors="coerce"))
 
 
-def _expected_window_labels(rows: pd.DataFrame, events: pd.DataFrame, spec: Any) -> np.ndarray:
+def _expected_window_labels(rows: pd.DataFrame, events: pd.DataFrame, spec: Any,
+                            schema: Any) -> np.ndarray:
     """Each row's label recomputed by binary search over its entity's sorted event times."""
     from bisect import bisect_left
 
-    from misata.windowlabels import event_mask, window_delta
+    from misata.windowlabels import event_mask, where_columns, window_delta
 
     delta = window_delta(spec.window)
     temporal = isinstance(delta, pd.Timedelta)
-    chosen = events.loc[event_mask(events, spec.event.where)]
+    chosen = events.loc[event_mask(events, spec.event.where,
+                                   where_columns(schema, spec.event.table))]
     by_entity: Dict[Any, List[Any]] = {}
     for key, moment in zip(chosen[spec.event.entity_key],
                            _window_times(chosen[spec.event.time_column], temporal),
@@ -1728,7 +1735,7 @@ def _detect_window_label_mismatch(tables, schema) -> List[CoherenceFinding]:
         if not {spec.event.time_column, spec.event.entity_key} <= set(events.columns):
             continue
         labels = _numeric(rows[spec.label_column]).to_numpy(dtype=float)
-        wrong = int((labels != _expected_window_labels(rows, events, spec)).sum())
+        wrong = int((labels != _expected_window_labels(rows, events, spec, schema)).sum())
         if wrong:
             out.append(CoherenceFinding(
                 kind="window_label_mismatch", severity="high",

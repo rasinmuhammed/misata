@@ -139,11 +139,20 @@ def coerce_column(column: Any, series: pd.Series) -> pd.Series:
     Rows generated in this run already hold the declared type and come back
     unchanged. Rows read back from a database or a file may hold text, such
     as a date stored as ``'2025-01-02'``; they are converted so they compare
-    with the condition's values as one type. A value that does not convert
-    reads as missing and matches nothing. Types without a conversion in
+    with the condition's values as one type. A categorical value is read as
+    the declared choice it spells, so a choice ``1`` held as ``"1"`` matches
+    the condition value 1. A value that does not convert reads as missing
+    and matches nothing. Types without a conversion in
     :func:`coerce_condition` are returned as they are.
     """
     kind = getattr(column, "type", None)
+    if kind == "categorical":
+        choices = (column.distribution_params or {}).get("choices")
+        if not choices or (all(isinstance(c, str) for c in choices)
+                           and not pd.api.types.is_numeric_dtype(series)):
+            return series
+        spelled = {str(c): c for c in reversed(list(choices))}
+        return series.astype("string").map(spelled)
     if kind in ("date", "datetime"):
         stamps = (series if pd.api.types.is_datetime64_any_dtype(series)
                   else pd.to_datetime(series, errors="coerce"))

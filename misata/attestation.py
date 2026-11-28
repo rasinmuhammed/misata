@@ -404,10 +404,8 @@ def _row_rule_invariants(schema: "SchemaConfig") -> List[Invariant]:
     return out
 
 
-def _condition_sql_type(schema: SchemaConfig, table: str, column: str,
-                        values: list[Any]) -> str:
-    """The type a parent condition compares as: the column's declared type, else its values'."""
-    declared = next((c for c in schema.get_columns(table) if c.name == column), None)
+def _condition_sql_type(declared: Any, values: list[Any]) -> str:
+    """The type a condition compares as: the column's declared type, else its values'."""
     if declared is not None and declared.type in _DECLARED_TYPES:
         return _DECLARED_TYPES[declared.type]
     if all(isinstance(v, bool) for v in values):
@@ -434,14 +432,23 @@ def _parent_condition(schema: SchemaConfig, table: str, column: str, value: Any,
     of the comparison go through the same SQL type, so a value stored as
     text in a CSV compares equal to the number, date or boolean it spells.
     """
+    declared = next((c for c in schema.get_columns(table) if c.name == column), None)
+    return _typed_condition(declared, column, value, alias)
+
+
+def _typed_condition(declared: Any, column: str, value: Any, alias: str) -> str:
+    """``alias.column`` holds ``value`` (one of them, for a list), both sides read as one type.
+
+    ``declared`` is the column's :class:`~misata.schema.Column`, or None to
+    read the values as written.
+    """
     from misata.conditions import coerce_condition, condition_values
 
-    declared = next((c for c in schema.get_columns(table) if c.name == column), None)
     try:
         values = coerce_condition(declared, value)
     except ValueError:
         values = condition_values(value)
-    sql_type = _condition_sql_type(schema, table, column, values)
+    sql_type = _condition_sql_type(declared, values)
     literals = ", ".join(_condition_literal(v, sql_type) for v in values)
     return f"TRY_CAST({alias}.{quote_ident(column)} AS {sql_type}) IN ({literals})"
 
@@ -1005,7 +1012,9 @@ def _time_grid_invariants(schema: "SchemaConfig") -> List[Invariant]:
 
 def _temporal_invariants(schema: "SchemaConfig") -> List[Invariant]:
     """Temporal relationships: no child before its parent existed, and none
-    after the parent's declared end."""
+    after the parent's declared end, a date end covering its whole day."""
+    from misata.intervals import end_is_whole_day
+
     disturbed = disturbed_columns(schema)
     if disturbed is None:
         return []
@@ -1024,7 +1033,12 @@ def _temporal_invariants(schema: "SchemaConfig") -> List[Invariant]:
         outside = f"{at('c', rel.child_time)} < {at('p', rel.parent_time)}"
         kind = "temporal_eligibility"
         if rel.parent_end:
-            outside += f" OR {at('c', rel.child_time)} > {at('p', rel.parent_end)}"
+            end = at('p', rel.parent_end)
+            if end_is_whole_day(schema, rel):
+                end = f"{end} + INTERVAL 1 DAY"
+                outside += f" OR {at('c', rel.child_time)} >= {end}"
+            else:
+                outside += f" OR {at('c', rel.child_time)} > {end}"
             kind = "temporal_containment"
         out.append(Invariant(
             id=f"{rel.parent_table}.{rel.parent_key}->{rel.child_table}.{rel.child_key}.{kind}",
@@ -1079,19 +1093,17 @@ def _interval_invariants(schema: "SchemaConfig") -> List[Invariant]:
     return out
 
 
-def _where_sql(alias: str, where: Optional[Dict[str, Any]]) -> str:
-    """``where`` as SQL over ``alias``: equality for a value, membership for a list."""
-    from misata.windowlabels import where_values
+def _event_where_sql(schema: "SchemaConfig", spec: Any, alias: str) -> str:
+    """A window label's ``where`` as SQL over ``alias``, each value read as its column's type.
 
-    terms = []
-    for column, values in where_values(where).items():
-        target = f"{alias}.{quote_ident(column)}"
-        if not values:
-            terms.append("FALSE")
-        elif len(values) == 1:
-            terms.append(f"{target} = {quote_literal(values[0])}")
-        else:
-            terms.append(f"{target} IN ({', '.join(quote_literal(v) for v in values)})")
+    The columns are typed by :func:`misata.windowlabels.where_columns`, as
+    generation reads them; a ``where`` value list that is empty matches nothing.
+    """
+    from misata.windowlabels import where_columns, where_values
+
+    columns = where_columns(schema, spec.event.table)
+    terms = [_typed_condition(columns.get(column), column, values, alias) if values else "FALSE"
+             for column, values in where_values(spec.event.where).items()]
     return "".join(f" AND {term}" for term in terms)
 
 
@@ -1117,7 +1129,7 @@ def _window_label_invariants(schema: "SchemaConfig") -> List[Invariant]:
         exists = (f"SELECT 1 FROM {quote_ident(event.table)} e "
                   f"WHERE e.{quote_ident(event.entity_key)} = r.{quote_ident(spec.entity_key)} "
                   f"AND {at('e', event.time_column, temporal)} BETWEEN {start} "
-                  f"AND {start} + {window_sql(spec.window)}{_where_sql('e', event.where)}")
+                  f"AND {start} + {window_sql(spec.window)}{_event_where_sql(schema, spec, 'e')}")
         out.append(Invariant(
             id=f"{spec.table}.{spec.label_column}.window_label", kind="window_label",
             sql=(f"SELECT COUNT(*) FROM {quote_ident(spec.table)} r "

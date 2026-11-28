@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Mapping, Optional, Set, Union
 import numpy as np
 import pandas as pd
 
-from misata.schema import WINDOW_DURATION, WindowLabel
+from misata.schema import WINDOW_DURATION, Column, WindowLabel
 
 __all__ = [
     "apply_all_window_labels",
@@ -31,6 +31,7 @@ __all__ = [
     "event_mask",
     "is_duration",
     "same_window_label",
+    "where_columns",
     "where_values",
     "window_delta",
     "window_label_tables",
@@ -39,7 +40,6 @@ __all__ = [
 
 _UNITS = {"m": "minutes", "h": "hours", "d": "days"}
 _SQL_UNITS = {"m": "MINUTE", "h": "HOUR", "d": "DAY"}
-_BOOLEAN_TEXT = {"true": True, "t": True, "1": True, "false": False, "f": False, "0": False}
 
 
 def is_duration(window: Union[int, float, str]) -> bool:
@@ -80,64 +80,38 @@ def where_values(where: Optional[Mapping[str, Any]]) -> Dict[str, List[Any]]:
             for column, wanted in (where or {}).items()}
 
 
-def _as_column_value(column: pd.Series, value: Any) -> Any:
-    """``value`` read as the column's type when it is text and the column is not.
+def where_columns(config: Any, table: str) -> Dict[str, Column]:
+    """The type each column of ``table`` a ``where`` can name is read as.
 
-    A rule binds event values as text, so ``"1"`` must match an integer flag
-    and ``"true"`` a boolean one, exactly as SQL compares a typed column with
-    a text literal.
+    A declared column is read as declared. A column a degradation writes has
+    no column entry, so it is read as a number, or as text for its failure
+    mode. Generation, the certificate and the implied rule all read event
+    values through this one mapping.
     """
-    if not isinstance(value, str):
-        return value
-    if pd.api.types.is_bool_dtype(column):
-        return _BOOLEAN_TEXT.get(value.strip().lower(), value)
-    if pd.api.types.is_numeric_dtype(column):
-        try:
-            return float(value)
-        except ValueError:
-            return value
-    return value
+    columns: Dict[str, Column] = {}
+    for spec in getattr(config, "degradations", None) or []:
+        if spec.table == table:
+            for name in spec.written_columns():
+                kind = "text" if name == spec.failure_mode_column else "float"
+                columns[name] = Column(name=name, type=kind)
+    columns.update({column.name: column for column in config.get_columns(table)})
+    return columns
 
 
-def _text_as(column: pd.Series, accepted: list[Any]) -> np.ndarray:
-    """Rows of a text ``column`` equal to a number or boolean of ``accepted``, read as that type.
-
-    SQL compares a text column with a number or boolean literal by reading
-    the text as the literal's type, so ``"1"`` equals ``1`` and ``"True"``
-    equals ``true``; text that does not read as one matches nothing.
-    """
-    hit = np.zeros(len(column), dtype=bool)
-    flags = [item for item in accepted if isinstance(item, (bool, np.bool_))]
-    numbers = [item for item in accepted if isinstance(item, (int, float, np.number))
-               and not isinstance(item, (bool, np.bool_))]
-    if numbers:
-        hit |= pd.to_numeric(column, errors="coerce").isin(numbers).to_numpy()
-    if flags:
-        read = column.astype("string").str.strip().str.lower().map(_BOOLEAN_TEXT)
-        hit |= read.isin(flags).to_numpy(dtype=bool)
-    return hit
-
-
-def event_mask(events: pd.DataFrame, where: Optional[Mapping[str, Any]]) -> np.ndarray:
+def event_mask(events: pd.DataFrame, where: Optional[Mapping[str, Any]],
+               declared: Optional[Mapping[str, Column]] = None) -> np.ndarray:
     """The rows of ``events`` that count as events: equality for a scalar, membership for a list.
 
-    Each value is compared as SQL compares it with the column: text against
-    a number or boolean column reads as that type, and a number or boolean
-    against a text column reads the text as the value's type. A ``where``
-    column the table lacks matches no row, and a missing value matches
-    nothing, as ``= NULL`` matches nothing in SQL.
+    Values and rows are both read as each column's type in ``declared``
+    (:func:`misata.conditions.rows_matching`), so ``"1"`` matches an
+    integer column's 1 and a categorical choice ``1`` held as ``"1"``
+    matches 1, as the certificate compares them. A column ``declared`` does
+    not name is compared as written. A ``where`` column the table lacks
+    matches no row, and a missing value matches nothing.
     """
-    mask = np.ones(len(events), dtype=bool)
-    for column, wanted in where_values(where).items():
-        if column not in events.columns:
-            return np.zeros(len(events), dtype=bool)
-        values = events[column]
-        accepted = [_as_column_value(values, item) for item in wanted if item is not None]
-        matched = values.isin(accepted).to_numpy(dtype=bool, copy=True)
-        if not (pd.api.types.is_bool_dtype(values) or pd.api.types.is_numeric_dtype(values)):
-            matched |= _text_as(values, accepted)
-        mask &= matched
-    return mask
+    from misata.conditions import rows_matching
+
+    return rows_matching(events, where or {}, declared)
 
 
 def _times(values: pd.Series, temporal: bool) -> pd.Series:
@@ -154,7 +128,8 @@ def _entity_codes(rows: pd.Series, events: pd.Series) -> tuple[np.ndarray, np.nd
     return codes[:len(rows)], codes[len(rows):]
 
 
-def _labels(table: pd.DataFrame, events: pd.DataFrame, spec: WindowLabel) -> np.ndarray:
+def _labels(table: pd.DataFrame, events: pd.DataFrame, spec: WindowLabel,
+            declared: Optional[Mapping[str, Column]]) -> np.ndarray:
     """1 where the row's entity has an event in ``[t, t + window]``, else 0, in row order.
 
     The next event at or after each row's time is found per entity with a
@@ -164,7 +139,7 @@ def _labels(table: pd.DataFrame, events: pd.DataFrame, spec: WindowLabel) -> np.
     """
     delta = window_delta(spec.window)
     temporal = isinstance(delta, pd.Timedelta)
-    qualifying = events.loc[event_mask(events, spec.event.where)]
+    qualifying = events.loc[event_mask(events, spec.event.where, declared)]
     row_codes, event_codes = _entity_codes(table[spec.entity_key].reset_index(drop=True),
                                            qualifying[spec.event.entity_key]
                                            .reset_index(drop=True))
@@ -184,16 +159,17 @@ def _labels(table: pd.DataFrame, events: pd.DataFrame, spec: WindowLabel) -> np.
     return labels
 
 
-def apply_window_labels(table: pd.DataFrame, events: pd.DataFrame,
-                        spec: WindowLabel) -> pd.DataFrame:
+def apply_window_labels(table: pd.DataFrame, events: pd.DataFrame, spec: WindowLabel,
+                        declared: Optional[Mapping[str, Column]] = None) -> pd.DataFrame:
     """``table`` with ``spec.label_column`` set to 1 or 0, rows in their original order.
 
     The column is an integer 1 exactly when the entity's next qualifying
     event time ``e`` satisfies ``t <= e <= t + window``. ``events`` may be
-    ``table`` itself. ``table`` is not modified.
+    ``table`` itself. ``declared`` gives the types ``where`` values are
+    read as (see :func:`where_columns`). ``table`` is not modified.
     """
     out = table.copy()
-    out[spec.label_column] = _labels(table, events, spec)
+    out[spec.label_column] = _labels(table, events, spec, declared)
     return out
 
 
@@ -218,7 +194,8 @@ def apply_all_window_labels(tables: Dict[str, pd.DataFrame], config: Any) -> Non
         if events is None:
             events = pd.DataFrame(columns=[spec.event.entity_key, spec.event.time_column,
                                            *where_values(spec.event.where)])
-        tables[spec.table] = apply_window_labels(tables[spec.table], events, spec)
+        tables[spec.table] = apply_window_labels(tables[spec.table], events, spec,
+                                                 where_columns(config, spec.event.table))
 
 
 def _canonical_where(where: Optional[Mapping[str, Any]]) -> Dict[str, List[str]]:

@@ -252,14 +252,19 @@ def _table_sql(rule: Rule, binding: RuleBinding, role: str, table: str) -> str:
     """The bound table under the role name, its typed columns read as their declared types.
 
     A table with no typed column renders as itself, aliased to the role name
-    unless the two already agree.
+    unless the two already agree. A row holding a value that does not
+    convert is left out: the conversion count already counts it, once.
     """
     quoted = _ident(rule, role, table)
     typed = _typed_columns(rule, binding, role)
     if not typed:
         return quoted if table == role else f"{quoted} AS {quote_ident(role)}"
     finite = _finite_columns(rule, binding, role)
-    return f"{typed_source(quoted, typed, finite=finite)} AS {quote_ident(role)}"
+    checked = [Conversion(table, column, sql_type, column in finite)
+               for column, sql_type in typed.items() if sql_type != CAST_TYPES["string"]]
+    source = (f"(SELECT * FROM {quoted} WHERE NOT ({_any_unconverted(checked)}))"
+              if checked else quoted)
+    return f"{typed_source(source, typed, finite=finite)} AS {quote_ident(role)}"
 
 
 @dataclass(frozen=True)
@@ -276,13 +281,17 @@ class Conversion:
     sql_type: str
     finite: bool = False
 
-    def _unconverted(self) -> str:
+    @property
+    def predicate(self) -> str:
+        """SQL true on a stored row whose value is neither null nor blank and does not convert."""
         column = quote_ident(self.column)
         typed = f"TRY_CAST({column} AS {self.sql_type})"
         failing = f"{typed} IS NULL" + (f" OR NOT isfinite({typed})" if self.finite else "")
-        return (f"FROM {quote_ident(self.table)} "
-                f"WHERE {column} IS NOT NULL AND TRIM(CAST({column} AS VARCHAR)) <> '' "
+        return (f"{column} IS NOT NULL AND TRIM(CAST({column} AS VARCHAR)) <> '' "
                 f"AND ({failing})")
+
+    def _unconverted(self) -> str:
+        return f"FROM {quote_ident(self.table)} WHERE {self.predicate}"
 
     @property
     def count_sql(self) -> str:
@@ -313,11 +322,23 @@ def _conversions(rule: Rule, binding: RuleBinding, tables: dict[str, str]
     return _unique(found)
 
 
+def _any_unconverted(conversions: list[Conversion]) -> str:
+    return " OR ".join(f"({conversion.predicate})" for conversion in conversions)
+
+
 def _with_conversions(sql: str, conversions: tuple[Conversion, ...]) -> str:
-    """``sql``'s count plus the stored values of ``conversions`` that do not convert."""
+    """``sql``'s count plus the stored rows holding a value of ``conversions`` that fails.
+
+    Each such row is counted once, however many of its values fail.
+    """
     if not conversions:
         return sql
-    added = " + ".join(f"({conversion.count_sql})" for conversion in conversions)
+    by_table: dict[str, list[Conversion]] = {}
+    for conversion in conversions:
+        by_table.setdefault(conversion.table, []).append(conversion)
+    added = " + ".join(
+        f"(SELECT COUNT(*) FROM {quote_ident(table)} WHERE {_any_unconverted(group)})"
+        for table, group in by_table.items())
     return f"SELECT COALESCE(({sql}), 0) + {added}"
 
 

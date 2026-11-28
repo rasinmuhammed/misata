@@ -15,15 +15,14 @@ import yaml
 from pydantic import ValidationError
 
 import misata
-from misata.attestation import attest, derive_invariants
+from misata.attestation import _typed_condition, attest, derive_invariants
 from misata.coherence import coherence_audit
 from misata.composition import PASS_ORDER, column_writers
 from misata.feasibility import InfeasibleSchema, find_conflicts
 from misata.rules.binding import implied_bindings
 from misata.rules.enforce import COMPILERS, compile_rules
-from misata.schema import Degradation, SensorResponse, WindowEvent, WindowLabel
+from misata.schema import Column, Degradation, SensorResponse, WindowEvent, WindowLabel
 from misata.simulator import DataSimulator
-from misata.sqlutil import quote_literal
 from misata.windowlabels import (
     apply_window_labels,
     event_mask,
@@ -166,10 +165,12 @@ def test_text_event_values_match_typed_columns_as_sql_does():
     rows = pd.DataFrame({"unit": [1, 2], "t": [0, 0]})
     events = pd.DataFrame({"unit": [1, 2], "t": [1, 1], "failed": [1, 0],
                            "flag": [True, False]})
-    assert apply_window_labels(rows, events, _spec(2, {"failed": ["1"]}))["soon"].tolist() \
-        == [1, 0]
-    assert apply_window_labels(rows, events, _spec(2, {"flag": "true"}))["soon"].tolist() \
-        == [1, 0]
+    declared = {"failed": Column(name="failed", type="int"),
+                "flag": Column(name="flag", type="boolean")}
+    assert apply_window_labels(rows, events, _spec(2, {"failed": ["1"]}), declared)[
+        "soon"].tolist() == [1, 0]
+    assert apply_window_labels(rows, events, _spec(2, {"flag": "true"}), declared)[
+        "soon"].tolist() == [1, 0]
 
 
 def test_missing_times_and_entities_are_never_labelled():
@@ -197,18 +198,24 @@ def test_a_malformed_window_is_refused_at_parse(window):
         _spec(window)
 
 
-@pytest.mark.parametrize("column,wanted", [
-    (["0", "1"], 1), (["0", "1"], 1.0), (["0", "1"], [1, 2]), (["false", "true"], True),
-    (["False", "True"], True), ([0, 1], "1"), ([False, True], "true"),
-], ids=["int-on-text", "float-on-text", "list-on-text", "bool-on-text", "bool-on-titled-text",
-        "text-on-int", "text-on-bool"])
-def test_a_where_value_matches_a_column_of_another_type_as_sql_does(column, wanted):
+@pytest.mark.parametrize("declared,column,wanted", [
+    ({"type": "int"}, [0, 1], "1"),
+    ({"type": "int"}, ["0", "1"], 1),
+    ({"type": "float"}, [0.0, 1.0], [1, 2]),
+    ({"type": "boolean"}, [False, True], "true"),
+    ({"type": "boolean"}, ["false", "true"], True),
+    ({"type": "categorical", "distribution_params": {"choices": [0, 1]}}, ["0", "1"], 1),
+    ({"type": "categorical", "distribution_params": {"choices": [0, 1]}}, [0, 1], "1"),
+    ({"type": "text"}, ["no", "yes"], "yes"),
+], ids=["text-on-int", "int-on-int-held-as-text", "list-on-float", "text-on-bool",
+        "bool-on-bool-held-as-text", "int-choice-held-as-text", "text-on-int-choice", "text"])
+def test_a_where_value_matches_as_the_certificate_reads_it(declared, column, wanted):
+    spec = Column(name="k", **declared)
     events = pd.DataFrame({"k": column})
-    assert event_mask(events, {"k": wanted}).tolist() == [False, True]
+    assert event_mask(events, {"k": wanted}, {"k": spec}).tolist() == [False, True]
     con = duckdb.connect()
     con.register("events", events)
-    literal = wanted if isinstance(wanted, list) else [wanted]
-    sql = " OR ".join(f"k = {quote_literal(v)}" for v in literal)
+    sql = _typed_condition(spec, "k", wanted, "events")
     assert [row[0] for row in con.execute(f"SELECT {sql} FROM events").fetchall()] == \
         [False, True]
 
@@ -432,6 +439,69 @@ def test_a_label_over_a_degradation_column_is_refused():
     config = misata.from_dict_schema(_schema_with(
         WEAR, window_labels=[{**FAILURE_24.model_dump(), "label_column": "rul_cycles"}]))
     assert "window_label_overwrites" in _kinds(config)
+
+
+FLAGGED = {
+    "name": "flags", "seed": 4,
+    "tables": {"readings": {"rows": 300, "columns": {
+        "reading_id": {"type": "int", "unique": True, "min": 1, "max": 300},
+        "unit_id": {"type": "int", "min": 1, "max": 6},
+        "cycle": {"type": "int", "min": 1, "max": 50},
+        "failed": {"type": "int", "min": 0, "max": 1},
+        "state": {"type": "categorical", "choices": ["true", "false", "unknown"]},
+        "code": {"type": "categorical", "choices": [0, 1], "probabilities": [0.8, 0.2]}}}},
+}
+
+
+def _flagged(where: dict) -> dict:
+    return {**FLAGGED, "window_labels": [{
+        "table": "readings", "time_column": "cycle", "entity_key": "unit_id",
+        "label_column": "soon", "window": 3,
+        "event": {"table": "readings", "time_column": "cycle", "entity_key": "unit_id",
+                  "where": where}}]}
+
+
+@pytest.mark.parametrize("where", [{"failed": "1.5"}, {"failed": "yes"}, {"state": True},
+                                   {"code": 2}],
+                         ids=["fraction-on-int", "word-on-int", "bool-on-text-choices",
+                              "outside-the-choices"])
+def test_a_where_value_the_column_cannot_hold_is_refused(where):
+    config = misata.from_dict_schema(_flagged(where))
+    assert "window_label_where_invalid" in _kinds(config)
+    with pytest.raises(InfeasibleSchema, match="event.where readings"):
+        misata.generate_from_schema(config)
+
+
+def test_a_word_on_a_degradation_flag_is_refused():
+    label = {**FAILURE_24.model_dump(), "event": {**FAILURE_24.event.model_dump(),
+                                                  "where": {"machine_failure": "yes"}}}
+    assert "window_label_where_invalid" in _kinds(
+        misata.from_dict_schema(_schema_with(WEAR, window_labels=[label])))
+
+
+@pytest.mark.parametrize("where,values", [
+    ({"failed": "1"}, ["1"]), ({"failed": 1.0}, ["1"]), ({"code": 1}, ["1"]),
+    ({"code": "1"}, ["1"]), ({"state": "true"}, ["true"]),
+], ids=["text-on-int", "float-on-int", "int-choice", "text-of-int-choice", "text-choice"])
+def test_generation_certificate_and_rule_read_where_values_alike(tmp_path, where, values):
+    config = misata.from_dict_schema(_flagged(where))
+    assert _kinds(config) == []
+    tables = misata.generate_from_schema(config)
+    assert 0 < tables["readings"]["soon"].sum() < len(tables["readings"])
+    (binding,) = [b for b in implied_bindings(config)
+                  if b.rule == "event_labels.window_label_agrees"]
+    assert binding.params["event_values"] == values
+    for fmt in ("csv", "parquet"):
+        out = tmp_path / fmt
+        out.mkdir()
+        frame = tables["readings"]
+        if fmt == "csv":
+            frame.to_csv(out / "readings.csv", index=False)
+        else:
+            frame.to_parquet(out / "readings.parquet", index=False)
+        result = attest(out, config)
+        assert result.passed, result.summary()
+        assert [r["status"] for r in result.rules] == ["passed"]
 
 
 def test_a_valid_window_label_raises_no_conflict():

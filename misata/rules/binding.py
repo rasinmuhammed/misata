@@ -195,25 +195,43 @@ def _floor_rules(schema: SchemaConfig) -> list[ImpliedRule]:
     return out
 
 
-def _event_value(value: Any) -> str | None:
-    """An event value as the text the rule compares, or None for a missing value."""
-    if value is None:
-        return None
+def _event_text(value: Any, column: Any) -> str:
+    """An event value, already read as its column's type, as the text the rule compares.
+
+    The rule's SQL compares the text with the column, which reads it as the
+    column's type, so a date is written as a date and a timestamp in ISO form.
+    A whole number of a numeric column is written without a fraction, which
+    reads as the same number whether the file holds integers or floats.
+    """
     if isinstance(value, bool):
         return "true" if value else "false"
+    if (isinstance(value, float) and value.is_integer()
+            and getattr(column, "type", None) in ("int", "float")):
+        return str(int(value))
+    if hasattr(value, "isoformat") and not isinstance(value, str):
+        date_only = getattr(column, "type", None) == "date"
+        text = value.date().isoformat() if date_only else value.isoformat(sep=" ")
+        return str(text)
     return str(value)
 
 
-def _window_label_rule(spec: WindowLabel) -> ImpliedRule:
+def _window_label_rule(schema: SchemaConfig, spec: WindowLabel) -> ImpliedRule:
     """A window label states the event-label rule, its one ``where`` column the event kind.
 
-    A label whose event values include a missing value is omitted: the rule
-    compares event values as text and cannot match a missing one.
+    The event values are read as the kind column's type, exactly as
+    generation and the certificate read them. A label whose values that
+    type cannot hold is omitted with the reason; feasibility refuses it.
     """
-    from misata.windowlabels import where_values
+    from misata.conditions import coerce_condition
+    from misata.windowlabels import where_columns
 
-    ((kind, values),) = where_values(spec.event.where).items()
-    texts = [_event_value(value) for value in values]
+    ((kind, value),) = (spec.event.where or {}).items()
+    column = where_columns(schema, spec.event.table).get(kind)
+    try:
+        texts = [_event_text(v, column) for v in coerce_condition(column, value)]
+        omitted = None
+    except ValueError as exc:
+        texts, omitted = [str(value)], f"an event value cannot be read: {exc}"
     binding = RuleBinding(rule=WINDOW_LABEL_AGREES, source="implied", roles={
         "rows": spec.table, "rows_time": spec.time_column, "rows_entity": spec.entity_key,
         "label": spec.label_column, "events": spec.event.table,
@@ -222,12 +240,11 @@ def _window_label_rule(spec: WindowLabel) -> ImpliedRule:
     }, params={"event_values": texts, "window": spec.window})
     basis = (f"{spec.table}: window_label {spec.label_column} = an event of "
              f"{spec.event.table} where {kind} in {texts} within {spec.window}")
-    omitted = ("an event value is missing" if None in texts or not texts else None)
     return ImpliedRule(binding, basis, omitted)
 
 
 def _window_label_rules(schema: SchemaConfig) -> list[ImpliedRule]:
-    return [_window_label_rule(spec) for spec in schema.window_labels
+    return [_window_label_rule(schema, spec) for spec in schema.window_labels
             if len(spec.event.where or {}) == 1]
 
 

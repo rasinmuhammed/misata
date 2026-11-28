@@ -344,6 +344,16 @@ def _relationship_depth(config: Any) -> Dict[str, int]:
     return depth
 
 
+def end_is_whole_day(config: Any, rel: Any) -> bool:
+    """Whether ``rel``'s ``parent_end`` is a date, so the span runs through the whole end day.
+
+    A policy whose cover ends on 2024-12-31 covers a claim filed at 15:00
+    that day: a date end bounds the day, not its first instant.
+    """
+    return bool(rel.parent_end) and \
+        _column_types(config, rel.parent_table).get(rel.parent_end) == "date"
+
+
 def contained_relationships(config: Any) -> List[Any]:
     """Temporal relationships whose child moment lives on the child table."""
     return [r for r in getattr(config, "relationships", None) or []
@@ -355,7 +365,8 @@ def apply_containment(tables: Dict[str, pd.DataFrame], config: Any,
     """Keep every child's moment inside its parent's declared span.
 
     Parents are settled before their children, so a chain of contained
-    relationships resolves top-down in one pass.
+    relationships resolves top-down in one pass. A date ``parent_end``
+    admits any moment of its day.
     """
     depth = _relationship_depth(config)
     rels = sorted(contained_relationships(config),
@@ -379,6 +390,8 @@ def apply_containment(tables: Dict[str, pd.DataFrame], config: Any,
             p_end = pd.to_datetime(child[rel.child_key].map(lookup[rel.parent_end]), errors="coerce")
             known = known & p_end.notna().to_numpy()
             upper = np.where(p_end.notna(), _to_ns(p_end), 0)
+            if end_is_whole_day(config, rel):
+                upper = upper + (NS_PER_DAY - 1)
 
         bad = known & (t < lower)
         if upper is not None:
