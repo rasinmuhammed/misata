@@ -128,8 +128,8 @@ The [quickstart](quickstart.md) walks through both, and the
   50,416 per schema for a per-column Faker script, and 3,055 to 5,557 for
   SDV's multi-table model trained on valid data, which refuses two of the
   five schemas. See the [validity benchmark](validity-benchmark.md).
-- **Realistic without data, within limits.** Blind e-commerce data is harder
-  to tell from real orders than a Faker script or SDV trained on the real
+- **Realistic without data, within limits.** Measured on Misata 0.9.7: blind
+  e-commerce data is harder to tell from real orders than a Faker script or SDV trained on the real
   data (detection AUC 0.629 against 0.783 and 0.711 on Olist, mean of five
   seeds; 0.5 means a classifier cannot tell them apart). On taxi trips it
   beats the script (0.750 against 0.788) but not SDV trained on the trips

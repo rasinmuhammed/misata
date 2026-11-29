@@ -196,7 +196,7 @@ table, it is because the brick that replaces it has passed all three tests.
 <div align="center">
 <img src="https://raw.githubusercontent.com/rasinmuhammed/misata/main/docs/assets/readme/detection-light.svg" width="680" alt="Detection AUC, lower is better, 0.5 means a classifier cannot tell generated rows from real ones. Olist orders: Misata from a declared schema 0.63, Misata from a sentence 0.73, Faker script 0.78, SDV fitted to the real data 0.71, Misata mimic 0.54. NYC taxi trips: 0.75, 0.80, 0.79, 0.68 and 0.54.">
 
-<sub>A gradient-boosted classifier tries to tell generated rows from real ones; mean of five seeds. Without seeing a real row, a declared schema beats SDV trained on the real orders. On taxi trips SDV wins: blind fares are a miss. <a href="https://github.com/rasinmuhammed/misata/blob/main/benchmarks/realism_bench.py">Source</a>, numbers in <a href="https://github.com/rasinmuhammed/misata/blob/main/benchmarks/results/summary.json">summary.json</a>.</sub>
+<sub>A gradient-boosted classifier tries to tell generated rows from real ones; mean of five seeds, measured on Misata 0.9.7. Without seeing a real row, a declared schema beats SDV trained on the real orders. On taxi trips SDV wins: blind fares are a miss. <a href="https://github.com/rasinmuhammed/misata/blob/main/benchmarks/realism_bench.py">Source</a>, numbers in <a href="https://github.com/rasinmuhammed/misata/blob/main/benchmarks/results/summary.json">summary.json</a>.</sub>
 </div>
 
 <br/>
