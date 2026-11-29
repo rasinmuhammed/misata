@@ -461,7 +461,7 @@ def test_fintech_channels_follow_the_transaction_type(fintech):
         ["transfer", "standing_order"]).all()
     assert t.loc[t.channel == "standing_order", "is_recurring"].all()
     assert not t.loc[t.channel.isin(["atm", "card_pos"]), "is_recurring"].any()
-    credits = t.transaction_type.isin(["deposit", "refund", "payment"])
+    credits = t.transaction_type.isin(["deposit", "refund", "payment", "interest"])
     assert t.direction.eq(np.where(credits, "credit", "debit")).all()
     assert set(t.loc[t.account_side == "credit", "transaction_type"]) == {
         "purchase", "refund", "payment"}
@@ -506,3 +506,45 @@ def test_a_table_that_reconciles_row_by_row_is_not_too_clean():
     flagged = [c for c in misata.realism_report({"ledger": ledger}).checks
                if c.check == "too_clean"]
     assert [c.status for c in flagged] == ["warn"]
+
+
+def test_a_reconciling_ledger_still_has_its_other_columns_audited():
+    rng = np.random.default_rng(4)
+    opening = rng.lognormal(7, 1, 200).round(2)
+    credits, debits = rng.lognormal(5, 1, 200).round(2), rng.lognormal(5, 1, 200).round(2)
+    ledger = pd.DataFrame({"opening_balance": opening, "credits": credits, "debits": debits,
+                           "closing_balance": (opening + credits - debits).round(2),
+                           **{f"note_{i}": rng.integers(0, 9, 200) for i in range(5)}})
+    flagged = [c for c in misata.realism_report({"ledger": ledger}).checks
+               if c.check == "too_clean"]
+    assert [(c.status, c.evidence["non_key_columns"]) for c in flagged] == [("warn", 5)]
+
+
+def _report_line(table: str, column: str) -> str:
+    return next(d.value for d in misata.generate(FINTECH, seed=42).report.defaults
+                if (d.table, d.column) == (table, column))
+
+
+def test_the_fintech_report_says_what_each_ledger_column_holds():
+    assert _report_line("transactions", "account_side") == "same as account_id.account_side"
+    credits = _report_line("daily_balances", "credits")
+    debits = _report_line("daily_balances", "debits")
+    assert "fees" not in credits and "positive transactions.signed_amount" in credits
+    assert "fees.amount" in debits and "negative transactions.signed_amount" in debits
+
+
+def test_each_account_type_transacts_as_it_does_at_a_bank(fintech):
+    _, tables = fintech
+    t = tables["transactions"].merge(tables["accounts"][["account_id", "account_type"]],
+                                     on="account_id", suffixes=("", "_account"))
+    kinds = t.groupby("account_type_account").transaction_type.agg(set).to_dict()
+    assert kinds["investment"] <= {"deposit", "transfer"}
+    assert "purchase" not in kinds["savings"] and "interest" in kinds["savings"]
+    assert kinds["credit"] <= {"purchase", "refund", "payment"}
+    assert {"purchase", "withdrawal", "deposit"} <= kinds["checking"]
+    cardless = t.account_type_account.isin(["savings", "investment"])
+    assert not t.loc[cardless, "channel"].isin(["card_pos", "card_online"]).any()
+    assert t.account_type.eq(t.account_type_account).all()
+    charged = tables["fees"].merge(tables["accounts"], on="account_id")
+    assert charged.account_type.eq("checking").all()
+    assert not t.loc[t.account_type_account != "checking", "overdraft_eligible"].any()

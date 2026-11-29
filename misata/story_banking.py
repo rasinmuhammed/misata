@@ -19,7 +19,7 @@ from misata.schema import (Column, Lifecycle, LifecycleState, Relationship,
                            StockFlowSource, Table)
 
 #: Transaction types that move money into the account; every other type moves it out.
-CREDIT_TYPES = ["deposit", "refund", "payment"]
+CREDIT_TYPES = ["deposit", "refund", "payment", "interest"]
 #: Channels of ATM and one-time debit card transactions (Regulation E).
 CARD_CHANNELS = ["atm", "card_pos", "card_online"]
 #: The first day of transactions; an account opened since starts from its first deposit.
@@ -30,6 +30,17 @@ DATA_END = "2024-12-31"
 OVERDRAFT_FEE = 35.0
 #: US programmes cap overdraft fees per account per business day.
 MAX_FEES_PER_DAY = 3
+
+ACCOUNT_TYPES = ["checking", "savings", "investment", "credit"]
+TRANSACTION_TYPES = ["purchase", "transfer", "withdrawal", "deposit", "refund", "payment",
+                     "interest"]
+#: Transaction type shares (in ``TRANSACTION_TYPES`` order) of every account
+#: type but checking, whose shares are the column's own.
+_TYPE_SHARES = {
+    "savings": [0.0, 0.35, 0.05, 0.42, 0.0, 0.0, 0.18],
+    "investment": [0.0, 0.5, 0.0, 0.5, 0.0, 0.0, 0.0],
+    "credit": [0.84, 0.0, 0.0, 0.0, 0.04, 0.12, 0.0],
+}
 
 _POSTED = {"status": "completed"}
 _POSTINGS = {"posting_entity": "account_id", "posting_time": "transaction_date",
@@ -48,8 +59,8 @@ def account_columns(num_accounts: int) -> list[Column]:
     An account's opening balance is what it held when the data begins:
     lognormal by account type for an account opened before, a first deposit
     for one opened since, and for a credit account the amount owed. About
-    one deposit account in five has opted in to overdraft coverage of card
-    and ATM transactions; a credit account cannot. ``balance`` is written
+    one checking account in five has opted in to overdraft coverage of card
+    and ATM transactions; only a checking account can overdraw. ``balance`` is written
     by the ledger and the lifecycle writes ``status``, ``inactive_since``
     and ``closed_at``.
     """
@@ -59,7 +70,7 @@ def account_columns(num_accounts: int) -> list[Column]:
                distribution_params={"min": 1, "max": num_accounts + 1}),
         Column(name="customer_id", type="foreign_key"),
         Column(name="account_type", type="categorical", distribution_params={
-            "choices": ["checking", "savings", "investment", "credit"],
+            "choices": ACCOUNT_TYPES,
             "probabilities": [0.55, 0.22, 0.08, 0.15]}),
         Column(name="opened_at", type="date", distribution_params={
             "start": "2016-01-01", "end": "2024-06-30"}),
@@ -77,7 +88,7 @@ def account_columns(num_accounts: int) -> list[Column]:
             ]}),
         Column(name="overdraft_opt_in", type="boolean", distribution_params={
             "probability": 0.2,
-            "profiles": [{"when": "account_type == 'credit'", "probability": 0.0}]}),
+            "profiles": [{"when": "account_type != 'checking'", "probability": 0.0}]}),
         Column(name="balance", type="float", distribution_params={"decimals": 2}),
         Column(name="status", type="categorical", distribution_params={
             "choices": ["active", "dormant", "closed"]}),
@@ -103,6 +114,13 @@ def account_lifecycle() -> Lifecycle:
         max_days_per_step=540, end=DATA_END)
 
 
+def _parent_copy(column: str, values: list[str]) -> Column:
+    """The transaction's account's ``column``, read when the transaction is drawn."""
+    return Column(name=column, type="categorical", distribution_params={
+        "choices": values, "depends_on": f"account_id.{column}",
+        "mapping": {value: [value] for value in values}})
+
+
 def _by_type(default: dict[str, Any], **per_type: dict[str, Any]) -> dict[str, Any]:
     """``default`` with one profile per transaction type that differs from it."""
     return {**default, "profiles": [{"when": f"transaction_type == '{kind}'", **params}
@@ -112,19 +130,24 @@ def _by_type(default: dict[str, Any], **per_type: dict[str, Any]) -> dict[str, A
 def transaction_columns(num_transactions: int) -> list[Column]:
     """Transactions: a type, its direction and channel, and the amount it posts.
 
-    A deposit account buys, transfers, withdraws cash, receives deposits and
-    refunds; a credit account mostly buys and is paid down. Amounts follow
-    the type (card purchases in tens of dollars, deposits in the hundreds to
-    thousands); cash comes from ATMs, transfers move by transfer or standing
-    order, and deposits and payments arrive by transfer. A standing order
-    recurs, as do some online card purchases (subscriptions) and transfers
-    (payroll, rent, autopay). ``signed_amount`` is what the transaction adds
-    to its account's balance, and ``overdraft_eligible`` says whether an
-    overdraft fee may be charged on it: a deposit account's transaction that
-    is not a one-time card or ATM transaction, or whose account opted in.
+    Each account type transacts as it does at a bank: a checking account
+    buys by card, withdraws cash, transfers, receives deposits and refunds;
+    a savings account receives deposits and interest, transfers out and
+    rarely withdraws cash; an investment account only moves money in and
+    out by transfer; a credit account mostly buys and is paid down. Amounts
+    follow the type (card purchases in tens of dollars, deposits in the
+    hundreds to thousands, interest in dollars); cash comes from ATMs,
+    transfers move by transfer or standing order, deposits and payments
+    arrive by transfer, and interest is credited internally. A standing
+    order and interest recur, as do some online card purchases
+    (subscriptions) and transfers (payroll, rent, autopay).
+    ``signed_amount`` is what the transaction adds to its account's
+    balance, and ``overdraft_eligible`` says whether an overdraft fee may be
+    charged on it: a checking account's transaction that is not a one-time
+    card or ATM transaction, or whose account opted in.
 
     The time and the account come first, since the account is drawn from
-    those open at the time and the type and amount follow its side.
+    those open at the time and the type and amount follow its account.
     """
     card = " & ".join(f"(channel != '{c}')" for c in CARD_CHANNELS)
     credit = " | ".join(f"(transaction_type == '{kind}')" for kind in CREDIT_TYPES)
@@ -134,36 +157,39 @@ def transaction_columns(num_transactions: int) -> list[Column]:
         Column(name="transaction_date", type="date", distribution_params={
             "start": DATA_START, "end": DATA_END}),
         Column(name="account_id", type="foreign_key"),
-        Column(name="account_side", type="categorical", distribution_params={
-            "choices": ["deposit", "credit"], "depends_on": "account_id.account_side",
-            "mapping": {"deposit": ["deposit"], "credit": ["credit"]}}),
+        _parent_copy("account_type", ACCOUNT_TYPES),
+        _parent_copy("account_side", ["deposit", "credit"]),
         Column(name="transaction_type", type="categorical", distribution_params={
-            "choices": ["purchase", "transfer", "withdrawal", "deposit", "refund", "payment"],
-            "probabilities": [0.48, 0.13, 0.10, 0.25, 0.04, 0.0],
-            "profiles": [{"when": "account_side == 'credit'",
-                          "probabilities": [0.84, 0.0, 0.0, 0.0, 0.04, 0.12]}]}),
+            "choices": TRANSACTION_TYPES,
+            "probabilities": [0.48, 0.13, 0.10, 0.25, 0.04, 0.0, 0.0],
+            "profiles": [{"when": f"account_type == '{kind}'", "probabilities": shares}
+                         for kind, shares in _TYPE_SHARES.items()]}),
         Column(name="amount", type="float", distribution_params=_by_type(
             {"min": 0.01, "decimals": 2},
             transfer=_money(5.1, 1.0, 5.0, 25_000.0),
             withdrawal=_money(4.5, 0.6, 20.0, 1_000.0),
             deposit=_money(6.9, 0.8, 10.0, 50_000.0),
             refund=_money(3.4, 0.9, 0.5, 2_000.0),
-            payment=_money(5.4, 0.8, 10.0, 20_000.0))),
+            payment=_money(5.4, 0.8, 10.0, 20_000.0),
+            interest=_money(1.8, 1.2, 0.01, 2_000.0))),
         Column(name="direction", type="categorical", distribution_params={
             "choices": ["credit", "debit"],
             "formula": f"where({credit}, 'credit', 'debit')"}),
         Column(name="channel", type="categorical", distribution_params=_by_type(
-            {"choices": ["card_pos", "card_online", "atm", "transfer", "standing_order"],
-             "probabilities": [0.58, 0.34, 0.0, 0.0, 0.08]},
-            withdrawal={"probabilities": [0.0, 0.0, 1.0, 0.0, 0.0]},
-            transfer={"probabilities": [0.0, 0.0, 0.0, 0.75, 0.25]},
-            deposit={"probabilities": [0.0, 0.0, 0.0, 1.0, 0.0]},
-            refund={"probabilities": [0.45, 0.55, 0.0, 0.0, 0.0]},
-            payment={"probabilities": [0.0, 0.0, 0.0, 0.6, 0.4]})),
+            {"choices": ["card_pos", "card_online", "atm", "transfer", "standing_order",
+                         "internal"],
+             "probabilities": [0.58, 0.34, 0.0, 0.0, 0.08, 0.0]},
+            withdrawal={"probabilities": [0.0, 0.0, 1.0, 0.0, 0.0, 0.0]},
+            transfer={"probabilities": [0.0, 0.0, 0.0, 0.75, 0.25, 0.0]},
+            deposit={"probabilities": [0.0, 0.0, 0.0, 1.0, 0.0, 0.0]},
+            refund={"probabilities": [0.45, 0.55, 0.0, 0.0, 0.0, 0.0]},
+            payment={"probabilities": [0.0, 0.0, 0.0, 0.6, 0.4, 0.0]},
+            interest={"probabilities": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0]})),
         Column(name="is_recurring", type="boolean", distribution_params={
             "probability": 0.0,
             "profiles": [
-                {"when": "channel == 'standing_order'", "probability": 1.0},
+                {"when": "(channel == 'standing_order') | (channel == 'internal')",
+                 "probability": 1.0},
                 {"when": "(channel == 'transfer') & (transaction_type == 'deposit')",
                  "probability": 0.6},
                 {"when": "channel == 'transfer'", "probability": 0.2},
@@ -174,7 +200,7 @@ def transaction_columns(num_transactions: int) -> list[Column]:
             "formula": "where((account_side == 'deposit') == (direction == 'credit'),"
                        " amount, -amount)"}),
         Column(name="overdraft_eligible", type="boolean", distribution_params={
-            "formula": f"(account_side == 'deposit') & (is_recurring | ({card})"
+            "formula": f"(account_type == 'checking') & (is_recurring | ({card})"
                        f" | @accounts.overdraft_opt_in)"}),
         Column(name="status", type="categorical", distribution_params={
             "choices": ["completed", "pending", "failed", "reversed"],

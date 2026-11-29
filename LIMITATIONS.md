@@ -186,7 +186,8 @@ bug worth reporting.
 - **A fintech sentence's books are sparse per account.** Five thousand
   transactions over 650 accounts and three years average eight per account,
   with no payday rhythm, so an account whose few postings are mostly debits
-  stays overdrawn: about one deposit account in twenty ends below zero.
+  stays overdrawn: about one deposit account in twenty ends below zero, and
+  only checking accounts are charged for it.
   Accounts close only after going quiet (active, dormant, closed), so every
   closed account has an `inactive_since`. The overdraft economics are US: a
   flat $35 fee, at most three a day, and Regulation E opt-in for card and ATM
@@ -209,8 +210,9 @@ bug worth reporting.
   transaction-style totals, not to prices or salaries, where it does not hold.
 - **A table whose every row reconciles is read as a ledger.** One opening and
   one closing column with inflow and outflow columns (named like `credits`,
-  `debits`, `received`, `shipped`) that add up on every row is complete by
-  construction, so the `too_clean` check does not apply to it.
+  `debits`, `received`, `shipped`) that add up on every row are complete by
+  construction, so the `too_clean` check counts only the table's other
+  columns.
 
 ## Scale and memory
 

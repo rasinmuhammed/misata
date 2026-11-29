@@ -288,14 +288,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 - A table whose every row reconciles (one opening and one closing column,
   inflow and outflow columns, closing = opening + inflows - outflows to the
-  cent) is a ledger, complete by construction, and `realism_report` no
-  longer flags it `too_clean`.
+  cent) is a ledger: those columns are complete by construction, so
+  `realism_report`'s `too_clean` check leaves them out and audits the
+  table's other columns.
 - `misata.composition.PASS_ORDER` places outcome curves where the generator
   fits them, as their table is generated (after constraints, before null
   rates), rather than after the identity passes. A ledger posted from a
   table carrying an outcome curve is no longer refused as
-  `stock_flow_source_rewritten`, and a declared roll-up onto a curve's
-  column is reported as writing it last, which it does.
+  `stock_flow_source_rewritten`. A declared roll-up onto a curve's column
+  is still refused, and an inferred one is still dropped.
 - The parent-causality pass measures how far a row predates its parent from
   the relationship's `child_time` when the relationship declares one,
   instead of from the row's earliest time. A time that ends a declared gap
@@ -306,15 +307,19 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 - Fintech sentences generate accounts whose books reconcile. Accounts gain
   `account_side`, `opening_balance` (lognormal by type; a first deposit for
-  an account opened since 2022), `overdraft_opt_in` (20% of deposit
+  an account opened since 2022), `overdraft_opt_in` (20% of checking
   accounts) and a lifecycle (`active` 85%, `dormant` 8% with
   `inactive_since`, `closed` 7% with `closed_at`, ending by 2024-12-31);
-  `status` loses `frozen`. Transactions gain `direction`, `channel` (card,
-  ATM, transfer, standing order, by type), `is_recurring`, `signed_amount`
-  and `overdraft_eligible`, amounts by type, and a `payment` type on credit
-  accounts; each is drawn from the accounts open at its date (opened by
+  `status` loses `frozen`. Transactions gain `account_type` and `account_side`
+  (their account's), `direction`, `channel` (card, ATM, transfer, standing
+  order, internal, by type), `is_recurring`, `signed_amount` and
+  `overdraft_eligible`, amounts by type, and types by account type: checking
+  accounts buy by card, withdraw cash, transfer and receive deposits and
+  refunds; savings accounts receive deposits and `interest`, transfer out
+  and rarely withdraw; investment accounts only transfer in and out; credit
+  accounts buy and receive `payment`s; each is drawn from the accounts open at its date (opened by
   then, not yet quiet). New tables `fees` (a $35 overdraft fee when an
-  eligible debit takes a deposit account below zero, at most three a day),
+  eligible debit takes a checking account below zero, at most three a day),
   `daily_balances` and `statements` are posted from the completed
   transactions and fees, and `accounts.balance` is the opening balance plus
   everything posted. The template binds the seven `banking` rules (source

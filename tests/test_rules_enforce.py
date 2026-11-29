@@ -810,3 +810,10 @@ def test_an_end_some_route_to_closing_skips_is_still_a_conflict():
     conflicts = compile_rules(config).conflicts
     assert [c.kind for c in conflicts] == ["rule_enforcement_conflict"]
     assert "parent_end='inactive_since'" in conflicts[0].arithmetic
+
+
+def test_an_earlier_end_another_pass_rewrites_does_not_hold_the_rule():
+    spec = _quiet_accounts(("active", "dormant"), ("dormant", "closed"))
+    spec["missingness"] = [{"table": "accounts", "column": "inactive_since", "rate": 0.2}]
+    conflicts = compile_rules(misata.from_dict_schema(spec)).conflicts
+    assert [c.kind for c in conflicts] == ["rule_enforcement_conflict"]

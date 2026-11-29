@@ -399,10 +399,16 @@ def _earlier_end(schema: SchemaConfig, current: Relationship, field: str,
 
     A child contained by an end its parent's lifecycle reaches before
     ``need`` on every route is contained by ``need`` too: an account that
-    went quiet before it closed has no activity after it closed.
+    went quiet before it closed has no activity after it closed. That holds
+    only while the lifecycle writes the earlier end last, so a later writer
+    of it (missingness emptying it, a grid moving it) voids the argument.
     """
+    from misata.composition import writers_after
+
     have = current.parent_end
     if field != "parent_end" or have is None or need is None:
+        return None
+    if writers_after(schema, current.parent_table, have, "lifecycle"):
         return None
     for lifecycle in schema.lifecycles:
         if lifecycle.table == current.parent_table and _ends_before(lifecycle, have, need):

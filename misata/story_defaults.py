@@ -141,6 +141,8 @@ def describe_default(col: Column, domain: str | None = None, locale: str | None 
         return None
     if derivation is not None:
         return derivation
+    if "depends_on" in params and isinstance(params.get("mapping"), dict):
+        return _describe_mapping(params)
     if params.get("profiles"):
         return _describe_profiles(col, params, domain, locale)
     if col.type in ("date", "datetime", "time"):
@@ -149,8 +151,6 @@ def describe_default(col: Column, domain: str | None = None, locale: str | None 
         return f"true {_percent(params['probability'])}" if "probability" in params else None
     if params.get("choices"):
         return _describe_choices(params)
-    if "depends_on" in params and isinstance(params.get("mapping"), dict):
-        return _describe_mapping(params)
     if col.type in ("int", "float"):
         return _describe_numeric(col, params, domain, locale)
     return _describe_distribution(params)
@@ -340,13 +340,24 @@ def _lifecycles(schema: SchemaConfig, derived: dict[Target, str]) -> None:
                     f"{spec.max_days_per_step} days per step{by}; empty off its route")
 
 
+def _posting(source: Any, prefix: str = "") -> str:
+    where = "".join(f" where {k} = {v}" for k, v in (source.where or {}).items())
+    return f"{prefix}{source.table}.{source.amount_column}{where}"
+
+
 def _ledger_flow(spec: Any) -> str:
-    parts = []
-    for source in spec.sources:
-        sign = {"in": "plus", "out": "less", "signed": "plus"}[source.direction]
-        where = "".join(f" where {k} = {v}" for k, v in (source.where or {}).items())
-        parts.append(f"{sign} {source.table}.{source.amount_column}{where}")
-    return " ".join(parts)
+    """Everything a ledger posts, as ``plus a.x less b.y``."""
+    return " ".join(f"{'less' if s.direction == 'out' else 'plus'} {_posting(s)}"
+                    for s in spec.sources)
+
+
+def _ledger_side(spec: Any, inflow: bool) -> str:
+    """What a ledger posts to its received (``inflow``) or shipped column."""
+    direct = "in" if inflow else "out"
+    sign = "positive " if inflow else "negative "
+    parts = [_posting(s) for s in spec.sources if s.direction == direct]
+    parts += [_posting(s, sign) for s in spec.sources if s.direction == "signed"]
+    return ", ".join(parts) or "nothing"
 
 
 def _ledgers(schema: SchemaConfig, derived: dict[Target, str]) -> None:
@@ -362,8 +373,10 @@ def _ledgers(schema: SchemaConfig, derived: dict[Target, str]) -> None:
             else "0"
         derived[(spec.table, spec.open_column)] = (
             f"{name}: {opening} on an entity's first row, then the previous closing")
-        derived[(spec.table, spec.received_column)] = f"{name}: the {unit}'s inflows ({flow})"
-        derived[(spec.table, spec.shipped_column)] = f"{name}: the {unit}'s outflows ({flow})"
+        derived[(spec.table, spec.received_column)] = (
+            f"{name}: the {unit}'s total of {_ledger_side(spec, True)}")
+        derived[(spec.table, spec.shipped_column)] = (
+            f"{name}: the {unit}'s total of {_ledger_side(spec, False)}, as a positive amount")
         derived[(spec.table, spec.close_column)] = f"{name}: opening plus inflows less outflows"
         derived[(spec.table, spec.period_column)] = f"{name}: the posting's {unit}"
         if entity is not None and entity.balance_column:
