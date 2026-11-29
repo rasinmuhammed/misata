@@ -8,8 +8,9 @@ resolves to exactly one pair of keys. An ambiguous or missing role yields no
 suggestion for that rule, never a guess.
 
 A suggestion is a plain ``RuleBinding`` pinned to the rule version it was
-proposed for, with its parameters left at their defaults. Nothing here certifies anything: a rule is checked or attested only
-once its binding is written into a schema or a bindings file.
+proposed for, with its parameters left at their defaults. Nothing here
+certifies anything: a rule is checked or attested only once its binding is
+written into a schema or a bindings file.
 """
 
 from __future__ import annotations

@@ -98,11 +98,14 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   meaning changes, roles a binding fills, params, the SQL counting its
   violations, the declarations that enforce it, and a positive and a
   negative fixture. Bound names are quoted and params written as literals,
-  so a binding cannot change what a query does; a column a role types is
-  read through `TRY_CAST`, and a stored value that does not convert counts
-  as a violation. The rule-pack JSON Schema ships as
-  `schema/rule-pack.schema.json`, and every rule is documented under
-  `docs/rules/`, generated from the packs by `tools/rule_docs.py`.
+  so a binding cannot change what a query does; every bound table is read
+  as `main."<table>"`, so a table named like a common table expression of
+  the rule (`flows`, `posted`, `unchecked`, ...) is checked rather than
+  shadowed by it; a column a role types is read through `TRY_CAST`, and a
+  stored value that does not convert counts as a violation. The rule-pack
+  JSON Schema ships as `schema/rule-pack.schema.json`, and every rule is
+  documented under `docs/rules/`, generated from the packs by
+  `tools/rule_docs.py`.
 - `rules` in a schema (`__rules__` in a dict schema) binds rules to tables
   and columns, with optional `params` and a pinned `version`; a join role
   left out is completed from the one relationship between its tables.
@@ -112,8 +115,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `rule_param_invalid`, `rule_unenforceable`,
   `rule_enforcement_conflict` and `rule_source_implied` (a binding marked
   `implied` placed in `rules` past validation). Declarations imply rules
-  without a binding: a stock flow implies `accounting.opening_equals_prior_closing` when its
-  period labels sort in declared order, a sensor floor of zero or above
+  without a binding: a stock flow implies
+  `accounting.opening_equals_prior_closing` when its period labels sort in
+  declared order, a sensor floor of zero or above
   implies `physical.non_negative`, and a window label whose events are
   selected by one column implies `event_labels.window_label_agrees`.
   Implied rules certify and never refuse. `misata explain` lists each bound
@@ -139,9 +143,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   or `not_exercised`) and a companion query counting the rows it applied to
   (`domain_rule_exercised`, with the new `gt` comparator). A rule that
   applies to no row is listed and left out of the verdict;
-  `--require-exercised` (`require_exercised=True`) fails it and records
-  `requireExercised`. `verify.py` re-runs each exercised rule's companion
-  query. The MCP `attest_dataset` tool reports `rules` and
+  `--require-exercised` (`require_exercised=True`) fails it, records
+  `requireExercised` and adds a failing `domain_rule_required` invariant,
+  so a reader that ignores the `rules` section fails the certificate too.
+  `verify.py` re-runs each exercised rule's companion query, reports an
+  unexercised required rule as `FAIL` and counts rule failures in its
+  closing verdict. The MCP `attest_dataset` tool reports `rules` and
   `rules_not_exercised` and takes `require_exercised`. All of it is
   additive within certificate predicate v1: a certificate that binds no rule
   and is not asked to require exercised rules has none of these keys.
@@ -155,18 +162,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - `misata check` refuses a binding that names a table or column the folder
   lacks (exit 2), naming the binding, the missing name and what the folder
   holds, and does not pass when no rule applies to any row.
-- Rule SQL reads every bound table as `main."<table>"`, so a table named like
-  a common table expression of the rule (`flows`, `posted`, `unchecked`, ...)
-  is checked rather than shadowed by it.
 - `misata check` gives each rule its certificate id (`id`, with `#<n>` on a
   repeated binding) exactly as the certificate records it, and with
   `--attest` reads every outcome from the certificate, evaluating each rule
   once. The MCP `check_rules` tool lists unexercised rules as
   `rules_not_exercised`, by that id, as `attest_dataset` does.
-- With `--require-exercised`, each bound rule that applies to no row adds a
-  `domain_rule_required` invariant that fails, so a reader that ignores the
-  `rules` section fails the certificate too; `verify.py` reports the rule as
-  `FAIL` and its closing line counts rule failures in its verdict.
 - `misata rules validate [PACK ...]` proves each pack on its fixtures and
   dry-runs its SQL on empty typed tables; `misata rules suggest <schema or
   folder>` proposes bindings from column names and types as YAML. A

@@ -21,7 +21,7 @@ description: >
 
   The division of labour is the point. The agent designs the schema, which is
   what agents are genuinely good at, and the engine guarantees the arithmetic,
-  which is what they are not. Fifteen tools:
+  which is what they are not. Seventeen tools:
 
     create_sandbox        Create and seed an isolated SQLite sandbox database
                           for testing, pre-populated with realistic, referentially
