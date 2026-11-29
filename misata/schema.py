@@ -2429,6 +2429,17 @@ class SchemaConfig(BaseModel):
 
         return v
 
+    @field_validator("rules")
+    @classmethod
+    def validate_rules(cls, v: List[RuleBinding]) -> List[RuleBinding]:
+        """Hold every binding to what a schema may declare, however the schema was built.
+
+        Implied bindings are computed from declarations on demand and never
+        stored, so one built through the Python API is refused as it is in a
+        schema document.
+        """
+        return [authored_rule_binding(binding) for binding in v]
+
     @model_validator(mode="after")
     def _child_keys_are_foreign_keys(self) -> "SchemaConfig":
         """A relationship's child column holds its parent's keys.

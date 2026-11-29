@@ -266,6 +266,22 @@ def test_a_computed_binding_may_still_be_implied():
     assert RuleBinding(rule="insurance.paid_le_claimed", source="implied").source == "implied"
 
 
+def test_an_implied_binding_cannot_be_built_into_a_schema():
+    from pydantic import ValidationError
+
+    from misata.schema import Column, SchemaConfig, Table
+
+    implied = RuleBinding(rule="insurance.paid_le_claimed", roles=ROLES, source="implied")
+    parts = {"name": "r", "tables": [Table(name="claims", row_count=2)],
+             "columns": {"claims": [Column(name="amount_paid", type="float")]}}
+    with pytest.raises(ValidationError, match="implied bindings are computed, not declared"):
+        SchemaConfig(**parts, rules=[implied])
+    with pytest.raises(ValidationError, match="implied bindings are computed, not declared"):
+        SchemaConfig(**parts, rules=[{"rule": "insurance.paid_le_claimed", "source": "implied"}])
+    declared = SchemaConfig(**parts, rules=[{"rule": "insurance.paid_le_claimed", "roles": ROLES}])
+    assert declared.rules[0].source == "declared"
+
+
 SIGN_ROLES = {"transactions": "transactions", "amount": "amount", "signed": "signed_amount",
               "direction": "direction", "category": "category", "accounts": "accounts",
               "side": "account_side"}
