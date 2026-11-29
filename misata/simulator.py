@@ -145,6 +145,23 @@ _Eligibility = Tuple[Dict[Any, int], np.ndarray, Dict[Any, int]]
 _UNDATED = np.iinfo(np.int64).max
 
 
+_NAT = np.iinfo(np.int64).min
+
+
+def _first_ns(keys: Any, times: pd.Series) -> Tuple[pd.Index, np.ndarray]:
+    """Each distinct key with its time in ns at the key's first row (``_NAT`` when missing)."""
+    index = pd.Index(keys)
+    first = ~index.duplicated(keep="first")
+    ns = np.asarray(times.values).astype("datetime64[ns]").astype("int64")
+    return index[first], ns[first]
+
+
+def _ns_of(ids: np.ndarray, index: pd.Index, ns: np.ndarray) -> np.ndarray:
+    """The time in ns of each of ``ids`` from ``_first_ns``'s output, ``_NAT`` for unknown ids."""
+    pos = index.get_indexer(ids)
+    return np.where(pos >= 0, ns[pos], _NAT)
+
+
 def _end_map(ids: np.ndarray, ends: Optional[np.ndarray]) -> Dict[Any, int]:
     """Each parent's last covered instant, for the parents that end."""
     if ends is None:
@@ -311,6 +328,31 @@ class _Pins:
 
 
 @dataclass
+class _ParentSpans:
+    """One relationship's parents in force over time, sorted by start.
+
+    Read from the parent's context once and reused for every batch of the
+    child while that context and the candidate parents stay the same.
+    """
+
+    context: pd.DataFrame
+    parent_ids: np.ndarray
+    known: np.ndarray            # candidates with a start, aligned to ``parent_ids``
+    order: np.ndarray            # sorts the known candidates by start
+    ids: np.ndarray              # the known candidates, sorted by start
+    births: np.ndarray           # their starts in ns
+    ends: Optional[np.ndarray]   # their last covered instants in ns, or None
+    birth_of: Dict[Any, int]
+    end_of: Dict[Any, int]
+
+    def serves(self, context: pd.DataFrame, parent_ids: np.ndarray) -> bool:
+        return self.context is context and (
+            self.parent_ids is parent_ids
+            or (len(self.parent_ids) == len(parent_ids)
+                and np.array_equal(self.parent_ids, parent_ids)))
+
+
+@dataclass
 class _BufferPlan:
     """Which tables a run materialises whole, and the passes that need them."""
 
@@ -470,6 +512,8 @@ class DataSimulator:
         # Relationship key -> parents already given their first child, across
         # the batches of one generation of the child table.
         self._first_child_parents: dict[tuple[str, str, str, str], set] = {}
+        self._span_cache: dict[tuple[str, str, str, str], _ParentSpans] = {}
+        self._owed_cache: dict[tuple[str, str, str, str], tuple] = {}
         # Child table -> the values a first_child pins on rows of the batch
         # being drawn, applied as each pinned column is generated.
         self._batch_pins: dict[str, "_Pins"] = {}
@@ -1232,7 +1276,10 @@ class DataSimulator:
         if not relationship.child_time_table:
             if col not in table_data.columns:
                 return None
-            return pd.to_datetime(table_data[col], errors="coerce")
+            moments = table_data[col]
+            if pd.api.types.is_datetime64_any_dtype(moments):
+                return moments
+            return pd.to_datetime(moments, errors="coerce", cache=False)
 
         via = next(
             (r for r in self.config.relationships
@@ -1296,23 +1343,12 @@ class DataSimulator:
         if child_time is None or len(child_time) != size:
             return None
 
-        births = pd.Series(
-            pd.to_datetime(parent_ctx[relationship.parent_time],
-                           errors="coerce").values,
-            index=parent_ctx[relationship.parent_key].values,
-        )
-        births = births[~births.index.duplicated(keep="first")]
-        ids = np.asarray(parent_ids)
-        birth_of = pd.to_datetime(pd.Series(ids).map(births), errors="coerce")
-        known = birth_of.notna().values
-        if not known.any():
+        spans = self._parent_spans(relationship, parent_ctx, parent_ids)
+        if spans is None:
             return None
-
-        ids = ids[known]
-        birth_ns = birth_of[known].values.astype("datetime64[ns]").astype("int64")
-        order = np.argsort(birth_ns, kind="stable")
-        ids_sorted, birth_sorted = ids[order], birth_ns[order]
-        weights = None if popularity is None else np.asarray(popularity, float)[known][order]
+        ids_sorted, birth_sorted = spans.ids, spans.births
+        weights = (None if popularity is None
+                   else np.asarray(popularity, float)[spans.known][spans.order])
 
         child_ns = child_time.values.astype("datetime64[ns]").astype("int64")
         # A child with no known time is unconstrained: any parent will do.
@@ -1338,12 +1374,41 @@ class DataSimulator:
 
         cumulative = None if weights is None else np.cumsum(weights)
         draw = _prefix_draw(self.rng.random(size), alive, cumulative)
-        end_sorted = self._parent_end_ns(relationship, parent_ctx, ids_sorted)
-        if end_sorted is not None:
-            draw = self._draw_in_force(draw, alive, end_sorted, child_ns, undated, cumulative)
+        if spans.ends is not None:
+            draw = self._draw_in_force(draw, alive, spans.ends, child_ns, undated, cumulative)
         values = ids_sorted[draw]
-        birth_map = {pid: int(b) for pid, b in zip(ids_sorted, birth_sorted, strict=True)}
-        return values, (birth_map, child_ns, _end_map(ids_sorted, end_sorted))
+        return values, (spans.birth_of, child_ns, spans.end_of)
+
+    def _parent_spans(self, relationship: Any, parent_ctx: pd.DataFrame,
+                      parent_ids: np.ndarray) -> Optional[_ParentSpans]:
+        """The candidate parents' spans sorted by start, or None when none has a start.
+
+        Computed once per relationship and reused while the parent's context
+        and the candidates are unchanged, which is every batch once the
+        parent table is complete.
+        """
+        rel_key = self._relationship_key(relationship)
+        cached = self._span_cache.get(rel_key)
+        if cached is not None and cached.serves(parent_ctx, parent_ids):
+            return cached
+        index, born = _first_ns(parent_ctx[relationship.parent_key].values,
+                                pd.to_datetime(parent_ctx[relationship.parent_time],
+                                               errors="coerce"))
+        ids = np.asarray(parent_ids)
+        birth = _ns_of(ids, index, born)
+        known = birth != _NAT
+        if not known.any():
+            return None
+        order = np.argsort(birth[known], kind="stable")
+        ids_sorted, birth_sorted = ids[known][order], birth[known][order]
+        end_sorted = self._parent_end_ns(relationship, parent_ctx, ids_sorted)
+        spans = _ParentSpans(
+            context=parent_ctx, parent_ids=parent_ids, known=known, order=order,
+            ids=ids_sorted, births=birth_sorted, ends=end_sorted,
+            birth_of={pid: int(b) for pid, b in zip(ids_sorted, birth_sorted, strict=True)},
+            end_of=_end_map(ids_sorted, end_sorted))
+        self._span_cache[rel_key] = spans
+        return spans
 
     def _draw_in_partition(self, ids: np.ndarray, births: np.ndarray | None,
                            ends: np.ndarray | None, child_ns: np.ndarray | None,
@@ -1370,12 +1435,11 @@ class DataSimulator:
         end_col = relationship.parent_end
         if not end_col or end_col not in parent_ctx.columns:
             return None
-        ends = pd.Series(pd.to_datetime(parent_ctx[end_col], errors="coerce").values,
-                         index=parent_ctx[relationship.parent_key].values)
-        ends = pd.to_datetime(ends[~ends.index.duplicated(keep="first")]
-                              .reindex(ids).values)
-        open_ended = np.asarray(ends.isna())
-        end_ns = np.where(open_ended, 0, ends.values.astype("datetime64[ns]").astype("int64"))
+        index, ended = _first_ns(parent_ctx[relationship.parent_key].values,
+                                 pd.to_datetime(parent_ctx[end_col], errors="coerce"))
+        end_ns = _ns_of(np.asarray(ids), index, ended)
+        open_ended = end_ns == _NAT
+        end_ns = np.where(open_ended, 0, end_ns)
         if end_is_whole_day(self.config, relationship):
             end_ns = end_ns + (NS_PER_DAY - 1)
         return np.where(open_ended, _UNDATED, end_ns)
@@ -1660,8 +1724,10 @@ class DataSimulator:
         from inside its own partition.
         """
         min_children = self._coverage_minimum(relationship, len(parent_ids), len(values))
+        if min_children <= 0 or len(values) == 0:
+            return values
         covered = self._covered_parents(relationship, parent_ids)
-        if min_children <= 0 or len(values) == 0 or len(covered) == 0:
+        if len(covered) == 0:
             return values
 
         from collections import Counter
@@ -1817,11 +1883,16 @@ class DataSimulator:
         parents = self.context.get(relationship.parent_table)
         if parents is None or relationship.parent_key not in parents.columns:
             return covered
+        rel_key = self._relationship_key(relationship)
+        cached = self._owed_cache.get(rel_key)
+        if cached is not None and cached[0] is parents and cached[1] is covered:
+            return cached[2]
         from misata.intervals import owed_parents
         owed = owed_parents(self.config, relationship, parents)
-        if owed is None or owed.all():
-            return covered
-        return covered[np.isin(covered, parents.loc[owed, relationship.parent_key].to_numpy())]
+        result = covered if owed is None or owed.all() else covered[
+            np.isin(covered, parents.loc[owed, relationship.parent_key].to_numpy())]
+        self._owed_cache[rel_key] = (parents, covered, result)
+        return result
 
     def _reassign_rows(self, values: np.ndarray, needed: list, batch: Any,
                        count: Callable[[Any], int], floor: Callable[[Any], int],
