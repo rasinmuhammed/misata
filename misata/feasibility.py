@@ -1421,12 +1421,24 @@ def _posted_span_rewritten(config: Any) -> list[Conflict]:
     posted; rewriting the parent's start or end afterwards would leave the
     posted moment outside the span the data then shows.
     """
-    from misata.composition import writers_after
+    from misata.composition import row_rewriters, writers_after
     from misata.intervals import posted_contained_relationships
+    from misata.stockflow import read_columns, written_columns
 
+    ledgers = {table for spec in getattr(config, "stock_flows", None) or []
+               for table, _, _ in read_columns(spec) + written_columns(spec)}
     out: list[Conflict] = []
     for rel in posted_contained_relationships(config):
         link = f"{rel.parent_table}->{rel.child_table}"
+        rewriters = [] if rel.parent_table in ledgers else row_rewriters(config, rel.parent_table)
+        out += [Conflict(
+            kind="stock_flow_source_rewritten", where=rel.parent_table,
+            declarations=[f"containment {link} of a posted {rel.child_time}", rewriter],
+            arithmetic=(f"{rewriter} rewrites whole rows of {rel.parent_table} after the "
+                        f"posted {rel.child_table}.{rel.child_time} is contained in their "
+                        f"span, so the posted moments may no longer lie in the span"),
+            remedy=f"drop {rewriter} on {rel.parent_table}, or give it a subset of columns "
+                   f"that leaves the span alone") for rewriter in rewriters]
         spans = [column for column in (rel.parent_time, rel.parent_end) if column]
         for column in spans:
             for later in writers_after(config, rel.parent_table, column, "posted_containment"):
@@ -1596,14 +1608,29 @@ def _stock_flow_posted_parents(config: Any, spec: Any) -> list[Conflict]:
 
 
 def _stock_flow_rewritten(config: Any, spec: Any) -> list[Conflict]:
-    from misata.composition import writers_after
+    """A column the ledger posts from or writes, rewritten after it is posted.
+
+    Covers every source, the entity, the ledger and the fee table, including
+    declarations that rewrite whole rows of one of them.
+    """
+    from misata.composition import row_rewriters, writers_after
     from misata.stockflow import read_columns, written_columns
 
+    named = read_columns(spec) + written_columns(spec)
     out = []
-    balance = (spec.entity.table, spec.entity.balance_column) if spec.entity else None
+    for table in dict.fromkeys(table for table, _, _ in named):
+        for rewriter in row_rewriters(config, table):
+            out.append(Conflict(
+                kind="stock_flow_source_rewritten", where=table,
+                declarations=[f"stock_flows {spec.table} posts {table}", rewriter],
+                arithmetic=(f"{rewriter} rewrites whole rows of {table} after the ledger "
+                            f"on {spec.table} is posted, so the ledger would no longer add "
+                            f"up to its rows"),
+                remedy=f"drop {rewriter} on {table}, or give it a subset of columns the "
+                       f"ledger does not read"))
     seen = set()
-    for table, column, role in read_columns(spec) + written_columns(spec):
-        if (table, column) in seen or (table, column) == balance:
+    for table, column, role in named:
+        if (table, column) in seen:
             continue
         seen.add((table, column))
         for later in writers_after(config, table, column, "stock_flow"):
@@ -2358,6 +2385,8 @@ def first_child_time_problem(config: Any, rel: Any) -> str | None:
 
 def _first_child_problems(config: Any, rel: Any) -> list[str]:
     """Why ``rel.first_child`` cannot be placed and held as declared."""
+    from misata.composition import row_rewriters
+
     reasons = []
     parent, child = _columns_of(config, rel.parent_table), _columns_of(config, rel.child_table)
     if rel.parent_time not in parent:
@@ -2373,6 +2402,10 @@ def _first_child_problems(config: Any, rel: Any) -> list[str]:
                        f"one child and its key is not drawn by temporal eligibility")
     if rel.parent_table == rel.child_table:
         reasons.append("a self-referencing key is not drawn by temporal eligibility")
+    rewriters = row_rewriters(config, rel.child_table)
+    if rewriters:
+        reasons.append(f"{', '.join(rewriters)} rewrite(s) whole rows of {rel.child_table} "
+                       f"after the first child is placed")
     for column, value in rel.first_child.items():
         reason = first_child_value_problem(config, rel.child_table, column, value)
         if reason:

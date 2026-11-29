@@ -25,17 +25,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, Iterator, List, Tuple
 
-# The order passes actually run in, latest last. Read off `simulator.py` rather
-# than remembered: the first version of this list put `lifecycle` before
-# `null_rate` and the tool immediately reported four confident false positives
-# on a suite that was 110/110. A composition checker that is wrong about the
-# order is worse than not having one.
+# The order passes actually run in, latest last, read off the simulator rather
+# than remembered: a composition checker that is wrong about the order reports
+# confident false positives, which is worse than not having one.
 #
-#   per batch      (simulator.py ~3035-3129); an outcome curve is fitted as
-#                  its table is generated, before null rates
-#   identity phase (simulator.py ~5343-5613); containment of a moment a
-#                  posted ledger reads runs here, just before the ledger
-#   window labels  (generate_all, after every structure and dynamics pass)
+#   per batch      (DataSimulator.generate_batches); an outcome curve is fitted
+#                  as its table is generated, before null rates
+#   identity phase (DataSimulator._apply_table_identities); containment of a
+#                  moment a posted ledger reads runs here, just before the ledger
+#   dynamics       (misata.dynamics.apply_dynamics)
+#   window labels  (DataSimulator._apply_window_labels, after every structure
+#                  and dynamics pass)
 PASS_ORDER = [
     # per batch, in pipeline order
     "columns", "formula", "causality", "constraints", "curve", "null_rate",
@@ -269,17 +269,6 @@ def writers_after(config: Any, table: str, column: str, pass_name: str) -> list[
                    if c.writes and (c.table, c.column) == (table, column) and c.rank > after),
                   key=lambda c: c.rank)
     return list(dict.fromkeys(c.declaration for c in late))
-
-
-def column_readers(config: Any, table: str) -> dict[str, list[str]]:
-    """Each column of ``table`` a declaration reads without writing it, with its readers."""
-    out: dict[str, list[str]] = {}
-    for claim in _claims(config):
-        if not claim.writes and claim.table == table:
-            out.setdefault(claim.column, [])
-            if claim.declaration not in out[claim.column]:
-                out[claim.column].append(claim.declaration)
-    return out
 
 
 # Pairs worth a second look, with the sentence explaining what to check.

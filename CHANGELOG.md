@@ -333,6 +333,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - `min_children` with temporal eligibility covers every parent a row can
   reach: a parent in force at no row's moment of a batch no longer holds the
   head of the coverage queue and leaves every parent behind it uncovered.
+- A declaration that rewrites whole rows (`duplicates` without a `subset`,
+  `retention`) on a table a sourced ledger posts from or writes, on a
+  `first_child`'s child table, or on the parent whose span contains a posted
+  moment is refused (`stock_flow_source_rewritten`, `first_child_invalid`)
+  instead of leaving a ledger, a first child or a span its certificate then
+  fails. `missingness`, `outliers` and `typos` on a ledger entity's balance
+  column are refused the same way.
 
 ### Output changes
 

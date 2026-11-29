@@ -505,6 +505,41 @@ def test_a_source_rewritten_after_the_ledger_is_refused():
     assert "stock_flow_source_rewritten" in _kinds(spec)
 
 
+@pytest.mark.parametrize("table", ["transactions", "accounts", "fees"])
+def test_whole_rows_rewritten_under_a_ledger_are_refused(table):
+    spec = copy.deepcopy(BANK_MINI)
+    key = {"transactions": "transaction_id", "accounts": "account_id", "fees": "fee_id"}[table]
+    spec["duplicates"] = [{"table": table, "count": 10, "keys": [key]}]
+    conflicts = [c for c in find_conflicts(misata.from_dict_schema(spec))
+                 if c.kind == "stock_flow_source_rewritten"]
+    assert [c.where for c in conflicts] == [table]
+    assert "duplicates" in conflicts[0].declarations
+
+
+@pytest.mark.parametrize("rewrite", [
+    {"missingness": [{"table": "accounts", "column": "balance", "rate": 0.3}]},
+    {"outliers": [{"table": "accounts", "column": "balance", "count": 5}]},
+])
+def test_an_entity_balance_rewritten_after_the_ledger_is_refused(rewrite):
+    spec = copy.deepcopy(BANK_MINI)
+    spec.update(rewrite)
+    conflicts = [c for c in find_conflicts(misata.from_dict_schema(spec))
+                 if c.kind == "stock_flow_source_rewritten"]
+    assert [c.where for c in conflicts] == ["accounts.balance"]
+
+
+def test_the_accounting_example_refuses_duplicated_postings(tmp_path):
+    import yaml
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent.parent / "examples" / "accounting_statements.yaml"
+    raw = yaml.safe_load(path.read_text())
+    raw["duplicates"] = [{"table": "postings", "count": 200, "keys": ["posting_id"]}]
+    (tmp_path / "schema.yaml").write_text(yaml.safe_dump(raw, sort_keys=False))
+    kinds = {c.kind for c in find_conflicts(misata.load_yaml_schema(tmp_path / "schema.yaml"))}
+    assert {"stock_flow_source_rewritten", "first_child_invalid"} <= kinds
+
+
 def test_the_json_schema_takes_a_sourced_ledger_without_periods():
     jsonschema = pytest.importorskip("jsonschema")
     import json
@@ -637,3 +672,16 @@ def test_a_span_rewritten_after_a_posted_moment_is_contained_is_refused():
     assert [(c.kind, c.where) for c in conflicts
             if c.kind == "stock_flow_source_rewritten"] == [
         ("stock_flow_source_rewritten", "accounts.closed_at")]
+
+
+def test_a_span_whose_rows_are_rewritten_after_a_posted_moment_is_contained_is_refused():
+    spec = _contained_spec()
+    ledger = spec["stock_flows"][0] = dict(spec["stock_flows"][0])
+    ledger.pop("entity")
+    ledger.pop("fee", None)
+    ledger["sources"] = ledger["sources"][:1]
+    spec["tables"]["accounts"]["columns"].pop("balance")
+    spec["duplicates"] = [{"table": "accounts", "count": 5, "keys": ["account_id"]}]
+    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    assert [(c.kind, c.where, c.declarations[1]) for c in conflicts] == [
+        ("stock_flow_source_rewritten", "accounts", "duplicates")]

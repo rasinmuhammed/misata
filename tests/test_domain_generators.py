@@ -1223,6 +1223,13 @@ def test_a_first_child_of_the_parent_s_time_type_attests(tmp_path, kind, contain
         {i["id"] for i in result.invariants}
 
 
+def test_a_first_child_whose_rows_are_rewritten_is_refused(tmp_path):
+    spec = _opening_spec(first_child={"kind": "opening_deposit"})
+    spec["duplicates"] = [{"table": "postings", "count": 40, "keys": ["posting_id"]}]
+    refusal = _first_child_refusal(tmp_path, spec)
+    assert "duplicates rewrite(s) whole rows of postings" in refusal
+
+
 def test_a_first_child_on_a_unique_key_is_refused(tmp_path):
     spec = _opening_spec(first_child={"kind": "opening_deposit"})
     spec["tables"]["postings"]["rows"] = 120

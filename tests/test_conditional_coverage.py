@@ -395,13 +395,6 @@ def test_appending_children_covers_the_matching_parents_already_stored(tmp_path)
     assert claims == 300 and uncovered == 0
 
 
-def test_the_condition_columns_are_recorded_as_read_by_the_relationship():
-    from misata.composition import column_readers
-
-    readers = column_readers(misata.from_dict_schema(ENCOUNTER_CLAIMS), "encounters")
-    assert readers == {"encounter_type": ["min_children_when encounters->claims"]}
-
-
 def test_coverage_composes_with_temporal_eligibility(tmp_path):
     spec = _spec(parent_time="admitted_at", child_time="submitted_at")
     spec["encounters"]["admitted_at"] = {"type": "datetime", "start": "2025-01-01",
