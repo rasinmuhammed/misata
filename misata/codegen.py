@@ -7,8 +7,42 @@ run independently to produce synthetic data.
 
 import json
 from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
 
 from misata.schema import SchemaConfig
+
+
+def declared_fields(model: BaseModel) -> dict[str, Any]:
+    """``model`` as JSON-compatible data, without the fields it leaves at their defaults.
+
+    A field counts as declared when it was set, or when it no longer holds
+    its default (a list appended to after construction). Writing only those
+    keeps what was declared distinguishable from what was defaulted when the
+    schema is read back: an unset ``nullable`` stays unset rather than
+    becoming an explicit ``nullable: false`` the certificate would hold.
+    """
+    return _declared(model, model.model_dump(mode="json"))
+
+
+def _declared(value: Any, dumped: Any) -> Any:
+    if isinstance(value, BaseModel) and isinstance(dumped, dict):
+        fields = type(value).model_fields
+        out = {}
+        for name, data in dumped.items():
+            field = fields.get(name)
+            if (field is not None and name not in value.model_fields_set
+                    and getattr(value, name) == field.get_default(call_default_factory=True)):
+                continue
+            out[name] = _declared(getattr(value, name, None), data)
+        return out
+    if isinstance(value, (list, tuple)) and isinstance(dumped, list):
+        return [_declared(item, data) for item, data in zip(value, dumped, strict=True)]
+    if isinstance(value, dict) and isinstance(dumped, dict):
+        return {key: _declared(item, dumped[key]) for key, item in value.items()
+                if key in dumped}
+    return dumped
 
 
 class ScriptGenerator:
@@ -39,7 +73,7 @@ from misata import DataSimulator, SchemaConfig
 
     def _generate_config_dict(self) -> str:
         """Generate the configuration as a Python dictionary."""
-        config_dict = self.config.model_dump()
+        config_dict = declared_fields(self.config)
         return f"CONFIG = {json.dumps(config_dict, indent=2)}"
 
     def _generate_simulator_class(self) -> str:
@@ -159,7 +193,7 @@ from misata import DataSimulator, SchemaConfig
         """
         import yaml
 
-        config_dict = self.config.model_dump()
+        config_dict = declared_fields(self.config)
 
         output_path_obj = Path(output_path)
         output_path_obj.parent.mkdir(parents=True, exist_ok=True)

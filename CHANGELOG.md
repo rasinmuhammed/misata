@@ -348,6 +348,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   writes, or a `first_child` pins, is dropped with a `ConformanceWarning`, as
   one onto an outcome curve's column already was; `coherence_audit` and the
   sentence report leave those columns to the declaration that owns them.
+- `misata parse --output` and `--export-script` write only the fields a
+  schema declares, as plain YAML and JSON. They wrote every field, so each
+  column came back with an explicit `nullable: false` the certificate then
+  held (an insurance schema written by `parse` failed its own attestation on
+  `policies.end_date`, `claims.amount_paid` and `claims.resolved_at`), and
+  tuples as Python-tagged YAML that `generate --config` could not read.
 
 ### Output changes
 
