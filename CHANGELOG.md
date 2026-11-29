@@ -459,9 +459,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   whole-day gap in the range occurs. A date carried along when a pass moves
   its base (parent causality, containment) moves by the calendar days its
   base's day moved, so the gap in days survives the move. Travel
-  `bookings.travel_date`, declared 1 to 365 days after `booked_at`, changes
-  on 8,329 of 25,000 rows at seed 42: 257 bookings now travel the next day
-  (24 did), and none travels before its booking's day.
+  `bookings.travel_date`, declared 1 to 365 days after `booked_at`, holds 1
+  to 365 calendar days after the booking's day at seed 42, 231 of 25,000
+  bookings travelling the next day.
 - A `formula` column with `null_if` is blank on the rows `null_if` names,
   also after formulas are recomputed following constraints.
 - Float columns are written without negative zero: a `-0.0` from rounding or
