@@ -69,9 +69,9 @@ def binding(rule=None, **params):
 def test_roles_render_as_quoted_identifiers():
     out = render(RULE, RuleBinding(rule="demo.paid_le_claimed", roles=CLAIM_BINDING))
     assert isinstance(out, RenderedRule)
-    assert out.violations_sql == ('SELECT COUNT(*) FROM "claims" '
+    assert out.violations_sql == ('SELECT COUNT(*) FROM main."claims" AS "claims" '
                                   'WHERE "amount_paid" > "amount_claimed"')
-    assert out.exercised_sql == 'SELECT COUNT(*) FROM "claims" WHERE TRUE'
+    assert out.exercised_sql == 'SELECT COUNT(*) FROM main."claims" AS "claims" WHERE TRUE'
     assert out.examples_sql is None
     assert out.invariant_id == "rule.demo.paid_le_claimed@1[claims]"
     assert out.table == "claims"
@@ -92,7 +92,7 @@ def test_hostile_identifiers_render_quoted():
 def test_bound_names_that_look_like_placeholders_are_not_expanded():
     out = render(RULE, RuleBinding(rule="demo.paid_le_claimed",
                                    roles={"claims": "{paid}", "paid": "p", "claimed": "q"}))
-    assert out.violations_sql == 'SELECT COUNT(*) FROM "{paid}" AS "claims" WHERE "p" > "q"'
+    assert out.violations_sql == 'SELECT COUNT(*) FROM main."{paid}" AS "claims" WHERE "p" > "q"'
 
 
 def test_string_params_are_literals():
@@ -231,7 +231,7 @@ def test_tables_are_aliased_to_their_roles():
         "claims": "c", "policies": "p", "filed": "f", "start": "s",
         "policy": {"keys": [["pid", "pid"]]}}))
     assert out.violations_sql == (
-        'SELECT COUNT(*) FROM "c" AS "claims" JOIN "p" AS "policies" '
+        'SELECT COUNT(*) FROM main."c" AS "claims" JOIN main."p" AS "policies" '
         'ON "claims"."pid" = "policies"."pid" WHERE "claims"."f" < "policies"."s"')
     assert out.tables == ("c", "p")
     assert out.columns == (("c", "f"), ("p", "s"), ("c", "pid"), ("p", "pid"))
@@ -253,7 +253,7 @@ def test_two_roles_bound_to_one_table_render_a_self_join():
     out = render(SELF_JOIN_RULE, RuleBinding(rule="demo.hired_after_manager", roles={
         "employees": "staff", "managers": "staff", "hired": "hired_on",
         "manager_hired": "hired_on", "manager": {"keys": [["manager_id", "id"]]}}))
-    assert '"staff" AS "employees" JOIN "staff" AS "managers"' in out.violations_sql
+    assert 'main."staff" AS "employees" JOIN main."staff" AS "managers"' in out.violations_sql
     assert out.tables == ("staff",)
     con = duckdb.connect()
     con.execute("CREATE TABLE staff (id INT, manager_id INT, hired_on INT)")
@@ -301,17 +301,17 @@ def test_applies_when_filters_exercised_and_is_parenthesised():
                  examples="SELECT * FROM {claims} WHERE {applies_when}")
     out = render(rule, RuleBinding(rule="demo.guarded", roles=CLAIM_BINDING))
     guard = '("amount_paid" IS NULL OR "amount_claimed" > 0)'
-    assert out.violations_sql == (f'SELECT COUNT(*) FROM "claims" WHERE {guard} '
+    assert out.violations_sql == (f'SELECT COUNT(*) FROM main."claims" AS "claims" WHERE {guard} '
                                   'AND "amount_paid" > "amount_claimed"')
-    assert out.exercised_sql == f'SELECT COUNT(*) FROM "claims" WHERE {guard}'
-    assert out.examples_sql == f'SELECT * FROM "claims" WHERE {guard}'
+    assert out.exercised_sql == f'SELECT COUNT(*) FROM main."claims" AS "claims" WHERE {guard}'
+    assert out.examples_sql == f'SELECT * FROM main."claims" AS "claims" WHERE {guard}'
 
 
 def test_default_exercised_counts_the_subject_table():
     rule = _rule("demo.subject", JOIN_RULE.model_dump(by_alias=True)["roles"],
                  JOIN_RULE.violations, subject="policies")
     out = render(rule, RuleBinding(rule="demo.subject", roles=JOIN_ROLES))
-    assert out.exercised_sql == 'SELECT COUNT(*) FROM "policies" WHERE TRUE'
+    assert out.exercised_sql == 'SELECT COUNT(*) FROM main."policies" AS "policies" WHERE TRUE'
     assert out.invariant_id == "rule.demo.subject@1[policies]"
 
 
@@ -413,10 +413,10 @@ def test_typed_columns_are_read_as_their_declared_types():
         for c, t in (("p", "DOUBLE"), ("f", "TIMESTAMP")))
     assert out.violations_sql == (
         'SELECT COALESCE((SELECT COUNT(*) FROM (SELECT * REPLACE (TRY_CAST("p" AS DOUBLE) AS "p", '
-        'TRY_CAST("f" AS TIMESTAMP) AS "f") FROM (SELECT * FROM "c" WHERE NOT ('
+        'TRY_CAST("f" AS TIMESTAMP) AS "f") FROM (SELECT * FROM main."c" WHERE NOT ('
         + unconverted + '))) AS "claims" '
         'WHERE "p" > "p" AND "f" IS NOT NULL), 0) + '
-        '(SELECT COUNT(*) FROM "c" WHERE ' + unconverted + ')')
+        '(SELECT COUNT(*) FROM main."c" WHERE ' + unconverted + ')')
     assert [(c.table, c.column, c.sql_type) for c in out.conversions] == [
         ("c", "p", "DOUBLE"), ("c", "f", "TIMESTAMP")]
     assert all(c.sql_type != "VARCHAR" for c in out.conversions)
@@ -464,9 +464,9 @@ def test_the_unconverted_rows_of_a_table_render_typed_under_its_role():
         for c, t in (("p", "DOUBLE"), ("f", "TIMESTAMP")))
     typed = 'SELECT * REPLACE (TRY_CAST("p" AS DOUBLE) AS "p", TRY_CAST("f" AS TIMESTAMP) AS "f")'
     assert out.violations_sql.startswith(
-        f'SELECT COALESCE((SELECT COUNT(*) FROM ({typed} FROM (SELECT * FROM "c" WHERE NOT ('
+        f'SELECT COALESCE((SELECT COUNT(*) FROM ({typed} FROM (SELECT * FROM main."c" WHERE NOT ('
         f'{unconverted}))) AS "claims" WHERE NOT EXISTS (SELECT 1 FROM ({typed} FROM '
-        f'(SELECT * FROM "c" WHERE {unconverted})) AS "claims")), 0)')
+        f'(SELECT * FROM main."c" WHERE {unconverted})) AS "claims")), 0)')
 
 
 def test_a_table_with_no_typed_column_has_no_unconverted_rows():
@@ -474,7 +474,7 @@ def test_a_table_with_no_typed_column_has_no_unconverted_rows():
                  "SELECT COUNT(*) FROM {unconverted:claims}")
     out = render(rule, RuleBinding(rule="demo.none", roles={
         "claims": "c", "paid": "p", "claimed": "q"}))
-    assert out.violations_sql == 'SELECT COUNT(*) FROM (SELECT * FROM "c" WHERE FALSE) AS "claims"'
+    assert out.violations_sql == 'SELECT COUNT(*) FROM (SELECT * FROM main."c" WHERE FALSE) AS "claims"'
     con = duckdb.connect()
     con.execute("CREATE TABLE c AS SELECT 1 AS p, 2 AS q")
     assert con.execute(out.violations_sql).fetchone() == (0,)
@@ -484,7 +484,7 @@ def test_a_hostile_name_is_not_read_as_an_unconverted_placeholder():
     roles = {"claims": "{unconverted:claims}", "paid": "p", "claimed": "q"}
     out = render(_rule("demo.none", CLAIM_ROLES, "SELECT COUNT(*) FROM {claims}"),
                  RuleBinding(rule="demo.none", roles=roles))
-    assert out.violations_sql == 'SELECT COUNT(*) FROM "{unconverted:claims}" AS "claims"'
+    assert out.violations_sql == 'SELECT COUNT(*) FROM main."{unconverted:claims}" AS "claims"'
 
 
 @pytest.mark.parametrize("sql,problem", [
@@ -494,3 +494,89 @@ def test_a_hostile_name_is_not_read_as_an_unconverted_placeholder():
 def test_an_unconverted_placeholder_names_a_table_role(sql, problem):
     rule = _rule("demo.bad", CLAIM_ROLES, sql)
     assert any(problem in line for line in placeholder_problems(rule))
+
+
+# --------------------------------------------------------------------------- #
+# Bound tables named like a rule's own common table expressions
+# --------------------------------------------------------------------------- #
+
+_CTE = __import__("re").compile(r"(?i)(?:\bWITH|,)\s+(?:RECURSIVE\s+)?([A-Za-z_][A-Za-z0-9_]*)\s+AS\s*\(")
+
+
+def _cte_names(rule):
+    sql = " ".join(text for text in (rule.violations, rule.exercised, rule.examples) if text)
+    return sorted({name.lower() for name in _CTE.findall(sql)})
+
+
+def _renamed_fixture(rule, which, old, new):
+    """The rule's fixture with table ``old`` bound and stored as ``new``."""
+    from misata.rules.model import RuleFixture
+
+    fixture = rule.fixtures[which]
+    table_roles = {role for role, spec in rule.roles.items() if spec.kind == "table"}
+    roles = {role: (new if role in table_roles and value == old else value)
+             for role, value in fixture.roles.items()}
+    tables = {(new if name == old else name): rows for name, rows in fixture.tables.items()}
+    return RuleFixture.model_validate({**fixture.model_dump(), "roles": roles, "tables": tables})
+
+
+def _shadow_cases():
+    from misata.rules.loader import builtin_packs
+
+    for pack in builtin_packs().values():
+        for rule in pack.rules:
+            names = _cte_names(rule)
+            tables = sorted({value for role, value in rule.fixtures["negative"].roles.items()
+                             if rule.roles[role].kind == "table"})
+            for table in tables:
+                for name in names:
+                    if name not in {t.lower() for t in tables}:
+                        yield pytest.param(rule.key, table, name, id=f"{rule.key}:{table}->{name}")
+
+
+@pytest.mark.parametrize("key,table,name", list(_shadow_cases()))
+def test_a_bound_table_named_like_a_cte_is_not_shadowed(key, table, name):
+    from misata.rules.evaluate import connect_frames, evaluate_rule
+    from misata.rules.evaluate import _fixture_binding, _fixture_frames
+
+    rule_id, version = key.split("@")
+    rule = get_rule(rule_id, int(version))
+    for which in ("positive", "negative"):
+        fixture = _renamed_fixture(rule, which, table, name)
+        con = connect_frames(_fixture_frames(rule, fixture))
+        try:
+            outcome = evaluate_rule(con, rule, _fixture_binding(rule, fixture))
+        finally:
+            con.close()
+        assert outcome.status != "not_exercised", outcome.reason
+        assert outcome.violations == rule.fixtures[which].violations, which
+
+
+def test_some_shipped_rule_has_tables_to_shadow():
+    assert len(list(_shadow_cases())) >= 8
+
+
+def test_a_folder_table_named_like_a_cte_checks_and_attests(tmp_path):
+    """Files read by the verifier's own connection resolve past the rule's CTEs too."""
+    import subprocess
+    import sys
+
+    from misata.rules.check import check
+
+    rule = get_rule("accounting.statement_totals_match")
+    (name,) = [n for n in _cte_names(rule) if n == "flows"]
+    tables = sorted({value for role, value in rule.fixtures["negative"].roles.items()
+                     if rule.roles[role].kind == "table"})
+    for table in tables:
+        fixture = _renamed_fixture(rule, "negative", table, name)
+        folder = tmp_path / table
+        folder.mkdir()
+        for stored, rows in fixture.tables.items():
+            pd.DataFrame.from_records(rows).to_csv(folder / f"{stored}.csv", index=False)
+        binding = {"rule": rule.id, "roles": fixture.roles, "params": fixture.params}
+        report = check(folder, [binding], attest=True)
+        (outcome,) = report.outcomes
+        assert outcome.violations == fixture.violations, table
+        done = subprocess.run([sys.executable, str(folder / "verify.py")], capture_output=True,
+                              text=True, check=False)
+        assert done.returncode == 1 and "FAIL  rule.accounting" in done.stdout, done.stdout

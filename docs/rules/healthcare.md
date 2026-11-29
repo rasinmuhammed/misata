@@ -70,7 +70,7 @@ through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
 
 ```sql
-SELECT COUNT(*) FROM "claims" JOIN "encounters" ON "claims"."encounter_id" = "encounters"."encounter_id" WHERE ("encounters"."encounter_type" IN ('inpatient')) AND "claims"."submitted_at" IS NOT NULL
+SELECT COUNT(*) FROM main."claims" AS "claims" JOIN main."encounters" AS "encounters" ON "claims"."encounter_id" = "encounters"."encounter_id" WHERE ("encounters"."encounter_type" IN ('inpatient')) AND "claims"."submitted_at" IS NOT NULL
   AND ("encounters"."discharged_at" IS NULL OR "claims"."submitted_at" < "encounters"."discharged_at")
 ```
 
@@ -110,7 +110,7 @@ through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
 
 ```sql
-SELECT COUNT(*) FROM "claims" WHERE ("submitted_at" IS NOT NULL AND "decided_at" IS NOT NULL) AND "decided_at" < "submitted_at"
+SELECT COUNT(*) FROM main."claims" AS "claims" WHERE ("submitted_at" IS NOT NULL AND "decided_at" IS NOT NULL) AND "decided_at" < "submitted_at"
 ```
 
 ## `healthcare.admitted_has_no_discharge@1`
@@ -153,5 +153,5 @@ through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
 
 ```sql
-SELECT COUNT(*) FROM "encounters" WHERE ("status" IN ('admitted')) AND "discharge_date" IS NOT NULL
+SELECT COUNT(*) FROM main."encounters" AS "encounters" WHERE ("status" IN ('admitted')) AND "discharge_date" IS NOT NULL
 ```

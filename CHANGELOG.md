@@ -154,6 +154,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - `misata check` refuses a binding that names a table or column the folder
   lacks (exit 2), naming the binding, the missing name and what the folder
   holds, and does not pass when no rule applies to any row.
+- Rule SQL reads every bound table as `main."<table>"`, so a table named like
+  a common table expression of the rule (`flows`, `posted`, `unchecked`, ...)
+  is checked rather than shadowed by it.
 - `misata rules validate [PACK ...]` proves each pack on its fixtures and
   dry-runs its SQL on empty typed tables; `misata rules suggest <schema or
   folder>` proposes bindings from column names and types as YAML. A

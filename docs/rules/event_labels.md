@@ -75,8 +75,8 @@ A role marked finite also reads a stored NaN or infinity as missing and
 counts each one as a violation; that check is left out here too.
 
 ```sql
-SELECT COUNT(*) FROM "sessions" AS "rows" WHERE "rows"."pays_within_24h" IS DISTINCT FROM CASE WHEN EXISTS (
-  SELECT 1 FROM "purchases" AS "events"
+SELECT COUNT(*) FROM main."sessions" AS "rows" WHERE "rows"."pays_within_24h" IS DISTINCT FROM CASE WHEN EXISTS (
+  SELECT 1 FROM main."purchases" AS "events"
   WHERE "events"."user_id" = "rows"."user_id"
   AND "events"."purchased_at" BETWEEN "rows"."started_at" AND "rows"."started_at" + INTERVAL 24 HOUR
   AND "events"."status" IN ('paid')) THEN 1 ELSE 0 END

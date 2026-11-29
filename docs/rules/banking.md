@@ -95,7 +95,7 @@ SELECT COUNT(*) FROM (
     "accounts"."side" AS side_found, "transactions"."signed_amount" AS signed_found,
     CASE WHEN ("accounts"."side" = 'deposit') = ("transactions"."direction" = 'credit')
       THEN "transactions"."amount" ELSE -"transactions"."amount" END AS signed_expected
-  FROM "transactions" LEFT JOIN "accounts" ON "transactions"."account_id" = "accounts"."account_id" WHERE ("transactions"."category" IS NOT NULL)
+  FROM main."transactions" AS "transactions" LEFT JOIN main."accounts" AS "accounts" ON "transactions"."account_id" = "accounts"."account_id" WHERE ("transactions"."category" IS NOT NULL)
 ) WHERE direction_found IS DISTINCT FROM direction_expected
   OR (side_found IS NOT NULL AND direction_found IS NOT NULL
     AND ((signed_found IS NULL) <> (signed_expected IS NULL)
@@ -175,7 +175,7 @@ through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
 
 ```sql
-SELECT COUNT(*) FROM "fees" JOIN "transactions" ON "fees"."transaction_id" = "transactions"."transaction_id" JOIN "accounts" ON "transactions"."account_id" = "accounts"."account_id" WHERE ("fees"."fee_type" = 'overdraft') AND "transactions"."channel" IN ('atm', 'card_pos', 'card_online')
+SELECT COUNT(*) FROM main."fees" AS "fees" JOIN main."transactions" AS "transactions" ON "fees"."transaction_id" = "transactions"."transaction_id" JOIN main."accounts" AS "accounts" ON "transactions"."account_id" = "accounts"."account_id" WHERE ("fees"."fee_type" = 'overdraft') AND "transactions"."channel" IN ('atm', 'card_pos', 'card_online')
   AND NOT COALESCE("transactions"."is_recurring", FALSE)
   AND NOT COALESCE("accounts"."overdraft_opt_in", FALSE)
 ```
@@ -259,14 +259,14 @@ WITH posted AS (
   SELECT "postings"."transaction_id" AS ref, "postings"."account_id" AS entity,
     "postings"."posted_at" AS moment,
     COALESCE(CAST(ROUND("postings"."signed_amount", 2) AS DECIMAL(38, 2)), 0) AS net
-  FROM "transactions" AS "postings"
+  FROM main."transactions" AS "postings"
   WHERE "postings"."account_id" IS NOT NULL AND "postings"."posted_at" IS NOT NULL
     AND "postings"."status" IN ('completed')
 ), charged AS (
   SELECT "fees"."transaction_id" AS ref, ("fees"."fee_type" = 'overdraft') AS overdraft,
     "fees"."account_id" AS fee_entity, "fees"."fee_date" AS fee_moment,
     COALESCE(CAST(ROUND("fees"."amount", 2) AS DECIMAL(38, 2)), 0) AS fee
-  FROM "fees"
+  FROM main."fees" AS "fees"
 ), events AS (
   SELECT entity, moment, net AS trigger_net, ref, 0 AS step, net AS amount FROM posted
   UNION ALL
@@ -280,16 +280,16 @@ WITH posted AS (
   SELECT r.ref, r.entity, r.moment, r.trigger_net,
     COALESCE(CAST(ROUND("accounts"."opening_balance", 2) AS DECIMAL(38, 2)), 0) + r.running
       AS balance_after
-  FROM replayed r LEFT JOIN "accounts" ON "accounts"."account_id" = r.entity
+  FROM replayed r LEFT JOIN main."accounts" AS "accounts" ON "accounts"."account_id" = r.entity
   WHERE r.step = 0
 ), unchecked AS (
-  SELECT "postings"."account_id" AS entity FROM (SELECT * FROM "transactions" WHERE FALSE) AS "postings"
+  SELECT "postings"."account_id" AS entity FROM (SELECT * FROM main."transactions" WHERE FALSE) AS "postings"
   WHERE "postings"."status" IN ('completed')
-  UNION SELECT p.entity FROM (SELECT * FROM "fees" WHERE FALSE) AS "fees" JOIN posted p ON p.ref = "fees"."transaction_id"
-  UNION SELECT "accounts"."account_id" FROM (SELECT * FROM "accounts" WHERE FALSE) AS "accounts"
+  UNION SELECT p.entity FROM (SELECT * FROM main."fees" WHERE FALSE) AS "fees" JOIN posted p ON p.ref = "fees"."transaction_id"
+  UNION SELECT "accounts"."account_id" FROM (SELECT * FROM main."accounts" WHERE FALSE) AS "accounts"
 ) SELECT COUNT(*) FROM charged c LEFT JOIN triggers t ON t.ref = c.ref WHERE c.overdraft AND CASE
   WHEN t.ref IS NULL THEN c.ref IS NULL OR c.ref NOT IN (
-    SELECT "postings"."transaction_id" FROM (SELECT * FROM "transactions" WHERE FALSE) AS "postings"
+    SELECT "postings"."transaction_id" FROM (SELECT * FROM main."transactions" WHERE FALSE) AS "postings"
     WHERE "postings"."transaction_id" IS NOT NULL)
   ELSE t.entity NOT IN (SELECT entity FROM unchecked WHERE entity IS NOT NULL)
     AND (t.trigger_net >= 0 OR t.balance_after >= 0
@@ -376,28 +376,28 @@ WITH flows AS (
     SELECT "postings"."account_id" AS flow_entity,
       strftime("postings"."posted_at", '%Y-%m-%d') AS flow_day,
       COALESCE(CAST(ROUND("postings"."signed_amount", 2) AS DECIMAL(38, 2)), 0) AS flow_amount
-    FROM "transactions" AS "postings"
+    FROM main."transactions" AS "postings"
     WHERE "postings"."account_id" IS NOT NULL AND "postings"."posted_at" IS NOT NULL
       AND "postings"."status" IN ('completed')
     UNION ALL
     SELECT "fees"."account_id", strftime("fees"."fee_date", '%Y-%m-%d'),
       -COALESCE(CAST(ROUND("fees"."amount", 2) AS DECIMAL(38, 2)), 0)
-    FROM "fees"
+    FROM main."fees" AS "fees"
     WHERE "fees"."account_id" IS NOT NULL AND "fees"."fee_date" IS NOT NULL
   ) GROUP BY flow_entity, flow_day
 ), unchecked AS (
   SELECT "postings"."account_id" AS unchecked_entity,
     strftime("postings"."posted_at", '%Y-%m-%d') AS unchecked_day
-  FROM (SELECT * FROM "transactions" WHERE FALSE) AS "postings"
+  FROM (SELECT * FROM main."transactions" WHERE FALSE) AS "postings"
   WHERE "postings"."status" IN ('completed')
   UNION
-  SELECT "fees"."account_id", strftime("fees"."fee_date", '%Y-%m-%d') FROM (SELECT * FROM "fees" WHERE FALSE) AS "fees"
+  SELECT "fees"."account_id", strftime("fees"."fee_date", '%Y-%m-%d') FROM (SELECT * FROM main."fees" WHERE FALSE) AS "fees"
 ), checked AS (
   SELECT "balances"."opening_balance" AS opening_found, "balances"."closing_balance" AS closing_found,
     "balances"."account_id" AS entity_found,
     COALESCE(strftime(TRY_CAST("balances"."balance_date" AS TIMESTAMP), '%Y-%m-%d'),
       CAST("balances"."balance_date" AS VARCHAR)) AS day_found
-  FROM "daily_balances" AS "balances" WHERE ("balances"."account_id" IS NOT NULL AND "balances"."balance_date" IS NOT NULL)
+  FROM main."daily_balances" AS "balances" WHERE ("balances"."account_id" IS NOT NULL AND "balances"."balance_date" IS NOT NULL)
 ) SELECT COUNT(*) FROM checked LEFT JOIN flows
   ON flows.flow_entity = checked.entity_found AND flows.flow_day = checked.day_found
 WHERE NOT EXISTS (SELECT 1 FROM unchecked
@@ -455,7 +455,7 @@ through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
 
 ```sql
-SELECT COUNT(*) FROM "transactions" JOIN "accounts" ON "transactions"."account_id" = "accounts"."account_id" WHERE "transactions"."posted_at" IS NOT NULL AND "accounts"."closed_at" IS NOT NULL AND CASE WHEN "accounts"."closed_at" = date_trunc('day', "accounts"."closed_at")
+SELECT COUNT(*) FROM main."transactions" AS "transactions" JOIN main."accounts" AS "accounts" ON "transactions"."account_id" = "accounts"."account_id" WHERE "transactions"."posted_at" IS NOT NULL AND "accounts"."closed_at" IS NOT NULL AND CASE WHEN "accounts"."closed_at" = date_trunc('day', "accounts"."closed_at")
   THEN CAST("transactions"."posted_at" AS DATE) > CAST("accounts"."closed_at" AS DATE)
   ELSE "transactions"."posted_at" > "accounts"."closed_at" END
 ```
@@ -531,22 +531,22 @@ WITH flows AS (
   SELECT flow_entity, SUM(flow_amount) AS flow_net FROM (
     SELECT "postings"."account_id" AS flow_entity,
       COALESCE(CAST(ROUND("postings"."signed_amount", 2) AS DECIMAL(38, 2)), 0) AS flow_amount
-    FROM "transactions" AS "postings"
+    FROM main."transactions" AS "postings"
     WHERE "postings"."account_id" IS NOT NULL AND "postings"."posted_at" IS NOT NULL
       AND "postings"."status" IN ('completed')
     UNION ALL
     SELECT "fees"."account_id", -COALESCE(CAST(ROUND("fees"."amount", 2) AS DECIMAL(38, 2)), 0)
-    FROM "fees"
+    FROM main."fees" AS "fees"
     WHERE "fees"."account_id" IS NOT NULL AND "fees"."fee_date" IS NOT NULL
   ) GROUP BY flow_entity
 ), unchecked AS (
-  SELECT "postings"."account_id" AS unchecked_entity FROM (SELECT * FROM "transactions" WHERE FALSE) AS "postings"
+  SELECT "postings"."account_id" AS unchecked_entity FROM (SELECT * FROM main."transactions" WHERE FALSE) AS "postings"
   WHERE "postings"."status" IN ('completed')
-  UNION SELECT "fees"."account_id" FROM (SELECT * FROM "fees" WHERE FALSE) AS "fees"
+  UNION SELECT "fees"."account_id" FROM (SELECT * FROM main."fees" WHERE FALSE) AS "fees"
 ), checked AS (
   SELECT "accounts"."account_id" AS entity_found, "accounts"."balance" AS balance_found,
     "accounts"."opening_balance" AS opening_found
-  FROM "accounts" WHERE ("accounts"."account_id" IS NOT NULL)
+  FROM main."accounts" AS "accounts" WHERE ("accounts"."account_id" IS NOT NULL)
 ) SELECT COUNT(*) FROM checked LEFT JOIN flows ON flows.flow_entity = checked.entity_found WHERE checked.entity_found NOT IN (
     SELECT unchecked_entity FROM unchecked WHERE unchecked_entity IS NOT NULL)
   AND (checked.balance_found IS NULL
@@ -641,7 +641,7 @@ WITH flows AS (
         AS flow_credit,
       GREATEST(-COALESCE(CAST(ROUND("postings"."signed_amount", 2) AS DECIMAL(38, 2)), 0), 0)
         AS flow_debit
-    FROM "transactions" AS "postings"
+    FROM main."transactions" AS "postings"
     WHERE "postings"."account_id" IS NOT NULL AND "postings"."posted_at" IS NOT NULL
       AND "postings"."status" IN ('completed')
     UNION ALL
@@ -650,26 +650,26 @@ WITH flows AS (
         CASE 'month' WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END),
       CAST(0 AS DECIMAL(38, 2)),
       COALESCE(CAST(ROUND("fees"."amount", 2) AS DECIMAL(38, 2)), 0)
-    FROM "fees"
+    FROM main."fees" AS "fees"
     WHERE "fees"."account_id" IS NOT NULL AND "fees"."fee_date" IS NOT NULL
   ) GROUP BY flow_entity, flow_period
 ), unchecked AS (
   SELECT "postings"."account_id" AS unchecked_entity,
     strftime("postings"."posted_at",
       CASE 'month' WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END) AS unchecked_period
-  FROM (SELECT * FROM "transactions" WHERE FALSE) AS "postings"
+  FROM (SELECT * FROM main."transactions" WHERE FALSE) AS "postings"
   WHERE "postings"."status" IN ('completed')
   UNION
   SELECT "fees"."account_id", strftime("fees"."fee_date",
     CASE 'month' WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END)
-  FROM (SELECT * FROM "fees" WHERE FALSE) AS "fees"
+  FROM (SELECT * FROM main."fees" WHERE FALSE) AS "fees"
 ), checked AS (
   SELECT "statements"."account_id" AS entity_found,
     COALESCE(strftime(TRY_CAST("statements"."period" AS TIMESTAMP),
         CASE 'month' WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END),
       CAST("statements"."period" AS VARCHAR)) AS period_found,
     "statements"."credits" AS credits_found, "statements"."debits" AS debits_found
-  FROM "statements" WHERE ("statements"."account_id" IS NOT NULL AND "statements"."period" IS NOT NULL)
+  FROM main."statements" AS "statements" WHERE ("statements"."account_id" IS NOT NULL AND "statements"."period" IS NOT NULL)
 ) SELECT COUNT(*) FROM checked LEFT JOIN flows
   ON flows.flow_entity = checked.entity_found AND flows.flow_period = checked.period_found
 WHERE NOT EXISTS (SELECT 1 FROM unchecked

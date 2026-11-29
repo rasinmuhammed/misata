@@ -8,10 +8,13 @@ interval. Nothing a binding supplies reaches the SQL as raw text, so a hostile
 table name or parameter cannot change what a query does.
 
 A table placeholder declares its table under the role's name
-(``"employees" AS "manager"``; the alias is left out when the two agree), and
-qualified and join placeholders refer to tables through those aliases. Two
-roles bound to one table, such as an employee and their manager, therefore
-render as an unambiguous self-join.
+(``main."employees" AS "manager"``), and qualified and join placeholders
+refer to tables through those aliases. Two roles bound to one table, such as
+an employee and their manager, therefore render as an unambiguous self-join.
+Every bound table is read through the ``main`` schema, where each connection
+that runs rules holds its tables and views, so a common table expression a
+rule's SQL defines, such as ``flows``, never shadows a bound table of the same
+name.
 
 A column role with a declared type (for a ``time`` role, the type its window
 makes it) reads its column through ``TRY_CAST`` to that type, inside the
@@ -48,7 +51,8 @@ from misata.rules.model import (
 from misata.schema import JoinBinding, RuleBinding
 from misata.sqlutil import quote_ident, quote_literal
 
-__all__ = ["CAST_TYPES", "PLACEHOLDER", "Conversion", "RenderedRule", "param_value", "placeholder_problems", "render"]
+__all__ = ["CAST_TYPES", "PLACEHOLDER", "TABLE_SCHEMA", "Conversion", "RenderedRule", "param_value",
+           "placeholder_problems", "render", "table_ref"]
 
 #: The DuckDB type a column of each declared role type is read as; ``any`` is read as stored.
 CAST_TYPES: dict[ColumnType, str] = {
@@ -62,6 +66,10 @@ CAST_TYPES: dict[ColumnType, str] = {
 # Every placeholder, found in one pass so that text a substitution produces,
 # such as a quoted name holding braces, is never read as another placeholder.
 _TOKEN = re.compile(f"{UNCONVERTED.pattern}|{PLACEHOLDER.pattern}")
+
+#: The schema every bound table is read from: DuckDB resolves ``main.<name>`` to
+#: a table or view of the database or to a registered frame, never to a CTE.
+TABLE_SCHEMA = "main"
 
 # ASCII digits only: ``\d`` also matches other scripts' digits, which are not SQL.
 _DURATION = re.compile(r"([0-9]+)(m|h|d)")
@@ -220,6 +228,11 @@ def _check_binding(rule: Rule, binding: RuleBinding) -> None:
                             f"got {got}")
 
 
+def table_ref(table: str) -> str:
+    """``table`` as SQL read from its schema, so no common table expression can shadow it."""
+    return f"{TABLE_SCHEMA}.{quote_ident(table)}"
+
+
 def _join_sql(rule: Rule, role: str, join: JoinBinding) -> str:
     spec = rule.roles[role]
     left_alias, right_alias = quote_ident(str(spec.from_)), quote_ident(str(spec.to))
@@ -257,20 +270,20 @@ def _table_sql(rule: Rule, binding: RuleBinding, role: str, table: str) -> tuple
     """The bound table under the role name, and its unconverted rows under the same name.
 
     Typed columns read as their declared types. A table with no typed column
-    renders as itself, aliased to the role name unless the two already agree.
+    renders as itself, read from ``main`` and aliased to the role name.
     A row holding a value that does not convert is left out of the table:
     the conversion count already counts it, once. The second form holds
     exactly those rows, typed the same way, for ``{unconverted:role}``; it is
     empty when no column can fail to convert.
     """
-    quoted = _ident(rule, role, table)
+    quoted = f"{TABLE_SCHEMA}.{_ident(rule, role, table)}"
     alias = quote_ident(role)
     typed = _typed_columns(rule, binding, role)
     finite = _finite_columns(rule, binding, role)
     checked = [Conversion(table, column, sql_type, column in finite)
                for column, sql_type in typed.items() if sql_type != CAST_TYPES["string"]]
     if not checked:
-        whole = quoted if table == role else f"{quoted} AS {alias}"
+        whole = f"{quoted} AS {alias}"
         if typed:
             whole = f"{typed_source(quoted, typed, finite=finite)} AS {alias}"
         return whole, f"(SELECT * FROM {quoted} WHERE FALSE) AS {alias}"
@@ -307,7 +320,7 @@ class Conversion:
                 f"AND ({failing})")
 
     def _unconverted(self) -> str:
-        return f"FROM {quote_ident(self.table)} WHERE {self.predicate}"
+        return f"FROM {table_ref(self.table)} WHERE {self.predicate}"
 
     @property
     def count_sql(self) -> str:
@@ -353,7 +366,7 @@ def _with_conversions(sql: str, conversions: tuple[Conversion, ...]) -> str:
     for conversion in conversions:
         by_table.setdefault(conversion.table, []).append(conversion)
     added = " + ".join(
-        f"(SELECT COUNT(*) FROM {quote_ident(table)} WHERE {_any_unconverted(group)})"
+        f"(SELECT COUNT(*) FROM {table_ref(table)} WHERE {_any_unconverted(group)})"
         for table, group in by_table.items())
     return f"SELECT COALESCE(({sql}), 0) + {added}"
 

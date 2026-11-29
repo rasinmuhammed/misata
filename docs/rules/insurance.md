@@ -54,7 +54,7 @@ A role marked finite also reads a stored NaN or infinity as missing and
 counts each one as a violation; that check is left out here too.
 
 ```sql
-SELECT COUNT(*) FROM "claims" WHERE ("amount_paid" IS NOT NULL AND "amount_claimed" IS NOT NULL) AND "amount_paid" > "amount_claimed"
+SELECT COUNT(*) FROM main."claims" AS "claims" WHERE ("amount_paid" IS NOT NULL AND "amount_claimed" IS NOT NULL) AND "amount_paid" > "amount_claimed"
 ```
 
 ## `insurance.resolved_after_filed@1`
@@ -93,7 +93,7 @@ through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
 
 ```sql
-SELECT COUNT(*) FROM "claims" WHERE ("filed_at" IS NOT NULL AND "closed_at" IS NOT NULL) AND "closed_at" < "filed_at"
+SELECT COUNT(*) FROM main."claims" AS "claims" WHERE ("filed_at" IS NOT NULL AND "closed_at" IS NOT NULL) AND "closed_at" < "filed_at"
 ```
 
 ## `insurance.filed_within_policy@1`
@@ -145,7 +145,7 @@ through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
 
 ```sql
-SELECT COUNT(*) FROM "claims" JOIN "policies" ON "claims"."policy_id" = "policies"."policy_id" WHERE "claims"."filed_on" IS NOT NULL AND "policies"."start_date" IS NOT NULL AND ("claims"."filed_on" < "policies"."start_date" OR CASE
+SELECT COUNT(*) FROM main."claims" AS "claims" JOIN main."policies" AS "policies" ON "claims"."policy_id" = "policies"."policy_id" WHERE "claims"."filed_on" IS NOT NULL AND "policies"."start_date" IS NOT NULL AND ("claims"."filed_on" < "policies"."start_date" OR CASE
   WHEN "policies"."end_date" = date_trunc('day', "policies"."end_date")
   THEN CAST("claims"."filed_on" AS DATE) > CAST("policies"."end_date" AS DATE)
   ELSE "claims"."filed_on" > "policies"."end_date" END)

@@ -65,8 +65,8 @@ left out no row fails to convert, so that subquery reads `WHERE FALSE`.
 
 ```sql
 SELECT COUNT(*) FROM (
-  SELECT "entry_id" FROM "journal_lines" AS "lines" WHERE ("entry_id" IS NOT NULL)
-    AND "entry_id" NOT IN (SELECT "entry_id" FROM (SELECT * FROM "journal_lines" WHERE FALSE) AS "lines" WHERE "entry_id" IS NOT NULL)
+  SELECT "entry_id" FROM main."journal_lines" AS "lines" WHERE ("entry_id" IS NOT NULL)
+    AND "entry_id" NOT IN (SELECT "entry_id" FROM (SELECT * FROM main."journal_lines" WHERE FALSE) AS "lines" WHERE "entry_id" IS NOT NULL)
   GROUP BY "entry_id"
   HAVING COALESCE(SUM(CAST(ROUND("debit", 2) AS DECIMAL(38, 2))), 0) <> COALESCE(SUM(CAST(ROUND("credit", 2) AS DECIMAL(38, 2))), 0)
 )
@@ -118,8 +118,8 @@ does not convert, since that row is already counted once; with the reads
 left out no row fails to convert, so that subquery reads `WHERE FALSE`.
 
 ```sql
-SELECT CASE WHEN EXISTS (SELECT 1 FROM (SELECT * FROM "journal_lines" WHERE FALSE) AS "lines") THEN 0
-  WHEN COALESCE(SUM(CAST(ROUND("debit", 2) AS DECIMAL(38, 2))), 0) <> COALESCE(SUM(CAST(ROUND("credit", 2) AS DECIMAL(38, 2))), 0) THEN 1 ELSE 0 END FROM "journal_lines" AS "lines"
+SELECT CASE WHEN EXISTS (SELECT 1 FROM (SELECT * FROM main."journal_lines" WHERE FALSE) AS "lines") THEN 0
+  WHEN COALESCE(SUM(CAST(ROUND("debit", 2) AS DECIMAL(38, 2))), 0) <> COALESCE(SUM(CAST(ROUND("credit", 2) AS DECIMAL(38, 2))), 0) THEN 1 ELSE 0 END FROM main."journal_lines" AS "lines"
 ```
 
 ## `accounting.opening_equals_prior_closing@1`
@@ -165,7 +165,7 @@ SELECT COUNT(*) FROM (
   SELECT *, LAG("closing_balance") OVER chain AS prior_closing,
     ROW_NUMBER() OVER chain AS chain_position,
     COUNT(*) OVER (PARTITION BY "account_id", "period") AS period_rows
-  FROM "balances" AS "ledger" WHERE ("account_id" IS NOT NULL AND "period" IS NOT NULL)
+  FROM main."balances" AS "ledger" WHERE ("account_id" IS NOT NULL AND "period" IS NOT NULL)
   WINDOW chain AS (PARTITION BY "account_id" ORDER BY "period", "opening_balance", "closing_balance")
 ) WHERE period_rows > 1 OR (chain_position > 1
   AND ("opening_balance" IS NULL OR prior_closing IS NULL
@@ -239,16 +239,16 @@ WITH flows AS (
       AS flow_credits,
     SUM(CASE WHEN "postings"."signed_amount" < 0 THEN -"postings"."signed_amount" ELSE 0 END)
       AS flow_debits
-  FROM "postings"
+  FROM main."postings" AS "postings"
   WHERE "postings"."account_id" IS NOT NULL AND "postings"."posted_at" IS NOT NULL
   GROUP BY 1, 2
 ), unchecked AS (
   SELECT DISTINCT "postings"."account_id" AS unchecked_entity,
     strftime(CAST("postings"."posted_at" AS TIMESTAMP),
       CASE 'month' WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END) AS unchecked_period
-  FROM (SELECT * FROM "postings" WHERE FALSE) AS "postings"
+  FROM (SELECT * FROM main."postings" WHERE FALSE) AS "postings"
   WHERE "postings"."account_id" IS NOT NULL AND "postings"."posted_at" IS NOT NULL
-) SELECT COUNT(*) FROM "statements" LEFT JOIN flows
+) SELECT COUNT(*) FROM main."statements" AS "statements" LEFT JOIN flows
   ON flows.flow_entity = "statements"."account_id"
   AND flows.flow_period = COALESCE(
     strftime(TRY_CAST("statements"."period" AS TIMESTAMP), CASE 'month' WHEN 'month' THEN '%Y-%m' ELSE '%Y-%m-%d' END),
@@ -322,7 +322,7 @@ SELECT COUNT(*) FROM (
     "accounts"."opening_balance" AS account_opening_balance,
     RANK() OVER (PARTITION BY "statements"."account_id"
       ORDER BY "statements"."period") AS period_rank
-  FROM "statements" JOIN "accounts" ON "statements"."account_id" = "accounts"."account_id" WHERE ("statements"."account_id" IS NOT NULL AND "statements"."period" IS NOT NULL)
+  FROM main."statements" AS "statements" JOIN main."accounts" AS "accounts" ON "statements"."account_id" = "accounts"."account_id" WHERE ("statements"."account_id" IS NOT NULL AND "statements"."period" IS NOT NULL)
 ) WHERE period_rank = 1
   AND (statement_opening IS NULL OR account_opening_balance IS NULL
     OR ABS(statement_opening - account_opening_balance) > 0.005)

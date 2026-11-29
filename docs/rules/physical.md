@@ -51,7 +51,7 @@ through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
 
 ```sql
-SELECT COUNT(*) FROM "readings" AS "table" WHERE ("wear_mm" IS NOT NULL) AND ("wear_mm" < 0 OR isnan("wear_mm"))
+SELECT COUNT(*) FROM main."readings" AS "table" WHERE ("wear_mm" IS NOT NULL) AND ("wear_mm" < 0 OR isnan("wear_mm"))
 ```
 
 ## `physical.kelvin_positive@1`
@@ -88,7 +88,7 @@ through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
 
 ```sql
-SELECT COUNT(*) FROM "readings" AS "table" WHERE ("process_temp_k" IS NOT NULL) AND ("process_temp_k" <= 0 OR isnan("process_temp_k"))
+SELECT COUNT(*) FROM main."readings" AS "table" WHERE ("process_temp_k" IS NOT NULL) AND ("process_temp_k" <= 0 OR isnan("process_temp_k"))
 ```
 
 ## `physical.running_draws_power@1`
@@ -133,7 +133,7 @@ through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
 
 ```sql
-SELECT COUNT(*) FROM "telemetry" AS "table" WHERE (lower(CAST("machine_state" AS VARCHAR)) IN (SELECT lower(CAST(running_value AS VARCHAR)) FROM unnest(['running', 'under_load']) AS running_values(running_value))) AND ("current_a" IS NULL OR "current_a" = 0 OR isnan("current_a")
+SELECT COUNT(*) FROM main."telemetry" AS "table" WHERE (lower(CAST("machine_state" AS VARCHAR)) IN (SELECT lower(CAST(running_value AS VARCHAR)) FROM unnest(['running', 'under_load']) AS running_values(running_value))) AND ("current_a" IS NULL OR "current_a" = 0 OR isnan("current_a")
   OR "spindle_rpm" IS NULL OR "spindle_rpm" = 0 OR isnan("spindle_rpm"))
 ```
 
@@ -171,5 +171,5 @@ through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
 
 ```sql
-SELECT COUNT(*) FROM "readings" AS "table" WHERE ("delta_c" IS NOT NULL) AND "delta_c" = 0 AND CAST("delta_c" AS VARCHAR) LIKE '-%'
+SELECT COUNT(*) FROM main."readings" AS "table" WHERE ("delta_c" IS NOT NULL) AND "delta_c" = 0 AND CAST("delta_c" AS VARCHAR) LIKE '-%'
 ```
