@@ -685,3 +685,24 @@ def test_a_span_whose_rows_are_rewritten_after_a_posted_moment_is_contained_is_r
     conflicts = find_conflicts(misata.from_dict_schema(spec))
     assert [(c.kind, c.where, c.declarations[1]) for c in conflicts] == [
         ("stock_flow_source_rewritten", "accounts", "duplicates")]
+
+
+def test_an_inferred_roll_up_onto_a_ledger_source_is_dropped(tmp_path):
+    from misata.exceptions import ConformanceWarning
+
+    spec = copy.deepcopy(BANK_MINI)
+    spec["tables"]["transaction_lines"] = {"rows": 5000, "columns": {
+        "line_id": {"type": "integer", "primary_key": True},
+        "transaction_id": {"type": "integer"},
+        "line_total": {"type": "float", "min": 1, "max": 50, "decimals": 2}}}
+    spec["relationships"].append({"parent_table": "transactions",
+                                  "child_table": "transaction_lines",
+                                  "parent_key": "transaction_id",
+                                  "child_key": "transaction_id"})
+    config = misata.from_dict_schema(spec)
+    with pytest.warns(ConformanceWarning, match="transactions.signed_amount is governed by "
+                                                "stock_flows daily_balances"):
+        tables = misata.generate_from_schema(config)
+    _write(tables, tmp_path)
+    result = attest(tmp_path, misata.from_dict_schema(spec))
+    assert result.passed, result.summary()

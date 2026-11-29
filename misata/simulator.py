@@ -7222,16 +7222,16 @@ class DataSimulator:
         return df
 
     def _rollup_specs(self) -> list:
-        """Declared and inferred roll-ups, minus those a declared curve governs.
+        """Declared and inferred roll-ups, minus those onto a column another declaration owns.
 
-        A declared outcome curve is an exact promise about a column. Roll-ups
-        run after generation, so an *inferred* roll-up could overwrite the
-        curve: in the canonical orders/order_items schema, order_total would
-        become the sum of its line items and the declared monthly revenue
-        would stop adding up. The declared target wins; the roll-up on that
+        Roll-ups run after generation, so an *inferred* roll-up could overwrite
+        a declared outcome curve (in the canonical orders/order_items schema,
+        order_total would become the sum of its line items and the declared
+        monthly revenue would stop adding up), a ledger's posted amounts or a
+        first child's pinned values. The declaration wins; the roll-up on that
         column is dropped with a warning.
         """
-        from misata.rollups import collect_declared_rollups, infer_rollups
+        from misata.rollups import collect_declared_rollups, governed_columns, infer_rollups
 
         rollup_specs = collect_declared_rollups(self.config)
         try:
@@ -7239,20 +7239,18 @@ class DataSimulator:
         except Exception:  # noqa: BLE001 - inference is best-effort and never blocks generation
             pass
 
-        curve_governed = {
-            (c.table, c.column)
-            for c in (getattr(self.config, "outcome_curves", None) or [])
-        }
-        if not (curve_governed and rollup_specs):
+        governed = governed_columns(self.config)
+        if not (governed and rollup_specs):
             return rollup_specs
         kept = []
         for spec in rollup_specs:
-            if (spec.parent_table, spec.target_column) in curve_governed:
+            owner = governed.get((spec.parent_table, spec.target_column))
+            if owner:
                 warn(
-                    f"{spec.parent_table}.{spec.target_column} is governed by a declared "
-                    f"outcome curve, so the roll-up from {spec.from_table} was not "
-                    f"applied to it (the declared aggregate takes precedence). "
-                    f"To have both hold, let the roll-up write a different column.",
+                    f"{spec.parent_table}.{spec.target_column} is governed by {owner}, "
+                    f"so the roll-up from {spec.from_table} was not applied to it (the "
+                    f"declared aggregate takes precedence). To have both hold, let the "
+                    f"roll-up write a different column.",
                     ConformanceWarning,
                 )
                 continue

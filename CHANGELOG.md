@@ -340,6 +340,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   instead of leaving a ledger, a first child or a span its certificate then
   fails. `missingness`, `outliers` and `typos` on a ledger entity's balance
   column are refused the same way.
+- A roll-up inferred from column names onto a column a ledger posts from or
+  writes, or a `first_child` pins, is dropped with a `ConformanceWarning`, as
+  one onto an outcome curve's column already was; `coherence_audit` and the
+  sentence report leave those columns to the declaration that owns them.
 
 ### Output changes
 

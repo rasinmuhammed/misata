@@ -650,11 +650,15 @@ def _detect_rollup_mismatch(tables, schema) -> List[CoherenceFinding]:
     """A parent aggregate column must equal what its child rows sum to."""
     out: List[CoherenceFinding] = []
     try:
-        from misata.rollups import collect_declared_rollups, infer_rollups, matching_rows
+        from misata.rollups import (collect_declared_rollups, governed_columns, infer_rollups,
+                                    matching_rows)
         specs = collect_declared_rollups(schema) + infer_rollups(schema)
+        governed = governed_columns(schema)
     except Exception:  # noqa: BLE001 - roll-up inference is best-effort; the audit skips this check
         return out
     for s in specs:
+        if (s.parent_table, s.target_column) in governed:
+            continue  # the generator leaves this column to the declaration that owns it
         parent = tables.get(s.parent_table)
         child = tables.get(s.from_table)
         if parent is None or child is None:

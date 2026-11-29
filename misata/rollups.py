@@ -142,6 +142,31 @@ _NAME_RULES = [
 ]
 
 
+def governed_columns(config: Any) -> Dict[tuple, str]:
+    """Columns another declaration owns exactly, each with the declaration that owns it.
+
+    A roll-up runs after every table is generated, so one written onto such a
+    column would replace the values that declaration promised: an outcome
+    curve's period totals, a ledger's posted amounts and balances, or the
+    values a ``first_child`` pins. The generator skips a roll-up onto any of
+    them; a declared roll-up there is refused by feasibility before that.
+    """
+    from misata.stockflow import read_columns, written_columns
+
+    out: Dict[tuple, str] = {}
+    for rel in getattr(config, "relationships", None) or []:
+        first = getattr(rel, "first_child", None) or {}
+        for column in [rel.child_time, *first] if first else []:
+            out[(rel.child_table, column)] = (
+                f"first_child {rel.parent_table}->{rel.child_table}")
+    for spec in getattr(config, "stock_flows", None) or []:
+        for table, column, _ in read_columns(spec) + written_columns(spec):
+            out[(table, column)] = f"stock_flows {spec.table}"
+    for curve in getattr(config, "outcome_curves", None) or []:
+        out[(curve.table, curve.column)] = "a declared outcome curve"
+    return out
+
+
 def infer_rollups(config: Any, tables_present: Optional[set] = None) -> List[RollupSpec]:
     """Infer roll-ups from column-name conventions against the relationship graph.
 
