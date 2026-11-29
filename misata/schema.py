@@ -8,6 +8,7 @@ including tables, columns, relationships, and scenario events.
 import math
 import re
 from collections import deque
+from datetime import datetime
 from typing import Any, Dict, Iterable, List, Literal, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -727,6 +728,10 @@ class Lifecycle(BaseModel):
                       (an order's ``order_date``, a customer's ``signup_date``).
         max_days_per_step: Upper bound on the gap between consecutive state
                       timestamps, so a shipped-to-completed hop stays plausible.
+        end:          Optional latest instant a state is entered (the end of
+                      the data). A route whose gaps would run past it is
+                      compressed to end by it, keeping its order; a route
+                      starting after it stays at its start.
     """
 
     name: str
@@ -738,7 +743,18 @@ class Lifecycle(BaseModel):
     weights: Optional[Dict[str, float]] = None
     start_column: Optional[str] = None
     max_days_per_step: int = 30
+    end: Optional[str] = None
     description: Optional[str] = None
+
+    @field_validator("end")
+    @classmethod
+    def _end_is_a_time(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            try:
+                datetime.fromisoformat(v)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Lifecycle end {v!r} is not a date or timestamp") from exc
+        return v
 
     @field_validator("states")
     @classmethod
@@ -2296,8 +2312,9 @@ class SchemaConfig(BaseModel):
         """The schema as JSON, the text its spec digests are computed over.
 
         ``rules`` and ``window_labels`` are left out while empty, a
-        relationship's ``min_children_when`` while unset, and a stock flow's
-        sourced-ledger fields while they hold their defaults, so a schema
+        relationship's ``min_children_when`` and a lifecycle's ``end`` while
+        unset, and a stock flow's sourced-ledger fields while they hold their
+        defaults, so a schema
         that declares none of them digests exactly as it did before they
         existed.
         """
@@ -2308,6 +2325,10 @@ class SchemaConfig(BaseModel):
                          if rel.min_children_when is None}
         if unconditional:
             exclude["relationships"] = unconditional
+        unbounded = {index: {"end"} for index, lifecycle in enumerate(self.lifecycles)
+                     if lifecycle.end is None}
+        if unbounded:
+            exclude["lifecycles"] = unbounded
         defaults = {name: StockFlowIdentity.model_fields[name].get_default(
             call_default_factory=True) for name in SOURCED_STOCK_FLOW_FIELDS}
         simulated = {index: {name for name, value in defaults.items()

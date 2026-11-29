@@ -751,3 +751,62 @@ def test_the_overdraft_eligibility_must_be_a_formula():
     conflicts = find_conflicts(misata.from_dict_schema(spec))
     assert [c.kind for c in conflicts] == ["rule_role_unbound"]
     assert "transactions.overdraft_eligible" in conflicts[0].remedy
+
+
+QUIET = {"transactions": "transactions", "time": "transaction_date", "accounts": "accounts",
+         "closed_at": "closed_at"}
+
+
+def _quiet_accounts(*transitions: tuple[str, str]) -> dict:
+    return {
+        "name": "quiet", "seed": 4,
+        "tables": {
+            "accounts": {"rows": 60, "columns": {
+                "account_id": {"type": "int", "unique": True, "min": 1, "max": 60},
+                "status": {"type": "categorical", "choices": ["active", "dormant", "closed"]},
+                "opened_at": {"type": "date", "start": "2022-01-01", "end": "2023-06-30"},
+                "inactive_since": {"type": "date"}, "closed_at": {"type": "date"}}},
+            "transactions": {"rows": 900, "columns": {
+                "transaction_id": {"type": "int", "unique": True, "min": 1, "max": 900},
+                "account_id": {"type": "int"},
+                "transaction_date": {"type": "date", "start": "2022-01-01",
+                                     "end": "2024-12-31"}}}},
+        "relationships": [{"parent_table": "accounts", "child_table": "transactions",
+                           "parent_key": "account_id", "child_key": "account_id",
+                           "parent_time": "opened_at", "parent_end": "inactive_since",
+                           "child_time": "transaction_date"}],
+        "lifecycles": [{"name": "account_status", "table": "accounts", "state_column": "status",
+                        "start_column": "opened_at", "initial": "active",
+                        "states": [{"name": "active"},
+                                   {"name": "dormant", "timestamp": "inactive_since"},
+                                   {"name": "closed", "timestamp": "closed_at",
+                                    "terminal": True}],
+                        "transitions": [list(t) for t in transitions],
+                        "weights": {"active": 0.5, "dormant": 0.25, "closed": 0.25},
+                        "max_days_per_step": 300}],
+        "rules": [{"rule": "banking.no_activity_after_close", "roles": QUIET}],
+    }
+
+
+def test_an_end_reached_before_closing_on_every_route_holds_no_activity_after_close(tmp_path):
+    config = misata.from_dict_schema(_quiet_accounts(("active", "dormant"),
+                                                     ("dormant", "closed")))
+    comp = compile_rules(config)
+    assert comp.conflicts == ()
+    (satisfied,) = comp.rules[0].satisfied
+    assert "parent_end=inactive_since" in satisfied and "account_status" in satisfied
+    assert comp.schema.relationships[0].parent_end == "inactive_since"
+    tables = misata.generate_from_schema(config)
+    for name, frame in tables.items():
+        frame.to_csv(tmp_path / f"{name}.csv", index=False)
+    result = attest(tmp_path, config, write=False)
+    assert result.passed, result.summary()
+    assert result.rules[0]["status"] == "passed"
+
+
+def test_an_end_some_route_to_closing_skips_is_still_a_conflict():
+    config = misata.from_dict_schema(_quiet_accounts(
+        ("active", "dormant"), ("dormant", "closed"), ("active", "closed")))
+    conflicts = compile_rules(config).conflicts
+    assert [c.kind for c in conflicts] == ["rule_enforcement_conflict"]
+    assert "parent_end='inactive_since'" in conflicts[0].arithmetic

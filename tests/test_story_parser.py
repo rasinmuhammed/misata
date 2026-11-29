@@ -9,11 +9,12 @@ from misata.validation import validate_data
 
 
 class TestFintechDomain:
-    def test_produces_three_tables(self):
+    def test_produces_accounts_their_transactions_and_their_ledgers(self):
         parser = StoryParser()
         schema = parser.parse("A fintech startup with 100 users and 500 transactions.", default_rows=100)
         names = {t.name for t in schema.tables}
-        assert names == {"customers", "accounts", "transactions"}
+        assert names == {"customers", "accounts", "transactions", "fees", "daily_balances",
+                         "statements"}
 
     def test_domain_is_fintech(self):
         parser = StoryParser()
@@ -166,7 +167,7 @@ class TestGenericFallback:
         parser = StoryParser()
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            schema = parser.parse("Generate some completely random data with no domain hints.", default_rows=50)
+            parser.parse("Generate some completely random data with no domain hints.", default_rows=50)
         assert any("could not detect a domain" in str(w.message).lower() for w in caught)
 
     def test_unknown_domain_still_returns_schema(self):
@@ -650,7 +651,7 @@ class TestStatusColumnFallbackChecksItsOwnChoices:
     status column ACTUALLY declares that category -- not whichever table
     with a column literally named "status" the schema happens to build
     first. A fintech story asking about "cancellation" used to match
-    accounts.status (real choices: active/frozen/closed) purely on column
+    accounts.status (real choices: active/dormant/closed) purely on column
     name and inject a "cancelled" category that column never declared,
     corrupting a column the story never actually asked about."""
 
@@ -665,7 +666,7 @@ class TestStatusColumnFallbackChecksItsOwnChoices:
                 "cancellation rate rises from 5% in Q1 to 20% by Q4",
                 rows=2000, seed=1,
             )
-        assert set(tables["accounts"]["status"].unique()) <= {"active", "frozen", "closed"}
+        assert set(tables["accounts"]["status"].unique()) <= {"active", "dormant", "closed"}
         assert set(tables["transactions"]["status"].unique()) <= {
             "completed", "pending", "failed", "reversed"}
 

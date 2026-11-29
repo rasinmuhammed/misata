@@ -31,17 +31,18 @@ from typing import Any, Dict, Iterator, List, Tuple
 # on a suite that was 110/110. A composition checker that is wrong about the
 # order is worse than not having one.
 #
-#   per batch      (simulator.py ~3035-3129)
+#   per batch      (simulator.py ~3035-3129); an outcome curve is fitted as
+#                  its table is generated, before null rates
 #   identity phase (simulator.py ~5343-5613); containment of a moment a
 #                  posted ledger reads runs here, just before the ledger
 #   window labels  (generate_all, after every structure and dynamics pass)
 PASS_ORDER = [
     # per batch, in pipeline order
-    "columns", "formula", "causality", "constraints", "null_rate",
+    "columns", "formula", "causality", "constraints", "curve", "null_rate",
     # identity phase, in pipeline order
     "lifecycle", "cascade", "group_shares", "waterfall", "posted_containment", "stock_flow",
     "scd2", "rollup",
-    "curve", "graphs", "joint", "bitemporal", "event_log", "process",
+    "graphs", "joint", "bitemporal", "event_log", "process",
     # dynamics, last, in apply_dynamics order
     "retention", "late_arrival", "time_grid", "no_overlap", "capacity",
     "containment", "missingness", "outliers",

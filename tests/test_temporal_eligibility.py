@@ -101,6 +101,27 @@ class TestDirectEligibility:
         tables = misata.generate_from_schema(_direct_schema())
         assert tables["orders"]["product_id"].nunique() > 5
 
+    @pytest.mark.parametrize("end", [None, "retired_at"])
+    def test_fan_out_keeps_its_popularity_among_the_parents_in_force(self, end):
+        """Parents in force share children as unevenly as unconstrained ones."""
+        cfg = _direct_schema(tables=[Table(name="products", row_count=200),
+                                     Table(name="orders", row_count=6000)])
+        cfg.columns["products"][0].distribution_params.update(max=200)
+        cfg.columns["orders"][0].distribution_params.update(max=6000)
+        cfg.columns["products"][1].distribution_params.update(start="2020-01-01",
+                                                               end="2020-12-31")
+        if end:
+            cfg.columns["products"].append(Column(
+                name="retired_at", type="datetime",
+                distribution_params={"start": "2026-01-01", "end": "2026-12-31"}))
+            cfg.relationships[0].parent_end = end
+        tables = misata.generate_from_schema(cfg)
+        counts = (tables["orders"]["product_id"].value_counts()
+                  .reindex(tables["products"]["product_id"], fill_value=0)
+                  .sort_values().to_numpy())
+        gini = 1 - 2 * np.sum(np.cumsum(counts) / counts.sum()) / len(counts) + 1 / len(counts)
+        assert gini > 0.4
+
     def test_deterministic_under_the_same_seed(self):
         a = misata.generate_from_schema(_direct_schema())
         b = misata.generate_from_schema(_direct_schema())

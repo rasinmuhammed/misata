@@ -253,7 +253,7 @@ A curve is only built when the story contains at least one of these signal words
 |:--|:--|:--|
 | `saas` | saas, subscription, mrr, arr, churn | users, subscriptions, invoices |
 | `ecommerce` | ecommerce, orders, store, retail, cart | customers, products, orders, order_items |
-| `fintech` | fintech, payments, banking, fraud, wallet | customers, accounts, transactions |
+| `fintech` | fintech, payments, banking, fraud, wallet | customers, accounts, transactions, fees, daily_balances, statements |
 | `healthcare` | healthcare, patients, doctors, clinic, hospital | doctors, patients, appointments |
 | `marketplace` | marketplace, sellers, buyers, listings, freelance | sellers, buyers, listings, orders |
 | `logistics` | logistics, shipping, drivers, fleet, routes | drivers, vehicles, routes, shipments |
@@ -288,7 +288,7 @@ if report.domain_confidence == "none":
 # Step 2: inspect full schema
 schema = misata.parse("A fintech with 5k customers, Black Friday spike", rows=5000)
 print(schema.summary())
-# Tables: customers, accounts, transactions
+# Tables: customers, accounts, transactions, fees, daily_balances, statements
 # Outcome curves: 1 (transactions.amount, monthly)
 
 # Step 3: generate

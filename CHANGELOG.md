@@ -238,6 +238,25 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   conformance suites or example specs do (`python tools/output_diff.py
   --base origin/main`: 20 specs, 0 changed).
 
+- `Lifecycle.end`: the latest instant a state is entered. A route whose
+  gaps would run past it is compressed to end at a uniform point before it,
+  keeping its order, so no row changes state after the data ends and the
+  end gathers no pile of rows. Optional; without it routes run their full
+  gaps, as before.
+- A relationship rule entry needing `parent_end` on a later column is held
+  by a `parent_end` the parent's lifecycle stamps before it on every route:
+  an account that went quiet (`inactive_since`) before it closed has no
+  activity after it closed, so `banking.no_activity_after_close` binds to a
+  relationship contained by `inactive_since`. A lifecycle with a route that
+  reaches the later column without the earlier one is still a conflict.
+- The sentence report describes what the generator does for a column drawn
+  by `profiles` (each condition's draw, then the rest), a column copied from
+  its parent (`same as account_id.account_side`), a lifecycle's state column
+  and timestamps, a posted ledger's columns, rows and fee table, an entity
+  balance the ledger writes, and a contained time (`inside
+  accounts.opened_at to inactive_since`). A choice with weight zero is no
+  longer listed.
+
 ### Changed
 
 - A relationship's `filters` compare values as the parent column's declared
@@ -267,7 +286,51 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `SpecReport.emit()`; `emit()` still warns as before for other callers, and
   `emit(warn_untranslated=False)` only logs.
 
+- A table whose every row reconciles (one opening and one closing column,
+  inflow and outflow columns, closing = opening + inflows - outflows to the
+  cent) is a ledger, complete by construction, and `realism_report` no
+  longer flags it `too_clean`.
+- `misata.composition.PASS_ORDER` places outcome curves where the generator
+  fits them, as their table is generated (after constraints, before null
+  rates), rather than after the identity passes. A ledger posted from a
+  table carrying an outcome curve is no longer refused as
+  `stock_flow_source_rewritten`, and a declared roll-up onto a curve's
+  column is reported as writing it last, which it does.
+- The parent-causality pass measures how far a row predates its parent from
+  the relationship's `child_time` when the relationship declares one,
+  instead of from the row's earliest time. A time that ends a declared gap
+  at `child_time` may predate the parent; before, it was moved past the
+  parent's birth and could leave its own declared window.
+
 ### Output changes
+
+- Fintech sentences generate accounts whose books reconcile. Accounts gain
+  `account_side`, `opening_balance` (lognormal by type; a first deposit for
+  an account opened since 2022), `overdraft_opt_in` (20% of deposit
+  accounts) and a lifecycle (`active` 85%, `dormant` 8% with
+  `inactive_since`, `closed` 7% with `closed_at`, ending by 2024-12-31);
+  `status` loses `frozen`. Transactions gain `direction`, `channel` (card,
+  ATM, transfer, standing order, by type), `is_recurring`, `signed_amount`
+  and `overdraft_eligible`, amounts by type, and a `payment` type on credit
+  accounts; each is drawn from the accounts open at its date (opened by
+  then, not yet quiet). New tables `fees` (a $35 overdraft fee when an
+  eligible debit takes a deposit account below zero, at most three a day),
+  `daily_balances` and `statements` are posted from the completed
+  transactions and fees, and `accounts.balance` is the opening balance plus
+  everything posted. The template binds the seven `banking` rules (source
+  `template`). "a fintech with 500 customers and 5000 transactions" at seed
+  42 had `balance` agreeing with its transactions for 0 of 650 accounts and
+  1,012 transactions on closed or frozen accounts; it now attests `PASSED`
+  with the seven rules and `accounting.opening_equals_prior_closing` for
+  both ledgers. Its realism score goes from 0.95 to 0.97. Customers join
+  from 2015 to mid-2024 and accounts open from 2016 to mid-2024, each on a
+  customer who had joined.
+- A key drawn by temporal eligibility is weighted by the parent's
+  popularity, as an unconstrained key is, instead of uniformly over the
+  parents in force; `sampling: uniform` keeps the uniform draw. Order lines
+  per product in the Gauntlet had a Gini of 0.10 and now 0.62
+  (`suite/gauntlet` and `suite/borough` change; every assertion of both
+  still holds).
 
 - Insurance sentences keep claims inside their policy and their amounts.
   `claims.amount_paid` is `round(amount_claimed * settlement_ratio, 2)`,

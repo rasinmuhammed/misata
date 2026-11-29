@@ -660,9 +660,39 @@ def _check_text_context(table: str, df: pd.DataFrame) -> List[TellCheck]:
 # Table and cross-table checks
 # ---------------------------------------------------------------------------
 
+_LEDGER_RES = {
+    "opening": re.compile(r"(?:^|_)open(?:ing)?(?:_|$)", re.I),
+    "closing": re.compile(r"(?:^|_)clos(?:e|ing)(?:_|$)", re.I),
+    "in": re.compile(r"(?:^|_)(?:credits?|received|receipts?|inflows?|deposits?)(?:_|$)", re.I),
+    "out": re.compile(r"(?:^|_)(?:debits?|shipped|issued|outflows?|withdrawals?)(?:_|$)", re.I),
+}
+
+
+def _reconciled_ledger(df: pd.DataFrame) -> bool:
+    """Whether every row of ``df`` is a ledger line: closing = opening + inflows - outflows.
+
+    One opening and one closing column and at least one inflow and one
+    outflow column, all numeric, reconciling to the cent on every row. A
+    ledger has no optional field: an empty one would break its identity.
+    """
+    found: dict[str, list[str]] = {role: [] for role in _LEDGER_RES}
+    for col in df.columns:
+        name = str(col)
+        role = next((r for r, rx in _LEDGER_RES.items() if rx.search(name)), None)
+        if role is not None and _is_numeric(df[col]):
+            found[role].append(name)
+    if len(found["opening"]) != 1 or len(found["closing"]) != 1:
+        return False
+    if not found["in"] or not found["out"]:
+        return False
+    gap = (df[found["opening"][0]] + df[found["in"]].sum(axis=1, skipna=False)
+           - df[found["out"]].sum(axis=1, skipna=False) - df[found["closing"][0]])
+    return bool(gap.notna().all() and (gap.abs() <= 0.005).all())
+
+
 def _check_too_clean(table: str, df: pd.DataFrame) -> Optional[TellCheck]:
     cols = [c for c in df.columns if not _ID_RE.search(str(c))]
-    if len(df) < 100 or len(cols) < 5:
+    if len(df) < 100 or len(cols) < 5 or _reconciled_ledger(df):
         return None
     nulls = int(df[cols].isna().sum().sum())
     ev = {"rows": int(len(df)), "non_key_columns": len(cols), "null_cells": nulls}

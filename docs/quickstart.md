@@ -150,7 +150,7 @@ Misata ships with schemas for 18 industry verticals:
 |:--|:--|:--|
 | `saas` | saas, mrr, arr, churn | users, subscriptions, invoices |
 | `ecommerce` | ecommerce, orders, retail | customers, products, orders, order_items |
-| `fintech` | fintech, payments, fraud | customers, accounts, transactions |
+| `fintech` | fintech, payments, fraud | customers, accounts, transactions, fees, daily_balances, statements |
 | `healthcare` | healthcare, patients, clinic | doctors, patients, appointments |
 | `marketplace` | marketplace, sellers, listings | sellers, buyers, listings, orders |
 | `logistics` | logistics, shipping, fleet | drivers, vehicles, routes, shipments |
@@ -176,7 +176,7 @@ Misata ships with schemas for 18 industry verticals:
 ```python
 schema = misata.parse("A fintech company with 10k customers")
 print(schema.summary())
-# Tables: customers, accounts, transactions
+# Tables: customers, accounts, transactions, fees, daily_balances, statements
 # Relationships: customers → accounts → transactions
 # Rows: 10,000 / 25,000 / 80,000
 

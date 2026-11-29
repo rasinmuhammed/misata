@@ -183,6 +183,18 @@ bug worth reporting.
 - **Only choices the template has columns for are recognised.** A figure or
   phrase with no matching column ("7% refund rate" on SaaS) is reported as not
   honoured; Misata does not invent a column for it.
+- **A fintech sentence's books are sparse per account.** Five thousand
+  transactions over 650 accounts and three years average eight per account,
+  with no payday rhythm, so an account whose few postings are mostly debits
+  stays overdrawn: about one deposit account in twenty ends below zero.
+  Accounts close only after going quiet (active, dormant, closed), so every
+  closed account has an `inactive_since`. The overdraft economics are US: a
+  flat $35 fee, at most three a day, and Regulation E opt-in for card and ATM
+  transactions.
+- **A fintech volume curve sets the amounts.** With a stated curve ("volume
+  doubled over the year") the transactions fall in the curve's months and
+  their amounts are fitted to its totals, so a deposit is no larger than a
+  card purchase and weekends are not quieter; the books still reconcile.
 
 ## Realism report
 
@@ -195,6 +207,10 @@ bug worth reporting.
 - **Column roles are guessed from names.** A money column named `bewertung`
   or a timestamp named `when` gets no shape checks. Benford is applied only to
   transaction-style totals, not to prices or salaries, where it does not hold.
+- **A table whose every row reconciles is read as a ledger.** One opening and
+  one closing column with inflow and outflow columns (named like `credits`,
+  `debits`, `received`, `shipped`) that add up on every row is complete by
+  construction, so the `too_clean` check does not apply to it.
 
 ## Scale and memory
 

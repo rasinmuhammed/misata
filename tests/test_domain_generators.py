@@ -392,3 +392,117 @@ def test_causality_is_measured_from_the_declared_child_time():
         tables = misata.generate_from_schema(config)
     _chain_holds(tables, filed)
     assert _outside_span(tables) == 0
+
+
+BANKING_RULES = ["accounting.opening_equals_prior_closing",
+                 "accounting.opening_equals_prior_closing",
+                 "banking.balance_equals_opening_plus_posted", "banking.eod_includes_fees",
+                 "banking.no_activity_after_close", "banking.overdraft_fee_only_when_overdrawn",
+                 "banking.reg_e_overdraft_opt_in", "banking.sign_matches_side",
+                 "banking.statement_totals_include_fees"]
+FINTECH = "a fintech with 500 customers and 5000 transactions"
+
+
+@pytest.fixture(scope="module")
+def fintech() -> tuple[misata.SchemaConfig, dict]:
+    config = misata.parse(FINTECH)
+    config.seed = 42
+    return config, misata.generate_from_schema(config)
+
+
+def test_the_fintech_sentence_attests_every_banking_rule(tmp_path):
+    result = misata.generate(FINTECH, seed=42)
+    attested = attest(_write(dict(result), tmp_path), misata.parse(FINTECH), write=False)
+    assert attested.passed, attested.summary()
+    assert sorted(r["rule"] for r in attested.rules) == BANKING_RULES
+    assert {r["status"] for r in attested.rules} == {"passed"}
+    assert {r["source"] for r in attested.rules} == {"template", "implied"}
+
+
+def test_fintech_accounts_are_quiet_outside_their_open_window(fintech):
+    _, tables = fintech
+    a, t = tables["accounts"], tables["transactions"]
+    j = t.merge(a, on="account_id", suffixes=("", "_account"))
+    when = pd.to_datetime(j.transaction_date)
+    assert (when < pd.to_datetime(j.opened_at)).sum() == 0
+    for end in ("inactive_since", "closed_at"):
+        assert (when.dt.normalize() > pd.to_datetime(j[end])).sum() == 0
+    assert set(a.status) == {"active", "dormant", "closed"}
+    assert a.loc[a.status == "closed", "inactive_since"].notna().all()
+    closed = a[a.closed_at.notna()]
+    assert (pd.to_datetime(closed.closed_at) >= pd.to_datetime(closed.inactive_since)).all()
+
+
+def test_fintech_balances_reconcile_and_overdrafts_are_occasional(fintech):
+    _, tables = fintech
+    a, t, fees = tables["accounts"], tables["transactions"], tables["fees"]
+    posted = t[t.status == "completed"].groupby("account_id").signed_amount.sum()
+    charged = fees.groupby("account_id").amount.sum()
+    expected = (a.set_index("account_id").opening_balance
+                .add(posted, fill_value=0).sub(charged, fill_value=0)).round(2)
+    assert np.allclose(a.set_index("account_id").balance, expected.loc[a.account_id], atol=0.005)
+    deposit = a[a.account_side == "deposit"]
+    assert 0.02 < (deposit.balance < 0).mean() < 0.15
+    assert fees.fee_type.eq("overdraft").all() and len(fees) > 0
+    months = pd.to_datetime(fees.fee_date).dt.to_period("M")
+    open_months = t.assign(m=pd.to_datetime(t.transaction_date).dt.to_period("M")) \
+        .drop_duplicates(["account_id", "m"]).shape[0]
+    assert 0.005 < fees.assign(m=months).drop_duplicates(["account_id", "m"]).shape[0] \
+        / open_months < 0.08
+    charged_side = fees.merge(a, on="account_id").account_side
+    assert charged_side.eq("deposit").all()
+
+
+def test_fintech_channels_follow_the_transaction_type(fintech):
+    _, tables = fintech
+    t = tables["transactions"]
+    assert t.loc[t.transaction_type == "withdrawal", "channel"].eq("atm").all()
+    assert t.loc[t.transaction_type == "transfer", "channel"].isin(
+        ["transfer", "standing_order"]).all()
+    assert t.loc[t.channel == "standing_order", "is_recurring"].all()
+    assert not t.loc[t.channel.isin(["atm", "card_pos"]), "is_recurring"].any()
+    credits = t.transaction_type.isin(["deposit", "refund", "payment"])
+    assert t.direction.eq(np.where(credits, "credit", "debit")).all()
+    assert set(t.loc[t.account_side == "credit", "transaction_type"]) == {
+        "purchase", "refund", "payment"}
+    assert "payment" not in set(t.loc[t.account_side == "deposit", "transaction_type"])
+
+
+def test_fintech_template_streams_as_it_generates(fintech):
+    config, tables = fintech
+    streamed: dict = {}
+    for name, batch in misata.generate_stream(config):
+        streamed.setdefault(name, []).append(batch)
+    streamed = {name: pd.concat(parts, ignore_index=True) for name, parts in streamed.items()}
+    assert misata.fingerprint(streamed)["__all__"] == misata.fingerprint(tables)["__all__"]
+
+
+def test_fintech_yaml_round_trips(fintech, tmp_path):
+    config, tables = fintech
+    path = tmp_path / "fintech.yaml"
+    misata.save_yaml_schema(config, path)
+    again = misata.generate_from_schema(misata.load_yaml_schema(path))
+    assert misata.fingerprint(again)["__all__"] == misata.fingerprint(tables)["__all__"]
+
+
+def test_fintech_rows_show_no_new_tells(fintech):
+    _, tables = fintech
+    report = misata.realism_report(tables)
+    flagged = {(c.check, c.table) for c in report.checks if c.status != "pass"}
+    assert flagged <= {("too_clean", "customers"), ("too_clean", "transactions")}
+    assert report.score >= 0.95
+
+
+def test_a_table_that_reconciles_row_by_row_is_not_too_clean():
+    rng = np.random.default_rng(3)
+    opening = rng.lognormal(7, 1, 200).round(2)
+    credits, debits = rng.lognormal(5, 1, 200).round(2), rng.lognormal(5, 1, 200).round(2)
+    ledger = pd.DataFrame({"account_id": range(200), "balance_date": "2024-01-01",
+                           "opening_balance": opening, "credits": credits, "debits": debits,
+                           "closing_balance": (opening + credits - debits).round(2)})
+    checks = misata.realism_report({"ledger": ledger}).checks
+    assert "too_clean" not in {c.check for c in checks}
+    ledger["closing_balance"] = ledger["closing_balance"] + 1.0
+    flagged = [c for c in misata.realism_report({"ledger": ledger}).checks
+               if c.check == "too_clean"]
+    assert [c.status for c in flagged] == ["warn"]

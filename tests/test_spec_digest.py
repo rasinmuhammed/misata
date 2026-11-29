@@ -24,6 +24,8 @@ CANONICAL = {
         "009d656152d913883dbe02ec7a8dde8bf05d33c397ba9a92c401d3680dadc575",
     "examples/usecases/fraud-aml/misata.yaml":
         "43194fef8bebfeb87445e3c892309b7012241dd46189f34dd0d985b509d12828",
+    "examples/usecases/demo-tenant/misata.yaml":
+        "ddd8bb356f6309fde1d19b0f100d4ffaf8744119d1f460b887236109d4bb89b8",
 }
 #: sha256 of evalpack's ``spec_sha256`` for the dbt example.
 EVALPACK_DBT = "69599fc0b1e065497548d997c000320e62e3ed65ce17111f2eac1142e608c5da"
@@ -54,3 +56,9 @@ def test_a_bound_rule_is_part_of_the_digest():
     schema.rules.append(RuleBinding(rule="insurance.paid_le_claimed"))
     assert _digest(schema) != CANONICAL["examples/dbt/misata.yaml"]
     assert '"rules":[{' in schema.spec_json().replace(" ", "")
+
+
+def test_a_lifecycle_end_is_part_of_the_digest():
+    schema = load_yaml_schema(ROOT / "examples/usecases/demo-tenant/misata.yaml")
+    schema.lifecycles[0].end = "2024-12-31"
+    assert _digest(schema) != CANONICAL["examples/usecases/demo-tenant/misata.yaml"]

@@ -162,6 +162,20 @@ def _in_force(eligibility: _Eligibility, parent: Any, row: int) -> bool:
     return end is None or moment == _UNDATED or moment <= end
 
 
+def _prefix_draw(u: np.ndarray, alive: np.ndarray,
+                 cumulative: Optional[np.ndarray] = None) -> np.ndarray:
+    """An index below each ``alive`` count, from the uniform draws ``u``.
+
+    Uniform over ``[0, alive)`` without ``cumulative``; with it, the running
+    sum of per-index weights, each index is drawn in proportion to its weight
+    within its row's prefix. One draw per row either way.
+    """
+    if cumulative is None:
+        return np.minimum((u * alive).astype("int64"), alive - 1)
+    targets = u * cumulative[alive - 1]
+    return np.minimum(np.searchsorted(cumulative, targets, side="right"), alive - 1)
+
+
 def _causal_start(df: pd.DataFrame, rel: Relationship, birth: pd.Series) -> pd.Series:
     """The time a child row must not place before its parent's birth.
 
@@ -1189,6 +1203,7 @@ class DataSimulator:
         table_data: Optional[pd.DataFrame],
         parent_ids: np.ndarray,
         size: int,
+        popularity: Optional[np.ndarray] = None,
     ) -> Optional[Tuple[np.ndarray, "_Eligibility"]]:
         """Draw each foreign key only from parents that already existed.
 
@@ -1200,10 +1215,12 @@ class DataSimulator:
 
         The parents are sorted once by birth time; ``searchsorted`` then gives,
         per child row, how many parents were alive at that moment, and the draw
-        is uniform over that prefix. One sort and one binary search for the
-        whole column, so the guarantee costs O(n log n) rather than a per-row
-        filter. With ``parent_end`` the draw is uniform over the parents in
-        force at the row's moment instead (see :meth:`_draw_in_force`).
+        is over that prefix, weighted by ``popularity`` (aligned to
+        ``parent_ids``) so the parents in force keep the fan-out skew an
+        unconstrained draw has, or uniform without it. One sort and one binary
+        search for the whole column, so the guarantee costs O(n log n) rather
+        than a per-row filter. With ``parent_end`` the draw is over the parents
+        in force at the row's moment instead (see :meth:`_draw_in_force`).
 
         Returns ``(values, eligibility)`` or ``None`` to fall through to
         ordinary sampling when the declaration is absent or the columns it
@@ -1237,6 +1254,7 @@ class DataSimulator:
         birth_ns = birth_of[known].values.astype("datetime64[ns]").astype("int64")
         order = np.argsort(birth_ns, kind="stable")
         ids_sorted, birth_sorted = ids[order], birth_ns[order]
+        weights = None if popularity is None else np.asarray(popularity, float)[known][order]
 
         child_ns = child_time.values.astype("datetime64[ns]").astype("int64")
         # A child with no known time is unconstrained: any parent will do.
@@ -1260,11 +1278,11 @@ class DataSimulator:
             )
             alive = np.maximum(alive, 1)
 
-        draw = (self.rng.random(size) * alive).astype("int64")
-        draw = np.minimum(draw, alive - 1)
+        cumulative = None if weights is None else np.cumsum(weights)
+        draw = _prefix_draw(self.rng.random(size), alive, cumulative)
         end_sorted = self._parent_end_ns(relationship, parent_ctx, ids_sorted)
         if end_sorted is not None:
-            draw = self._draw_in_force(draw, alive, end_sorted, child_ns, undated)
+            draw = self._draw_in_force(draw, alive, end_sorted, child_ns, undated, cumulative)
         values = ids_sorted[draw]
         birth_map = {pid: int(b) for pid, b in zip(ids_sorted, birth_sorted, strict=True)}
         return values, (birth_map, child_ns, _end_map(ids_sorted, end_sorted))
@@ -1305,13 +1323,15 @@ class DataSimulator:
         return np.where(open_ended, _UNDATED, end_ns)
 
     def _draw_in_force(self, draw: np.ndarray, alive: np.ndarray, end_sorted: np.ndarray,
-                       child_ns: np.ndarray, undated: np.ndarray) -> np.ndarray:
+                       child_ns: np.ndarray, undated: np.ndarray,
+                       cumulative: Optional[np.ndarray] = None) -> np.ndarray:
         """Redraw each row whose parent had lapsed by the row's moment.
 
-        ``draw`` indexes parents sorted by birth, uniform over the ``alive``
-        prefix; a draw whose parent ended before the row is redrawn from the
-        same prefix until it lands on a parent in force, so the result is
-        uniform over the parents in force. A row with no parent in force at
+        ``draw`` indexes parents sorted by birth, drawn over the ``alive``
+        prefix (weighted by the running sum ``cumulative`` when given); a draw
+        whose parent ended before the row is redrawn from the same prefix the
+        same way until it lands on a parent in force, so the result is drawn
+        over the parents in force alone. A row with no parent in force at
         its moment keeps its draw among the parents born by then, and
         containment then places its time inside that parent's span.
         """
@@ -1321,13 +1341,16 @@ class DataSimulator:
             rows = np.flatnonzero(lapsed)
             if not rows.size:
                 return draw
-            redraw = np.minimum((self.rng.random(rows.size) * alive[rows]).astype("int64"),
-                                alive[rows] - 1)
+            redraw = _prefix_draw(self.rng.random(rows.size), alive[rows], cumulative)
             draw[rows] = redraw
             lapsed[rows] = end_sorted[redraw] < child_ns[rows]
+        weights = None if cumulative is None else np.diff(cumulative, prepend=0.0)
         for row in np.flatnonzero(lapsed):
             in_force = np.flatnonzero(end_sorted[:alive[row]] >= child_ns[row])
-            draw[row] = in_force[min(int(self.rng.random() * in_force.size), in_force.size - 1)]
+            within = None if weights is None else np.cumsum(weights[in_force])
+            pick = _prefix_draw(np.array([self.rng.random()]),
+                                np.array([in_force.size]), within)
+            draw[row] = in_force[pick[0]]
         return draw
 
     def _partitioned_fk(
@@ -3135,23 +3158,23 @@ class DataSimulator:
                     values, parent_ids, relationship,
                     eligibility=elig, partition=part)
 
-            # Temporal eligibility outranks every other sampling strategy,
-            # because a popularity weight that picks a product which did not
-            # exist yet is still wrong. Declared, so it costs nothing when the
-            # schema does not ask for it.
-            eligible = self._temporal_eligible_fk(
-                relationship, table_data, parent_ids, size)
-            if eligible is not None:
-                values, elig = eligible
-                return self._ensure_min_children(
-                    values, parent_ids, relationship, eligibility=elig)
-
             # Fan-out is popularity-weighted unless the column opts out with
             # ``sampling="uniform"``; see _fk_popularity_weights.
             sampling = params.get("sampling", "auto")
             popularity = (None if sampling == "uniform" else
                           self._fk_popularity_weights(
                               relationship, parent_ids, sampling, params))
+            # Temporal eligibility outranks every other sampling strategy,
+            # because a popularity weight that picks a product which did not
+            # exist yet is still wrong; popularity then weights the parents
+            # that did. Declared, so it costs nothing when the schema does not
+            # ask for it.
+            eligible = self._temporal_eligible_fk(
+                relationship, table_data, parent_ids, size, popularity)
+            if eligible is not None:
+                values, elig = eligible
+                return self._ensure_min_children(
+                    values, parent_ids, relationship, eligibility=elig)
             if popularity is not None and relationship.parent_table not in \
                     self._parent_temporal_density:
                 probabilities = popularity / popularity.sum()

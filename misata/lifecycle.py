@@ -194,6 +194,7 @@ def apply_lifecycle(
 
     # Gaps are whole seconds, as a database would store them.
     max_gap_s = max(int(spec.max_days_per_step), 1) * NS_PER_DAY // NS_PER_SECOND
+    room_ns = _room_before_end(spec, base_ns)
     status = df[spec.state_column].to_numpy()
 
     for state, routes in paths.items():
@@ -210,9 +211,21 @@ def apply_lifecycle(
                               (path for path, _ in routes), strict=True))
         for members, path in groups:
             if len(members):
-                _stamp_route(df, spec, path, members, base_ns, max_gap_s, days, rng)
+                _stamp_route(df, spec, path, members, base_ns, max_gap_s, days, rng, room_ns)
 
     return df
+
+
+def _room_before_end(spec: Any, base_ns: np.ndarray) -> Optional[np.ndarray]:
+    """Per row, the nanoseconds from its base instant to the lifecycle's ``end``.
+
+    ``None`` when no end is declared; never negative, so a row whose base
+    lies past the end enters every state at its base.
+    """
+    end = getattr(spec, "end", None)
+    if end is None:
+        return None
+    return np.maximum(pd.Timestamp(end).value - base_ns, 0)
 
 
 def _stamp_route(
@@ -224,9 +237,14 @@ def _stamp_route(
     max_gap_s: int,
     days: set,
     rng: np.random.Generator,
+    room_ns: Optional[np.ndarray] = None,
 ) -> None:
     """Write the timestamps of ``path`` on ``rows``, ascending from each
-    row's base instant, with whole-second gaps of at most ``max_gap_s``."""
+    row's base instant, with whole-second gaps of at most ``max_gap_s``.
+
+    With ``room_ns`` (see :func:`_room_before_end`), a route that would run
+    past the lifecycle's end has its gaps scaled down to end within it.
+    """
     mask = np.zeros(len(df), dtype=bool)
     mask[rows] = True
     # Gaps for this group's whole path in one draw, then a running sum so
@@ -234,6 +252,8 @@ def _stamp_route(
     gaps = rng.integers(1, max_gap_s, size=(len(rows), len(path))) * NS_PER_SECOND
     gaps[:, 0] = 0                      # entering the initial state is the base instant
     offsets = np.cumsum(gaps, axis=1)
+    if room_ns is not None:
+        offsets = _within(offsets, room_ns[mask], days, base_ns[mask], rng)
     previous = None
     for i, pstate in enumerate(path):
         col = spec.timestamp_of(pstate)
@@ -246,6 +266,25 @@ def _stamp_route(
             vals = np.maximum(vals, previous)
         previous = vals
         df.loc[mask, col] = pd.to_datetime(vals)
+
+
+def _within(offsets: np.ndarray, room: np.ndarray, days: set, base: np.ndarray,
+            rng: np.random.Generator) -> np.ndarray:
+    """``offsets`` scaled per row so the route's last state falls within ``room``.
+
+    A route that would overrun ends at a uniform point of its room rather
+    than at the end itself, so the end gathers no pile of rows. Scaled
+    offsets are whole seconds; when any timestamp is a date, which is
+    rounded up to its day, room is measured to the last whole day so the
+    rounding cannot carry a state past the end.
+    """
+    total = offsets[:, -1].astype(float)
+    if days:
+        room = np.maximum((base + room) // NS_PER_DAY * NS_PER_DAY - base, 0)
+    landing = room * rng.random(len(room))
+    scale = np.where(total > room, landing / np.where(total > 0, total, 1.0), 1.0)
+    scaled = np.floor(offsets * scale[:, None] / NS_PER_SECOND).astype(np.int64) * NS_PER_SECOND
+    return np.maximum.accumulate(scaled, axis=1)
 
 
 def apply_lifecycles(

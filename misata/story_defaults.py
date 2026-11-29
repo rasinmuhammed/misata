@@ -47,7 +47,8 @@ def _describe_choices(params: dict[str, Any]) -> str:
     choices = params.get("choices") or []
     weights = params.get("probabilities")
     if weights and len(weights) == len(choices):
-        return " / ".join(f"{c} {_percent(w)}" for c, w in zip(choices, weights, strict=True))
+        return " / ".join(f"{c} {_percent(w)}" for c, w in zip(choices, weights, strict=True)
+                          if w)
     how = params.get("sampling") or "uniform"
     return f"{how} over " + ", ".join(str(c) for c in choices)
 
@@ -69,8 +70,12 @@ def _describe_distribution(params: dict[str, Any]) -> str | None:
 
 
 def _describe_mapping(params: dict[str, Any]) -> str:
-    parts = [f"{key} {_describe_distribution(spec) or spec}"
-             for key, spec in params["mapping"].items() if isinstance(spec, dict)]
+    mapping = params["mapping"]
+    if all(isinstance(spec, list) and spec == [key] for key, spec in mapping.items()):
+        return f"same as {params['depends_on']}"
+    parts = [f"{key} {_describe_distribution(spec) or spec}" if isinstance(spec, dict)
+             else f"{key} one of {', '.join(str(v) for v in spec)}"
+             for key, spec in mapping.items() if isinstance(spec, (dict, list))]
     if isinstance(params.get("default"), dict):
         parts.append(f"otherwise {_describe_distribution(params['default'])}")
     text = f"by {params['depends_on']}: " + "; ".join(parts)
@@ -136,6 +141,8 @@ def describe_default(col: Column, domain: str | None = None, locale: str | None 
         return None
     if derivation is not None:
         return derivation
+    if params.get("profiles"):
+        return _describe_profiles(col, params, domain, locale)
     if col.type in ("date", "datetime", "time"):
         return _describe_date(params)
     if col.type == "boolean":
@@ -147,6 +154,22 @@ def describe_default(col: Column, domain: str | None = None, locale: str | None 
     if col.type in ("int", "float"):
         return _describe_numeric(col, params, domain, locale)
     return _describe_distribution(params)
+
+
+def _describe_profiles(col: Column, params: dict[str, Any], domain: str | None,
+                       locale: str | None) -> str | None:
+    """Each profile's condition and draw, then the draw every other row takes."""
+    base = {k: v for k, v in params.items() if k != "profiles"}
+
+    def draw(overrides: dict[str, Any]) -> str | None:
+        merged = {**base, **{k: v for k, v in overrides.items() if k != "when"}}
+        if "distribution" in overrides:
+            merged.pop("_distribution_is_default", None)
+        return describe_default(Column(name=col.name, type=col.type,
+                                       distribution_params=merged), domain, locale)
+
+    parts = [f"{profile.get('when')}: {draw(profile)}" for profile in params["profiles"]]
+    return "by " + "; ".join([*parts, f"otherwise {draw({})}"])
 
 
 def collect_defaults(schema: SchemaConfig, claims: Iterable[Claim]) -> tuple[Default, ...]:
@@ -165,9 +188,12 @@ def collect_defaults(schema: SchemaConfig, claims: Iterable[Claim]) -> tuple[Def
     locale = getattr(realism, "locale", None)
     counted = {c.table for c in claims if c.kind == "count" and c.status != "not_honored"}
     claimed = {(c.table, c.column) for c in claims if c.column and c.status != "not_honored"}
+    posted = posted_rows(schema)
     defaults: list[Default] = []
     for table in schema.tables:
-        if table.name not in counted:
+        if table.name in posted:
+            defaults.append(Default(table.name, None, posted[table.name]))
+        elif table.name not in counted:
             defaults.append(Default(table.name, None, f"rows = {table.row_count}"))
         for col in schema.get_columns(table.name):
             if (table.name, col.name) in claimed:
@@ -293,6 +319,93 @@ def _without(params: dict[str, Any], value: Any) -> dict[str, Any]:
     return trimmed
 
 
+def _lifecycles(schema: SchemaConfig, derived: dict[Target, str]) -> None:
+    """A lifecycle writes its state column by its weights and stamps each state on a row's route."""
+    for spec in schema.lifecycles:
+        name = f"lifecycle {spec.name}"
+        weights = spec.weights or {}
+        if weights:
+            total = sum(weights.values()) or 1.0
+            shares = {"choices": list(weights),
+                      "probabilities": [w / total for w in weights.values()]}
+            derived[(spec.table, spec.state_column)] = f"{name}: {_describe_choices(shares)}"
+        else:
+            derived[(spec.table, spec.state_column)] = f"{name}: uniform over its states"
+        after = f" after {spec.start_column}" if spec.start_column else ""
+        by = f", by {spec.end}" if spec.end else ""
+        for state in spec.states:
+            if state.timestamp:
+                derived[(spec.table, state.timestamp)] = (
+                    f"{name}: when the row entered {state.name}{after}, at most "
+                    f"{spec.max_days_per_step} days per step{by}; empty off its route")
+
+
+def _ledger_flow(spec: Any) -> str:
+    parts = []
+    for source in spec.sources:
+        sign = {"in": "plus", "out": "less", "signed": "plus"}[source.direction]
+        where = "".join(f" where {k} = {v}" for k, v in (source.where or {}).items())
+        parts.append(f"{sign} {source.table}.{source.amount_column}{where}")
+    return " ".join(parts)
+
+
+def _ledgers(schema: SchemaConfig, derived: dict[Target, str]) -> None:
+    """A ledger posted from sources writes its own columns, its entity's balance and its fees."""
+    for spec in schema.stock_flows:
+        if not spec.sourced:
+            continue
+        flow = _ledger_flow(spec)
+        unit = spec.period_unit
+        name = f"ledger {spec.table}"
+        entity = spec.entity
+        opening = f"{entity.table}.{entity.opening_column}" if entity and entity.opening_column \
+            else "0"
+        derived[(spec.table, spec.open_column)] = (
+            f"{name}: {opening} on an entity's first row, then the previous closing")
+        derived[(spec.table, spec.received_column)] = f"{name}: the {unit}'s inflows ({flow})"
+        derived[(spec.table, spec.shipped_column)] = f"{name}: the {unit}'s outflows ({flow})"
+        derived[(spec.table, spec.close_column)] = f"{name}: opening plus inflows less outflows"
+        derived[(spec.table, spec.period_column)] = f"{name}: the posting's {unit}"
+        if entity is not None and entity.balance_column:
+            derived[(entity.table, entity.balance_column)] = f"derived: {opening} {flow} ({name})"
+        fee, source = spec.fee, spec.fee_source
+        if fee is not None and source is not None:
+            derived[(fee.table, source.amount_column)] = f"{name}: {_number(fee.amount)} per fee"
+            derived[(fee.table, source.time_column)] = (
+                f"{name}: the {fee.trigger} row that triggered the fee")
+
+
+def posted_rows(schema: SchemaConfig) -> dict[str, str]:
+    """How many rows each table a sourced ledger writes holds."""
+    rows: dict[str, str] = {}
+    for spec in schema.stock_flows:
+        if not spec.sourced:
+            continue
+        unit = spec.period_unit
+        span = (f"from its first {unit} with a posting to its last" if spec.rows == "span"
+                else "with a posting")
+        rows[spec.table] = f"rows: one per {spec.sku_column} and {unit} {span} (ledger)"
+        fee = spec.fee
+        if fee is not None:
+            where = "".join(f", {k} = {v}" for k, v in (fee.where or {}).items())
+            cap = f", at most {fee.max_per_day} a day" if fee.max_per_day else ""
+            rows[fee.table] = (f"rows: one per {fee.trigger} debit that leaves the balance below "
+                               f"{_number(fee.floor)}{where}{cap} (ledger {spec.table})")
+    return rows
+
+
+def _contained(schema: SchemaConfig, derived: dict[Target, str]) -> None:
+    """A contained child time is moved inside its parent's span where it falls outside."""
+    for rel in schema.relationships:
+        if not (rel.parent_time and rel.parent_end and rel.child_time) or rel.child_time_table:
+            continue
+        col = next((c for c in schema.get_columns(rel.child_table) if c.name == rel.child_time),
+                   None)
+        base = _describe_date(col.distribution_params or {}) if col is not None else None
+        span = f"inside {rel.parent_table}.{rel.parent_time} to {rel.parent_end}"
+        derived[(rel.child_table, rel.child_time)] = f"{base}, {span}" if base else span
+
+
 def cascade_clause(event: ScenarioEvent) -> str:
     """The flag a cascading event reads, as ``the user churned``."""
     return f"the {singularize(event.table)} {event.column}"
@@ -325,7 +438,8 @@ def derived_columns(schema: SchemaConfig) -> dict[Target, str]:
 
     Passes are applied in the generator's order, so a later one replaces an
     earlier one's description: declared formulas, then each table's line
-    amounts and route geography, then roll-ups across tables, then event cascades.
+    amounts and route geography, then contained times, lifecycles and
+    posted ledgers, then roll-ups across tables, then event cascades.
     """
     derived: dict[Target, str] = {}
     for table in schema.tables:
@@ -338,6 +452,9 @@ def derived_columns(schema: SchemaConfig) -> dict[Target, str]:
             base[col.name] = _describe_distribution(params)
         _amount_from_price(schema, table.name, derived)
         _route_geo(schema, table.name, base, derived)
+    _contained(schema, derived)
+    _lifecycles(schema, derived)
+    _ledgers(schema, derived)
     _rollups(schema, derived)
     derived.update(cascade_rules(schema))
     return derived

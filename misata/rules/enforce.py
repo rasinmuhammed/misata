@@ -376,11 +376,48 @@ def _parent_required_conflict(schema: SchemaConfig, spec: dict[str, Any]) -> \
         f"set (such as their status), or make {current.parent_table}.{required} always set")
 
 
+def _ends_before(lifecycle: Lifecycle, earlier: str, later: str) -> bool:
+    """Whether every route stamping ``later`` stamps ``earlier`` at a state before it.
+
+    A lifecycle stamps a route's states in order, so on such a lifecycle
+    ``earlier`` is set and no later than ``later`` wherever ``later`` is set.
+    """
+    stamped = {state.name: state.timestamp for state in lifecycle.states}
+    routes = [path for state in lifecycle.state_names()
+              for path, _ in lifecycle.routes_to(state)]
+    reaching = [path for path in routes if any(stamped[s] == later for s in path)]
+    for path in reaching:
+        first = next(i for i, s in enumerate(path) if stamped[s] == later)
+        if not any(stamped[s] == earlier for s in path[:first]):
+            return False
+    return bool(reaching)
+
+
+def _earlier_end(schema: SchemaConfig, current: Relationship, field: str,
+                 need: Any) -> str | None:
+    """How ``current``'s own ``parent_end`` already ends children by ``need``, if it does.
+
+    A child contained by an end its parent's lifecycle reaches before
+    ``need`` on every route is contained by ``need`` too: an account that
+    went quiet before it closed has no activity after it closed.
+    """
+    have = current.parent_end
+    if field != "parent_end" or have is None or need is None:
+        return None
+    for lifecycle in schema.lifecycles:
+        if lifecycle.table == current.parent_table and _ends_before(lifecycle, have, need):
+            return (f"held by parent_end={have}, which lifecycle {lifecycle.name} "
+                    f"stamps before {need} on every route")
+    return None
+
+
 def _compile_relationship(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[str, str]:
     """Set each field of ``spec["set"]`` on the relationship it locates.
 
     A field at its default is set, one already equal is declared, and one
-    holding anything else is a conflict; nothing is changed unless every
+    holding anything else is a conflict, except a ``parent_end`` the
+    parent's lifecycle reaches first (see ``_earlier_end``), which holds the
+    rule as declared; nothing is changed unless every
     field fits. ``parent_required`` is checked once every binding has
     compiled (see ``_parent_required_conflict``).
     """
@@ -394,17 +431,22 @@ def _compile_relationship(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[s
     link = f"{current.parent_table} -> {current.child_table}"
     wanted: Relationship = _validated(Relationship, {**current.model_dump(), **updates},
                                       "relationship", where)
-    changed = []
+    changed, earlier = [], []
     for field in updates:
         have, need = getattr(current, field), getattr(wanted, field)
         if have == need:
+            continue
+        held = _earlier_end(schema, current, field, need)
+        if held is not None:
+            earlier.append(held)
             continue
         if have != Relationship.model_fields[field].get_default(call_default_factory=True):
             raise _relationship_conflict(where, link, field, have, need)
         changed.append(field)
     text = f"{where}: relationship {link}" + (f" {_fields_text(updates, ())}" if updates else "")
     if not changed:
-        return SATISFIED, text
+        return SATISFIED, "; ".join([text, *earlier])
+    wanted = wanted.model_copy(update={"parent_end": current.parent_end}) if earlier else wanted
     schema.relationships[index] = wanted
     return ADDED, text
 

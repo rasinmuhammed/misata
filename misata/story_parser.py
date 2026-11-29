@@ -2825,6 +2825,8 @@ class StoryParser:
         )
 
     def _build_fintech_schema(self, story: str, default_rows: int) -> SchemaConfig:
+        from misata import story_banking as bank
+
         num_customers = self.scale_params.get("users", default_rows)
         num_transactions = self.scale_params.get("transactions", int(num_customers * 10))
         num_accounts = int(num_customers * 1.3)
@@ -2833,6 +2835,7 @@ class StoryParser:
             Table(name="customers", row_count=num_customers),
             Table(name="accounts", row_count=num_accounts),
             Table(name="transactions", row_count=num_transactions),
+            *bank.posted_tables(),
         ]
         columns = {
             "customers": [
@@ -2842,42 +2845,12 @@ class StoryParser:
                 Column(name="email", type="text", distribution_params={"text_type": "email"}),
                 Column(name="credit_score", type="int", distribution_params={"distribution": "normal", "mean": 680, "std": 80, "min": 300, "max": 850}),
                 Column(name="country", type="text", distribution_params={"text_type": "country"}),
-                Column(name="created_at", type="date", distribution_params={"start": "2020-01-01", "end": "2024-12-31"}),
+                Column(name="created_at", type="date", distribution_params={"start": "2015-01-01", "end": "2024-06-30"}),
             ],
-            "accounts": [
-                Column(name="account_id", type="int", unique=True, distribution_params={"min": 1, "max": num_accounts + 1}),
-                Column(name="customer_id", type="foreign_key"),
-                Column(name="account_type", type="categorical", distribution_params={
-                    "choices": ["checking", "savings", "investment", "credit"],
-                    "sampling": "zipf",
-                }),
-                Column(name="balance", type="float", distribution_params={"min": 0.0, "decimals": 2}),
-                Column(name="status", type="categorical", distribution_params={
-                    "choices": ["active", "frozen", "closed"],
-                    "probabilities": [0.85, 0.08, 0.07],
-                }),
-                Column(name="opened_at", type="date", distribution_params={"start": "2020-01-01", "end": "2024-12-31"}),
-            ],
-            "transactions": [
-                Column(name="transaction_id", type="int", unique=True, distribution_params={"min": 1, "max": num_transactions + 1}),
-                Column(name="account_id", type="foreign_key"),
-                Column(name="amount", type="float", distribution_params={"min": 0.01, "decimals": 2}),
-                Column(name="transaction_type", type="categorical", distribution_params={
-                    "choices": ["purchase", "transfer", "withdrawal", "deposit", "refund"],
-                    "sampling": "zipf",
-                }),
-                Column(name="status", type="categorical", distribution_params={
-                    "choices": ["completed", "pending", "failed", "reversed"],
-                    "probabilities": [0.88, 0.06, 0.04, 0.02],
-                }),
-                Column(name="transaction_date", type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
-                Column(name="is_fraud", type="boolean", distribution_params={"probability": 0.02}),
-            ],
+            "accounts": bank.account_columns(num_accounts),
+            "transactions": bank.transaction_columns(num_transactions),
+            **bank.posted_columns(),
         }
-        relationships = [
-            Relationship(parent_table="customers", child_table="accounts", parent_key="customer_id", child_key="customer_id"),
-            Relationship(parent_table="accounts", child_table="transactions", parent_key="account_id", child_key="account_id"),
-        ]
         if re.search(r"\b(cpf|aadhaar|ssn|national id|national_id|kyc)\b", story, re.IGNORECASE):
             columns["customers"].insert(
                 4,
@@ -2889,8 +2862,10 @@ class StoryParser:
         return SchemaConfig(
             name="Fintech Dataset", description=f"Generated from story: {story}",
             domain="fintech", tables=tables, columns=columns,
-            relationships=relationships, events=[],
+            relationships=bank.relationships(), events=[],
             outcome_curves=[outcome_curve] if outcome_curve else [],
+            lifecycles=[bank.account_lifecycle()], stock_flows=bank.ledgers(),
+            rules=bank.rule_bindings(),
         )
 
     def _build_healthcare_schema(self, story: str, default_rows: int) -> SchemaConfig:

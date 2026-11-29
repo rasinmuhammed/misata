@@ -158,6 +158,21 @@ class TestGuarantees:
         df = misata.generate_from_schema(_schema(_order_lifecycle()))["orders"]
         assert df["placed_at"].notna().all()
 
+    def test_no_state_is_entered_after_the_declared_end(self):
+        lifecycle = _order_lifecycle(max_days_per_step=120, end="2024-07-31")
+        df = misata.generate_from_schema(_schema(lifecycle))["orders"]
+        stamps = df[["placed_at", "shipped_at", "completed_at", "cancelled_at"]]
+        assert (stamps.max(axis=1) <= pd.Timestamp("2024-07-31")).all()
+        done = df[df["status"].isin(["completed", "returned"])]
+        assert (done["completed_at"] >= done["shipped_at"]).all()
+        assert (done["shipped_at"] >= done["placed_at"]).all()
+        assert (done["placed_at"] >= done["order_date"]).all()
+        assert done["completed_at"].dt.normalize().nunique() > 30
+
+    def test_without_an_end_routes_run_their_full_gaps(self):
+        unbounded = misata.generate_from_schema(_schema(_order_lifecycle(max_days_per_step=120)))
+        assert (unbounded["orders"]["completed_at"] > pd.Timestamp("2024-07-31")).any()
+
 
 # --------------------------------------------------------------------------- #
 # weights
