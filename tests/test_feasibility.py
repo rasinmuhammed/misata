@@ -388,6 +388,29 @@ def test_a_not_null_time_after_an_emptied_time_is_refused():
     assert _emptied_kinds(spec) == [("not_null_column_emptied", "orders.followed_up_at")]
 
 
+def test_a_not_null_column_missingness_empties_is_refused():
+    spec = _emptied_spec({("orders", "amount"): {"nullable": False}})
+    spec["missingness"] = [{"table": "orders", "column": "amount", "rate": 0.1}]
+    assert _emptied_kinds(spec) == [("not_null_column_emptied", "orders.amount")]
+
+
+def test_a_ddl_not_null_column_missingness_empties_is_refused():
+    from misata.schema import Missingness
+    config = misata.from_ddl("CREATE TABLE orders (order_id INTEGER PRIMARY KEY, "
+                             "status TEXT, amount NUMERIC(10,2) NOT NULL);")
+    config.missingness.append(Missingness(table="orders", column="amount", rate=0.4,
+                                          when_column="status", when_value="x"))
+    assert _emptied_kinds(config) == [("not_null_column_emptied", "orders.amount")]
+    with pytest.raises(InfeasibleSchema, match="orders.amount is declared never NULL"):
+        misata.generate_from_schema(config, seed=1)
+
+
+def test_a_missingness_that_empties_no_row_leaves_not_null_alone():
+    spec = _emptied_spec({("orders", "amount"): {"nullable": False}})
+    spec["missingness"] = [{"table": "orders", "column": "amount", "rate": 0.0}]
+    assert _emptied_kinds(spec) == []
+
+
 @pytest.mark.parametrize("column", [("orders", "placed_at"), ("orders", "amount"),
                                     ("orders", "followed_up_at")])
 def test_a_not_null_column_nothing_empties_is_accepted(column):

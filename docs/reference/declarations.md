@@ -948,8 +948,9 @@ A column declared `nullable: false` that another declaration leaves NULL on
 some rows is refused the same way (`not_null_column_emptied`), naming that
 declaration: `null_if`, `null_rate`, a null among its `choices`, a lifecycle
 timestamp of a state some route skips (any but the initial state's under
-`overrun: stop`), a `when_then` setting NULL, or a time declared
-`relative_to` or `after_column` such a column. The certificate holds a
+`overrun: stop`), a `when_then` setting NULL, a `missingness` with a
+nonzero `rate` or `else_rate`, or a time declared `relative_to` or
+`after_column` such a column. The certificate holds a
 declared NOT NULL, so such a schema could not pass it.
 
 See [When Misata refuses](../failure-modes.md) and

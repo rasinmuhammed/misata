@@ -376,7 +376,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   declaration: `null_if` (on a formula or a drawn column), `null_rate`, a
   null among its choices, a lifecycle timestamp of a state some route skips
   (any but the initial state's under `overrun: stop`), a `when_then` setting
-  NULL, or a time declared `relative_to` or `after_column` such a column.
+  NULL, a `missingness` with a nonzero rate (a DDL `NOT NULL` counts as
+  declared), or a time declared `relative_to` or `after_column` such a
+  column.
   Generation went ahead, and the certificate, which holds a declared NOT
   NULL, failed.
 - `misata parse --output` and `--export-script` write only the fields a

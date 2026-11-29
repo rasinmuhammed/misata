@@ -2490,7 +2490,7 @@ def _stamps_left_empty(spec: Any) -> Iterator[tuple[str, str, str]]:
 
 
 def _column_nulls(config: Any) -> Iterator[tuple[str, str, str]]:
-    """Columns whose own parameters or a when_then rule declare NULLs on some rows."""
+    """Columns their own parameters, a when_then rule or a missingness leave NULL on some rows."""
     for table, columns in (getattr(config, "columns", None) or {}).items():
         for column in columns or []:
             params = column.distribution_params or {}
@@ -2504,6 +2504,10 @@ def _column_nulls(config: Any) -> Iterator[tuple[str, str, str]]:
         for rule in getattr(table, "constraints", None) or []:
             if rule.type == "when_then" and rule.then == "null" and rule.then_column:
                 yield table.name, rule.then_column, f"when_then '{rule.name}' setting NULL"
+    for spec in getattr(config, "missingness", None) or []:
+        rate = spec.rate if spec.when_column is None else max(spec.rate, spec.else_rate)
+        if rate > 0:
+            yield spec.table, spec.column, f"missingness at rate {rate:g}"
 
 
 def emptied_columns(config: Any) -> dict[tuple[str, str], str]:

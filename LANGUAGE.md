@@ -969,7 +969,7 @@ Not declarations, but always on:
 | Popularity-weighted FKs | children per parent follow a lognormal popularity weight (`popularity_sigma`, default 1.1, Gini about 0.55), stable per parent across batches. The *default*, not a guarantee: `sampling: "pareto"` changes the shape, `sampling: "uniform"` opts out |
 | Forest hierarchies | a self-referential key is always acyclic, with roots |
 | FK temporal eligibility | when declared on a relationship, a row can only reference a parent that already existed and, with `parent_end`, had not yet ended |
-| Declared NOT NULL | a column declared `nullable: false` holds no NULL. One a declaration leaves NULL on some rows is refused as `not_null_column_emptied`, naming it: `null_if`, `null_rate`, a null among its choices, a lifecycle timestamp of a state some route skips (any but the initial state's under `overrun: stop`), a `when_then` setting NULL, or a time declared `relative_to` or `after_column` such a column |
+| Declared NOT NULL | a column declared `nullable: false` holds no NULL. One a declaration leaves NULL on some rows is refused as `not_null_column_emptied`, naming it: `null_if`, `null_rate`, a null among its choices, a lifecycle timestamp of a state some route skips (any but the initial state's under `overrun: stop`), a `when_then` setting NULL, a `missingness` with a nonzero rate, or a time declared `relative_to` or `after_column` such a column |
 
 ---
 
