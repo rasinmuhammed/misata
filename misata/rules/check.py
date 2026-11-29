@@ -198,10 +198,6 @@ def _evaluate(con: Any, rendered: RenderedRule, examples: int) -> RuleOutcome:
                         f"data: {exc}") from exc
 
 
-def _listed(names: Sequence[str]) -> str:
-    return ", ".join(names)
-
-
 def _absence(item: str, directory: Path, present: Mapping[str, Sequence[str]]) -> str:
     """``item`` (``table t`` or ``column t.c``) as not found, with what the data holds instead."""
     from misata.attestation import available_tables
@@ -209,10 +205,10 @@ def _absence(item: str, directory: Path, present: Mapping[str, Sequence[str]]) -
     kind, _, name = item.partition(" ")
     if kind == "table":
         tables = available_tables(directory)
-        held = f"the data holds tables {_listed(tables)}" if tables else "the data holds no table"
+        held = f"the data holds tables {', '.join(tables)}" if tables else "the data holds no table"
         return f"{item} not found; {held}"
     table = name.rsplit(".", 1)[0]
-    return f"{item} not found; {table} has columns {_listed(present.get(table.lower(), []))}"
+    return f"{item} not found; {table} has columns {', '.join(present.get(table.lower(), []))}"
 
 
 def _refuse_absent_names(con: Any, directory: Path, rendered: Sequence[RenderedRule]) -> None:
