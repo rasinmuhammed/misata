@@ -2262,6 +2262,17 @@ def authored_rule_binding(raw: Any) -> RuleBinding:
     return binding
 
 
+def _unset_sensor_bounds(degradation: Degradation) -> dict[int, set[str]]:
+    """Each response's unset ``floor`` and ``ceiling``, in pydantic ``exclude`` form.
+
+    Left out of :meth:`SchemaConfig.spec_json`, so a degradation declaring
+    neither digests as it did before they existed.
+    """
+    unset = {index: {name for name in ("floor", "ceiling") if getattr(response, name) is None}
+             for index, response in enumerate(degradation.responses)}
+    return {index: names for index, names in unset.items() if names}
+
+
 def _unset_lifecycle_fields(lifecycle: Lifecycle) -> dict[str, Any]:
     """The fields of ``lifecycle`` holding their defaults, in pydantic ``exclude`` form.
 
@@ -2440,9 +2451,10 @@ class SchemaConfig(BaseModel):
         ``rules`` and ``window_labels`` are left out while empty, a
         relationship's ``min_children_when`` and ``first_child`` and a
         lifecycle's ``end``, ``overrun`` and state ``duration`` while unset,
-        and a stock flow's sourced-ledger fields while they hold their
-        defaults, so a schema that declares none of them digests exactly as
-        it did before they existed.
+        a stock flow's sourced-ledger fields while they hold their defaults,
+        and a sensor response's ``floor`` and ``ceiling`` while unset, so a
+        schema that declares none of them digests exactly as it did before
+        they existed.
         """
         exclude: dict[str, Any] = {name: True for name in ("rules", "window_labels")
                                    if not getattr(self, name)}
@@ -2464,6 +2476,11 @@ class SchemaConfig(BaseModel):
         simulated = {index: names for index, names in simulated.items() if names}
         if simulated:
             exclude["stock_flows"] = simulated
+        unbounded = {index: {"responses": responses}
+                     for index, degradation in enumerate(self.degradations)
+                     if (responses := _unset_sensor_bounds(degradation))}
+        if unbounded:
+            exclude["degradations"] = unbounded
         text: str = self.model_dump_json(exclude=exclude or None)
         return text
 

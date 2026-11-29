@@ -172,7 +172,7 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   refused (`sensor_bound_excludes_baseline`). Certified as `sensor_floor` and
   `sensor_ceiling`. Binding `physical.non_negative` or
   `physical.kelvin_positive` to a response sets its floor when none is
-  declared.
+  declared. A degradation schema without bounds keeps its spec digest.
 - `window_labels`: a label that is 1 exactly when an event of the row's
   entity falls in `[t, t + window]`, the event row included, with `window` a
   number or a duration (`30m`, `24h`, `7d`). Written after every other pass

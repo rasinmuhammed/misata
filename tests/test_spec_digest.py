@@ -62,3 +62,33 @@ def test_a_lifecycle_end_is_part_of_the_digest():
     schema = load_yaml_schema(ROOT / "examples/usecases/demo-tenant/misata.yaml")
     schema.lifecycles[0].end = "2024-12-31"
     assert _digest(schema) != CANONICAL["examples/usecases/demo-tenant/misata.yaml"]
+
+
+#: A degradation schema without sensor floors or ceilings, and its digest as
+#: computed by the release before they existed.
+DEGRADATION = {
+    "name": "fleet", "seed": 2020,
+    "tables": {"readings": {"rows": 10, "columns": {
+        "quality": {"type": "categorical", "choices": ["L", "M", "H"]}}}},
+    "degradations": [{"table": "readings", "units": 40, "life_mean": 150, "life_std": 30,
+                      "life_min": 60, "life_max": 300,
+                      "responses": [{"column": "vib", "baseline": 0.8, "at_failure": 5.2,
+                                     "shape": "exponential", "noise": 0.05}]}],
+}
+DEGRADATION_DIGEST = "d5b49d277ac6b2dd35ab5bf3d3f73ac93d0aeb215ebf6fc3770427ff6c14bcba"
+
+
+def test_a_degradation_digest_is_unchanged_without_sensor_bounds():
+    from misata import from_dict_schema
+
+    assert _digest(from_dict_schema(DEGRADATION)) == DEGRADATION_DIGEST
+
+
+def test_a_sensor_floor_is_part_of_the_digest():
+    import copy
+
+    from misata import from_dict_schema
+
+    spec = copy.deepcopy(DEGRADATION)
+    spec["degradations"][0]["responses"][0]["floor"] = 0.0
+    assert _digest(from_dict_schema(spec)) != DEGRADATION_DIGEST
