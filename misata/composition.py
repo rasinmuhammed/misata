@@ -214,7 +214,9 @@ def _relationship_claims(config: Any) -> Iterator[_Raw]:
     ``filters`` decide which parents a child may point at and
     ``min_children_when`` which of them are owed children; both read the
     parent as it stands once its lifecycles have run. ``first_child`` writes
-    the child's time and its declared columns as the key is drawn.
+    the child's time and its declared columns as the key is drawn; the time
+    is the parent's own, inside the parent's span, so the relationship's
+    containment never moves it.
     """
     for rel in _specs(config, "relationships"):
         link = f"{rel.parent_table}->{rel.child_table}"

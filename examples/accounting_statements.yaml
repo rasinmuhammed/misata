@@ -47,9 +47,11 @@ tables:
       # A checking account mostly spends and is paid into; a savings account
       # is paid into, earns interest and is drawn on now and then. Fees are
       # rare. Interest is credited as an ordinary posting at irregular times,
-      # about once a month on a savings account on average, not as a
-      # month-end accrual. The opening deposit carries no weight here: it is
-      # each account's first posting, set by the relationship below.
+      # not as a month-end accrual: about once a month on a savings account
+      # on average, but a busy account is credited several times in some
+      # months (twenty or more at the extreme) and a quiet one in none.
+      # The opening deposit carries no weight here: it is each account's
+      # first posting, set by the relationship below.
       kind:
         type: categorical
         choices: [opening_deposit, deposit, withdrawal, interest, fee]

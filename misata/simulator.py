@@ -1579,7 +1579,9 @@ class DataSimulator:
         Of a parent's rows in this batch, the one earliest in time (then in
         position) becomes its first child: it moves to the parent's own time,
         which temporal eligibility puts at or before every other child, and
-        holds the declared values once their columns are drawn. Parents met
+        holds the declared values once their columns are drawn. A date child
+        takes the parent's day; feasibility refuses one under a datetime
+        parent, whose day starts before the parent does. Parents met
         in an earlier batch already have theirs. Returns ``values`` unchanged.
         """
         first = relationship.first_child
@@ -1587,9 +1589,14 @@ class DataSimulator:
             return values
         if eligibility is None:
             raise self._first_child_unplaced(relationship, table_name)
-        from misata.feasibility import first_child_value_problem, first_child_values
+        from misata.feasibility import (first_child_time_problem, first_child_value_problem,
+                                        first_child_values)
         rel_key = self._relationship_key(relationship)
         if rel_key not in self._first_child_parents:
+            time_problem = first_child_time_problem(self.config, relationship)
+            if time_problem:
+                raise MisataError(f"first_child on {relationship.parent_table} -> "
+                                  f"{table_name} cannot be placed: {time_problem}")
             for name, value in first.items():
                 reason = first_child_value_problem(self.config, table_name, name, value)
                 if reason:

@@ -1189,6 +1189,40 @@ def test_a_first_child_that_cannot_hold_is_refused_before_generation(tmp_path, c
     assert reason in _first_child_refusal(tmp_path, spec)
 
 
+def _timed_opening_spec(parent_type: str, child_type: str, contained: bool) -> dict:
+    spec = _opening_spec(first_child={"kind": "opening_deposit"})
+    spec["tables"]["accounts"]["columns"]["opened_on"]["type"] = parent_type
+    spec["tables"]["postings"]["columns"]["posted_on"]["type"] = child_type
+    if contained:
+        spec["tables"]["accounts"]["columns"]["closed_on"] = {
+            "type": parent_type, "after_column": "opened_on",
+            "min_delta_days": 400, "max_delta_days": 500}
+        spec["relationships"][0]["parent_end"] = "closed_on"
+    return spec
+
+
+@pytest.mark.parametrize("contained", [False, True])
+def test_a_date_first_child_under_a_datetime_parent_is_refused(tmp_path, contained):
+    spec = _timed_opening_spec("datetime", "date", contained)
+    refusal = _first_child_refusal(tmp_path, spec)
+    assert "postings.posted_on is a date and accounts.opened_on a datetime" in refusal
+    assert "make the child time a datetime or the parent time a date" in refusal
+    from misata.simulator import DataSimulator
+    with pytest.raises(misata.MisataError, match="would fall at midnight before its parent"):
+        list(DataSimulator(_yaml_schema(spec, tmp_path), strict=False).generate_all())
+
+
+@pytest.mark.parametrize("contained", [False, True])
+@pytest.mark.parametrize("kind", ["date", "datetime"])
+def test_a_first_child_of_the_parent_s_time_type_attests(tmp_path, kind, contained):
+    config = _yaml_schema(_timed_opening_spec(kind, kind, contained), tmp_path)
+    tables = misata.generate_from_schema(config)
+    result = attest(_write(tables, tmp_path), config, write=False)
+    assert result.passed, result.summary()
+    assert "accounts.account_id->postings.account_id.first_child" in \
+        {i["id"] for i in result.invariants}
+
+
 def test_a_first_child_on_a_unique_key_is_refused(tmp_path):
     spec = _opening_spec(first_child={"kind": "opening_deposit"})
     spec["tables"]["postings"]["rows"] = 120

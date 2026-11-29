@@ -104,9 +104,11 @@ statement totals match their month's postings, the first statement opens at
 the account's opening balance and each later one at the previous closing.
 An account's statements run from the month of its opening deposit to the
 month of its last posting, not to the end of the data. Interest is credited
-as an ordinary posting at irregular times, about once a month on a savings
-account on average, so some savings months have none and others two; it is
-not a month-end accrual on the balance.
+as an ordinary posting at irregular times, not as a month-end accrual on the
+balance. A savings account averages about one interest posting a month, but
+the spread is wide: at seed 11, of 1,295 savings account-months 574 have no
+interest posting, 383 one, 168 two and 170 three or more, and a busy account
+is credited up to about twenty times in a month (34 at seed 2024).
 
 ```bash
 misata generate -c examples/accounting_statements.yaml -o out

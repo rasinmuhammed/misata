@@ -197,8 +197,10 @@ probability 0) so the first child alone holds them; `misata lint` and
 `misata explain` warn when the draw gives a value weight.
 
 Refused before any row exists (`first_child_invalid`): a `parent_time` or
-`child_time` that is not a declared column, a unique or self-referencing
-key, and a set column that is missing, a formula, unique, rewritten by a
+`child_time` that is not a declared column, a date `child_time` under a
+datetime `parent_time` (its midnight would precede the parent; make the
+child time a datetime or the parent time a date), a unique or
+self-referencing key, and a set column that is missing, a formula, unique, rewritten by a
 later pass, or cannot hold the value (its type, its choices or its `min`
 and `max`).
 

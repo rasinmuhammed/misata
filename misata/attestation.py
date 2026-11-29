@@ -561,8 +561,11 @@ def _first_child_disturbed(schema: SchemaConfig, rel: Relationship) -> str | Non
     """Why ``rel``'s first children can no longer be read off the rows, or None.
 
     A dirt declaration or a later pass that rewrites the child's time or a
-    set column (other than the relationship's own containment, which keeps a
-    time already inside the parent's span) leaves them unrecognisable.
+    set column leaves them unrecognisable. The relationship's own
+    containment is not one: the first child sits at the parent's time, which
+    begins the parent's span, so containment leaves it in place. That holds
+    because feasibility refuses a date child under a datetime parent, whose
+    midnight would fall before the span begins.
     """
     from misata.composition import writers_after
 

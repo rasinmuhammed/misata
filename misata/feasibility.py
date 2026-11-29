@@ -2337,6 +2337,25 @@ def first_child_values(config: Any, rel: Any) -> dict[str, Any]:
             for column, value in rel.first_child.items()}
 
 
+def first_child_time_problem(config: Any, rel: Any) -> str | None:
+    """Why ``rel``'s first child cannot sit at its parent's time, or None.
+
+    A date child placed under a datetime parent lands at midnight of the
+    parent's day, before the parent's own moment, so it would precede the
+    parent it belongs to.
+    """
+    parent = _columns_of(config, rel.parent_table).get(rel.parent_time)
+    child = _columns_of(config, rel.child_table).get(rel.child_time)
+    if parent is None or child is None:
+        return None
+    if parent.type == "datetime" and child.type == "date":
+        return (f"{rel.child_table}.{rel.child_time} is a date and "
+                f"{rel.parent_table}.{rel.parent_time} a datetime, so the first child would "
+                f"fall at midnight before its parent; make the child time a datetime or the "
+                f"parent time a date")
+    return None
+
+
 def _first_child_problems(config: Any, rel: Any) -> list[str]:
     """Why ``rel.first_child`` cannot be placed and held as declared."""
     reasons = []
@@ -2345,6 +2364,9 @@ def _first_child_problems(config: Any, rel: Any) -> list[str]:
         reasons.append(f"{rel.parent_table} has no column {rel.parent_time} (parent_time)")
     if rel.child_time not in child:
         reasons.append(f"{rel.child_table} has no column {rel.child_time} (child_time)")
+    time_problem = first_child_time_problem(config, rel)
+    if time_problem:
+        reasons.append(time_problem)
     key = child.get(rel.child_key)
     if key is not None and key.unique:
         reasons.append(f"{rel.child_table}.{rel.child_key} is unique, so a parent has at most "
@@ -2362,7 +2384,8 @@ def _check_first_child(config: Any) -> List[Conflict]:
     """A ``first_child`` names times and columns its child can be placed at and hold.
 
     The first child is placed by temporal eligibility, so both times must be
-    declared columns and the key a plain foreign key; each value must be one
+    declared columns, a date child time needs a date parent time, and the
+    key must be a plain foreign key; each value must be one
     its column can hold (its type, choices and range), on a column that is
     drawn rather than computed, is not unique, and that no later pass rewrites.
     """
@@ -2377,7 +2400,7 @@ def _check_first_child(config: Any) -> List[Conflict]:
             declarations=[f"first_child {rel.first_child} on {link}"],
             arithmetic=reason,
             remedy=("place the first child with parent_time and child_time naming declared "
-                    "columns, on a non-unique key, and set drawn, non-unique columns to "
+                    "columns of compatible types, on a non-unique key, and set drawn, non-unique columns to "
                     "values they can hold"),
         ) for reason in _first_child_problems(config, rel)]
     return out

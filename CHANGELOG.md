@@ -297,9 +297,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   sets are drawn after the key, so columns drawn after them read its values
   (an amount drawn by kind is an opening deposit's). Refused before any row
   exists (`first_child_invalid`): a time that is not a declared column, a
-  unique or self-referencing key, and a set column that is missing, a
-  formula, unique, rewritten by a later pass, or cannot hold the value (its
-  type, choices or range). `misata lint` and `misata explain` warn when the
+  date child time under a datetime parent time, a unique or
+  self-referencing key, and a set column that is missing, a formula,
+  unique, rewritten by a later pass, or cannot hold the value (its type,
+  choices or range). `misata lint` and `misata explain` warn when the
   column's own draw also gives the value weight. The certificate carries a
   `first_child` invariant: every parent with children has a child at its
   time holding each value. Left out of the spec digest while unset.
