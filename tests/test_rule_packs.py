@@ -99,8 +99,10 @@ def test_rule_pages_are_rendered_from_the_packs():
         import rule_docs
     finally:
         sys.path.pop(0)
-    stale = [name for name, text in rule_docs.pages().items()
-             if (root / "docs" / "rules" / name).read_text(encoding="utf-8") != text]
+    pages, target = rule_docs.pages(), root / "docs" / "rules"
+    assert {path.name for path in target.glob("*.md")} == set(pages)
+    stale = [name for name, text in pages.items()
+             if (target / name).read_text(encoding="utf-8") != text]
     assert not stale, f"{stale} are stale: run python tools/rule_docs.py"
 
 

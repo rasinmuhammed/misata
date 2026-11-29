@@ -84,6 +84,8 @@ The query counting the rows that break the rule, rendered for the example
 binding. When it runs, each column whose role declares a type is read
 through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
+A role marked finite also reads a stored NaN or infinity as missing and
+counts each one as a violation; that check is left out here too.
 
 ```sql
 SELECT COUNT(*) FROM (
@@ -246,6 +248,8 @@ The query counting the rows that break the rule, rendered for the example
 binding. When it runs, each column whose role declares a type is read
 through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
+A role marked finite also reads a stored NaN or infinity as missing and
+counts each one as a violation; that check is left out here too.
 A rule over sums leaves unchecked the group holding a row whose value
 does not convert, since that row is already counted once; with the reads
 left out no row fails to convert, so that subquery reads `WHERE FALSE`.
@@ -360,6 +364,8 @@ The query counting the rows that break the rule, rendered for the example
 binding. When it runs, each column whose role declares a type is read
 through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
+A role marked finite also reads a stored NaN or infinity as missing and
+counts each one as a violation; that check is left out here too.
 A rule over sums leaves unchecked the group holding a row whose value
 does not convert, since that row is already counted once; with the reads
 left out no row fails to convert, so that subquery reads `WHERE FALSE`.
@@ -514,6 +520,8 @@ The query counting the rows that break the rule, rendered for the example
 binding. When it runs, each column whose role declares a type is read
 through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
+A role marked finite also reads a stored NaN or infinity as missing and
+counts each one as a violation; that check is left out here too.
 A rule over sums leaves unchecked the group holding a row whose value
 does not convert, since that row is already counted once; with the reads
 left out no row fails to convert, so that subquery reads `WHERE FALSE`.
@@ -615,6 +623,8 @@ The query counting the rows that break the rule, rendered for the example
 binding. When it runs, each column whose role declares a type is read
 through `TRY_CAST` to that type, and every stored value that does not
 convert adds one violation; those reads are left out here.
+A role marked finite also reads a stored NaN or infinity as missing and
+counts each one as a violation; that check is left out here too.
 A rule over sums leaves unchecked the group holding a row whose value
 does not convert, since that row is already counted once; with the reads
 left out no row fails to convert, so that subquery reads `WHERE FALSE`.

@@ -245,8 +245,11 @@ gh attestation verify out/orders.csv --repo OWNER/REPO \
 ## Versioning
 
 Fields may be added within v1. A change to the meaning of an existing field
-gets a new predicate type. `rules`, `skipped`, `requireExercised`, the
-`gt` comparator, `annotations.columnTypes` and the invariant kinds above
-were added within v1: a certificate that binds no rule and skips nothing
-has none of these keys, and a reader that ignores them still checks every
-invariant.
+gets a new predicate type. `rules` and the `gt` comparator appear only when
+a rule is bound, `skipped` only when a claim is skipped, and
+`requireExercised` only when every bound rule must apply to a row; a reader
+that ignores them still checks every invariant.
+`annotations.columnTypes` appears on a subject whose reader would mistype a
+column; a reader that ignores it reads the file as detected. New invariant
+kinds are opaque to an older reader, which checks them by their SQL,
+expected value and comparator.

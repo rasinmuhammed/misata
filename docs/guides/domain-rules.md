@@ -126,7 +126,8 @@ A schema binds rules three ways, and each binding records its `source`:
 Bindings can also sit beside the schema: `misata.attest(dir, schema,
 rules=[...])`, a bindings file for `misata check`, or the MCP `check_rules`
 tool. A bindings file carries no relationships, so it names every join with
-`keys`. A `source: implied` binding cannot be written; it is refused.
+`keys`. A schema's `rules` cannot carry `source: implied`; it is refused
+when the schema loads.
 
 ## Enforcement and refusal
 

@@ -323,8 +323,8 @@ bug worth reporting.
   identical `misata.fingerprint` hashes; floats are hashed to 10 significant
   digits, so a last-bit libm difference does not count, but a value on a
   rounding boundary could. See [STABILITY.md](STABILITY.md) for the
-  cross-version contract. The same schema, seed, and misata version
-  reproduce byte-identical output. Upgrading may change the RNG stream (it did
+  cross-version contract. The same schema, seed, `batch_size` and misata
+  version reproduce byte-identical output. Upgrading may change the RNG stream (it did
   in 0.8.1.29 and 0.8.2): declared outcomes, identities, and integrity
   survive any upgrade, individual rows do not. Pin the version for
   bit-identical regeneration; evalpack manifests record version, seed, and

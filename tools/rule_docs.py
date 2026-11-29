@@ -1,7 +1,7 @@
 """Write the rule-pack reference pages under docs/rules from the shipped packs.
 
-    python tools/rule_docs.py           # rewrite docs/rules/*.md
-    python tools/rule_docs.py --check   # exit 1 when a page is stale
+    python tools/rule_docs.py           # rewrite docs/rules/*.md, removing pages no pack renders
+    python tools/rule_docs.py --check   # exit 1 when a page is stale, missing or extra
 
 Each pack gets one page with one section per rule: its key, title and
 statement, the roles and params a binding supplies, the declarations it
@@ -131,6 +131,9 @@ def _section(rule: Rule) -> List[str]:
               "binding. When it runs, each column whose role declares a type is read",
               "through `TRY_CAST` to that type, and every stored value that does not",
               "convert adds one violation; those reads are left out here."]
+    if any(spec.finite for spec in rule.roles.values()):
+        lines += ["A role marked finite also reads a stored NaN or infinity as missing and",
+                  "counts each one as a violation; that check is left out here too."]
     if UNCONVERTED.search(rule.violations):
         lines += ["A rule over sums leaves unchecked the group holding a row whose value",
                   "does not convert, since that row is already counted once; with the reads",
@@ -194,8 +197,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="exit 1 when a page is stale")
     args = parser.parse_args()
+    rendered = pages()
     stale = []
-    for name, text in pages().items():
+    extra = sorted(path.name for path in TARGET.glob("*.md") if path.name not in rendered)
+    for name in extra:
+        stale.append(name)
+        if not args.check:
+            (TARGET / name).unlink()
+    for name, text in rendered.items():
         path = TARGET / name
         current = path.read_text(encoding="utf-8") if path.exists() else None
         if current == text:
@@ -205,7 +214,8 @@ def main() -> int:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
     if args.check and stale:
-        print(f"stale: {', '.join(stale)}; run python tools/rule_docs.py", file=sys.stderr)
+        print(f"stale or unknown: {', '.join(stale)}; run python tools/rule_docs.py",
+              file=sys.stderr)
         return 1
     return 0
 

@@ -249,7 +249,7 @@ the DuckDB certificate.
 | `waterfalls` | opening plus movements equals closing, per component | ✓ |
 | relationships, `min_children`, `min_children_when`, `partition_by`, `first_child` | no orphans, no childless parent (or none among those a condition names), no key crossing a tenant, each parent's first child holding its declared values | ✓ |
 | `unique`, `inequality`, `col_range`, choices, NOT NULL, DDL `CHECK` | no row breaks the rule | ✓ |
-| `lifecycles` | a status implies its whole history: the right timestamps set, in order, and the rest null | ✓ |
+| `lifecycles` | a status implies its whole history: the right timestamps set, in order, and the rest null; with `overrun: stop`, no state entered after `end` | ✓ |
 | `dag_edges`, `graph_motifs` | no cycle outside a planted case; each ring, fan and chain at its exact count | ✓ |
 | `stock_flows` | inventory balances, chains period to period, and opens where declared; a ledger posted from source tables matches its postings, balances and fees | ✓ |
 | `lte_parent`, `sum_lte_parent` | a child, or a parent's children together, stay under the parent's bound, without moving a declared total | ✓ |

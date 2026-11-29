@@ -617,8 +617,12 @@ folder carries no relationships, so each join role names its column pairs.
   "rules": [
     {"key": "accounting.journal_balanced@1[journal_lines]",
      "rule": "accounting.journal_balanced", "version": 1,
-     "title": "Every journal entry balances", "status": "passed",
-     "violations": 0, "exercised": 12000, "reason": null, "examples": [],
+     "title": "Every journal entry balances",
+     "statement": "Under double-entry bookkeeping every journal entry records equal debits and credits: ...",
+     "citation": null, "table": "journal_lines", "source": "declared",
+     "status": "passed", "violations": 0, "exercised": 12000, "reason": null,
+     "examples": [],
+     "invariant": "rule.accounting.journal_balanced@1[journal_lines]",
      "sql": "SELECT ..."}
   ],
   "not_exercised": []

@@ -111,7 +111,9 @@ A domain rule is named `<pack>.<name>` and carries a `version`:
   and `misata attest`), never checked under the newer meaning.
 - **New certificate fields are additive.** `rules`, `requireExercised`,
   `skipped` and the `domain_rule` invariants were added within certificate
-  predicate v1; a certificate that binds no rule has none of them.
+  predicate v1. `rules` and `domain_rule` invariants appear only when a rule
+  is bound, `skipped` only when a claim is skipped, and `requireExercised`
+  only when it is asked for.
 
 ## Deprecation
 

@@ -143,7 +143,7 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   query. The MCP `attest_dataset` tool reports `rules` and
   `rules_not_exercised` and takes `require_exercised`. All of it is
   additive within certificate predicate v1: a certificate that binds no rule
-  has none of these keys.
+  and is not asked to require exercised rules has none of these keys.
 - `misata check <folder> --rules <bindings>` and `misata.check(folder,
   rules)` run bound rules over CSV, JSON Lines or Parquet files, or a
   `data.duckdb` file, whoever wrote them, and print each rule's violations
@@ -349,12 +349,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   The draw is weighted by the parent's popularity, as an unconstrained key
   is (`sampling: uniform` keeps an even draw), and the row keeps its drawn
   time. Before, the end was ignored, a key declared ahead of its time was
-  drawn from every parent, and the draw was even. In a schema with claims
-  declared uniform over 2016 to 2024 on policies of one to five years
-  (seed 42), the 2016 and 2024 counts were 288 and 688 and are now 561 and
-  538. Gauntlet order lines per product had a Gini of 0.10 and now 0.62, and
-  504 of the Borough's 600 `orders.ordered_at` stay where they were drawn;
-  every assertion of both suites holds. Two keys reaching one
+  drawn from every parent, and the draw was even. Gauntlet order lines per
+  product had a Gini of 0.10 and now 0.62, and the Borough's
+  `orders.ordered_at` and keys change; every assertion of both suites
+  holds. Two keys reaching one
   `child_time_table` are refused (`eligibility_via_ambiguous`).
 - Containment keeps a time inside its declared window, and a time in a gap
   chain inside the window of the chain's head; a row whose parent span does
@@ -363,7 +361,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   starts after every parent span ends is refused
   (`containment_window_impossible`). A contained time moves with the times
   it follows and that follow it, keeping their gaps (insurance `resolved_at`
-  gaps reached 3,183 days against a declared 180). A `date` `parent_end`
+  gaps at seed 42 ran from -1,750 to 2,434 days against a declared 7 to
+  180, and now hold 7 to 180). A `date` `parent_end`
   contains a child moment anywhere in its end day.
 - A time declared `after_column` keeps its gap when the parent-causality
   pass moves its base (`golden/ddl_saas_seed7`: `invoices.due_on`, declared
@@ -396,9 +395,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   transactions, and `accounts.balance` is the opening balance plus
   everything posted. Customers join from 2015 to mid-2024 and accounts open
   from 2016 to mid-2024, each on a customer who had joined. "a fintech with
-  500 customers and 5000 transactions" at seed 42 had `balance` agreeing
-  with its transactions for 0 of 650 accounts and 1,012 transactions on
-  closed or frozen accounts; it now attests `PASSED` with the seven
+  500 customers and 5000 transactions" at seed 42 had 1,012 transactions
+  on closed or frozen accounts; it now attests `PASSED` with the seven
   `banking` rules and `accounting.opening_equals_prior_closing` on both
   ledgers, and its realism score goes from 0.95 to 0.97.
 - Healthcare sentences generate encounters, claims and payer outcomes.
@@ -429,8 +427,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - `examples/healthcare_hospital.py` takes each admission's `status` and
   `discharge_date` from a lifecycle (lognormal stays by the new
   `admission_type`, ending `discharged` or `transferred`), so a stay still
-  under way has no discharge date (107 of 107 admitted patients carried one
-  at seed 7; none of the 6 now does), and `length_of_stay_days` is counted
+  under way has no discharge date (95 of 95 admitted patients carried one
+  at seed 7), and `length_of_stay_days` is counted
   from the dates. A new `claims` table bills every finished stay after
   discharge, the example binds the three `healthcare` rules and prints their
   attestation, and `build()` returns the schema and the tables.

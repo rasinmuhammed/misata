@@ -107,8 +107,8 @@ fp = misata.fingerprint(tables)            # canonical hash per table and overal
 - `python -m benchmarks.validity_bench` regenerates five DDL schemas and
   counts violations with a checker that shares no code with Misata.
 - Put `misata.fingerprint(tables)["__all__"]` in fixtures you commit: the
-  same schema, seed and Misata version give the same fingerprint on Linux,
-  macOS and Windows.
+  same schema, seed, `batch_size` and Misata version give the same
+  fingerprint on Linux, macOS and Windows.
 
 ## What the evidence supports
 
