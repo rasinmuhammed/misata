@@ -626,30 +626,42 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `account_type`, `account_side`, `transaction_type` (by account type:
   savings and call deposits never buy by card), `direction`, `is_recurring`,
   `signed_amount_aed`, `overdraft_eligible` and `status`, with new channels
-  `payroll`, `cdm`, `internal` and `own_account`. A salary is paid through
-  `payroll` at most once per account per month, at the account's own monthly
-  figure; other amounts lean to the bottom of their capsule band. Each
-  transaction is drawn on an account open at its time, and every account
-  still active transacts at least once: before, 12,689 of the
-  90,000 transactions at seed 42 fell on closed or dormant accounts. New
-  tables `fees` (AED 100, `charged_at` the debit's moment, when an eligible
-  debit takes a current or salary account below zero, at most three a day),
-  `daily_balances` and `statements`. At seed 42 it attests `PASSED` with all
-  seven `banking` rules and `accounting.opening_equals_prior_closing` on both
-  ledgers. `bank_evalpack.py` and `build_demo_bundle.py` build the same bank
-  through `bank_in_a_box.build()`.
+  `payroll`, `cdm`, `internal` and `own_account`. Each customer is paid
+  their `monthly_salary_aed` through `payroll` into one account (a salary
+  account if they hold one, else a current account), at most once a month;
+  other amounts lean to the bottom of their capsule band, and one transfer
+  or cash deposit in a hundred is large, above it. Each transaction is drawn
+  on an account open at its time, and every account open during the period
+  transacts at least once: before, 12,689 of the 90,000 transactions at
+  seed 42 fell on closed or dormant accounts. New tables `fees` (AED 100,
+  `charged_at` the debit's moment, when an eligible debit takes a current or
+  salary account below zero, at most three a day), `daily_balances` and
+  `statements`. At seed 42 it attests `PASSED` with all seven `banking`
+  rules and `accounting.opening_equals_prior_closing` on both ledgers.
+- `bank_in_a_box.plant_rings` plants the fraud rings and posts them through
+  the books: fees, both ledgers, balances and roll-ups are posted again, and
+  the monthly fraud rate is kept exact over the table (the flags a month
+  lacks once rings dilute it fall on its own rows). Rings run through card
+  accounts open for the whole period, and reactivation rings wake one of
+  them that was quiet all period, so no ring row falls outside its
+  account's window. Ring rows take their merchant, category and statement
+  text from the capsule and the bank's own formatter; a card purchase whose
+  amount its category does not sell at moves to one that does. The shipped
+  tables of `bank_evalpack.py` and `build_demo_bundle.py` come from it and
+  attest `PASSED`.
 - `examples/gcc_banking.capsule.json` adds the categories `Salary` (WPS
-  employers, AED 3,500 to 60,000), `Interest` (AED 0.50 to 750) and
+  employers, AED 2,500 to 400,000), `Interest` (AED 0.50 to 750) and
   `Own Account` (AED 100 to 8,000), reached from the channels `payroll`,
   `internal` and `own_account`; `cdm` maps to `Cash`.
-- `examples/fraud_typologies.py` plants rings only on account types that
-  transact by card, and fills every column the organic transactions carry
-  (`direction`, the account's `account_type` and `account_side`, a
-  `transaction_type` from direction and channel, `status` `completed`,
-  `is_recurring` false, `signed_amount_aed` and `overdraft_eligible`), so a
-  null check no longer finds them; cash deposits arrive by `cdm` in whole
-  notes. `recompute_account_rollups` sums debits only into
-  `total_spend_aed`.
+- `examples/fraud_typologies.py` fills every column the organic
+  transactions carry (`direction`, the account's `account_type` and
+  `account_side`, a `transaction_type` from direction and channel, `status`
+  `completed`, `is_recurring` false, `signed_amount_aed` and
+  `overdraft_eligible`), so a null check no longer finds the rings; cash
+  deposits arrive by `cdm` in whole notes; `plant_fraud_typologies` takes
+  the ring and reactivation account pools and the span planted rows stay
+  inside. `recompute_account_rollups` is removed: `plant_rings` posts the
+  roll-ups with the rest of the books.
 - `examples/build_demo_bundle.py` writes `fraud-lab.json` in the current
   directory unless given a path, and reconciles `total_spend_aed` against
   debits: `rollups_reconciled` is 11,000 of 11,000.

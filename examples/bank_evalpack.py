@@ -167,14 +167,9 @@ def main() -> None:
 
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import bank_in_a_box as bank
-    from fraud_typologies import plant_fraud_typologies, recompute_account_rollups
 
-    _, tables = bank.build()
-    plant = plant_fraud_typologies(
-        transactions=tables["transactions"], accounts=tables["accounts"], seed=bank.SEED
-    )
-    tables["transactions"] = plant.transactions
-    tables["accounts"] = recompute_account_rollups(tables["accounts"], plant.transactions)
+    config, tables = bank.build()
+    tables, plant = bank.plant_rings(config, tables)
 
     result = build_bank_evalpack(tables, plant.answer_key, "examples/bank_evalpack_out")
     cert = result["certificate"]

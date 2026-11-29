@@ -19,8 +19,9 @@ of truth to drift.
 Planted rows carry ``is_fraud = False`` on purpose: organized laundering is
 built to evade the point-anomaly flag, so the ring is invisible to a system
 that only trusts ``is_fraud``. The truth lives in ``fraud_typology`` /
-``fraud_case_id``. Because the overlay only *adds* rows, the declared
-fraud-rate curve stays exact on the organic population.
+``fraud_case_id``. The overlay only *adds* rows; ``bank_in_a_box.plant_rings``
+then keeps the declared fraud-rate curve exact over the whole table and posts
+the rings through the books.
 
 Typologies (each maps to a FATF / Wolfsberg red flag)
 -----------------------------------------------------
@@ -72,17 +73,16 @@ class FraudPlant:
 class _Ctx:
     """Shared helpers + id/row bookkeeping for typology planters."""
 
-    def __init__(self, rng: np.random.Generator, accounts: pd.DataFrame, next_txn_id: int):
+    def __init__(self, rng: np.random.Generator, ring_ids: np.ndarray, dormant_ids: np.ndarray,
+                 next_txn_id: int, span: Tuple[pd.Timestamp, pd.Timestamp]):
         self.rng = rng
-        self.acct_ids = accounts["account_id"].to_numpy()
-        self.city = np.array(["DUBAI", "ABU DHABI", "SHARJAH"])
+        self.acct_ids = ring_ids
         # Dormant accounts are the natural home for reactivation typology.
-        self.dormant_ids = (
-            accounts.loc[accounts.get("status", pd.Series(dtype=str)) == "dormant", "account_id"].to_numpy()
-            if "status" in accounts.columns else np.array([], dtype=int)
-        )
+        self.dormant_ids = dormant_ids
+        self.city = np.array(["DUBAI", "ABU DHABI", "SHARJAH"])
         self._next = next_txn_id
         self.rows: List[dict] = []
+        self.span = span
         self.window_start = pd.Timestamp("2025-01-05")
         self.window_end = pd.Timestamp("2025-06-25")
 
@@ -112,7 +112,7 @@ class _Ctx:
         self.rows.append({
             "txn_id": tid,
             "account_id": int(account_id),
-            "txn_ts": ts,
+            "txn_ts": min(max(ts, self.span[0]), self.span[1]),
             "channel": channel,
             "merchant_category": category,
             "merchant_name": merchant,
@@ -281,7 +281,7 @@ def _card_bustout(ctx: _Ctx, case_id: str) -> Dict:
         amt = float(ctx.rng.uniform(6_000, 24_000))
         total += amt
         ch = str(ctx.rng.choice(["card_pos", "card_online"], p=[0.4, 0.6]))
-        ctx.emit(acct, ctx.ts_around(anchor, 18), ch, str(ctx.rng.choice(cats)), "HIGH-VALUE MERCHANT",
+        ctx.emit(acct, ctx.ts_around(anchor, 18), ch, str(ctx.rng.choice(cats)), "MERCHANT",
                  amt, f"{'ECOM' if ch == 'card_online' else 'POS'} PURCHASE REF{ctx.ref()}",
                  case_id, "card_bustout")
     return {"rationale": "An account building history then bursting into maxed-out card spend before going dark (bust-out).",
@@ -360,6 +360,10 @@ def plant_fraud_typologies(
     *,
     seed: int = 42,
     counts: Dict[str, int] | None = None,
+    ring_accounts: np.ndarray | None = None,
+    dormant_accounts: np.ndarray | None = None,
+    span: Tuple[pd.Timestamp, pd.Timestamp] = (pd.Timestamp("2025-01-01"),
+                                               pd.Timestamp("2025-06-30 23:59:59")),
 ) -> FraudPlant:
     """Overlay FATF-grade organized-fraud typologies onto a generated bank.
 
@@ -371,6 +375,14 @@ def plant_fraud_typologies(
                       dormant-reactivation typology).
         seed:         RNG seed; the whole overlay is reproducible.
         counts:       optional {typology_name: n_cases} overriding defaults.
+        ring_accounts: the accounts rings run through; by default every
+                      account of a type that transacts by card. Pass those
+                      open over the whole of ``span`` to keep every ring row
+                      inside its account's open window.
+        dormant_accounts: the long-quiet accounts a reactivation ring wakes;
+                      by default those with status ``dormant``. Pass quiet
+                      accounts still open to keep the ring inside their window.
+        span:         the first and last moment a planted row may carry.
 
     Returns:
         FraudPlant with augmented transactions, an answer-key DataFrame, and the
@@ -383,7 +395,13 @@ def plant_fraud_typologies(
     tx["fraud_typology"] = pd.array([pd.NA] * len(tx), dtype="string")
     tx["fraud_case_id"] = pd.array([pd.NA] * len(tx), dtype="string")
 
-    ctx = _Ctx(rng, _ring_accounts(accounts, tx), next_txn_id=int(tx["txn_id"].max()) + 1)
+    if ring_accounts is None:
+        ring_accounts = _ring_accounts(accounts, tx)["account_id"].to_numpy()
+    if dormant_accounts is None:
+        dormant_accounts = (accounts.loc[accounts["status"] == "dormant", "account_id"].to_numpy()
+                            if "status" in accounts.columns else np.array([], dtype=int))
+    ctx = _Ctx(rng, np.asarray(ring_accounts), np.asarray(dormant_accounts),
+               next_txn_id=int(tx["txn_id"].max()) + 1, span=span)
     counts = counts or {}
     meta_by_case: Dict[str, Dict] = {}
 
@@ -422,19 +440,3 @@ def plant_fraud_typologies(
         for k in cases
     ])
     return FraudPlant(transactions=tx, answer_key=answer_key, cases=cases)
-
-
-def recompute_account_rollups(accounts: pd.DataFrame, transactions: pd.DataFrame) -> pd.DataFrame:
-    """Recompute total_spend_aed and txn_count from the final transactions.
-
-    After planting rings, account rollups must be recomputed so the shipped
-    dataset still reconciles to the fils, ring activity included. Spend is
-    the money that left the account: its debits.
-    """
-    acc = accounts.copy()
-    spent = transactions[transactions["direction"] == "debit"]
-    spend = spent.groupby("account_id")["amount_aed"].sum().round(2)
-    counts = transactions.groupby("account_id")["txn_id"].count()
-    acc["total_spend_aed"] = acc["account_id"].map(spend).fillna(0.0).round(2)
-    acc["txn_count"] = acc["account_id"].map(counts).fillna(0).astype(int)
-    return acc

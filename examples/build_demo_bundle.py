@@ -22,18 +22,15 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bank_in_a_box as bank
-from fraud_typologies import plant_fraud_typologies, recompute_account_rollups
 
 DEFAULT_OUT = Path("fraud-lab.json")
 
 
 def build() -> dict:
-    _, tables = bank.build()
-    plant = plant_fraud_typologies(
-        transactions=tables["transactions"], accounts=tables["accounts"], seed=bank.SEED
-    )
-    tx = plant.transactions.reset_index(drop=True)
-    acc = recompute_account_rollups(tables["accounts"], tx)
+    config, tables = bank.build()
+    tables, plant = bank.plant_rings(config, tables)
+    tx = tables["transactions"].reset_index(drop=True)
+    acc = tables["accounts"]
     cust = tables["customers"]
     ak = plant.answer_key
 

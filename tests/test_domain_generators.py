@@ -631,34 +631,86 @@ def test_bank_fees_are_charged_at_the_debit_that_overdrew(bank):
             == pd.to_datetime(trigger.txn_ts).dt.normalize()).all()
 
 
-def test_bank_salaries_arrive_about_monthly(bank):
+def test_bank_salaries_arrive_monthly_at_the_customers_salary(bank):
     _, tables = bank
     t = tables["transactions"]
     payroll = t[t.channel == "payroll"].assign(m=pd.to_datetime(t.txn_ts).dt.to_period("M"))
-    per_month = payroll.groupby(["account_id", "m"]).size()
-    assert per_month.quantile(0.99) <= 2 and per_month.max() <= 3
+    assert payroll.groupby(["account_id", "m"]).size().max() == 1
     assert payroll.is_recurring.all()
     assert set(payroll.account_type) <= {"current", "salary"}
+    paid = payroll.merge(tables["accounts"][["account_id", "customer_id"]], on="account_id") \
+        .merge(tables["customers"][["customer_id", "monthly_salary_aed"]], on="customer_id")
+    assert np.allclose(paid.amount_aed, paid.monthly_salary_aed)
+    assert paid.groupby("customer_id").account_id.nunique().max() == 1
 
 
-def test_planted_fraud_rows_look_like_organic_rows(bank):
+def test_the_bank_follows_its_seed(bank):
     _, tables = bank
-    fraud = _load_example("fraud_typologies")
-    plant = fraud.plant_fraud_typologies(tables["transactions"], tables["accounts"], seed=42)
-    tx = plant.transactions
+    _, other = _load_example("bank_in_a_box").build(7)
+    assert misata.fingerprint(other)["__all__"] != misata.fingerprint(tables)["__all__"]
+
+
+@pytest.fixture(scope="module")
+def planted(bank) -> tuple[misata.SchemaConfig, dict, pd.DataFrame]:
+    config, tables = bank
+    shipped, plant = _load_example("bank_in_a_box").plant_rings(
+        config, {name: frame.copy() for name, frame in tables.items()})
+    return config, shipped, plant.answer_key
+
+
+def test_planted_rings_post_through_the_books(planted, tmp_path):
+    config, tables, _ = planted
+    result = attest(_write(tables, tmp_path), config, write=False)
+    assert result.passed, result.summary()
+    assert sorted(r["rule"] for r in result.rules) == BANKING_RULES
+
+
+def _template(description: str, merchant: str) -> str:
+    import re
+
+    text = description.replace(merchant.upper(), "{M}")
+    text = re.sub(r"DUBAI|ABU DHABI|SHARJAH|AJMAN|AL AIN", "{C}", text)
+    return re.sub(r"\d+", "#", text)
+
+
+def test_planted_fraud_rows_look_like_organic_rows(planted):
+    _, tables, _ = planted
+    tx = tables["transactions"]
     ring = tx.fraud_case_id.notna()
-    labels = {"fraud_typology", "fraud_case_id"}
+    assert ring.sum() > 500
+    labels = ["fraud_typology", "fraud_case_id"]
     nulls = pd.DataFrame({"ring": tx[ring].isna().mean(), "organic": tx[~ring].isna().mean()})
-    assert nulls.drop(index=list(labels)).eq(0).all().all(), nulls
+    assert nulls.drop(index=labels).eq(0).all().all(), nulls
+    for column in ("transaction_type", "channel", "direction", "account_side", "merchant_name"):
+        assert set(tx.loc[ring, column]) <= set(tx.loc[~ring, column]), column
+    pairs = set(zip(tx.channel, tx.merchant_category))
+    assert set(zip(tx.loc[ring, "channel"], tx.loc[ring, "merchant_category"])) <= \
+        set(zip(tx.loc[~ring, "channel"], tx.loc[~ring, "merchant_category"])) <= pairs
+    templates = tx.apply(lambda r: _template(r.description, r.merchant_name), axis=1)
+    assert set(templates[ring]) <= set(templates[~ring])
+    bands = _load_example("bank_in_a_box")._load_bands()
+    low = tx.merchant_category.map(lambda c: bands[c][0])
+    high = tx.merchant_category.map(lambda c: bands[c][1])
+    outside = (tx.amount_aed < low) | (tx.amount_aed > high)
+    assert set(tx.loc[ring & outside, "merchant_category"]) <= \
+        set(tx.loc[~ring & outside, "merchant_category"])
     rows = tx[ring].merge(tables["accounts"], on="account_id", suffixes=("", "_account"))
-    assert rows.account_type.eq(rows.account_type_account).all()
-    assert rows.status.eq("completed").all()
+    when = pd.to_datetime(rows.txn_ts)
+    assert (when < pd.to_datetime(rows.opened_date)).sum() == 0
+    assert (when.dt.normalize() > pd.to_datetime(rows.inactive_since)).sum() == 0
     signed = np.where(rows.direction == "credit", rows.amount_aed, -rows.amount_aed)
     assert np.allclose(rows.signed_amount_aed, signed)
-    credits = rows.transaction_type.isin(["deposit", "refund", "interest"])
-    assert rows.direction.eq(np.where(credits, "credit", "debit")).all()
-    for column in ("transaction_type", "channel", "direction", "account_side"):
-        assert set(tx.loc[ring, column]) <= set(tx.loc[~ring, column]), column
+
+
+def test_the_shipped_evalpack_attests(planted, tmp_path):
+    config, tables, answer_key = planted
+    evalpack = _load_example("bank_evalpack")
+    shipped = evalpack.build_bank_evalpack(tables, answer_key, tmp_path / "pack")
+    assert shipped["certificate"]["all_match"]
+    out = shipped["output_dir"]
+    result = attest(Path(out) / "tables", config, write=False)
+    assert result.passed, result.summary()
+    assert {r["status"] for r in result.rules} == {"passed"}
 
 
 def test_the_demo_bundle_reconciles_every_rollup():

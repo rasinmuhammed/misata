@@ -13,8 +13,9 @@ the fils. The fraud rate follows a declared per-month curve exactly.
 The schema binds every banking rule it satisfies, so the attestation
 certificate re-checks each one by name on the written files.
 
-Salaries arrive through the WPS payroll at most once a month per account,
-at the account's own monthly figure. The ledger posts every completed
+Each customer's monthly salary arrives through the WPS payroll into one of
+their accounts, at most once a month. Fraud rings planted with
+``plant_rings`` post through the same books. The ledger posts every completed
 transaction and cannot decline one, so a savings account may rarely end
 below zero (a handful of the 2,400 that transact): its amounts and opening
 balance keep that rare, not impossible.
@@ -95,7 +96,7 @@ _CHANNEL_MIX = {
     "interest": (_channel_mix(internal=1.0),) * 2,
 }
 #: Chance that a card account is paid its salary in a month it receives a deposit.
-PAYROLL_SHARE = {"salary": 0.95, "current": 0.45}
+PAYROLL_SHARE = {"salary": 0.97, "current": 0.8}
 
 
 def _aed(mu: float, sigma: float, high: float) -> dict:
@@ -190,13 +191,13 @@ schema_dict = {
         # What the account held when the data begins, by account type; an
         # account opened since starts from its first deposit.
         "opening_balance_aed": {
-            "type": "float", "decimals": 2, **_aed(9.9, 0.9, 600_000.0),
+            "type": "float", "decimals": 2, **_aed(10.2, 0.9, 600_000.0),
             "profiles": [
                 {"when": f"({_NEW_ACCOUNT}) & (account_type == 'savings')", **_aed(9.0, 0.7, 200_000.0)},
                 {"when": f"({_NEW_ACCOUNT}) & (account_type == 'call_deposit')",
                  **_aed(10.6, 0.7, 1_000_000.0)},
                 {"when": _NEW_ACCOUNT, **_aed(8.0, 0.8, 50_000.0)},
-                {"when": "account_type == 'salary'", **_aed(9.3, 0.9, 400_000.0)},
+                {"when": "account_type == 'salary'", **_aed(9.6, 0.9, 400_000.0)},
                 {"when": "account_type == 'savings'", **_aed(10.5, 0.9, 3_000_000.0)},
                 {"when": "account_type == 'call_deposit'", **_aed(11.6, 0.9, 5_000_000.0)},
             ],
@@ -239,12 +240,12 @@ schema_dict = {
         # interest.
         "transaction_type": {
             "type": "string", "enum": TRANSACTION_TYPES,
-            "probabilities": _type_mix(purchase=0.52, withdrawal=0.09, transfer=0.12, deposit=0.22,
+            "probabilities": _type_mix(purchase=0.48, withdrawal=0.09, transfer=0.12, deposit=0.26,
                                        refund=0.05),
             "profiles": [
                 {"when": "account_type == 'salary'",
-                 "probabilities": _type_mix(purchase=0.51, withdrawal=0.11, transfer=0.12,
-                                            deposit=0.22, refund=0.04)},
+                 "probabilities": _type_mix(purchase=0.47, withdrawal=0.11, transfer=0.12,
+                                            deposit=0.26, refund=0.04)},
                 {"when": "account_type == 'savings'",
                  "probabilities": _type_mix(transfer=0.30, deposit=0.55, interest=0.15)},
                 {"when": "account_type == 'call_deposit'",
@@ -351,10 +352,10 @@ schema_dict = {
         {"parent_table": "customers", "parent_key": "customer_id", "child_table": "accounts",
          "child_key": "customer_id", "parent_time": "onboarded_date", "child_time": "opened_date"},
         # An account transacts only from its opening until it goes quiet, and
-        # every account still active transacts at least once.
+        # every account open during the period transacts at least once.
         {"parent_table": "accounts", "parent_key": "account_id", "child_table": "transactions",
          "child_key": "account_id", "parent_time": "opened_date", "parent_end": "inactive_since",
-         "child_time": "txn_ts", "min_children": 1, "min_children_when": {"status": "active"}},
+         "child_time": "txn_ts", "min_children": 1},
         {"parent_table": "accounts", "parent_key": "account_id", "child_table": "fees",
          "child_key": "account_id"},
         {"parent_table": "transactions", "parent_key": "txn_id", "child_table": "fees",
@@ -435,11 +436,20 @@ def _load_bands():
     return _capsule()["price_bands"]["amount_aed"]["bands"]
 
 
+def _payroll_accounts(accounts: pd.DataFrame) -> set:
+    """The one account per customer a salary is paid into: a salary account if any, else current."""
+    card = accounts[accounts["account_type"].isin(CARD_ACCOUNTS)]
+    preference = card["account_type"].map({"salary": 0, "current": 1})
+    first = card.assign(preference=preference).sort_values(["preference", "account_id"])
+    return set(first.drop_duplicates("customer_id")["account_id"])
+
+
 class _Channel:
     """Each transaction's channel, drawn from its type's mix on its kind of account.
 
-    A salary is paid once a month: the first deposit of an account-month on a
-    card account becomes the WPS payroll credit with the account type's
+    A salary is paid once a month into one account per customer (its salary
+    account, else a current account): the first deposit of an account-month
+    there becomes the WPS payroll credit with the account type's
     ``PAYROLL_SHARE``, and the month is then settled, so a busy account is
     not paid twenty salaries. Settled months carry across batches, so the
     whole table holds at most one payroll credit per account per month.
@@ -447,12 +457,15 @@ class _Channel:
 
     def __init__(self) -> None:
         self.settled: set = set()
+        self.payroll: set | None = None
 
     def __call__(self, ctx):
         import numpy as np
 
         rows = ctx.rows
         rng = ctx.rng
+        if self.payroll is None:
+            self.payroll = _payroll_accounts(ctx.tables["accounts"])
         kinds = rows["transaction_type"].astype(str).values
         card = rows["account_type"].isin(CARD_ACCOUNTS).values
         out = np.empty(ctx.size, dtype=object)
@@ -461,7 +474,8 @@ class _Channel:
                 pick = np.flatnonzero((kinds == kind) & (card == on_card))
                 if pick.size:
                     out[pick] = rng.choice(CHANNELS, size=pick.size, p=mix)
-        deposits = rows[(kinds == "deposit") & card].assign(
+        paid = (kinds == "deposit") & rows["account_id"].isin(self.payroll).to_numpy()
+        deposits = rows[paid].assign(
             month=pd.to_datetime(rows["txn_ts"]).dt.strftime("%Y-%m")).sort_values("txn_ts")
         for index, account, account_type, month in zip(
                 deposits.index, deposits["account_id"], deposits["account_type"], deposits["month"]):
@@ -473,21 +487,21 @@ class _Channel:
         return out
 
 
-def _monthly_salary(account_id: int, low: float, high: float) -> float:
-    """An account's salary: the same each month, drawn once per account inside the band."""
-    import numpy as np
-
-    position = np.random.default_rng([SEED, int(account_id)]).beta(1.0, 2.0)
-    return round(float(low * (high / low) ** position), 2)
+#: Share of transfers and cash deposits that are large, drawn above the
+#: category's retail band up to ``LARGE_FACTOR`` times its top: a car paid
+#: in cash, a house deposit sent abroad.
+LARGE_SHARE = 0.01
+LARGE_FACTOR = 15.0
 
 
 def _amount_aed(ctx):
     """Per-category amount inside the capsule band, cheap-heavy, cash in notes.
 
-    Reads the capsule's own bands so there is one source of truth. Cash
-    rows (ATM withdrawals and cash-machine deposits) snap to the nearest
-    AED 100 (real machines hold 100 and 500 notes); a salary is the
-    account's own monthly figure; everything else keeps 2-decimal retail
+    Reads the capsule's own bands so there is one source of truth. A salary
+    is the customer's monthly salary. A transfer or cash deposit is now and
+    then large, above its category's retail band. Cash rows (ATM
+    withdrawals and cash-machine deposits) snap to the nearest AED 100 (real
+    machines hold 100 and 500 notes); everything else keeps 2-decimal retail
     precision.
     """
     import numpy as np
@@ -497,7 +511,9 @@ def _amount_aed(ctx):
     n = ctx.size
     cats = ctx.rows["merchant_category"].astype(str).values
     channel = ctx.rows["channel"].astype(str).values
-    accounts = ctx.rows["account_id"].values
+    customer = ctx.parent("account_id")["customer_id"].to_numpy()
+    salary = ctx.tables["customers"].set_index("customer_id")["monthly_salary_aed"] \
+        .reindex(customer).to_numpy()
     lo_all = min(b[0] for b in bands.values())
     hi_all = max(b[1] for b in bands.values())
 
@@ -505,14 +521,15 @@ def _amount_aed(ctx):
     for i in range(n):
         lo, hi = bands.get(cats[i], (lo_all, hi_all))
         if channel[i] == "payroll":
-            out[i] = _monthly_salary(accounts[i], lo, hi)
+            out[i] = float(salary[i])
             continue
+        if channel[i] in ("transfer", "cdm") and rng.random() < LARGE_SHARE:
+            lo, hi = hi, hi * LARGE_FACTOR
         # Position in log space leans to the bottom of the band: most card
         # spend is small, and big tickets are rare.
         val = float(lo * (hi / lo) ** rng.beta(1.0, 2.0))
         if channel[i] == "atm" or cats[i] == "Cash":
-            val = max(100.0, round(val / 100.0) * 100.0)
-            out[i] = val
+            out[i] = max(100.0, round(val / 100.0) * 100.0)
         else:
             out[i] = round(val, 2)
     return out
@@ -631,7 +648,11 @@ def _statement_description(ctx):
 
 
 def custom_generators() -> dict:
-    """The columns drawn by the custom generators above, fresh for one generation."""
+    """The columns drawn by the custom generators above, fresh for one generation.
+
+    Each draws from the generator stream Misata seeds from the schema's seed,
+    so ``build(seed)`` changes them with everything else.
+    """
     return {
         "transactions": {
             "txn_ts": _txn_timestamps,
@@ -648,6 +669,123 @@ def build(seed: int = SEED) -> tuple[misata.SchemaConfig, dict[str, pd.DataFrame
     tables = misata.generate_from_schema(schema, capsule=CAPSULE_PATH,
                                          custom_generators=custom_generators())
     return schema, tables
+
+
+def _post_books(config: misata.SchemaConfig, tables: dict[str, pd.DataFrame]) -> None:
+    """Post the fees, both ledgers, each account's balance and the roll-ups from the transactions.
+
+    The same passes generation runs, so tables whose transactions changed
+    after generation reconcile again exactly as generated ones do.
+    """
+    from misata.rollups import apply_rollups, collect_declared_rollups
+    from misata.stockflow import derive_stock_flow, post_fees, write_entity_balance
+
+    declared = {name: {c.name: c for c in config.get_columns(name)}
+                for name in ("transactions", "fees", "accounts")}
+    for spec in config.stock_flows:
+        if spec.fee is not None:
+            fees = post_fees(spec, tables, tables["accounts"], declared=declared)
+            tables["fees"] = pd.DataFrame({
+                "fee_id": range(1, len(fees) + 1),
+                "account_id": fees["key"].to_numpy(),
+                "txn_id": fees["reference"].to_numpy(),
+                "charged_at": fees["time"].to_numpy(),
+                "fee_type": "overdraft",
+                "amount_aed": fees["amount"].to_numpy(),
+            })
+        ledger = derive_stock_flow(spec, tables, tables["accounts"], declared=declared)
+        tables[spec.table] = ledger
+        tables["accounts"] = write_entity_balance(tables["accounts"], ledger, spec)
+    apply_rollups(tables, collect_declared_rollups(config), config.relationships)
+
+
+def _retexture(rows: pd.DataFrame, rng) -> pd.DataFrame:
+    """Merchant, category and statement text for planted rows, as the bank writes its own.
+
+    A card row whose amount lies outside its category's band moves to a
+    channel and category that sell at that price; transfers and cash
+    deposits keep theirs, since the bank's own large ones exceed the band
+    too. Merchants come from the capsule and descriptions from the same
+    formatter as every other row.
+    """
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    capsule = _capsule()["conditional_vocabularies"]
+    by_channel = capsule["merchant_category"]["map"]
+    merchants = capsule["merchant_name"]["map"]
+    bands = _load_bands()
+    rows = rows.copy()
+    for i in np.flatnonzero(rows["channel"].isin(["card_pos", "card_online"]).to_numpy()):
+        amount = rows["amount_aed"].iat[i]
+        fits = [(channel, category) for channel in ("card_pos", "card_online")
+                for category in by_channel[channel]
+                if bands[category][0] <= amount <= bands[category][1]]
+        if (rows["channel"].iat[i], rows["merchant_category"].iat[i]) not in fits and fits:
+            rows.iloc[i, rows.columns.get_indexer(["channel", "merchant_category"])] = \
+                fits[int(rng.integers(len(fits)))]
+    rows["merchant_name"] = [str(rng.choice(merchants[c])) for c in rows["merchant_category"]]
+    context = SimpleNamespace(rows=rows.reset_index(drop=True), rng=rng, size=len(rows))
+    rows["description"] = _statement_description(context)
+    return rows
+
+
+def _restore_rate_curves(config: misata.SchemaConfig, tx: pd.DataFrame, planted: pd.Series,
+                         rng) -> pd.DataFrame:
+    """Keep each declared monthly rate exact over the table, rings included.
+
+    Rings carry no flag, so they dilute their months; the flags a month then
+    lacks, round-half-up of its rows times its rate, fall on its own rows.
+    """
+    import numpy as np
+
+    tx = tx.copy()
+    for curve in config.rate_curves:
+        month = pd.to_datetime(tx[curve.time_column]).dt.strftime("%Y-%m")
+        flags = tx[curve.column].astype(bool).to_numpy().copy()
+        for point in curve.rate_points:
+            rows = (month == str(point["period"])).to_numpy()
+            short = int(np.floor(rows.sum() * float(point["rate"]) + 0.5)) - int(flags[rows].sum())
+            candidates = np.flatnonzero(rows & ~flags & ~planted.to_numpy())
+            if short > 0:
+                flags[rng.choice(candidates, size=short, replace=False)] = True
+        tx[curve.column] = flags
+    return tx
+
+
+def plant_rings(config: misata.SchemaConfig, tables: dict[str, pd.DataFrame]):
+    """Plant the fraud rings into the bank and post them through its books.
+
+    Rings run through card accounts open for the whole period, so every
+    ring row lies inside its account's window; a reactivation ring wakes one
+    of them that has been quiet all period. Ring rows read as the
+    bank's own (merchants, text, categories), every declared rate still
+    holds, and fees, balances, statements and roll-ups are posted again, so
+    the shipped tables attest as generated ones do. Returns the tables and
+    the plant with its answer key.
+    """
+    import numpy as np
+    from fraud_typologies import plant_fraud_typologies
+
+    rng = np.random.default_rng([int(config.seed or 0), 1])
+    accounts = tables["accounts"]
+    card = accounts["account_type"].isin(CARD_ACCOUNTS)
+    opened = pd.to_datetime(accounts["opened_date"]) <= pd.Timestamp(DATA_START)
+    open_throughout = card & opened & accounts["inactive_since"].isna()
+    activity = tables["transactions"]["account_id"].value_counts()
+    quiet = open_throughout & accounts["account_id"].map(activity).fillna(0).le(1)
+    plant = plant_fraud_typologies(
+        tables["transactions"], accounts, seed=int(config.seed or 0),
+        ring_accounts=accounts.loc[open_throughout, "account_id"].to_numpy(),
+        dormant_accounts=accounts.loc[quiet, "account_id"].to_numpy(),
+        span=(pd.Timestamp(DATA_START), pd.Timestamp(DATA_END) + pd.Timedelta(days=1, seconds=-1)))
+    tx = plant.transactions
+    planted = tx["fraud_case_id"].notna()
+    tx.loc[planted] = _retexture(tx.loc[planted], rng).to_numpy()
+    tables = {**tables, "transactions": _restore_rate_curves(config, tx, planted, rng)}
+    _post_books(config, tables)
+    return tables, plant
 
 
 def _attest(config: misata.SchemaConfig, tables: dict[str, pd.DataFrame]):
@@ -763,7 +901,8 @@ def main() -> None:
         if r["merchant_category"] in bands else True,
         axis=1,
     )
-    print(f"  Amounts within category band:   {ok.mean():.1%} of transactions")
+    print(f"  Amounts within category band:   {ok.mean():.1%} of transactions"
+          "  (large transfers and cash deposits run above it)")
     med = txns.groupby("merchant_category")["amount_aed"].median().sort_values()
     print(f"    Median AED — {med.index[0]}: {med.iloc[0]:,.0f} … {med.index[-1]}: {med.iloc[-1]:,.0f}")
     print()
@@ -783,16 +922,15 @@ def main() -> None:
     print()
 
     # ── Organized-fraud overlay + answer key (the moat) ──────────────────
-    # Planted on a copy after certification: ring rows are labelled detection
-    # targets, kept out of the certified books, so they do not post to balances.
-    from fraud_typologies import plant_fraud_typologies, recompute_account_rollups
-
-    plant = plant_fraud_typologies(transactions=txns, accounts=accounts, seed=SEED)
-    txns = plant.transactions
-    accounts = recompute_account_rollups(accounts, txns)  # roll-ups count the rings too
+    # Rings post through the books like any other transaction, so the
+    # shipped tables attest again with the rings in them.
+    shipped, plant = plant_rings(config, {name: frame.copy() for name, frame in tables.items()})
+    txns, accounts = shipped["transactions"], shipped["accounts"]
+    rerun = _attest(config, shipped)
 
     print("  " + plant.summary().replace("\n", "\n  "))
-    print("  (planted after certification; ring rows do not post to balances)")
+    print(f"  Attestation with the rings posted: {rerun.statement['predicate']['result']}"
+          f"  ({len(rerun.rules)} rules hold with {int(txns['fraud_case_id'].notna().sum()):,} ring rows)")
     print()
     rings = txns[txns["fraud_case_id"].notna()]
     caught_by_naive = rings["is_fraud"].mean()

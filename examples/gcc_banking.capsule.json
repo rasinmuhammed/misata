@@ -112,7 +112,7 @@
         "Electronics": [79, 16000],
         "Fashion": [35, 3400],
         "Travel": [140, 14500],
-        "Salary": [3500, 60000],
+        "Salary": [2500, 400000],
         "Interest": [0.5, 750],
         "Own Account": [100, 8000]
       }
