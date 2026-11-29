@@ -254,9 +254,12 @@ Refused before any row exists (`first_child_invalid`): a `parent_time` or
 `child_time` that is not a declared column, a date `child_time` under a
 datetime `parent_time` (its midnight would precede the parent; make the
 child time a datetime or the parent time a date), a unique or
-self-referencing key, and a set column that is missing, a formula, unique,
+self-referencing key, a set column that is missing, a formula, unique,
 rewritten by a later pass, or cannot hold the value (its type, its choices
-or its `min` and `max`).
+or its `min` and `max`), and a child table whose whole rows a later
+declaration rewrites (`duplicates` without a `subset`, `retention`). A
+roll-up inferred from column names onto the child time or a set column is
+dropped with a `ConformanceWarning`.
 
 Attestation certifies it as the relationship's `first_child` invariant:
 every parent with children has a child at the parent's time (its day, for a
@@ -533,8 +536,14 @@ lacks (`stock_flow_source_unknown`), a ledger table with columns beyond its six
 `distribution` on a column the posting writes (the ledger's six columns, the
 entity balance, the fee's entity, time and reference;
 `stock_flow_posted_column_range`), a fee amount outside its amount column's
-`min`, `max` or `decimals` (`stock_flow_fee_amount_out_of_range`), and a column the ledger reads or writes
-that a later pass rewrites (`stock_flow_source_rewritten`). The certificate recomputes
+`min`, `max` or `decimals` (`stock_flow_fee_amount_out_of_range`), and a
+column the ledger reads or writes that a later pass rewrites, such as
+`missingness`, `outliers` or `typos` on the entity balance, or a declaration
+that rewrites whole rows (`duplicates` without a `subset`, `retention`) of a
+source, the entity, the ledger, the fee table or a parent whose span
+contains a posted moment (`stock_flow_source_rewritten`). A roll-up inferred
+from column names onto a column the ledger reads or writes is dropped with a
+`ConformanceWarning`. The certificate recomputes
 the row arithmetic, the chain (periods ordered as text), each row's flows from
 its sources (`stock_flow_sources`), each entity's first opening
 (`stock_flow_entity_opening`) and final balance (`stock_flow_entity_balance`),
@@ -655,15 +664,22 @@ submitted_at:
   the wait for a decision or a delivery is.
 - A `date` lands on the calendar day; a `datetime` keeps a time of day of
   its own, drawn from its column's daily and weekly rhythm where that keeps
-  it within the gap.
-- `latest`, with `relative_to` only, bounds the result at a date or
-  timestamp, the end of the data. A time the gap would carry past it lands
-  at a uniform point between the row's earliest time (its parent time plus
-  `min_delta_days`) and `latest`, or between its parent time and `latest`
-  when the earliest is past it too, so no pile of rows gathers at the end
-  and every other gap is untouched. A row whose parent time is itself past
-  `latest` keeps its time. A `latest` that is not a date or timestamp, or
-  on a column without `relative_to`, is refused when the schema loads.
+  it within the gap. A `date` that follows a moment with a time of day takes
+  as its earliest day the first midnight at or after its earliest allowed
+  moment (that moment's day rounded up), so the whole declared minimum gap
+  holds.
+- `latest`, with `relative_to` or `after_column`, bounds the result at a
+  date or timestamp, the end of the data. A time the gap would carry past
+  it lands at a uniform point between the row's earliest time (its base
+  time plus `min_delta_days`) and `latest`, or between its base time and
+  `latest` when the earliest is past it too, so no pile of rows gathers at
+  the end and every other gap is untouched. A row whose base time is itself
+  past `latest` keeps its time, since no time before `latest` could follow
+  it, and a `ConformanceWarning` gives the count of such rows; bound the
+  base by `latest` too to avoid them. For a `date` column the comparison
+  uses the base's day. A `latest` that is not a date or timestamp, or on a
+  column with neither `relative_to` nor `after_column`, is refused when the
+  schema loads.
 - When another pass moves the base time, the derived time moves with it and
   keeps its gap.
 
@@ -927,6 +943,14 @@ Infeasible: orders.revenue
                   January has 20
   remedy          raise the cap, lower the share, or add rows
 ```
+
+A column declared `nullable: false` that another declaration leaves NULL on
+some rows is refused the same way (`not_null_column_emptied`), naming that
+declaration: `null_if`, `null_rate`, a null among its `choices`, a lifecycle
+timestamp of a state some route skips (any but the initial state's under
+`overrun: stop`), a `when_then` setting NULL, or a time declared
+`relative_to` or `after_column` such a column. The certificate holds a
+declared NOT NULL, so such a schema could not pass it.
 
 See [When Misata refuses](../failure-modes.md) and
 [Known limitations](https://misata.studio/limitations).

@@ -173,7 +173,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - `misata rules list [--pack PACK] [--json]` and the read-only MCP tool
   `list_rules` list every shipped rule's id, version, title, roles (kind,
   and a column's type and table role or a join's tables) and params with
-  their defaults.
+  their defaults. With `check_rules` and `list_rules` the MCP server has
+  seventeen tools.
 - `misata rules suggest` pins each suggested binding to the rule's current
   `version`; `misata.check` takes bindings in memory as a document with a
   `rules` list too; a rule's `window` param refuses a negative number.
@@ -220,9 +221,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   drawn after the key read its values. Refused as `first_child_invalid` (a
   time that is not a declared column, a date child time under a datetime
   parent time, a unique or self-referencing key, a set column that is
-  missing, a formula, unique, rewritten later or unable to hold the value);
-  `misata lint` and `misata explain` warn when the column's own draw also
-  gives the value weight. Certified as `first_child`.
+  missing, a formula, unique, rewritten later or unable to hold the value,
+  and a child table whose whole rows a later declaration rewrites:
+  `duplicates` without a `subset`, or `retention`); `misata lint` and
+  `misata explain` warn when the column's own draw also gives the value
+  weight. A roll-up inferred from column names onto a pinned column is
+  dropped with a `ConformanceWarning`. Certified as `first_child`.
 - A `stock_flows` ledger can be posted from source tables: `sources` (table,
   entity `key`, `time_column`, `amount_column`, `direction` `in`, `out` or
   `signed`, optional `where`) with `period_unit` `day` or `month` of each
@@ -241,8 +245,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   generation: `stock_flow_source_unknown`, `stock_flow_extra_columns`,
   `stock_flow_balance_overwrites`, `stock_flow_posted_parent`,
   `stock_flow_fee_trigger_not_unique`, `stock_flow_posted_column_range`,
-  `stock_flow_fee_amount_out_of_range` and `stock_flow_source_rewritten`.
-  Certified as `stock_flow_sources`, `stock_flow_entity_opening`,
+  `stock_flow_fee_amount_out_of_range` and `stock_flow_source_rewritten`: a
+  later pass that rewrites a column the ledger reads or writes (`missingness`,
+  `outliers` or `typos` on the entity balance among them), or that rewrites
+  whole rows (`duplicates` without a `subset`, `retention`) of a source, the
+  entity, the ledger, the fee table or a parent whose span contains a posted
+  moment. A roll-up inferred from column names onto a column the ledger
+  reads or writes is dropped with a `ConformanceWarning`; `coherence_audit`
+  and the sentence report leave those columns to the ledger. Certified as
+  `stock_flow_sources`, `stock_flow_entity_opening`,
   `stock_flow_entity_balance` and `stock_flow_fee`, besides the row
   arithmetic and the chain; `misata explain` reports the ledger and fee
   tables as posted, with no fixed row count.
@@ -326,9 +337,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `min_children_exceeds_capacity`, by feasibility when the declared spans put
   every parent in force and otherwise by generation, strict or not.
 - `misata.composition.PASS_ORDER` places outcome curves where the generator
-  fits them, as their table is generated, so a ledger posted from a table
-  carrying an outcome curve is no longer refused as
-  `stock_flow_source_rewritten`.
+  fits them, as their table is generated and before every identity pass, so
+  a table carrying an outcome curve can be a ledger's source.
 - The parent-causality pass measures how far a row predates its parent from
   the relationship's `child_time` when it declares one, and leaves a row
   drawn by temporal eligibility at its drawn time apart from a one-second
@@ -360,30 +370,21 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - `min_children` with temporal eligibility covers every parent a row can
   reach: a parent in force at no row's moment of a batch no longer holds the
   head of the coverage queue and leaves every parent behind it uncovered.
-- A declaration that rewrites whole rows (`duplicates` without a `subset`,
-  `retention`) on a table a sourced ledger posts from or writes, on a
-  `first_child`'s child table, or on the parent whose span contains a posted
-  moment is refused (`stock_flow_source_rewritten`, `first_child_invalid`)
-  instead of leaving a ledger, a first child or a span its certificate then
-  fails. `missingness`, `outliers` and `typos` on a ledger entity's balance
-  column are refused the same way.
 - A column declared `nullable: false` that another declaration leaves NULL on
   some rows is refused as `not_null_column_emptied`, naming that
   declaration: `null_if` (on a formula or a drawn column), `null_rate`, a
   null among its choices, a lifecycle timestamp of a state some route skips
   (any but the initial state's under `overrun: stop`), a `when_then` setting
   NULL, or a time declared `relative_to` or `after_column` such a column.
-  The certificate holds a declared NOT NULL, so the data failed it.
-- A roll-up inferred from column names onto a column a ledger posts from or
-  writes, or a `first_child` pins, is dropped with a `ConformanceWarning`, as
-  one onto an outcome curve's column already was; `coherence_audit` and the
-  sentence report leave those columns to the declaration that owns them.
+  Generation went ahead, and the certificate, which holds a declared NOT
+  NULL, failed.
 - `misata parse --output` and `--export-script` write only the fields a
-  schema declares, as plain YAML and JSON. They wrote every field, so each
-  column came back with an explicit `nullable: false` the certificate then
-  held (an insurance schema written by `parse` failed its own attestation on
-  `policies.end_date`, `claims.amount_paid` and `claims.resolved_at`), and
-  tuples as Python-tagged YAML that `generate --config` could not read.
+  schema declares, as plain YAML and JSON, so the written schema generates
+  and attests as the parsed one does. Writing every field gave each column an
+  explicit `nullable: false` the certificate then held (an insurance schema
+  written by `parse` failed its attestation on `policies.end_date`,
+  `claims.amount_paid` and `claims.resolved_at`), and wrote tuples as
+  Python-tagged YAML that `generate --config` could not read.
 
 ### Output changes
 

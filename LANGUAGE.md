@@ -191,7 +191,12 @@ writes), `stock_flow_posted_parent` (a posted table others point at),
 `stock_flow_fee_trigger_not_unique`, `stock_flow_posted_column_range` (a
 range, choices or distribution on a column the posting writes),
 `stock_flow_fee_amount_out_of_range`, and `stock_flow_source_rewritten` (a
-column it reads or writes that a later pass rewrites). The one-row-per-SKU
+column it reads or writes that a later pass rewrites, such as `missingness`,
+`outliers` or `typos` on the entity balance, or a declaration that rewrites
+whole rows, `duplicates` without a `subset` or `retention`, on a source, the
+entity, the ledger, the fee table or a parent whose span contains a posted
+moment). A roll-up inferred from column names onto a column the ledger
+reads or writes is dropped with a `ConformanceWarning`. The one-row-per-SKU
 rule above does not apply: a posted ledger has as many rows as its postings
 call for.
 
@@ -366,10 +371,13 @@ the column's own draw so the first child alone holds them.
 
 **Refuses.** `first_child_invalid`: a time that is not a declared column, a
 `date` child time under a `datetime` parent time, a unique or
-self-referencing key, and a set column that is missing, a formula, unique,
-rewritten by a later pass, or unable to hold the value. `misata lint` and
-`misata explain` warn when the column's own draw also gives the value
-weight.
+self-referencing key, a set column that is missing, a formula, unique,
+rewritten by a later pass, or unable to hold the value, and a child table
+whose whole rows a later declaration rewrites (`duplicates` without a
+`subset`, `retention`). `misata lint` and `misata explain` warn when the
+column's own draw also gives the value weight. A roll-up inferred from
+column names onto the child time or a set column is dropped with a
+`ConformanceWarning`.
 
 **Certified as.** `first_child`.
 
@@ -772,18 +780,21 @@ Column(name="submitted_at", type="datetime", distribution_params={
 `max_delta_days` inclusive, defaults 1 and 30), `relative_to` a parent's
 column reached through the relationship (up to but not including
 `max_delta_days`, defaults 0 and 365). The gap is uniform, or mostly short
-with a few long under `delta_shape="skewed"`. A `date` lands on its day; a
-`datetime` keeps a time of day of its own. With `latest`, a time the gap
-would carry past it lands at a uniform point between the row's earliest
-time and `latest` (or between its parent time and `latest` when the
-earliest is past it too); a row whose parent time is itself past `latest`
-keeps its time. When another pass moves the base, the derived time moves
-with it and keeps its gap.
+with a few long under `delta_shape="skewed"`. A `date` lands on its day,
+and one that follows a moment with a time of day rounds its earliest day
+up, so the whole minimum gap holds; a `datetime` keeps a time of day of its
+own. With `latest` (on either form), a time the gap would carry past it
+lands at a uniform point between the row's earliest time and `latest` (or
+between its base time and `latest` when the earliest is past it too); a
+`date` compares its base's day with `latest`. A row whose base time is
+itself past `latest` keeps its time and is counted in a
+`ConformanceWarning`. When another pass moves the base, the derived time
+moves with it and keeps its gap.
 
 **Owns.** The derived column.
 
 **Refuses.** When the schema loads, a `latest` that is not a date or
-timestamp, or on a column without `relative_to`.
+timestamp, or on a column with neither `relative_to` nor `after_column`.
 
 ### `window_labels`: a label exact from the next event
 
@@ -956,6 +967,7 @@ Not declarations, but always on:
 | Popularity-weighted FKs | children per parent follow a lognormal popularity weight (`popularity_sigma`, default 1.1, Gini about 0.55), stable per parent across batches. The *default*, not a guarantee: `sampling: "pareto"` changes the shape, `sampling: "uniform"` opts out |
 | Forest hierarchies | a self-referential key is always acyclic, with roots |
 | FK temporal eligibility | when declared on a relationship, a row can only reference a parent that already existed and, with `parent_end`, had not yet ended |
+| Declared NOT NULL | a column declared `nullable: false` holds no NULL. One a declaration leaves NULL on some rows is refused as `not_null_column_emptied`, naming it: `null_if`, `null_rate`, a null among its choices, a lifecycle timestamp of a state some route skips (any but the initial state's under `overrun: stop`), a `when_then` setting NULL, or a time declared `relative_to` or `after_column` such a column |
 
 ---
 
