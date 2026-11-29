@@ -236,14 +236,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `compress`.
 - A `datetime` column declared `relative_to` a parent's time, or
   `after_column`, follows it by the declared gap in days with a time of day
-  of its own. Both take `delta_shape: skewed` (most gaps short), and
-  `relative_to` takes `latest`: a time the gap would carry past it lands at a
+  of its own. Both take `delta_shape: skewed` (most gaps short) and
+  `latest`: a time the gap would carry past it lands at a
   uniform point before it, so the data stops at its end without a pile of
-  rows there. A row whose parent time is already past `latest` keeps its
+  rows there. A row whose base time is already past `latest` keeps its
   time after it, and a `ConformanceWarning` counts those rows; a `date`
-  compares its parent's day with `latest`'s, so a parent on the last day
-  lands on it. `latest` is refused unless it is a date or timestamp on a
-  column declaring `relative_to`.
+  compares its base's day with `latest`'s, so a base on the last day
+  lands on it. `latest` also bounds a time a later pass moves with its
+  `after_column` base. It is refused unless it is a date or timestamp on a
+  column declaring `relative_to` or `after_column`.
 - `examples/accounting_statements.yaml`: deposit accounts that open with an
   opening deposit, postings only while open, a two-line general-ledger entry
   per posting and monthly statements posted from the postings, certified by
@@ -398,9 +399,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   travel `reviews.posted_at` (958 of 11,250 before their booking) and
   streaming `ratings.rated_at` and `watch_history.started_at` (8,525 of
   40,000 and 31,562 of 150,000 before the subscriber signed up) now follow
-  their parent. A gap declared without an end may run past the template's
-  last year: 2,597 edtech completions, 5,377 travel dates and 133 streaming
-  `last_active_at` values fall in 2025 or later.
+  their parent. Those templates' open-ended gaps are bounded by `latest` at
+  the end of 2024, so no date runs past the template's last year: at seed 42
+  2,579 edtech `enrollments.completed_at`, 5,371 travel
+  `bookings.travel_date` and 1,415 streaming `subscribers.last_active_at`
+  and 647 `churned_at` values fell in 2025 or later and now land before the
+  end of 2024 (a booking on the last day travels that day).
 - A `date` declared `after_column` or `relative_to` a time with a time of day
   keeps its whole minimum gap: a row whose gap would end inside a day takes
   the next day, where it took the day the gap ended in and fell short of the

@@ -39,11 +39,12 @@ _BIRTH_DATE = re.compile(r"(^|_)(dob|birth_?date|birthday|date_of_birth|born_on)
 
 
 def _check_latest(params: dict[str, Any], column_name: str | None) -> None:
-    """``latest`` bounds a time derived from its parent's, so it needs ``relative_to`` and an instant."""
+    """``latest`` bounds a time derived by a gap, so it needs ``relative_to`` or ``after_column`` and an instant."""
     where = f"column {column_name!r}" if column_name else "a column"
-    if "relative_to" not in params:
+    if "relative_to" not in params and "after_column" not in params:
         raise ValueError(f"{where}: 'latest' bounds a time declared relative_to its parent's "
-                         f"time, and the column declares no relative_to")
+                         f"time or after_column, and the column declares no relative_to "
+                         f"or after_column")
     try:
         datetime.fromisoformat(str(params["latest"]))
     except ValueError as exc:

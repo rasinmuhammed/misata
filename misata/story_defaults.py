@@ -102,7 +102,7 @@ def _describe_date(params: dict[str, Any]) -> str | None:
             return None
         return f"{params['start']} to {params['end']}{_rhythm(params)}"
     shape = ", most of them short" if params.get("delta_shape") == "skewed" else ""
-    latest = f", by {params['latest']}" if "relative_to" in params and params.get("latest") else ""
+    latest = f", by {params['latest']}" if params.get("latest") else ""
     return f"{low} to {high} days after {anchor}{shape}{latest}"
 
 

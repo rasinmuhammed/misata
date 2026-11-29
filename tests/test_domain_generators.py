@@ -91,10 +91,37 @@ def test_a_date_after_a_moment_keeps_its_whole_minimum_gap(follow):
 
 
 def test_travel_dates_follow_their_booking_by_at_least_a_day():
-    tables = misata.generate("a travel company with 2000 bookings", seed=42)
-    b = tables["bookings"]
-    gap = pd.to_datetime(b.travel_date) - pd.to_datetime(b.booked_at)
-    assert gap.min() >= pd.Timedelta(days=1)
+    tables = misata.generate("a travel company", seed=42)
+    booked, travel = (pd.to_datetime(tables["bookings"][c]) for c in ("booked_at", "travel_date"))
+    gap = travel - booked
+    # A booking within a day of the template's end travels on its last day.
+    settled = booked < pd.Timestamp("2024-12-30")
+    assert gap[settled].min() >= pd.Timedelta(days=1)
+    assert (travel >= booked.dt.normalize()).all()
+    assert (travel >= booked)[booked < pd.Timestamp("2024-12-31")].all()
+
+
+@pytest.mark.parametrize("kind", ["date", "datetime"])
+def test_latest_bounds_a_time_after_a_column_of_its_row(kind):
+    schema = _after_only(kind)
+    schema["t"]["resolved_at"]["latest"] = "2024-06-30"
+    schema["t"]["filed_at"]["end"] = "2024-06-29"
+    df = misata.generate_from_schema(misata.from_dict_schema(schema))["t"]
+    filed, resolved = pd.to_datetime(df.filed_at), pd.to_datetime(df.resolved_at)
+    assert resolved.max() <= pd.Timestamp("2024-06-30") and (resolved >= filed).all()
+    settled = filed < pd.Timestamp("2024-06-30") - pd.Timedelta(days=181)
+    assert ((resolved - filed)[settled] >= pd.Timedelta(days=7)).all()
+
+
+@pytest.mark.parametrize(("sentence", "table", "columns"), [
+    ("an edtech platform", "enrollments", ["completed_at"]),
+    ("a travel company", "bookings", ["travel_date"]),
+    ("a streaming service", "subscribers", ["last_active_at", "churned_at"]),
+])
+def test_template_gaps_stay_inside_the_template_window(sentence, table, columns):
+    frame = misata.generate(sentence, seed=42)[table]
+    for column in columns:
+        assert pd.to_datetime(frame[column]).max() <= pd.Timestamp("2024-12-31 23:59:59"), column
 
 
 def test_a_derived_timestamp_keeps_a_time_of_day_of_its_own():
@@ -817,7 +844,7 @@ def test_a_time_bounded_by_latest_never_passes_it_and_never_precedes_its_parent(
 def test_rows_whose_parent_is_already_past_latest_are_counted_in_a_warning():
     spec = _latest_spec(latest="2024-12-25T00:00:00")
     with pytest.warns(misata.ConformanceWarning,
-                      match=r"bills\.billed_at: \d+ row\(s\) follow a stays\.ended_at "
+                      match=r"bills\.billed_at: \d+ row\(s\) follow a time in stays\.ended_at "
                             r"already past latest"):
         tables = misata.generate_from_schema(misata.from_dict_schema(spec))
     j = tables["bills"].merge(tables["stays"], on="stay_id")

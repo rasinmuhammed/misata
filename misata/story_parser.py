@@ -3602,7 +3602,7 @@ class StoryParser:
                 }),
                 Column(name="progress_pct",  type="float", distribution_params={"distribution": "beta", "a": 1.5, "b": 1.2, "min": 0.0, "max": 100.0, "decimals": 1}),
                 Column(name="completed_at",  type="date", distribution_params={
-                    "after_column": "enrolled_at", "min_delta_days": 7, "max_delta_days": 365,
+                    "after_column": "enrolled_at", "min_delta_days": 7, "max_delta_days": 365, "latest": "2024-12-31T23:59:59",
                     "null_if": {"column": "status", "values": ["active", "dropped", "paused"]},
                 }),
                 Column(name="certificate_issued", type="boolean", distribution_params={"probability": 0.38}),
@@ -4188,7 +4188,7 @@ class StoryParser:
                 }),
                 Column(name="booked_at",       type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
                 Column(name="travel_date",     type="date", distribution_params={
-                    "after_column": "booked_at", "min_delta_days": 1, "max_delta_days": 365,
+                    "after_column": "booked_at", "min_delta_days": 1, "max_delta_days": 365, "latest": "2024-12-31T23:59:59",
                 }),
                 Column(name="cancellation_reason", type="categorical", distribution_params={
                     "choices": ["change_of_plans", "better_price", "emergency", "weather", "airline_issue", None],
@@ -4248,11 +4248,11 @@ class StoryParser:
                 }),
                 Column(name="signup_at",      type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
                 Column(name="last_active_at", type="date", distribution_params={
-                    "after_column": "signup_at", "min_delta_days": 0, "max_delta_days": 730,
+                    "after_column": "signup_at", "min_delta_days": 0, "max_delta_days": 730, "latest": "2024-12-31T23:59:59",
                 }),
                 Column(name="is_churned",     type="boolean", distribution_params={"probability": 0.18}),
                 Column(name="churned_at",     type="date", distribution_params={
-                    "after_column": "signup_at", "min_delta_days": 30, "max_delta_days": 1825,
+                    "after_column": "signup_at", "min_delta_days": 30, "max_delta_days": 1825, "latest": "2024-12-31T23:59:59",
                     "null_if": {"column": "is_churned", "values": [False]},
                 }),
             ],

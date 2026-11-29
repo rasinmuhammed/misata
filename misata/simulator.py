@@ -5934,14 +5934,16 @@ class DataSimulator:
                        where: str, parent: str) -> pd.DatetimeIndex:
         """``times`` with each one past ``latest`` moved to a uniform point before it.
 
-        A row lands between its earliest time and ``latest``; one whose
-        earliest time is itself past ``latest`` (a parent time within the
-        minimum gap of it) lands between its parent time ``base`` and
-        ``latest``, so only those rows have their gap shortened. A row whose
-        parent time is past ``latest`` keeps its time, since no time after
-        its parent can hold, and a ``ConformanceWarning`` counts those rows.
-        Whole seconds, or whole days for a ``date``, which compares its
-        parent's day with the bound's.
+        ``base`` is the time each row follows: its parent's (``relative_to``)
+        or its own row's (``after_column``), named by ``parent``. A row lands
+        between its earliest time and ``latest``; one whose earliest time is
+        itself past ``latest`` (a base within the minimum gap of it) lands
+        between its base and ``latest``, so only those rows have their gap
+        shortened. A row whose base is past ``latest`` keeps its time, since
+        no time after its base can hold, and a ``ConformanceWarning`` counts
+        those rows. Whole seconds, or whole days for a ``date``, which
+        compares its base's day with the bound's and lands on the first day
+        not before its base, or on its base's day when that is the bound's.
         """
         if latest is None:
             return times
@@ -5950,13 +5952,14 @@ class DataSimulator:
         bound = bound.normalize() if date_only else bound
         times, earliest, base = times.as_unit("ns"), earliest.as_unit("ns"), base.as_unit("ns")
         if date_only:
-            base = base.normalize()
+            day, next_day = base.normalize(), base.ceil("D")
+            base = next_day.where(next_day <= bound, day)
         past = np.asarray((times > bound) & (base > bound), dtype=bool)
         if past.any():
-            warn(f"{where}: {int(past.sum())} row(s) follow a {parent} already past latest "
-                 f"({bound if not date_only else bound.date()}); they keep a time after it, "
-                 f"since no time after their parent can hold. Bound {parent} by latest too, "
-                 f"or move latest later.", ConformanceWarning)
+            warn(f"{where}: {int(past.sum())} row(s) follow a time in {parent} already past "
+                 f"latest ({bound if not date_only else bound.date()}); they keep a time "
+                 f"after it, since one before latest would precede {parent}. Bound {parent} by "
+                 f"latest too, or move latest later.", ConformanceWarning)
         over = np.asarray((times > bound) & (base <= bound), dtype=bool)
         if not over.any():
             return times
@@ -5994,6 +5997,8 @@ class DataSimulator:
         wherever that keeps it within the gap; a row the rhythm would carry
         outside keeps the plain shifted moment. A ``date`` is a calendar day
         whatever the base carried; a ``datetime`` keeps a time of day.
+        ``latest`` bounds the result as it does a time ``relative_to`` its
+        parent's (see :meth:`_no_later_than`).
         Returns None when the column declares no base or the base is not
         generated yet, so the column falls back to its declared range.
         """
@@ -6014,6 +6019,9 @@ class DataSimulator:
             shaped = self._shape_activity_times(
                 shifted, table_name, column, earliest.min(), latest.max(), date_only=date_only)
             shifted = shaped.where((shaped >= earliest) & (shaped <= latest), shifted)
+        shifted = self._no_later_than(pd.DatetimeIndex(shifted), pd.DatetimeIndex(earliest), base,
+                                      params.get("latest"), date_only=date_only,
+                                      where=f"{table_name}.{column.name}", parent=base_col)
         if params.get("max_date") == "today":
             today = pd.Timestamp.now().normalize()
             shifted = shifted.where(~(shifted > today), today)
@@ -7003,8 +7011,31 @@ class DataSimulator:
                     ceiled = shifted.dt.ceil("D")
                     over = (final_shift + (ceiled - shifted)) > cap_hard_nonneg
                     shifted = ceiled.where(~over, shifted.dt.floor("D"))
-                df[c] = shifted
+                df[c] = self._moved_follower_by_latest(df, table_name, c, shifted,
+                                                       col_types.get(c) == "date")
         return df
+
+    def _moved_follower_by_latest(self, df: pd.DataFrame, table_name: str, column: str,
+                                  moved: pd.Series, date_only: bool) -> pd.Series:
+        """``moved`` kept no later than ``column``'s declared ``latest``.
+
+        A time declared ``after_column`` moves with its base to keep its gap;
+        a move that carries it past ``latest`` lands it before ``latest``
+        instead, as its generation would have (see :meth:`_no_later_than`).
+        """
+        params = next((c.distribution_params or {} for c in self.config.get_columns(table_name)
+                       if c.name == column), {})
+        base_col = params.get("after_column")
+        if params.get("latest") is None or base_col not in df.columns:
+            return moved
+        base = pd.DatetimeIndex(pd.to_datetime(df[base_col], errors="coerce"))
+        earliest = base + pd.Timedelta(days=params.get("min_delta_days", 1))
+        if date_only:
+            earliest = earliest.ceil("D")
+        bounded = self._no_later_than(pd.DatetimeIndex(moved), earliest, base, params["latest"],
+                                      date_only=date_only, where=f"{table_name}.{column}",
+                                      parent=base_col)
+        return pd.Series(bounded, index=moved.index)
 
     def _fix_denormalized_parent_columns(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame:
         """A denormalized copy of a parent attribute must equal the parent's.
