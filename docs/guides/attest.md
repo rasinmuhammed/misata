@@ -115,8 +115,9 @@ Each rule is `passed`, `failed` or `not_exercised`. A rule is not exercised
 when the data lacks a table or column it binds or no row falls under it;
 passing on no rows proves nothing, so it is listed as a warning and left out
 of the verdict. `--require-exercised` (`require_exercised=True`) fails it
-instead and records the requirement in the certificate, so `verify.py`
-fails it too. The certificate's `rules` section is specified in
+instead: the certificate records the requirement and a
+`domain_rule_required` invariant for the rule, so `verify.py`, and any
+reader that checks only the invariants, fails it too. The certificate's `rules` section is specified in
 [Certificate predicate v1](../attestation/certificate-v1.md#rules).
 
 A claim on a column another declaration rewrites after generation (a

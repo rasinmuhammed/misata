@@ -197,7 +197,8 @@ refuses a binding naming a table or column the folder lacks, as it reads
 the bindings beside the data, and does not pass when no rule applies to any
 row.
 `--require-exercised` (`require_exercised=True`) fails it instead and records
-`requireExercised` in the certificate. `verify.py` re-runs each exercised
+`requireExercised` in the certificate, with a failing `domain_rule_required`
+invariant for the rule. `verify.py` re-runs each exercised
 rule's companion query, which must still count at least one row.
 
 ## Checking any data: `misata check`
