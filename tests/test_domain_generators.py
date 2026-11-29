@@ -548,3 +548,73 @@ def test_each_account_type_transacts_as_it_does_at_a_bank(fintech):
     charged = tables["fees"].merge(tables["accounts"], on="account_id")
     assert charged.account_type.eq("checking").all()
     assert not t.loc[t.account_type_account != "checking", "overdraft_eligible"].any()
+
+
+def _load_example(name: str):
+    import importlib.util
+    import sys
+
+    path = Path(__file__).resolve().parents[1] / "examples" / f"{name}.py"
+    sys.path.insert(0, str(path.parent))
+    try:
+        module_spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(module_spec)
+        module_spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(path.parent))
+    return module
+
+
+@pytest.fixture(scope="module")
+def bank() -> tuple[misata.SchemaConfig, dict]:
+    return _load_example("bank_in_a_box").build()
+
+
+def test_bank_in_a_box_certifies_banking(bank, tmp_path):
+    config, tables = bank
+    result = attest(_write(tables, tmp_path), config, write=False)
+    assert result.passed, result.summary()
+    assert result.rules and all(r["status"] == "passed" for r in result.rules)
+    assert {r["rule"] for r in result.rules} == set(BANKING_RULES)
+
+
+def test_bank_accounts_transact_only_while_open(bank):
+    _, tables = bank
+    a, t = tables["accounts"], tables["transactions"]
+    j = t.merge(a, on="account_id", suffixes=("", "_account"))
+    when = pd.to_datetime(j.txn_ts)
+    assert (when < pd.to_datetime(j.opened_date)).sum() == 0
+    for end in ("inactive_since", "closed_at"):
+        assert (when.dt.normalize() > pd.to_datetime(j[end])).sum() == 0
+    assert set(a.status) == {"active", "dormant", "closed"}
+
+
+def test_bank_overdraft_fees_follow_the_running_balance(bank):
+    _, tables = bank
+    a, t, fees = tables["accounts"], tables["transactions"], tables["fees"]
+    posted = t[t.status == "completed"].groupby("account_id").signed_amount_aed.sum()
+    charged = fees.groupby("account_id").amount_aed.sum()
+    expected = (a.set_index("account_id").opening_balance_aed
+                .add(posted, fill_value=0).sub(charged, fill_value=0)).round(2)
+    assert np.allclose(a.set_index("account_id").balance_aed, expected.loc[a.account_id],
+                       atol=0.005)
+    assert len(fees) > 0
+    charged_on = fees.merge(a, on="account_id")
+    assert charged_on.account_type.isin(["current", "salary"]).all()
+    trigger = fees.merge(t, on="txn_id", suffixes=("", "_txn"))
+    assert trigger.overdraft_eligible.all() and trigger.direction.eq("debit").all()
+
+
+def test_bank_transaction_types_follow_the_account_type(bank):
+    _, tables = bank
+    t = tables["transactions"]
+    kinds = t.groupby("account_type").transaction_type.agg(set).to_dict()
+    for cardless in ("savings", "call_deposit"):
+        assert "purchase" not in kinds[cardless]
+        assert not t.loc[t.account_type == cardless, "channel"].isin(
+            ["card_pos", "card_online", "wallet", "atm"]).any()
+    assert {"purchase", "withdrawal", "deposit"} <= kinds["current"]
+    assert t.loc[t.transaction_type == "withdrawal", "channel"].eq("atm").all()
+    assert not t.loc[~t.account_type.isin(["current", "salary"]), "overdraft_eligible"].any()
+    credits = t.transaction_type.isin(["deposit", "refund", "interest"])
+    assert t.direction.eq(np.where(credits, "credit", "debit")).all()

@@ -120,3 +120,26 @@ def test_dates_outside_their_window_are_reported():
     rows = {"e": pd.DataFrame({"id": range(4), "at": ["2025-02-01", "2019-05-05", "2025-12-31", "2026-01-02"]})}
     (f,) = _detect_declared_window_violation(rows, cfg)
     assert f.rows_affected == 2 and f.column == "at"
+
+
+def test_a_rollup_over_a_span_is_not_empty_for_parents_out_of_force():
+    # an account dormant before the transactions begin has none, and its count of 0 is the truth
+    schema = {"accounts": {"__rows__": 300, "account_id": {"type": "integer", "primary_key": True},
+                           "opened": {"type": "date", "min": "2015-01-01", "max": "2024-12-31"},
+                           "closed": {"type": "date", "min": "2015-01-01", "max": "2024-12-31",
+                                      "after_column": "opened", "min_delta_days": 30,
+                                      "max_delta_days": 900},
+                           "txn_count": {"type": "integer", "rollup": {
+                               "from_table": "txns", "fk": "account_id", "agg": "count"}}},
+              "txns": {"__rows__": 3000, "txn_id": {"type": "integer", "primary_key": True},
+                       "at": {"type": "date", "min": "2024-01-01", "max": "2024-12-31"},
+                       "account_id": {"type": "foreign_key",
+                                      "foreign_key": {"table": "accounts", "column": "account_id"}}},
+              "__relationships__": [{"parent_table": "accounts", "parent_key": "account_id",
+                                     "child_table": "txns", "child_key": "account_id",
+                                     "parent_time": "opened", "parent_end": "closed",
+                                     "child_time": "at"}]}
+    cfg, t = _build(schema)
+    assert t["accounts"]["account_id"].isin(t["txns"]["account_id"]).mean() < 0.95
+    kinds = {f.kind for f in coherence_audit(t, schema=cfg).findings}
+    assert "empty_rollup" not in kinds

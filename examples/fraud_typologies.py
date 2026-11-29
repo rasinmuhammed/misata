@@ -102,7 +102,9 @@ class _Ctx:
     def ref(self) -> int:
         return int(self.rng.integers(10**7, 10**8))
 
-    def emit(self, account_id, ts, channel, category, merchant, amount, desc, case_id, typology) -> int:
+    def emit(self, account_id, ts, channel, category, merchant, amount, desc, case_id, typology,
+             direction: str = "debit") -> int:
+        """Plant one row; ``direction`` says whether money leaves the account or arrives."""
         tid = self.new_id()
         self.rows.append({
             "txn_id": tid,
@@ -112,6 +114,7 @@ class _Ctx:
             "merchant_category": category,
             "merchant_name": merchant,
             "amount_aed": round(float(amount), 2),
+            "direction": direction,
             "description": desc,
             "is_fraud": False,  # invisible to the naive flag — that's the point
             "fraud_typology": typology,
@@ -125,7 +128,7 @@ class _Ctx:
         self.emit(src, ts, "transfer", "Remittance", f"IPI DR TO {int(dst)}", amount,
                   f"OUTWARD TRANSFER REF{r}", case_id, typology)
         self.emit(dst, ts, "transfer", "Remittance", f"IPI CR FROM {int(src)}", amount,
-                  f"INWARD TRANSFER REF{r}", case_id, typology)
+                  f"INWARD TRANSFER REF{r}", case_id, typology, direction="credit")
 
 
 # ── Typology planters — each returns case metadata; rows land in ctx.rows ─────
@@ -144,7 +147,7 @@ def _smurfing(ctx: _Ctx, case_id: str) -> Dict:
         total += amt
         ts = ctx.ts_around(anchor, 40)
         ctx.emit(s, ts, "transfer", "Cash", "CASH DEPOSIT CDM", amt,
-                 f"CASH DEP CDM REF{ctx.ref()}", case_id, "smurfing")
+                 f"CASH DEP CDM REF{ctx.ref()}", case_id, "smurfing", direction="credit")
         ctx.transfer(s, beneficiary, ctx.ts_around(anchor, 40), amt * 0.99, case_id, "smurfing")
     return {"rationale": "Multiple parties depositing sub-threshold cash then funnelling to one beneficiary (FATF smurfing).",
             "note": f"{n_smurfs} smurfs funnel AED {total:,.0f} to one beneficiary, each deposit < {REPORTING_THRESHOLD_AED:,.0f}"}
@@ -160,7 +163,7 @@ def _structuring(ctx: _Ctx, case_id: str) -> Dict:
         total += amt
         ts = anchor + pd.Timedelta(days=float(d) + float(ctx.rng.uniform(-0.3, 0.3)))
         ctx.emit(acct, ts, "transfer", "Cash", "CASH DEPOSIT CDM", amt,
-                 f"CASH DEP CDM REF{ctx.ref()}", case_id, "structuring")
+                 f"CASH DEP CDM REF{ctx.ref()}", case_id, "structuring", direction="credit")
     return {"rationale": "One account splitting a large sum into deposits each just under the reporting threshold.",
             "note": f"{n_dep} deposits totalling AED {total:,.0f}, each < {REPORTING_THRESHOLD_AED:,.0f}"}
 
@@ -252,7 +255,7 @@ def _salary_mule(ctx: _Ctx, case_id: str) -> Dict:
         ctx.emit(e, ctx.ts_around(anchor, 20), "transfer", "Remittance", "WPS SALARY DR", amt,
                  f"WPS SIF REF{r}", case_id, "salary_mule")
         ctx.emit(acct, ctx.ts_around(anchor, 20), "transfer", "Remittance", "WPS SALARY CR", amt,
-                 f"WPS SIF REF{r}", case_id, "salary_mule")
+                 f"WPS SIF REF{r}", case_id, "salary_mule", direction="credit")
     # remit the pooled "salaries" abroad via an exchange house
     ctx.emit(acct, ctx.ts_around(anchor + pd.Timedelta(days=1), 8), "transfer", "Remittance",
              "EXCHANGE HOUSE REMITTANCE", total * 0.98, f"REMIT REF{ctx.ref()}", case_id, "salary_mule")
@@ -302,8 +305,8 @@ def plant_fraud_typologies(
 
     Args:
         transactions: generated transactions (account_id, txn_ts, channel,
-                      merchant_category, merchant_name, amount_aed, description,
-                      is_fraud; a txn_id is added if absent).
+                      merchant_category, merchant_name, amount_aed, direction,
+                      description, is_fraud; a txn_id is added if absent).
         accounts:     generated accounts (account_id; optional status for the
                       dormant-reactivation typology).
         seed:         RNG seed; the whole overlay is reproducible.
@@ -365,10 +368,12 @@ def recompute_account_rollups(accounts: pd.DataFrame, transactions: pd.DataFrame
     """Recompute total_spend_aed and txn_count from the final transactions.
 
     After planting rings, account rollups must be recomputed so the shipped
-    dataset still reconciles to the fils, ring activity included.
+    dataset still reconciles to the fils, ring activity included. Spend is
+    the money that left the account: its debits.
     """
     acc = accounts.copy()
-    spend = transactions.groupby("account_id")["amount_aed"].sum().round(2)
+    spent = transactions[transactions["direction"] == "debit"]
+    spend = spent.groupby("account_id")["amount_aed"].sum().round(2)
     counts = transactions.groupby("account_id")["txn_id"].count()
     acc["total_spend_aed"] = acc["account_id"].map(spend).fillna(0.0).round(2)
     acc["txn_count"] = acc["account_id"].map(counts).fillna(0).astype(int)

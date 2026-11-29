@@ -195,11 +195,13 @@ def _is_text_dtype(series: pd.Series) -> bool:
 # Detectors  (each returns findings; repair happens in the mutating helpers)
 # --------------------------------------------------------------------------- #
 
-def _detect_near_constant(table: str, df: pd.DataFrame) -> List[CoherenceFinding]:
+def _detect_near_constant(table: str, df: pd.DataFrame,
+                          declared: frozenset = frozenset()) -> List[CoherenceFinding]:
+    """Measures that barely vary; ``declared`` columns are constant by the schema's own word."""
     out: List[CoherenceFinding] = []
     for col in df.columns:
         low = col.lower()
-        if low == "id" or low.endswith("_id") or df[col].dtype == bool:
+        if low == "id" or low.endswith("_id") or df[col].dtype == bool or col in declared:
             continue
         # Datetime columns (and date/time-named columns) are the temporal
         # detector's job; a legitimately single-day sample must not read as a
@@ -356,6 +358,15 @@ def _declared_value_columns(schema: Any, table: str) -> frozenset:
     return frozenset(
         c.name for c in schema.get_columns(table)
         if any((c.distribution_params or {}).get(k) for k in ("choices", "values", "probabilities"))
+    )
+
+
+def _flat_fee_columns(schema: Any, table: str) -> frozenset:
+    """Amount columns of the fee tables a ledger charges one flat fee into."""
+    return frozenset(
+        flow.fee_source.amount_column
+        for flow in getattr(schema, "stock_flows", None) or ()
+        if flow.fee is not None and flow.fee.table == table and flow.fee_source is not None
     )
 
 
@@ -639,7 +650,7 @@ def _detect_rollup_mismatch(tables, schema) -> List[CoherenceFinding]:
     """A parent aggregate column must equal what its child rows sum to."""
     out: List[CoherenceFinding] = []
     try:
-        from misata.rollups import collect_declared_rollups, infer_rollups
+        from misata.rollups import collect_declared_rollups, infer_rollups, matching_rows
         specs = collect_declared_rollups(schema) + infer_rollups(schema)
     except Exception:  # noqa: BLE001 - roll-up inference is best-effort; the audit skips this check
         return out
@@ -658,6 +669,7 @@ def _detect_rollup_mismatch(tables, schema) -> List[CoherenceFinding]:
             if child is None:
                 continue
         needed = {s.fk} | ({s.column} if s.column else set())
+        child = matching_rows(child, s.where)
         if (s.target_column not in parent.columns
                 or s.parent_key not in parent.columns
                 or not needed.issubset(child.columns)):
@@ -1895,9 +1907,16 @@ def _detect_declared_window_violation(tables, schema) -> List[CoherenceFinding]:
     return out
 
 
+def _spans_children(schema: Any, parent: str, child: str, fk: Any) -> bool:
+    """Whether the parent is in force only over a span (``parent_end``) for these children."""
+    return any(rel.parent_table == parent and rel.child_table == child and rel.child_key == fk
+               and rel.parent_end for rel in getattr(schema, "relationships", None) or ())
+
+
 def _detect_empty_rollups(tables, schema) -> List[CoherenceFinding]:
     """A parent whose rollup reads no child rows: an order with no lines, its total 0. Real orders have lines; past a
-    few percent it is a generation gap, not a business (declare min_children, or size the child table)."""
+    few percent it is a generation gap, not a business (declare min_children, or size the child table). A parent in
+    force only over a span is not judged: one closed before its children's time rightly has none."""
     out: List[CoherenceFinding] = []
     for table, cols in (getattr(schema, "columns", None) or {}).items():
         df = tables.get(table)
@@ -1906,6 +1925,8 @@ def _detect_empty_rollups(tables, schema) -> List[CoherenceFinding]:
         for col in cols:
             r = (col.distribution_params or {}).get("rollup")
             if not isinstance(r, dict) or str(r.get("agg", "sum")) not in ("sum", "count") or r.get("where"):
+                continue
+            if _spans_children(schema, table, r.get("from_table"), r.get("fk")):
                 continue
             child = tables.get(r.get("from_table"))
             fk = r.get("fk")
@@ -2702,7 +2723,7 @@ def coherence_audit(
         if not isinstance(df, pd.DataFrame) or df.empty:
             continue
         report.findings.extend(_detect_pattern_leak(name, df))
-        report.findings.extend(_detect_near_constant(name, df))
+        report.findings.extend(_detect_near_constant(name, df, _flat_fee_columns(schema, name)))
         report.findings.extend(_detect_label_filler(name, df))
         report.findings.extend(_detect_and_repair_temporal(name, df, repair))
         report.findings.extend(_detect_scale(name, df))

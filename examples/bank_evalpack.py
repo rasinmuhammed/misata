@@ -169,20 +169,7 @@ def main() -> None:
     import bank_in_a_box as bank
     from fraud_typologies import plant_fraud_typologies, recompute_account_rollups
 
-    import misata
-
-    schema = misata.from_dict_schema(bank.schema_dict, seed=bank.SEED)
-    tables = misata.generate_from_schema(
-        schema,
-        capsule=str(__import__("pathlib").Path(__file__).resolve().parent / "gcc_banking.capsule.json"),
-        custom_generators={
-            "transactions": {
-                "txn_ts": bank._txn_timestamps,
-                "amount_aed": bank._amount_aed,
-                "description": bank._statement_description,
-            }
-        },
-    )
+    _, tables = bank.build()
     plant = plant_fraud_typologies(
         transactions=tables["transactions"], accounts=tables["accounts"], seed=bank.SEED
     )

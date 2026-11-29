@@ -302,6 +302,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   instead of from the row's earliest time. A time that ends a declared gap
   at `child_time` may predate the parent; before, it was moved past the
   parent's birth and could leave its own declared window.
+- `coherence_audit(tables, schema=...)` audits a roll-up with a `where`
+  filter over the rows it sums; before, it compared the filtered total with
+  the unfiltered one and reported a `rollup_mismatch` on every parent with a
+  filtered-out child. With the schema, a ledger's flat fee amount is not
+  reported as `near_constant`, and a roll-up over a relationship with
+  `parent_end` is not reported as `empty_rollup`, since a parent out of
+  force over its children's time rightly has none.
 
 ### Output changes
 
@@ -584,6 +591,25 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   conformance suites or the YAML specs under `examples/` declare either
   case (`python tools/output_diff.py --base origin/main`: 20 specs, 0
   changed).
+- `examples/bank_in_a_box.py` builds a bank whose books reconcile and
+  attests it. Accounts gain `account_side`, `opening_balance_aed` (by
+  account type; a first deposit for an account opened in 2025),
+  `overdraft_opt_in` (a quarter of current and salary accounts),
+  `balance_aed` from the ledger and a lifecycle (`active` 87%, `dormant` 9%
+  with `inactive_since`, `closed` 4% with `closed_at`, ending by
+  2025-06-30); `total_spend_aed` sums debits only. Transactions gain
+  `account_type`, `account_side`, `transaction_type` (by account type:
+  savings and call deposits never buy by card), `direction`, `is_recurring`,
+  `signed_amount_aed`, `overdraft_eligible` and `status`, with new channels
+  `payroll`, `cdm`, `internal` and `own_account`; amounts lean to the bottom
+  of their capsule band. Each transaction is drawn on an account open at its
+  time: before, 12,689 of the 90,000 transactions at seed 42 fell on
+  closed or dormant accounts. New tables `fees` (AED 100 when an eligible debit takes
+  a current or salary account below zero, at most three a day),
+  `daily_balances` and `statements`. At seed 42 it attests `PASSED` with
+  all seven `banking` rules and `accounting.opening_equals_prior_closing`
+  on both ledgers. `bank_evalpack.py` and `build_demo_bundle.py` build the
+  same bank through `bank_in_a_box.build()`.
 
 ## [0.9.8.1] - 2026-11-01
 
