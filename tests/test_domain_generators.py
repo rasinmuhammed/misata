@@ -115,11 +115,7 @@ def test_a_date_keeps_its_calendar_gap_when_containment_moves_its_base(seed):
 def test_travel_dates_follow_their_booking_by_at_least_a_day():
     tables = misata.generate("a travel company", seed=42)
     booked, travel = (pd.to_datetime(tables["bookings"][c]) for c in ("booked_at", "travel_date"))
-    gap = travel - booked.dt.normalize()
-    # A booking on the template's last day travels on that day.
-    settled = booked < pd.Timestamp("2024-12-31")
-    assert gap[settled].min() >= pd.Timedelta(days=1)
-    assert (gap >= pd.Timedelta(0)).all()
+    assert (travel - booked.dt.normalize()).min() >= pd.Timedelta(days=1)
 
 
 @pytest.mark.parametrize("kind", ["date", "datetime"])
@@ -140,9 +136,24 @@ def test_latest_bounds_a_time_after_a_column_of_its_row(kind):
     ("a streaming service", "subscribers", ["last_active_at", "churned_at"]),
 ])
 def test_template_gaps_stay_inside_the_template_window(sentence, table, columns):
-    frame = misata.generate(sentence, seed=42)[table]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ConformanceWarning)
+        frame = misata.generate(sentence, seed=42)[table]
     for column in columns:
         assert pd.to_datetime(frame[column]).max() <= pd.Timestamp("2024-12-31 23:59:59"), column
+
+
+@pytest.mark.parametrize(("sentence", "table", "column", "base", "low"), [
+    ("an edtech platform", "enrollments", "completed_at", "enrolled_at", 7),
+    ("a travel company", "bookings", "travel_date", "booked_at", 1),
+    ("a streaming service", "subscribers", "churned_at", "signup_at", 30),
+])
+def test_template_gaps_keep_their_declared_minimum(sentence, table, column, base, low):
+    frame = misata.generate(sentence, seed=42)[table]
+    after, before = pd.to_datetime(frame[column]), pd.to_datetime(frame[base])
+    if column == "travel_date":
+        before = before.dt.normalize()
+    assert ((after - before).dropna() >= pd.Timedelta(days=low)).all()
 
 
 def test_a_derived_timestamp_keeps_a_time_of_day_of_its_own():
@@ -860,6 +871,30 @@ def test_a_time_bounded_by_latest_never_passes_it_and_never_precedes_its_parent(
     close = ended > end - pd.Timedelta(days=5)
     assert close.any() and (billed[close] < ended[close] + pd.Timedelta(days=5)).all()
     assert billed[close].nunique() == close.sum()
+
+
+@pytest.mark.parametrize("kind", ["date", "datetime"])
+def test_rows_whose_gap_latest_shortens_are_counted_in_a_warning(kind):
+    spec = _latest_spec(latest="2024-12-31T23:59:59")
+    spec["tables"]["bills"]["columns"]["billed_at"]["type"] = kind
+    with pytest.warns(misata.ConformanceWarning) as record:
+        tables = misata.generate_from_schema(misata.from_dict_schema(spec))
+    j = tables["bills"].merge(tables["stays"], on="stay_id")
+    ended, billed = pd.to_datetime(j.ended_at), pd.to_datetime(j.billed_at)
+    if kind == "date":
+        ended = ended.dt.normalize()
+    short = int((billed - ended < pd.Timedelta(days=5)).sum())
+    assert short > 0
+    assert any(f"bills.billed_at: {short} row(s) follow a time in stays.ended_at within "
+               f"min_delta_days (5) of latest" in str(w.message) for w in record)
+
+
+def test_no_warning_when_latest_shortens_no_gap():
+    spec = _latest_spec(latest="2024-12-31T23:59:59")
+    spec["tables"]["stays"]["columns"]["ended_at"]["end"] = "2024-12-26"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", misata.ConformanceWarning)
+        misata.generate_from_schema(misata.from_dict_schema(spec))
 
 
 def test_rows_whose_parent_is_already_past_latest_are_counted_in_a_warning():

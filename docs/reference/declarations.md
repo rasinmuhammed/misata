@@ -672,11 +672,12 @@ submitted_at:
   it lands at a uniform point between the row's earliest time (its base
   time plus `min_delta_days`) and `latest`, or between its base time and
   `latest` when the earliest is past it too, so no pile of rows gathers at
-  the end and every other gap is untouched. A row whose base time is itself
-  past `latest` keeps its time, since no time before `latest` could follow
-  it, and a `ConformanceWarning` gives the count of such rows; bound the
-  base by `latest` too to avoid them. For a `date` column the comparison
-  uses the base's day. A `latest` that is not a date or timestamp, or on a
+  the end and every other gap is untouched. A row whose base is within
+  `min_delta_days` of `latest` lands short of the minimum gap, and a row
+  whose base time is itself past `latest` keeps its time, since no time
+  before `latest` could follow it; a `ConformanceWarning` gives the count
+  of each. End the base's range `min_delta_days` before `latest` to avoid
+  both. For a `date` column the comparison uses the base's day. A `latest` that is not a date or timestamp, or on a
   column with neither `relative_to` nor `after_column`, is refused when the
   schema loads.
 - When another pass moves the base time, the derived time moves with it and

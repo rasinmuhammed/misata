@@ -273,10 +273,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   of its own. Both take `delta_shape: skewed` (most gaps short) and
   `latest`: a time the gap would carry past it lands at a
   uniform point before it, so the data stops at its end without a pile of
-  rows there. A row whose base time is already past `latest` keeps its
-  time after it, and a `ConformanceWarning` counts those rows; a `date`
-  compares its base's day with `latest`'s, so a base on the last day
-  lands on it. `latest` also bounds a time a later pass moves with its
+  rows there. A row whose base is within `min_delta_days` of `latest` lands
+  between its base and `latest`, short of the minimum gap, and a row whose
+  base time is already past `latest` keeps its time after it; a
+  `ConformanceWarning` counts the rows of each. A `date` compares its base's
+  day with `latest`'s. `latest` also bounds a time a later pass moves with its
   `after_column` base. It is refused unless it is a date or timestamp on a
   column declaring `relative_to` or `after_column`.
 - `examples/accounting_statements.yaml`: deposit accounts that open with an
@@ -444,7 +445,14 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   2,579 edtech `enrollments.completed_at`, 5,371 travel
   `bookings.travel_date` and 1,415 streaming `subscribers.last_active_at`
   and 647 `churned_at` values fell in 2025 or later and now land before the
-  end of 2024 (a booking on the last day travels that day).
+  end of 2024. Each base time ends its follower's minimum gap before
+  `latest`, so no gap is cut short: edtech `enrollments.enrolled_at`, and
+  the `courses.published_at` and `students.signup_date` it follows, end on
+  2024-12-24 (completions are at least 7 days later), travel
+  `bookings.booked_at` on 2024-12-30 and streaming `subscribers.signup_at`
+  on 2024-12-01 (churn is at least 30 days later). Every time in those
+  tables, and in `quiz_attempts`, `reviews`, `watch_history` and `ratings`
+  that follow them, moves within its narrower window.
 - A `date` declared `after_column` or `relative_to` a time with a time of day
   is its base's calendar day plus the declared gap in days:
   `min_delta_days: 1, max_delta_days: 1` is the next calendar day, and every

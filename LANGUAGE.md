@@ -785,9 +785,10 @@ calendar day plus the gap in days, whatever time of day the base carries;
 a `datetime` keeps a time of day of its own. With `latest` (on either form), a time the gap would carry past it
 lands at a uniform point between the row's earliest time and `latest` (or
 between its base time and `latest` when the earliest is past it too); a
-`date` compares its base's day with `latest`. A row whose base time is
-itself past `latest` keeps its time and is counted in a
-`ConformanceWarning`. When another pass moves the base, the derived time
+`date` compares its base's day with `latest`. A row whose base is within
+`min_delta_days` of `latest` lands short of the minimum gap, and a row
+whose base time is itself past `latest` keeps its time; a
+`ConformanceWarning` counts each. When another pass moves the base, the derived time
 moves with it and keeps its gap.
 
 **Owns.** The derived column.

@@ -162,6 +162,31 @@ def _ns_of(ids: np.ndarray, index: pd.Index, ns: np.ndarray) -> np.ndarray:
     return np.where(pos >= 0, ns[pos], _NAT)
 
 
+def _warn_latest_misses(times: pd.DatetimeIndex, earliest: pd.DatetimeIndex,
+                        base: pd.DatetimeIndex, bound: pd.Timestamp, over: np.ndarray, *,
+                        date_only: bool, where: str, parent: str) -> None:
+    """Count, in a ``ConformanceWarning`` each, the rows ``latest`` keeps from their gap.
+
+    A row whose base is past ``latest`` keeps a time after it; a row in
+    ``over`` whose base is within the minimum gap of ``latest`` lands before
+    ``latest`` and so short of that gap.
+    """
+    shown = bound.date() if date_only else bound
+    past = np.asarray((times > bound) & (base > bound), dtype=bool)
+    if past.any():
+        warn(f"{where}: {int(past.sum())} row(s) follow a time in {parent} already past "
+             f"latest ({shown}); they keep a time after it, since one before latest would "
+             f"precede {parent}. Bound {parent} by latest too, or move latest later.",
+             ConformanceWarning)
+    short = over & np.asarray(earliest > bound, dtype=bool)
+    if short.any():
+        gap = int((earliest[short] - base[short]).days.max())
+        warn(f"{where}: {int(short.sum())} row(s) follow a time in {parent} within "
+             f"min_delta_days ({gap}) of latest ({shown}); they land between it and latest, "
+             f"short of the declared minimum gap. End {parent} {gap} day(s) before latest, "
+             f"or move latest later.", ConformanceWarning)
+
+
 def _end_map(ids: np.ndarray, ends: Optional[np.ndarray]) -> Dict[Any, int]:
     """Each parent's last covered instant, for the parents that end."""
     if ends is None:
@@ -5927,9 +5952,10 @@ class DataSimulator:
         itself past ``latest`` (a base within the minimum gap of it) lands
         between its base and ``latest``, so only those rows have their gap
         shortened. A row whose base is past ``latest`` keeps its time, since
-        no time after its base can hold, and a ``ConformanceWarning`` counts
-        those rows. Whole seconds, or whole days for a ``date``, which counts
-        from its base's calendar day and compares that day with the bound's.
+        no time after its base can hold. A ``ConformanceWarning`` counts the
+        rows of each kind. Whole seconds, or whole days for a ``date``, which
+        counts from its base's calendar day and compares that day with the
+        bound's.
         """
         if latest is None:
             return times
@@ -5939,13 +5965,9 @@ class DataSimulator:
         times, earliest, base = times.as_unit("ns"), earliest.as_unit("ns"), base.as_unit("ns")
         if date_only:
             base = base.normalize()
-        past = np.asarray((times > bound) & (base > bound), dtype=bool)
-        if past.any():
-            warn(f"{where}: {int(past.sum())} row(s) follow a time in {parent} already past "
-                 f"latest ({bound if not date_only else bound.date()}); they keep a time "
-                 f"after it, since one before latest would precede {parent}. Bound {parent} by "
-                 f"latest too, or move latest later.", ConformanceWarning)
         over = np.asarray((times > bound) & (base <= bound), dtype=bool)
+        _warn_latest_misses(times, earliest, base, bound, over, date_only=date_only,
+                            where=where, parent=parent)
         if not over.any():
             return times
         start = np.where(earliest[over].asi8 <= bound.value, earliest[over].asi8,

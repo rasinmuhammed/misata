@@ -3579,7 +3579,8 @@ class StoryParser:
                 Column(name="rating",         type="float", distribution_params={"distribution": "beta", "a": 6.0, "b": 2.0, "min": 1.0, "max": 5.0, "decimals": 2}),
                 Column(name="enrolled_count", type="int", distribution_params={"distribution": "lognormal", "mu": 6.5, "sigma": 2.0, "min": 0, "max": 500_000, "decimals": 0}),
                 Column(name="is_free",        type="boolean", distribution_params={"probability": 0.12}),
-                Column(name="published_at",   type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-31"}),
+                # Ends with enrolled_at, which follows it.
+                Column(name="published_at",   type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-24"}),
             ],
             "students": [
                 Column(name="student_id",    type="int", unique=True, distribution_params={"min": 1, "max": num_students + 1}),
@@ -3587,7 +3588,8 @@ class StoryParser:
                 Column(name="last_name",     type="text", distribution_params={"text_type": "last_name"}),
                 Column(name="email",         type="text", distribution_params={"text_type": "email"}),
                 Column(name="country",       type="text", distribution_params={"text_type": "country"}),
-                Column(name="signup_date",   type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-31"}),
+                # Ends with enrolled_at, which follows it.
+                Column(name="signup_date",   type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-24"}),
                 Column(name="is_premium",    type="boolean", distribution_params={"probability": 0.22}),
                 Column(name="total_courses_enrolled", type="int", distribution_params={"distribution": "lognormal", "mu": 1.5, "sigma": 1.2, "min": 1, "max": 200, "decimals": 0}),
             ],
@@ -3595,7 +3597,8 @@ class StoryParser:
                 Column(name="enrollment_id", type="int", unique=True, distribution_params={"min": 1, "max": num_enrollments + 1}),
                 Column(name="student_id",    type="foreign_key"),
                 Column(name="course_id",     type="foreign_key"),
-                Column(name="enrolled_at",   type="date", distribution_params={"start": "2020-01-01", "end": "2024-12-31"}),
+                # Ends completed_at's minimum gap before its latest, so no completion is cut short.
+                Column(name="enrolled_at",   type="date", distribution_params={"start": "2020-01-01", "end": "2024-12-24"}),
                 Column(name="status",        type="categorical", distribution_params={
                     "choices": ["active", "completed", "dropped", "paused"],
                     "probabilities": [0.38, 0.42, 0.12, 0.08],
@@ -4186,7 +4189,8 @@ class StoryParser:
                 Column(name="num_travelers",   type="int", distribution_params={
                     "choices": [1, 2, 3, 4, 5, 6], "probabilities": [0.35, 0.38, 0.12, 0.08, 0.04, 0.03],
                 }),
-                Column(name="booked_at",       type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
+                # Ends travel_date's minimum gap before its latest, so every trip follows its booking.
+                Column(name="booked_at",       type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-30"}),
                 Column(name="travel_date",     type="date", distribution_params={
                     "after_column": "booked_at", "min_delta_days": 1, "max_delta_days": 365, "latest": "2024-12-31T23:59:59",
                 }),
@@ -4246,7 +4250,8 @@ class StoryParser:
                     "choices": ["US", "GB", "DE", "IN", "BR", "CA", "FR", "AU", "MX", "JP", "ES", "KR"],
                     "probabilities": [0.30, 0.08, 0.07, 0.08, 0.07, 0.06, 0.06, 0.05, 0.05, 0.04, 0.04, 0.10],
                 }),
-                Column(name="signup_at",      type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
+                # Ends churned_at's minimum gap before its latest, so no churn comes early.
+                Column(name="signup_at",      type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-01"}),
                 Column(name="last_active_at", type="date", distribution_params={
                     "after_column": "signup_at", "min_delta_days": 0, "max_delta_days": 730, "latest": "2024-12-31T23:59:59",
                 }),
