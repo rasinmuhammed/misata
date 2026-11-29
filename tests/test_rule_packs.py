@@ -4,6 +4,7 @@ import copy
 import datetime as dt
 import json
 import re
+import sys
 import time
 from decimal import Decimal
 from pathlib import Path
@@ -81,6 +82,26 @@ def test_every_column_role_has_a_hint():
 def test_rules_without_enforcement_are_the_documented_ones():
     unenforced = {r.id for r in ALL_RULES if not r.enforce}
     assert unenforced == {"physical.running_draws_power", "physical.no_negative_zero"}
+
+
+def test_every_rule_is_documented():
+    root = Path(__file__).resolve().parents[1] / "docs" / "rules"
+    for name, pack in builtin_packs().items():
+        page = (root / f"{name}.md").read_text()
+        for rule in pack.rules:
+            assert f"`{rule.key}`" in page and rule.title in page
+
+
+def test_rule_pages_are_rendered_from_the_packs():
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root / "tools"))
+    try:
+        import rule_docs
+    finally:
+        sys.path.pop(0)
+    stale = [name for name, text in rule_docs.pages().items()
+             if (root / "docs" / "rules" / name).read_text(encoding="utf-8") != text]
+    assert not stale, f"{stale} are stale: run python tools/rule_docs.py"
 
 
 @pytest.mark.parametrize("path", sorted(loader.PACKS_DIR.glob("*.yaml")), ids=lambda p: p.stem)

@@ -137,6 +137,13 @@ bug worth reporting.
   the child column's minute grid but not the grid's hours window, and
   `parent_end` needs `child_time` on the child itself (the `child_time_table`
   form is only a lower bound).
+- **A contained time stays inside its declared window, not always inside its
+  parent's span.** A row whose parent span does not meet the window of its
+  time (or of the time it follows by a fixed gap) keeps its time, with a
+  warning that counts the rows, and the certificate's containment check fails
+  on them. Windows that can never meet a parent span are refused before
+  generation; overlapping ones are only partly covered when some parents'
+  spans fall outside the window.
 - **A bound keeps outcome curves and group shares on its column, nothing
   else.** The amount `lte_parent` or `sum_lte_parent` removes moves within the
   curve period and share group. A waterfall, joint distribution or roll-up
@@ -144,6 +151,30 @@ bug worth reporting.
 - **A stock flow's movements scale with its opening level.** With `opening`
   declared, a SKU that opens at 0 receives and ships a unit or two per period;
   the ledger still chains exactly.
+- **A posted ledger's periods and a fee's days are UTC days.** Each posting
+  is placed in its day or month, and counted against a fee's `max_per_day`, by
+  its UTC time; a naive timestamp is read as UTC. A timezone-aware local time
+  late in the evening can land on the next UTC day, so its daily balance and
+  fee cap are the next day's.
+- **A posted ledger's tables have as many rows as the postings call for.** The
+  ledger's declared row count and the fee table's are not used; `misata
+  explain` reports them as posted from sources and `misata lint` notes a
+  declared count.
+- **A posted ledger never declines a debit.** Postings are drawn before the
+  ledger runs, so a debit that takes an account below its floor still posts;
+  without `allow_negative` the ledger warns of such rows rather than declining
+  them, and the attestation fails them. An account that may not overdraw (a
+  savings account) can end below zero, and is kept rare only by its amounts
+  and opening balance. Only accounts matching the fee's `entity_where` are
+  charged a fee for it.
+- **A posted ledger's rows run from each entity's first posting to its last.**
+  An account's statements stop at the month of its last posting, not at the
+  end of the data, so a quiet account has no statements for the months after
+  it went quiet.
+- **A posted ledger table holds only its six columns.** Entity, period,
+  opening, received, shipped and closing are derived from the postings; any
+  other column on the ledger table is refused (`stock_flow_extra_columns`).
+  Keep descriptive columns on the entity table.
 
 ## Sentences
 
@@ -180,6 +211,49 @@ bug worth reporting.
 - **Only choices the template has columns for are recognised.** A figure or
   phrase with no matching column ("7% refund rate" on SaaS) is reported as not
   honoured; Misata does not invent a column for it.
+- **A fintech sentence's books are sparse per account.** Five thousand
+  transactions over 650 accounts and three years average eight per account,
+  with no payday rhythm, so an account whose few postings are mostly debits
+  stays overdrawn: about one deposit account in twenty ends below zero, and
+  only checking accounts are charged for it.
+  Accounts close only after going quiet (active, dormant, closed), so every
+  closed account has an `inactive_since`. The overdraft economics are US: a
+  flat $35 fee, at most three a day, and Regulation E opt-in for card and ATM
+  transactions.
+- **A fintech volume curve sets the amounts.** With a stated curve ("volume
+  doubled over the year") the transactions fall in the curve's months and
+  their amounts are fitted to its totals, so a deposit is no larger than a
+  card purchase and weekends are not quieter; the books still reconcile.
+- **A hospital sentence's charges do not follow the length of stay.** A
+  claim's `amount_billed` is drawn by encounter type, so a ten-day inpatient
+  stay is not billed more than a two-day one. The economics are US: charges,
+  allowed shares and denial rates of a US payer.
+- **A hospital sentence bills only after discharge.** Every claim is
+  submitted after its encounter's discharge; interim billing of a long
+  inpatient stay while the patient is still admitted (Medicare type of bill
+  112 and 113) is not modelled.
+- **Interest is an ordinary posting.** In a fintech sentence and
+  `examples/accounting_statements.yaml`, interest arrives as ordinary
+  postings of the interest type at irregular times, with amounts drawn like
+  any other type's, not as a monthly accrual proportional to the balance. A busy
+  savings account can be credited several times in a month and a quiet one
+  in none.
+
+## Domain rules
+
+- **A rule certifies what its SQL checks, nothing more.** A passing
+  `banking.reg_e_overdraft_opt_in` says the rows hold one consequence of
+  Regulation E; it does not say a bank's programme complies with the
+  regulation, and no rule certifies regulatory compliance.
+- **A suggestion never certifies.** `misata rules suggest` matches column
+  names and types, not meaning. A suggested binding certifies nothing until
+  it is written into a schema or bindings file and the data is checked.
+- **A rule that applies to no row certifies nothing.** It is listed as not
+  exercised and left out of the verdict; pass `--require-exercised` to fail
+  it.
+- **Only shipped packs bind.** A rule pack written elsewhere can be
+  validated with `misata rules validate`, but bindings resolve only against
+  the packs in `misata/rules/packs`.
 
 ## Realism report
 
@@ -192,6 +266,11 @@ bug worth reporting.
 - **Column roles are guessed from names.** A money column named `bewertung`
   or a timestamp named `when` gets no shape checks. Benford is applied only to
   transaction-style totals, not to prices or salaries, where it does not hold.
+- **A table whose every row reconciles is read as a ledger.** One opening and
+  one closing column with inflow and outflow columns (named like `credits`,
+  `debits`, `received`, `shipped`) that add up on every row are complete by
+  construction, so the `too_clean` check counts only the table's other
+  columns.
 
 ## Scale and memory
 
@@ -242,6 +321,10 @@ bug worth reporting.
   shape, which is wider than real fares; declare the distribution.
 - **Name-derived emails need a Latin-script name.** A name in another script
   keeps its generated email, which then does not match the name.
+- **Rows depend on `batch_size`.** The same schema and seed give the same
+  rows for the same `batch_size`, in memory or streamed; a different
+  `batch_size` can give different rows. Declared outcomes, rates and
+  identities hold at any batch size.
 - **Determinism is per-version, and cross-platform within a version.** CI
   regenerates a set of schemas on Linux, macOS and Windows and requires
   identical `misata.fingerprint` hashes; floats are hashed to 10 significant

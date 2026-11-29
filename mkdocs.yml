@@ -109,6 +109,7 @@ nav:
     - Attest:
       - Attest a Dataset: guides/attest.md
       - Certificate Predicate v1: attestation/certificate-v1.md
+      - Domain Rules: guides/domain-rules.md
     - Publish to Hugging Face: guides/publish.md
     - Solve for a Pipeline's Output: guides/solve.md
     - Build an Evalpack: guides/evalpack.md
@@ -170,6 +171,14 @@ nav:
     - YAML Schema: generation/yaml.md
     - Declarations: reference/declarations.md
     - Python API: reference/python-api.md
+    - Rule Packs:
+      - rules/index.md
+      - Accounting: rules/accounting.md
+      - Banking: rules/banking.md
+      - Event Labels: rules/event_labels.md
+      - Healthcare: rules/healthcare.md
+      - Insurance: rules/insurance.md
+      - Physical: rules/physical.md
   - Benchmarks:
     - Overview: benchmarks.md
     - Validity Benchmark: validity-benchmark.md

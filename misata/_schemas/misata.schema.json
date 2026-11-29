@@ -2221,11 +2221,16 @@
         },
         "min_delta_days": {
           "type": "integer",
-          "description": "Minimum days after `after_column` (when set)."
+          "description": "Minimum days after `after_column`, or after the `relative_to` parent time."
         },
         "max_delta_days": {
           "type": "integer",
-          "description": "Maximum days after `after_column` (when set)."
+          "description": "Maximum days after `after_column`, or after the `relative_to` parent time."
+        },
+        "delta_shape": {
+          "enum": ["uniform", "skewed"],
+          "default": "uniform",
+          "description": "How the gap after `after_column` or `relative_to` is drawn: uniform between min_delta_days and max_delta_days, or skewed (most gaps short, a few long)."
         },
         "max_date": {
           "type": "string",
@@ -2406,7 +2411,7 @@
             "min_children": {
               "type": "integer",
               "minimum": 0,
-              "description": "Every parent receives at least this many children."
+              "description": "Every parent owed children receives at least this many: with min_children_when, only the parents it names; with parent_end, only parents whose span meets the child time's declared window."
             },
             "min_children_when": {
               "type": "object",

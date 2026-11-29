@@ -156,9 +156,18 @@ bug worth reporting.
 - **A posted ledger never declines a debit.** Postings are drawn before the
   ledger runs, so a debit that takes an account below its floor still posts;
   without `allow_negative` the ledger warns of such rows rather than declining
-  them, and the attestation fails them. An
-  account that may not overdraw (a savings account) can end below zero, and
-  is kept rare only by its amounts and opening balance.
+  them, and the attestation fails them. An account that may not overdraw (a
+  savings account) can end below zero, and is kept rare only by its amounts
+  and opening balance. Only accounts matching the fee's `entity_where` are
+  charged a fee for it.
+- **A posted ledger's rows run from each entity's first posting to its last.**
+  An account's statements stop at the month of its last posting, not at the
+  end of the data, so a quiet account has no statements for the months after
+  it went quiet.
+- **A posted ledger table holds only its six columns.** Entity, period,
+  opening, received, shipped and closing are derived from the postings; any
+  other column on the ledger table is refused (`stock_flow_extra_columns`).
+  Keep descriptive columns on the entity table.
 
 ## Sentences
 
@@ -176,7 +185,13 @@ bug worth reporting.
   and home policies" on a column whose values are auto, home and life leaves
   the column on its template distribution, and each member is reported. The
   same holds for a list with an ambiguous member. Labels bind only within four
-  words before a table's noun; a label elsewhere is reported as unbound.
+  words before a table's noun; a label elsewhere is reported as unbound. A
+  percentage before a label is a share of it ("30% premium players"), and a
+  label describing the business ("a mobile game") binds no column.
+- **A growth percentage of 100% or less is not applied.** "MRR grows 50%"
+  may be per period or overall, so it is reported as not honoured; state the
+  start and end values or a multiplier ("grows 1.5x"). A multiplier between
+  two periods ("Q4 revenue is double Q3") is reported the same way.
 - **A trend phrase needs a curve to act on.** "Churn spikes in Q3", "summer
   slump" or "doubled by December" is applied only where the template builds an
   outcome curve and a reading covers the phrase; otherwise it is reported as
@@ -205,8 +220,33 @@ bug worth reporting.
 - **A hospital sentence's charges do not follow the length of stay.** A
   claim's `amount_billed` is drawn by encounter type, so a ten-day inpatient
   stay is not billed more than a two-day one. The economics are US: charges,
-  allowed shares and denial rates of a US payer, and no interim billing of
-  long stays (a claim is submitted only after discharge).
+  allowed shares and denial rates of a US payer.
+- **A hospital sentence bills only after discharge.** Every claim is
+  submitted after its encounter's discharge; interim billing of a long
+  inpatient stay while the patient is still admitted (Medicare type of bill
+  112 and 113) is not modelled.
+- **Interest is an ordinary posting.** In a fintech sentence and
+  `examples/accounting_statements.yaml`, interest arrives as ordinary
+  postings of the interest type at irregular times, with amounts drawn like
+  any other type's, not as a monthly accrual proportional to the balance. A busy
+  savings account can be credited several times in a month and a quiet one
+  in none.
+
+## Domain rules
+
+- **A rule certifies what its SQL checks, nothing more.** A passing
+  `banking.reg_e_overdraft_opt_in` says the rows hold one consequence of
+  Regulation E; it does not say a bank's programme complies with the
+  regulation, and no rule certifies regulatory compliance.
+- **A suggestion never certifies.** `misata rules suggest` matches column
+  names and types, not meaning. A suggested binding certifies nothing until
+  it is written into a schema or bindings file and the data is checked.
+- **A rule that applies to no row certifies nothing.** It is listed as not
+  exercised and left out of the verdict; pass `--require-exercised` to fail
+  it.
+- **Only shipped packs bind.** A rule pack written elsewhere can be
+  validated with `misata rules validate`, but bindings resolve only against
+  the packs in `misata/rules/packs`.
 
 ## Realism report
 
@@ -274,6 +314,10 @@ bug worth reporting.
   shape, which is wider than real fares; declare the distribution.
 - **Name-derived emails need a Latin-script name.** A name in another script
   keeps its generated email, which then does not match the name.
+- **Rows depend on `batch_size`.** The same schema and seed give the same
+  rows for the same `batch_size`, in memory or streamed; a different
+  `batch_size` can give different rows. Declared outcomes, rates and
+  identities hold at any batch size.
 - **Determinism is per-version, and cross-platform within a version.** CI
   regenerates a set of schemas on Linux, macOS and Windows and requires
   identical `misata.fingerprint` hashes; floats are hashed to 10 significant

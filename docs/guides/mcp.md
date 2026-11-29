@@ -94,7 +94,7 @@ The command is always `misata-mcp`. Refer to your editor's MCP documentation for
 
 ## What the agent can do
 
-The server exposes eleven tools:
+The server exposes sixteen tools:
 
 | Tool | Purpose |
 |:--|:--|
@@ -109,6 +109,8 @@ The server exposes eleven tools:
 | `explain_schema` | What `generate_from_schema` would do with a schema, without generating: planned rows, which declaration writes which column, curve plans, and every conflict with its remedy |
 | `solve_outcome` | Find outcome-curve values that make SQL metrics over the generated tables hit per-period targets (net revenue after refunds, revenue after a fee) |
 | `attest_dataset` | Prove a folder of CSV or Parquet files holds every invariant its schema declared, as an in-toto Statement with a standalone `verify.py` |
+| `check_rules` | Run named domain rules (`insurance.paid_le_claimed`, `banking.overdraft_fee_only_when_overdrawn`, ...) over any folder of CSV, JSON Lines or Parquet files, with each rule's violation count and a few violating rows |
+| `check_realism` | Find the statistical shapes that make a dataset look generated (money spread evenly, flat weekday or hour rhythms, balanced categories), with no real data to compare against |
 | `validate_domain` | Flag physiologically or financially impossible values in a folder of CSVs (`clinical`, `financial`) |
 | `validate_yaml` | Two-layer validation (structural JSON Schema + semantic coherence checks) of a `misata.yaml` |
 | `seed_database` | Insert generated rows into a real Postgres or SQLite database. Plans by default; writes only on `apply=true` |
@@ -195,7 +197,7 @@ rather than accepting the first pass.
 | one sentence, common domain | `generate_dataset` |
 | specific tables, columns, or declared outcomes | `generate_from_schema` |
 | "will this schema even work?" before a big run | `validate_yaml` |
-| checking data that already exists | `audit_dataset`, `attest_dataset`, `validate_domain` |
+| checking data that already exists | `audit_dataset`, `attest_dataset`, `check_rules`, `validate_domain` |
 | loading a real dev database | `seed_database` (plan first) |
 
 **Set a seed if you want the run to be repeatable.** The same schema and seed
@@ -584,6 +586,49 @@ The Statement is an [in-toto v1 Statement](https://github.com/in-toto/attestatio
 that cosign and GitHub's `actions/attest` sign as is. Anyone with the folder
 reruns the proof with `python verify.py`. See [Attest a dataset](attest.md).
 
+A bound domain rule is certified by name: the output's `rules` lists each
+one's `id`, `rule`, `version`, `title`, `status` (`passed`, `failed` or
+`not_exercised`) and `reason`, and `rules_not_exercised` the ids of the
+rules that applied to no row. Pass `require_exercised: true` to fail those.
+See [Domain rules](domain-rules.md).
+
+---
+
+### `check_rules`
+
+Runs named domain rules over a folder whoever wrote it, reading CSV, JSON
+Lines or Parquet files (or `data.duckdb`) with DuckDB. Writes nothing. A
+folder carries no relationships, so each join role names its column pairs.
+
+**Input:**
+```json
+{ "dataset_dir": "/tmp/exports",
+  "rules": [{"rule": "accounting.journal_balanced",
+             "roles": {"lines": "journal_lines", "entry": "posting_id",
+                       "debit": "debit", "credit": "credit"}}],
+  "require_exercised": false }
+```
+
+**Output:**
+```json
+{
+  "ok": true,
+  "passed": true,
+  "rules": [
+    {"key": "accounting.journal_balanced@1[journal_lines]",
+     "rule": "accounting.journal_balanced", "version": 1,
+     "title": "Every journal entry balances", "status": "passed",
+     "violations": 0, "exercised": 12000, "reason": null, "examples": [],
+     "sql": "SELECT ..."}
+  ],
+  "not_exercised": []
+}
+```
+
+A rule whose table or column the folder lacks, or that applies to no row, is
+`not_exercised`: listed, not failed, unless `require_exercised`. The same
+check is `misata check` on the command line.
+
 ---
 
 ### `validate_domain`
@@ -697,7 +742,7 @@ that sum past 1.0, a period total below the sum of its parts).
 
 ## Error handling
 
-All nine tools return a consistent `{"ok": true/false, ...}` envelope. When something goes wrong the agent receives a structured error instead of a Python traceback, and can take corrective action:
+Every tool returns a consistent `{"ok": true/false, ...}` envelope. When something goes wrong the agent receives a structured error instead of a Python traceback, and can take corrective action:
 
 ```json
 {
@@ -736,6 +781,7 @@ audit_dataset          →  misata.coherence_audit()
 explain_schema         →  misata.explain()
 solve_outcome          →  misata.solve() with SQLRunner
 attest_dataset         →  misata.attest()
+check_rules            →  misata.check()
 validate_domain        →  misata.validate_domain()
 validate_yaml          →  json_schema() + validate_schema() + check_feasibility()
 seed_database          →  misata.introspect + misata.db.seed_database()

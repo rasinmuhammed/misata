@@ -119,6 +119,60 @@ zero by construction rather than by luck.
 }
 ```
 
+#### Temporal eligibility and containment
+
+A child can only point at a parent that existed at the child's moment: an
+order line cannot hold a product launched after the order, and a claim
+cannot be filed on a policy that has lapsed. `parent_time` names the
+parent's start, `child_time` the child's moment, and `parent_end`, when
+given, the parent's end:
+
+```yaml
+relationships:
+  - parent: policies.policy_id
+    child: claims.policy_id
+    parent_time: start_date
+    parent_end: end_date
+    child_time: filed_at
+```
+
+- **Eligibility.** Each key is drawn only from the parents in force at the
+  child's moment: started by then and, with `parent_end`, not yet ended. A
+  `date` end covers its whole day, and a missing end is open. The draw is
+  weighted by the parent's popularity, as an unconstrained key is;
+  `sampling: uniform` on the key column draws evenly among the parents in
+  force. The key is generated after the time it reads, and the output column
+  order is unchanged. `child_time_table` reads the moment from another
+  parent the child points at (an order line takes its order's date).
+- **Containment.** With `parent_end`, a row with no parent in force at its
+  moment is drawn among the parents started by then, and its time is moved
+  into that parent's span. The moved time stays inside its own declared
+  window (`start` to `end`), and the times it follows or that follow it by a
+  declared gap (`after_column`) move with it, keeping their gaps. A row
+  whose parent's span does not meet that window keeps its time; a warning
+  counts such rows and the certificate's containment check fails on them.
+- **Coverage.** `min_children` and `min_children_when` coverage and
+  `partition_by` keep to the parents in force. Under containment a parent is
+  owed `min_children` only when its span meets the child time's declared
+  window, so an account closed before the transactions begin owes none,
+  and coverage the child table cannot give is refused as
+  `min_children_exceeds_capacity`, before generation when the declared spans
+  put every parent in force and otherwise once the parents in force are
+  counted, with or without `strict`.
+- **Posted ledgers.** When a ledger is posted from the child table
+  (`stock_flows` with `sources`), the child's moments are contained just
+  before the ledger posts, so each posting falls in the period of its final
+  time.
+
+Refused before any row exists: parents that all start after the latest
+child moment (`temporal_eligibility_impossible`), a child window that starts
+after every parent's end (`containment_window_impossible`), two keys of the
+child reaching the `child_time_table` (`eligibility_via_ambiguous`), and a
+`parent_end` without `parent_time` and a `child_time` on the child itself,
+or on columns that are not times (`containment_wiring`). Attestation
+certifies each relationship as a `temporal_eligibility` invariant, or
+`temporal_containment` with `parent_end`.
+
 Three fields on a relationship shape which parents the children land on, and
 they answer different questions:
 
@@ -200,16 +254,16 @@ Refused before any row exists (`first_child_invalid`): a `parent_time` or
 `child_time` that is not a declared column, a date `child_time` under a
 datetime `parent_time` (its midnight would precede the parent; make the
 child time a datetime or the parent time a date), a unique or
-self-referencing key, and a set column that is missing, a formula, unique, rewritten by a
-later pass, or cannot hold the value (its type, its choices or its `min`
-and `max`).
+self-referencing key, and a set column that is missing, a formula, unique,
+rewritten by a later pass, or cannot hold the value (its type, its choices
+or its `min` and `max`).
 
 Attestation certifies it as the relationship's `first_child` invariant:
 every parent with children has a child at the parent's time (its day, for a
 date child) holding each value, compared as the column's declared type.
 When a dirt declaration or a later pass disturbs the time or a set column,
 the claim is listed under `skipped` with the reason instead.
-[`examples/accounting_statements.yaml`](../../examples/accounting_statements.yaml)
+[`examples/accounting_statements.yaml`](https://github.com/rasinmuhammed/misata/blob/main/examples/accounting_statements.yaml)
 uses it for opening deposits.
 
 ### `constraints`, row-level rules
@@ -464,7 +518,11 @@ generated for that many rows. The ledger table's declared row count is not
 used either: it has one row per entity and period. `misata explain` reports
 both tables as posted from sources, with no fixed count, and `misata lint`
 notes a declared count. The pass runs once every source table is complete, so
-the fees are a function of the finished rows alone.
+the fees are a function of the finished rows alone. A posting time that a
+relationship contains in its parent's span (`parent_end`) is contained just
+before the ledger posts, so each posting lands in the period of its final
+time; a later pass that rewrites the parent's span is refused
+(`stock_flow_source_rewritten`).
 
 Refused before generation: a table or column the ledger names and the schema
 lacks (`stock_flow_source_unknown`), a ledger table with columns beyond its six
@@ -528,6 +586,86 @@ null.
 
 `states` takes objects, not bare strings. Give a state a `timestamp` column to
 have entry times recorded and null-correct.
+
+Three optional fields make a lifecycle end with the data and give each state
+a realistic length:
+
+```yaml
+lifecycles:
+  - name: encounter_status
+    table: encounters
+    state_column: status
+    start_column: admitted_at
+    initial: admitted
+    end: "2024-12-31T23:59:59"
+    overrun: stop
+    states:
+      - name: admitted
+        duration:               # hours: a visit lasts about 1.5, a stay about 84
+          unit: hours
+          distribution: lognormal
+          mu: 0.405
+          sigma: 0.5
+          min: 0.25
+          max: 2160
+          profiles:
+            - {when: "encounter_type == 'inpatient'", mu: 4.43, sigma: 0.7}
+      - {name: discharged, timestamp: discharged_at, terminal: true}
+    transitions: [[admitted, discharged]]
+    weights: {admitted: 0.0, discharged: 1.0}
+```
+
+Every encounter heads for discharge; the ones still under way at the end of
+2024 stay `admitted`, with no `discharged_at`.
+
+| Field | Meaning |
+|---|---|
+| `end` | The latest instant a state is entered, the end of the data. |
+| `overrun` | What a route that would run past `end` does. `compress` (the default) scales its gaps to finish at a uniform point before `end`, keeping their order. `stop` leaves the entity in the last state it entered by `end`, its later timestamps null, so only entities still under way when the data ends fall short: a patient admitted the day before the end is still admitted. |
+| `duration` on a state | How long an entity stays in the state before its next transition: a numeric column's parameters (`distribution` and its shape, `min`, `max`, `profiles` on the row's own columns) plus a `unit` (`seconds`, `minutes`, `hours` or `days`, the default). Without it each step's gap is drawn up to `max_days_per_step`. |
+
+Refused when the schema loads: `overrun: stop` without an `end`, a
+`duration` on a state no transition leaves, a duration whose parameters a
+float column would refuse, and durations together with an `end` under
+`overrun: compress`, which would shorten them (set `overrun: stop`). With
+`stop` the certificate checks that no state was entered after `end`
+(`lifecycle_end`) in place of the weights' mix, which the end decides.
+
+### Times derived from another time: `after_column`, `relative_to`
+
+A column can follow another time by a declared gap in days: a claim is
+resolved after it was filed (`after_column`, a column of the same row), or
+submitted after its encounter's discharge (`relative_to`, a parent's column
+reached through the relationship).
+
+```yaml
+submitted_at:
+  type: datetime
+  relative_to: encounters.discharged_at
+  min_delta_days: 1
+  max_delta_days: 31
+  delta_shape: skewed
+  latest: "2024-12-31T23:59:59"
+```
+
+- The gap is whole days: from `min_delta_days` to `max_delta_days`
+  inclusive for `after_column` (defaults 1 and 30), and up to but not
+  including `max_delta_days` for `relative_to` (defaults 0 and 365). It is
+  uniform, or with `delta_shape: skewed` mostly short with a few long, as
+  the wait for a decision or a delivery is.
+- A `date` lands on the calendar day; a `datetime` keeps a time of day of
+  its own, drawn from its column's daily and weekly rhythm where that keeps
+  it within the gap.
+- `latest`, with `relative_to` only, bounds the result at a date or
+  timestamp, the end of the data. A time the gap would carry past it lands
+  at a uniform point between the row's earliest time (its parent time plus
+  `min_delta_days`) and `latest`, or between its parent time and `latest`
+  when the earliest is past it too, so no pile of rows gathers at the end
+  and every other gap is untouched. A row whose parent time is itself past
+  `latest` keeps its time. A `latest` that is not a date or timestamp, or
+  on a column without `relative_to`, is refused when the schema loads.
+- When another pass moves the base time, the derived time moves with it and
+  keeps its gap.
 
 ### `event_logs`, a log that agrees with the status column
 
@@ -726,6 +864,40 @@ generic lexicon: `locale: "ja_JP"` returns 鈴木 くみ子.
 Column-level `semantic:` resolves a column to a generative lexicon whose
 vocabulary keeps growing with the table instead of cycling a fixed pool. See
 [Lexicons, motifs and joint margins](../guides/declared-vocabulary-and-structure.md).
+
+---
+
+## Domain rules
+
+### `rules`, named properties certified by name
+
+`rules` binds named, versioned domain rules from Misata's rule packs to the
+schema's tables and columns. Each binding compiles into the declarations
+that make the rule hold, or the schema is refused with the rule named, and
+`misata attest` certifies it by name (`accounting.journal_balanced@1`).
+
+```yaml
+rules:
+  - rule: insurance.paid_le_claimed
+    roles: {claims: claims, paid: amount_paid, claimed: amount_claimed}
+  - rule: accounting.statement_totals_match
+    version: 1
+    roles: {statements: statements, entity: account_id, period: period,
+            credits: credits, debits: debits, postings: postings,
+            posting_entity: account_id, posting_time: posted_on,
+            posting_amount: signed_amount}
+    params: {period_unit: month}
+```
+
+`roles` maps each of the rule's roles to a table, a column or, for a join,
+`{keys: [[from column, to column]]}`; a join left out is completed from the
+one relationship between its tables. `params` overrides the rule's defaults,
+and `version` pins the meaning the binding was written against. A dict
+schema takes the same list as `__rules__`. Declarations imply some rules
+without a binding: every `stock_flows` ledger, a sensor `floor` of zero or
+above, and a window label whose events are selected by one column. See
+[Domain rules](../guides/domain-rules.md) and the
+[rule packs](../rules/index.md).
 
 ---
 

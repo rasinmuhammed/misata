@@ -35,6 +35,9 @@ recipes with measured results.
   anyone can rerun with DuckDB.
 - [Certificate predicate v1](../attestation/certificate-v1.md): the format,
   field by field.
+- [Domain rules](domain-rules.md): bind named accounting, banking,
+  healthcare, insurance and physical rules to a schema, or check them on any
+  folder with `misata check`, and see each certified by name.
 
 ## Share it
 

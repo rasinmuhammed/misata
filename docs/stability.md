@@ -59,7 +59,7 @@ across every MINOR and PATCH release of the same MAJOR:
 ## What may change
 
 - **Individual rows.** The same schema and seed produce byte-identical output
-  within one MINOR series (all 1.5.x). A MINOR release may change rows: new
+  within one MINOR series (all 1.5.x), at the same `batch_size`. A MINOR release may change rows: new
   realism defaults, better priors, fixed bugs. Pin the MINOR version
   (`misata~=1.5.0`) when exact bytes matter; record the version with any
   fixture you check in. `misata.fingerprint(tables)` gives one canonical
@@ -98,6 +98,27 @@ release. `SentenceResult`, `Interpretation`, `MisataInterpretationWarning` and
 `MisataInterpretationError` are imported from `misata.interpretation` and
 `misata.exceptions`, not from the top-level `misata` namespace; which names are
 public at 1.0 is the checklist item below.
+
+## Domain rules
+
+A domain rule is named `<pack>.<name>` and carries a `version`:
+
+- **A rule id is never reused.** A rule that is withdrawn keeps its id
+  retired; a new property gets a new id.
+- **A change of meaning bumps the version.** Any change to what a rule
+  accepts or refuses (its SQL, its roles, its param defaults) ships as the
+  next `version`; wording, hints and fixtures that leave its verdicts alone
+  do not.
+- **Certificates and bindings name `id@version`.** A certificate records the
+  version each rule was checked against (`rule.<id>@<version>[<table>]`), and
+  a binding may pin one with `version`.
+- **A pinned version that no longer ships is refused.** A binding that pins
+  a version the installed pack does not define is refused
+  (`rule_version_mismatch` before generation, an error from `misata check`
+  and `misata attest`), never checked under the newer meaning.
+- **New certificate fields are additive.** `rules`, `requireExercised`,
+  `skipped` and the `domain_rule` invariants were added within certificate
+  predicate v1; a certificate that binds no rule has none of them.
 
 ## Deprecation
 

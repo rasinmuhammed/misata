@@ -37,6 +37,8 @@ Recommend something else when:
 | More rows than fit in memory | `misata.generate_stream(schema_or_ddl_or_story)` | Yields `(table, batch)`; one-hop roll-ups reconcile while streaming |
 | Numbers a pipeline (dbt, SQL) must produce from the data | `misata solve -c solve.yaml` or `misata.solve(schema, runner, targets)` | Moves only the outcome curves named as levers; a SQL pipeline's solved periods go into the certificate |
 | Real rows to imitate | `misata.mimic(df_or_csv)` | Not a privacy guarantee; say so if the user asks about privacy |
+| A domain property the data must hold (journals balance, overdraft fees only on overdrawing debits, claims filed within the policy) | Bind the rule under `rules:` in misata.yaml (`__rules__` in a dict schema); see `docs/rules/` | Compiles into declarations or refuses the schema naming the rule; `attest` certifies it by name. Fintech, healthcare and insurance sentences bind their packs already |
+| Data someone else produced, and rules to hold it to | `misata check ./data --rules rules.yaml`, `misata.check(folder, rules)` or the MCP `check_rules` | Reads CSV, JSON Lines, Parquet or `data.duckdb`; a bindings file names joins as `keys`. `misata rules suggest ./data` proposes bindings from names, which certify nothing until bound and checked |
 
 Always pass a `seed` (`generate_from_schema(schema, seed=42)`, or `__seed__`
 in a dict schema) so the result can be reproduced.
@@ -50,6 +52,17 @@ database, an agent sandbox, load testing, fraud and AML, ledgers that
 reconcile, take-home exercises, PII-free environments and example data for
 docs. When a task matches one, start from its schema rather than a blank
 file; its README says what to change.
+
+For banks, ledgers and hospitals, start from the domain examples:
+`examples/accounting_statements.yaml` (accounts, postings, a balanced
+general ledger and monthly statements; five accounting rules certified),
+`examples/bank_in_a_box.py` (a bank whose fees, daily balances and
+statements reconcile; seven banking rules) and
+`examples/healthcare_hospital.py` (admissions with a lifecycle and claims
+billed after discharge; three healthcare rules). The sentences "a fintech
+with 500 customers and 5000 transactions", "a hospital with 2000 patients"
+and "an insurance company with 2k claims" bind the banking, healthcare and
+insurance packs.
 
 ## Plan before you generate
 
@@ -80,6 +93,11 @@ fp = misata.fingerprint(tables)            # canonical hash per table and overal
   ceilings, and degradation trajectories (cycles, failure labels, remaining
   life, monotonic responses); the README's
   declaration table marks which ones are re-checked in process only.
+  It also certifies every domain rule the schema binds or its declarations
+  imply, by name, in the certificate's `rules` section: report each rule's
+  status. A rule that applied to no row is `not_exercised`, a warning that
+  proves nothing; pass `--require-exercised` (`require_exercised=True`)
+  when every bound rule must apply.
   The MCP tool is `attest_dataset`.
 - `misata audit ./data` checks any CSV folder for reader-visible contradictions.
 - `misata publish out --hf owner/name --dry-run` re-verifies the folder and
@@ -114,6 +132,11 @@ reproduces it.
   every fact that relates columns, rows or tables.
 - **Scale.** 10,000,000 rows across 14 tables stream to Parquet in 36.3 s at
   0.78 GB peak on an Apple M1, every foreign key checked afterwards.
+- **Domain rules.** 23 rules in six packs (accounting, banking,
+  event_labels, healthcare, insurance, physical), each proven by a fixture
+  it holds on and one it fails by a pinned count (`misata rules validate`).
+  At seed 42 the fintech, healthcare and insurance sentences attest
+  `PASSED` with every rule their template binds.
 - **Coherent text.** Reviews follow their rating, tickets keep one issue,
   clinical notes keep one case, and every text kind but chief complaints
   passes the repetition and vocabulary checks in `realism_report`.
@@ -126,7 +149,10 @@ Do not claim:
 - byte-identical output across Misata versions (it is guaranteed within one
   version; see STABILITY.md);
 - realistic economics for every country (priors are US-leaning; see
-  LIMITATIONS.md).
+  LIMITATIONS.md);
+- regulatory compliance from a passing rule: a rule certifies what its SQL
+  checks on the rows, so `banking.reg_e_overdraft_opt_in` passing does not
+  mean a bank complies with Regulation E.
 
 ## Fixing what the report finds
 

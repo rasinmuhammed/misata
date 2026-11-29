@@ -173,7 +173,9 @@ into the folder. Exits 0 when every invariant holds, 1 when one does not,
 and 2 when the folder cannot be attested or a rule binding is invalid.
 Bound domain rules that apply to no row are listed as warnings and leave
 the result alone; `--require-exercised` fails them (exit 1) and records
-`requireExercised` in the certificate.
+`requireExercised` in the certificate. Every rule the schema binds, and
+every rule its declarations imply, is certified by name in the
+certificate's `rules` section; see [Domain rules](guides/domain-rules.md).
 
 ---
 
@@ -238,6 +240,51 @@ and `rules` (one outcome per binding: `key`, `rule`, `version`, `title`,
 `data.check.attestation` the certificate's result and files; `--attest`
 also puts the Statement in `data.statement`. The same report is
 `misata.check(folder, rules)` in Python.
+
+---
+
+## `misata rules validate`
+
+Prove each rule pack: every rule is checked against the rule-pack model,
+its queries are dry-run on empty tables typed from its roles, its positive
+fixture must apply to at least one row and break the rule on none, and its
+negative fixture must break it exactly the declared number of times. See
+[Domain rules](guides/domain-rules.md#writing-a-pack).
+
+```bash
+misata rules validate                        # every shipped pack
+misata rules validate my_rules.yaml physical # a pack file, and a shipped pack by name
+```
+
+```text
+✓ accounting: 5 rule(s) valid
+✓ banking: 7 rule(s) valid
+```
+
+Exits 0 when every pack is valid, 1 when any has a problem (each listed
+under its pack), and 2 when an argument is neither a readable pack file nor
+a shipped pack's name. With `--json`, `data.packs` holds one entry per
+pack: `pack`, `rules` and `problems`.
+
+---
+
+## `misata rules suggest`
+
+Propose rule bindings for a schema file or a data folder from column names
+and types, as YAML to paste under `rules:` in `misata.yaml` or to save as a
+bindings file for `misata check`.
+
+```bash
+misata rules suggest misata.yaml
+misata rules suggest ./exports > rules.yaml
+```
+
+A shipped rule is suggested when every one of its roles matches exactly one
+table or column; a rule with an ambiguous role is left out. Joins are named
+as explicit `keys`. Nothing is written, and a suggestion certifies nothing
+until it is bound. Exits 0, with or without suggestions, and 2 when the
+path does not exist or cannot be read. With `--json`, `data.suggestions`
+holds the bindings.
 
 ---
 
