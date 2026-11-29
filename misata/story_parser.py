@@ -4048,7 +4048,7 @@ class StoryParser:
                     "null_if": {"column": "status", "values": ["under_review", "denied", "withdrawn"]},
                 }),
                 Column(name="is_fraudulent", type="boolean", distribution_params={"probability": 0.04}),
-                Column(name="filed_at",      type="date", distribution_params={"start": "2015-01-01", "end": "2024-12-31"}),
+                Column(name="filed_at",      type="date", distribution_params={"start": "2017-01-01", "end": "2024-12-31"}),
                 Column(name="resolved_at",   type="date", distribution_params={
                     "after_column": "filed_at", "min_delta_days": 7, "max_delta_days": 180,
                     "null_if": {"column": "status", "values": ["under_review", "withdrawn"]},

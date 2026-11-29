@@ -156,3 +156,100 @@ def test_insurance_customers_join_within_the_data_window(seed):
     born = pd.to_datetime(tables["customers"].date_of_birth)
     assert since.max() <= pd.Timestamp("2024-12-31")
     assert ((since - born).dt.days >= 18 * 365).all()
+
+
+def _uniform_probe(seed: int) -> dict:
+    return {
+        "name": "probe", "seed": seed,
+        "tables": {
+            "policies": {"rows": 3000, "columns": {
+                "policy_id": {"type": "int", "unique": True, "min": 1, "max": 3000},
+                "start_date": {"type": "date", "start": "2015-01-01", "end": "2024-12-31"},
+                "end_date": {"type": "date", "after_column": "start_date",
+                             "min_delta_days": 365, "max_delta_days": 1825}}},
+            "claims": {"rows": 5000, "columns": {
+                "claim_id": {"type": "int", "unique": True, "min": 1, "max": 5000},
+                "policy_id": {"type": "int"},
+                "filed_at": {"type": "datetime", "start": "2016-01-01", "end": "2024-12-31"}}}},
+        "relationships": [{"parent_table": "policies", "child_table": "claims",
+                           "parent_key": "policy_id", "child_key": "policy_id",
+                           "parent_time": "start_date", "parent_end": "end_date",
+                           "child_time": "filed_at"}],
+    }
+
+
+@pytest.mark.parametrize("seed", [42, 7])
+def test_a_contained_time_keeps_its_declared_distribution(seed):
+    tables = misata.generate_from_schema(misata.from_dict_schema(_uniform_probe(seed)))
+    c, p = tables["claims"], tables["policies"]
+    per_year = pd.to_datetime(c.filed_at).dt.year.value_counts()
+    assert set(per_year.index) == set(range(2016, 2025))
+    assert per_year.max() / per_year.min() < 1.25
+    joined = c.merge(p, on="policy_id")
+    filed = pd.to_datetime(joined.filed_at)
+    assert (filed < pd.to_datetime(joined.start_date)).sum() == 0
+    assert (filed.dt.normalize() > pd.to_datetime(joined.end_date)).sum() == 0
+
+
+@pytest.mark.parametrize("seed", [42, 7])
+def test_insurance_claims_per_year_track_policies_in_force(seed):
+    _, tables = _insurance(seed)
+    filed = pd.to_datetime(tables["claims"].filed_at)
+    start = pd.to_datetime(tables["policies"].start_date)
+    end = pd.to_datetime(tables["policies"].end_date)
+    years = range(2017, 2025)
+    rate = [(filed.dt.year == y).sum()
+            / ((start <= pd.Timestamp(f"{y}-07-01")) & (end >= pd.Timestamp(f"{y}-07-01"))).sum()
+            for y in years]
+    assert max(rate) / min(rate) < 1.6
+
+
+def test_a_key_reached_through_another_table_follows_that_key():
+    schema = {
+        "name": "hop", "seed": 11,
+        "tables": {
+            "users": {"rows": 200, "columns": {
+                "user_id": {"type": "int", "unique": True, "min": 1, "max": 200},
+                "created_at": {"type": "datetime", "start": "2023-01-01", "end": "2023-12-31"}}},
+            "orders": {"rows": 300, "columns": {
+                "order_id": {"type": "int", "unique": True, "min": 1, "max": 300},
+                "ordered_at": {"type": "datetime", "start": "2023-06-01", "end": "2024-06-30"}}},
+            "lines": {"rows": 1000, "columns": {
+                "line_id": {"type": "int", "unique": True, "min": 1, "max": 1000},
+                "user_id": {"type": "int"},
+                "order_id": {"type": "int"}}}},
+        "relationships": [
+            {"parent_table": "orders", "child_table": "lines",
+             "parent_key": "order_id", "child_key": "order_id"},
+            {"parent_table": "users", "child_table": "lines",
+             "parent_key": "user_id", "child_key": "user_id",
+             "parent_time": "created_at", "child_time": "ordered_at",
+             "child_time_table": "orders"}],
+    }
+    tables = misata.generate_from_schema(misata.from_dict_schema(schema))
+    lines = tables["lines"]
+    assert list(lines.columns) == ["line_id", "user_id", "order_id"]
+    when = lines.order_id.map(tables["orders"].set_index("order_id").ordered_at)
+    born = lines.user_id.map(tables["users"].set_index("user_id").created_at)
+    assert (pd.to_datetime(when) < pd.to_datetime(born)).sum() == 0
+
+
+@pytest.mark.parametrize("kind", ["date", "datetime"])
+def test_a_contained_follower_carries_its_base(kind):
+    schema = _contained(kind, 5)
+    claims = schema["tables"]["claims"]["columns"]
+    claims["reported_at"] = claims.pop("resolved_at")
+    claims["reported_at"].update(after_column="filed_at", min_delta_days=1, max_delta_days=10)
+    claims["closed_at"] = {"type": kind, "after_column": "reported_at",
+                           "min_delta_days": 7, "max_delta_days": 30}
+    schema["relationships"][0]["child_time"] = "reported_at"
+    tables = misata.generate_from_schema(misata.from_dict_schema(schema))
+    c, p = tables["claims"], tables["policies"]
+    joined = c.merge(p, on="policy_id")
+    reported = pd.to_datetime(joined.reported_at)
+    assert (reported < pd.to_datetime(joined.start_date)).sum() == 0
+    assert (reported.dt.normalize() > pd.to_datetime(joined.end_date)).sum() == 0
+    first = reported - pd.to_datetime(joined.filed_at)
+    second = pd.to_datetime(joined.closed_at) - reported
+    assert first.min() >= pd.Timedelta(days=1) and first.max() <= pd.Timedelta(days=10)
+    assert second.min() >= pd.Timedelta(days=7) and second.max() <= pd.Timedelta(days=30)

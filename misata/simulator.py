@@ -28,8 +28,10 @@ from misata.engines import FactEngine
 from misata.exceptions import ConformanceWarning, MisataError, warn
 # Use the original generators.py TextGenerator which supports seed
 from misata.generators_legacy import TextGenerator
+from misata.intervals import end_is_whole_day, gap_followers
 from misata.noise import NoiseInjector
 from misata.domain_priors import apply_domain_priors
+from misata.dynamics import NS_PER_DAY
 from misata.planning import GenerationPlanner
 from misata.realism import EntityCoherenceEngine, RealisticTextGenerator, apply_realism_rules
 from misata.reporting import ReservoirTableSampler, build_generation_report_bundle
@@ -725,23 +727,31 @@ class DataSimulator:
         return order
 
     def _eligibility_follows(self, table_name: str) -> dict[str, str]:
-        """Foreign keys drawn by temporal eligibility, mapped to the time they read.
+        """Foreign keys drawn by temporal eligibility, mapped to what they read first.
 
         A relationship with ``parent_time`` and ``child_time`` draws each row's
         parent from those alive at the row's own time, so the key is generated
-        after that time. A time derived from the parent itself (``relative_to``,
-        ``inherits_curve_from``) needs the key first and keeps declared order.
+        after that time, or, when the time lives on another table
+        (``child_time_table``), after the key that reaches it. A time derived
+        from the parent itself (``relative_to``, ``inherits_curve_from``) needs
+        the key first and keeps declared order.
         """
         params = {c.name: c.distribution_params or {}
                   for c in self.config.columns.get(table_name, [])}
-        return {
-            rel.child_key: rel.child_time
-            for rel in self.config.relationships
-            if rel.child_table == table_name and rel.parent_time and rel.child_time
-            and not rel.child_time_table
-            and not any(k in params.get(rel.child_time, {})
-                        for k in ("relative_to", "inherits_curve_from"))
-        }
+        follows: dict[str, str] = {}
+        for rel in self.config.relationships:
+            if rel.child_table != table_name or not (rel.parent_time and rel.child_time):
+                continue
+            if rel.child_time_table:
+                via = next((r for r in self.config.relationships
+                            if r.child_table == table_name
+                            and r.parent_table == rel.child_time_table), None)
+                if via is not None and via.child_key != rel.child_key:
+                    follows[rel.child_key] = via.child_key
+            elif not any(k in params.get(rel.child_time, {})
+                         for k in ("relative_to", "inherits_curve_from")):
+                follows[rel.child_key] = rel.child_time
+        return follows
 
     def _generate_template_text(self, column, params, table_data, size: int) -> np.ndarray:
         """Fill user-declared sentence templates per row.
@@ -1153,7 +1163,8 @@ class DataSimulator:
         per child row, how many parents were alive at that moment, and the draw
         is uniform over that prefix. One sort and one binary search for the
         whole column, so the guarantee costs O(n log n) rather than a per-row
-        filter.
+        filter. With ``parent_end`` the draw is uniform over the parents in
+        force at the row's moment instead (see :meth:`_draw_in_force`).
 
         Returns ``(values, eligibility)`` or ``None`` to fall through to
         ordinary sampling when the declaration is absent or the columns it
@@ -1212,9 +1223,58 @@ class DataSimulator:
 
         draw = (self.rng.random(size) * alive).astype("int64")
         draw = np.minimum(draw, alive - 1)
+        end_sorted = self._parent_end_ns(relationship, parent_ctx, ids_sorted)
+        if end_sorted is not None:
+            draw = self._draw_in_force(draw, alive, end_sorted, child_ns, undated)
         values = ids_sorted[draw]
         birth_map = {pid: int(b) for pid, b in zip(ids_sorted, birth_sorted, strict=True)}
         return values, (birth_map, child_ns)
+
+    def _parent_end_ns(self, relationship: Any, parent_ctx: pd.DataFrame,
+                       ids: np.ndarray) -> np.ndarray | None:
+        """Each parent's last covered instant in ns, aligned to ``ids``, or None.
+
+        A ``date`` end covers the whole of its day, the rule containment
+        applies; a parent with no end is in force from its start onwards.
+        """
+        end_col = relationship.parent_end
+        if not end_col or end_col not in parent_ctx.columns:
+            return None
+        ends = pd.Series(pd.to_datetime(parent_ctx[end_col], errors="coerce").values,
+                         index=parent_ctx[relationship.parent_key].values)
+        ends = pd.to_datetime(ends[~ends.index.duplicated(keep="first")]
+                              .reindex(ids).values)
+        open_ended = np.asarray(ends.isna())
+        end_ns = np.where(open_ended, 0, ends.values.astype("datetime64[ns]").astype("int64"))
+        if end_is_whole_day(self.config, relationship):
+            end_ns = end_ns + (NS_PER_DAY - 1)
+        return np.where(open_ended, np.iinfo(np.int64).max, end_ns)
+
+    def _draw_in_force(self, draw: np.ndarray, alive: np.ndarray, end_sorted: np.ndarray,
+                       child_ns: np.ndarray, undated: np.ndarray) -> np.ndarray:
+        """Redraw each row whose parent had lapsed by the row's moment.
+
+        ``draw`` indexes parents sorted by birth, uniform over the ``alive``
+        prefix; a draw whose parent ended before the row is redrawn from the
+        same prefix until it lands on a parent in force, so the result is
+        uniform over the parents in force. A row with no parent in force at
+        its moment keeps its draw among the parents born by then, and
+        containment then places its time inside that parent's span.
+        """
+        in_force_exists = np.maximum.accumulate(end_sorted)[alive - 1] >= child_ns
+        lapsed = (end_sorted[draw] < child_ns) & ~undated & in_force_exists
+        for _ in range(32):
+            rows = np.flatnonzero(lapsed)
+            if not rows.size:
+                return draw
+            redraw = np.minimum((self.rng.random(rows.size) * alive[rows]).astype("int64"),
+                                alive[rows] - 1)
+            draw[rows] = redraw
+            lapsed[rows] = end_sorted[redraw] < child_ns[rows]
+        for row in np.flatnonzero(lapsed):
+            in_force = np.flatnonzero(end_sorted[:alive[row]] >= child_ns[row])
+            draw[row] = in_force[min(int(self.rng.random() * in_force.size), in_force.size - 1)]
+        return draw
 
     def _partitioned_fk(
         self,
@@ -6505,7 +6565,6 @@ class DataSimulator:
                     f"window to avoid this.",
                     ConformanceWarning,
                 )
-            from misata.intervals import gap_followers
             col_types = {c.name: c.type for c in self.config.columns.get(table_name, [])}
             for c in child_dt + gap_followers(self.config, table_name, df, child_dt):
                 shifted = df[c] + final_shift

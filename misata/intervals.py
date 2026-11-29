@@ -127,21 +127,39 @@ def gap_followers(config: Any, table: str, df: pd.DataFrame, moved: list[str]) -
     return followers
 
 
+def _chain_root(config: Any, table: str, df: pd.DataFrame, column: str) -> str:
+    """The column at the head of ``column``'s ``after_column`` chain on ``table``."""
+    params = {c.name: c.distribution_params or {}
+              for c in (getattr(config, "columns", None) or {}).get(table, [])}
+    seen = {column}
+    while True:
+        base = params.get(column, {}).get("after_column")
+        if (not base or base in seen or base not in df.columns
+                or not pd.api.types.is_datetime64_any_dtype(df[base])):
+            return column
+        seen.add(base)
+        column = base
+
+
 def _carry_followers(df: pd.DataFrame, config: Any, table: str, moved_column: str,
                      rows: np.ndarray, delta: np.ndarray) -> set[str]:
-    """Move the declared followers of ``moved_column`` by each row's ``delta``.
+    """Move the ``after_column`` chain of ``moved_column`` by each row's ``delta``.
 
-    A follower keeps its declared gap to the time it derives from whichever
-    way that time moved. Returns the followers, so later carrying skips them.
+    Every time declared a fixed gap after another keeps that gap whichever way
+    the contained time moved: its followers move with it, and so do the
+    times it follows, up to the head of the chain. Returns the columns moved,
+    so later carrying skips them.
     """
     types = _column_types(config, table)
-    followers = gap_followers(config, table, df, [moved_column])
-    for name in followers:
+    root = _chain_root(config, table, df, moved_column)
+    chain = ([root] if root != moved_column else []) + gap_followers(config, table, df, [root])
+    carried = [name for name in chain if name != moved_column]
+    for name in carried:
         values, known = _ns(df, name)
         sel = rows[known[rows]]
         values[sel] = values[sel] + delta[known[rows]]
         _write_ns(df, name, values, sel, types.get(name))
-    return set(followers)
+    return set(carried)
 
 
 def _carry_later(df: pd.DataFrame, moved_column: str, rows: np.ndarray,

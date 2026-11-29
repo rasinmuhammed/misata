@@ -272,8 +272,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - Insurance sentences keep claims inside their policy and their amounts.
   `claims.amount_paid` is `round(amount_claimed * settlement_ratio, 2)`, with
   the new `settlement_ratio` drawn from beta(8, 2), so a claim is paid a share
-  of what was asked and never more; `filed_at` is drawn from 2015 to 2024 and
-  contained in its policy's `start_date` to `end_date`; and the template binds
+  of what was asked and never more; `filed_at` is drawn from 2017 to 2024, on
+  a policy in force that day, and contained in its policy's `start_date` to
+  `end_date` (claims per policy in force stay between 0.17 and 0.24 a year);
+  and the template binds
   `insurance.paid_le_claimed`, `insurance.resolved_after_filed` and
   `insurance.filed_within_policy` (source `template`), so an attestation
   certifies them by name. "an insurance company with 2k claims" at seed 42
@@ -296,12 +298,25 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   declared 180). Affected: `golden/ddl_saas_seed7`, whose `invoices.due_on`
   (7 to 60 days after `issued_on`) had gaps from 2 days and now holds 7 to 60.
 - A foreign key on a relationship that declares `parent_time` and
-  `child_time` is generated after the child's time, so its parent is drawn
-  from those alive at that time. Before, a key declared ahead of the time
-  column was drawn from every parent and containment moved the time instead.
-  Output column order is unchanged. Affected: `suite/borough` (`orders` now
-  draws cafe visits that had started by each order; all 51 assertions hold).
-  With the change above, `python tools/output_diff.py --base origin/main`
+  `child_time` is drawn only from parents alive at the child's time: born by
+  then and, with `parent_end`, not yet ended (a `date` end covers its whole
+  day, a missing end is open). Before, the end was ignored, so a key could
+  name a lapsed parent and containment then pulled the time back inside that
+  parent's span, which reshaped the time's declared distribution: in a
+  schema with claims declared uniform over 2016 to 2024 on policies of one
+  to five years, claims per year from 2015 were `[81, 288, 421, 536, 604,
+  666, 536, 570, 610, 688]`, some pulled out of the window, and from 2016
+  are now flat, `[561, 535, 574, 590, 578, 571, 515, 538, 538]`. A row with no parent in force at its time is still drawn
+  among the parents born by then, and containment places its time inside
+  that parent's span. The key is generated after the time it reads (after
+  the key that reaches the time, for `child_time_table`), so a key declared
+  ahead of its time column is no longer drawn from every parent; output
+  column order is unchanged. Affected: `suite/borough`, whose `orders` now
+  draw cafe visits in progress at each order (all 51 assertions hold).
+- A contained time declared `after_column` of another keeps that gap: when
+  containment moves it, the times it follows move with it, up to the head of
+  the chain, as do its own followers.
+- With the changes above, `python tools/output_diff.py --base origin/main`
   lists 20 specs, 2 changed (`golden/ddl_saas_seed7`, `suite/borough`).
 - Insurance customers join between 2011 and 2024 (`customer_since`, a plain
   window; `date_of_birth` now spans 1950 to 1992, so every customer is an
