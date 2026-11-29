@@ -38,6 +38,19 @@ def _check_nested_types(name: str, col_type: str, params: Dict[str, Any]) -> Non
 _BIRTH_DATE = re.compile(r"(^|_)(dob|birth_?date|birthday|date_of_birth|born_on)($|_)", re.I)
 
 
+def _check_latest(params: dict[str, Any], column_name: str | None) -> None:
+    """``latest`` bounds a time derived from its parent's, so it needs ``relative_to`` and an instant."""
+    where = f"column {column_name!r}" if column_name else "a column"
+    if "relative_to" not in params:
+        raise ValueError(f"{where}: 'latest' bounds a time declared relative_to its parent's "
+                         f"time, and the column declares no relative_to")
+    try:
+        datetime.fromisoformat(str(params["latest"]))
+    except ValueError as exc:
+        raise ValueError(f"{where}: latest {params['latest']!r} is not a date or "
+                         f"timestamp") from exc
+
+
 class Column(BaseModel):
     """
     Defines a single column in a table.
@@ -82,6 +95,9 @@ class Column(BaseModel):
                 )
                 normalized["choices"] = ["Unknown"]
                 normalized.setdefault("probabilities", [1.0])
+
+        if "latest" in normalized:
+            _check_latest(normalized, column_name)
 
         if col_type == "date" and "relative_to" not in normalized:
             # Fixed defaults guarantee reproducible generation regardless of run

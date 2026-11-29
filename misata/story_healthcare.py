@@ -108,9 +108,10 @@ def encounter_lifecycle() -> Lifecycle:
 def claim_columns(num_claims: int) -> list[Column]:
     """Claims: billed after discharge, decided by the payer, priced by encounter type.
 
-    A claim is submitted up to thirty days after its encounter's discharge,
-    most within a week and never after the data ends (a stay discharged
-    near the end is billed before it), and decided three to sixty days later,
+    A claim is submitted one to thirty days after its encounter's
+    discharge, most within a week and never after the data ends (a stay
+    discharged within a day of the end is billed before it), and decided
+    three to sixty days later,
     most within three weeks. Charges run from hundreds of dollars for a
     clinic visit to tens of thousands for a stay; the payer allows a share
     of them that is smaller for a stay, whose charges carry the largest
@@ -126,7 +127,7 @@ def claim_columns(num_claims: int) -> list[Column]:
             "choices": ENCOUNTER_TYPES, "depends_on": "encounter_id.encounter_type",
             "mapping": {kind: [kind] for kind in ENCOUNTER_TYPES}}),
         Column(name="submitted_at", type="datetime", distribution_params={
-            "relative_to": "encounters.discharged_at", "min_delta_days": 0,
+            "relative_to": "encounters.discharged_at", "min_delta_days": 1,
             "max_delta_days": 31, "delta_shape": "skewed", "latest": DATA_END_INSTANT}),
         Column(name="decided_at", type="datetime", nullable=True, distribution_params={
             "after_column": "submitted_at", "min_delta_days": 3, "max_delta_days": 60,

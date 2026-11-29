@@ -5662,8 +5662,8 @@ class DataSimulator:
         the calendar day; a ``datetime`` takes the daily and weekly rhythm of
         its own mechanism within its gap, so it does not repeat its parent's
         time of day. ``latest`` bounds the result: a time the gap would carry
-        past it lands at a uniform point between the row's earliest time and
-        ``latest`` instead, so the data does not reach beyond its end and
+        past it lands at a uniform point before ``latest`` instead (see
+        :meth:`_no_later_than`), so the data does not reach beyond its end and
         gathers no pile of rows there. Returns None when the column declares
         no parent time or the parent or the key is not available yet, so the
         column falls back to its declared range.
@@ -5693,34 +5693,39 @@ class DataSimulator:
             return None
         earliest = base + pd.Timedelta(days=min_delta)
         if date_only:
-            return self._no_later_than(shifted.normalize(), earliest.normalize(),
+            return self._no_later_than(shifted.normalize(), earliest.normalize(), base,
                                        params.get("latest"), date_only=True).values
         latest = base + pd.Timedelta(days=max(max_delta - 1, min_delta))
         if earliest.notna().any():
             shaped = self._shape_activity_times(
                 shifted, table_name, column, earliest.min(), latest.max(), date_only=False)
             shifted = shaped.where((shaped >= earliest) & (shaped <= latest), shifted)
-        return self._no_later_than(shifted, earliest, params.get("latest"),
+        return self._no_later_than(shifted, earliest, base, params.get("latest"),
                                    date_only=False).values
 
     def _no_later_than(self, times: pd.DatetimeIndex, earliest: pd.DatetimeIndex,
-                       latest: Any, *, date_only: bool) -> pd.DatetimeIndex:
-        """``times`` with each one past ``latest`` moved to a uniform point from its earliest to it.
+                       base: pd.DatetimeIndex, latest: Any, *,
+                       date_only: bool) -> pd.DatetimeIndex:
+        """``times`` with each one past ``latest`` moved to a uniform point before it.
 
-        A row whose earliest time is already past ``latest`` keeps its time,
-        since no time in its gap can hold both. Whole seconds, or whole days
-        for a ``date``.
+        A row lands between its earliest time and ``latest``; one whose
+        earliest time is itself past ``latest`` (a parent time within the
+        minimum gap of it) lands between its parent time ``base`` and
+        ``latest``, so only those rows have their gap shortened. A row whose
+        parent time is past ``latest`` keeps its time, since no time after
+        its parent can hold. Whole seconds, or whole days for a ``date``.
         """
         if latest is None:
             return times
         second = 1_000_000_000
         bound = pd.Timestamp(latest).as_unit("ns")
         bound = bound.normalize() if date_only else bound
-        times, earliest = times.as_unit("ns"), earliest.as_unit("ns")
-        over = np.asarray((times > bound) & (earliest <= bound), dtype=bool)
+        times, earliest, base = times.as_unit("ns"), earliest.as_unit("ns"), base.as_unit("ns")
+        over = np.asarray((times > bound) & (base <= bound), dtype=bool)
         if not over.any():
             return times
-        start = earliest[over].asi8
+        start = np.where(earliest[over].asi8 <= bound.value, earliest[over].asi8,
+                         base[over].asi8)
         room = bound.value - start
         landing = start + (np.floor(room * self.rng.random(int(over.sum())) / second)
                            .astype(np.int64) * second)

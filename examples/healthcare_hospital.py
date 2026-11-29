@@ -131,11 +131,12 @@ def schema_dict(n_patients: int = 500, n_doctors: int = 50, seed: int = SEED) ->
             "claim_id": {"type": "integer", "primary_key": True},
             "admission_id": {"type": "integer",
                              "foreign_key": {"table": "admissions", "column": "admission_id"}},
-            # Submitted within thirty days of discharge, most within a week
-            # and never after the data ends, and decided three to sixty days
-            # later.
+            # Submitted one to thirty days after discharge, most within a
+            # week and never after the data ends (a stay discharged within a
+            # day of the end is billed before it), and decided three to sixty
+            # days later.
             "submitted_at": {"type": "datetime", "relative_to": "admissions.discharge_date",
-                             "min_delta_days": 0, "max_delta_days": 31, "delta_shape": "skewed",
+                             "min_delta_days": 1, "max_delta_days": 31, "delta_shape": "skewed",
                              "latest": DATA_END_INSTANT},
             "decided_at": {"type": "datetime", "after_column": "submitted_at",
                            "min_delta_days": 3, "max_delta_days": 60, "delta_shape": "skewed"},

@@ -85,7 +85,7 @@ Six tables, referentially intact.
 ### Guarantees
 
 - **A patient still in the hospital has no discharge date.** An admission's `status` and `discharge_date` come from a lifecycle: each stay lasts a lognormal number of days by admission type (elective stays shortest), ends in `discharged` or `transferred` with its discharge date, and a stay still under way when the data ends stays `admitted`. Length of stay is counted in midnights from those dates, so it reconciles on every finished stay.
-- **Every finished stay is billed after discharge, and the payer decides after submission.** A claim is submitted within thirty days of discharge, never after the data ends, and decided three to sixty days later; one the payer would decide after the data ends is `pending`, with no decision date and no allowed amount. A denied claim is allowed nothing and a paid one a share of the charges.
+- **Every finished stay is billed after discharge, and the payer decides after submission.** A claim is submitted one to thirty days after discharge, never after the data ends, and decided three to sixty days later; one the payer would decide after the data ends is `pending`, with no decision date and no allowed amount. A denied claim is allowed nothing and a paid one a share of the charges.
 - **Diagnoses use real ICD-10 codes, correctly paired with their diagnosis name**, never lorem ipsum, and never a code mismatched to the wrong condition.
 - **A doctor's `total_admissions` equals the count of their actual admission rows.** Checked with a `groupby` against the real admissions table after generation, not declared and left unverified.
 - **Lab result flags (`low` / `normal` / `high`) match the stated clinical reference range** for that specific test, for every row.

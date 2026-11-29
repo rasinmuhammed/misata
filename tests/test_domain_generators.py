@@ -622,6 +622,8 @@ def test_claims_follow_discharge_and_payers_decide_after_submission(seed):
     lag = (submitted - discharged).dt.total_seconds() / 86_400
     assert lag.between(0, 31).all() and lag.median() <= 10
     assert submitted.max() <= pd.Timestamp(END)
+    settled = discharged < pd.Timestamp(END) - pd.Timedelta(days=30)
+    assert (lag[settled] >= 1).all()
     late = discharged > pd.Timestamp(END) - pd.Timedelta(days=3)
     assert late.any() and lag[late].max() <= 3
     decided = pd.to_datetime(c.decided_at)
@@ -740,11 +742,59 @@ def test_the_hospital_example_bills_every_finished_stay_after_it_ends(hospital_e
     finished = adm[adm.status != "admitted"]
     assert finished.admission_id.isin(claims.admission_id).all()
     j = claims.merge(adm, on="admission_id")
-    submitted = pd.to_datetime(j.submitted_at)
-    assert (submitted >= pd.to_datetime(j.discharge_date)).all()
-    assert submitted.max() <= pd.Timestamp("2025-12-01 23:59:59")
+    submitted, discharged = pd.to_datetime(j.submitted_at), pd.to_datetime(j.discharge_date)
+    assert (submitted >= discharged).all()
+    end = pd.Timestamp("2025-12-01 23:59:59")
+    assert submitted.max() <= end
+    settled = discharged < end - pd.Timedelta(days=30)
+    assert ((submitted - discharged)[settled] >= pd.Timedelta(days=1)).all()
     stay = finished.length_of_stay_days
     assert stay.notna().all() and adm.loc[adm.status == "admitted", "length_of_stay_days"].isna().all()
+
+
+def _latest_spec(**child: object) -> dict:
+    return {
+        "name": "latest", "seed": 5,
+        "tables": {
+            "stays": {"rows": 200, "columns": {
+                "stay_id": {"type": "int", "unique": True, "min": 1, "max": 201},
+                "ended_at": {"type": "datetime", "start": "2024-12-20", "end": "2024-12-31"}}},
+            "bills": {"rows": 400, "columns": {
+                "bill_id": {"type": "int", "unique": True, "min": 1, "max": 401},
+                "stay_id": {"type": "foreign_key"},
+                "billed_at": {"type": "datetime", "relative_to": "stays.ended_at",
+                              "min_delta_days": 5, "max_delta_days": 20, **child}}}},
+        "relationships": ["stays.stay_id -> bills.stay_id"],
+    }
+
+
+def test_a_time_bounded_by_latest_never_passes_it_and_never_precedes_its_parent():
+    end = pd.Timestamp("2024-12-31 23:59:59")
+    tables = misata.generate_from_schema(misata.from_dict_schema(
+        _latest_spec(latest="2024-12-31T23:59:59")))
+    j = tables["bills"].merge(tables["stays"], on="stay_id")
+    billed, ended = pd.to_datetime(j.billed_at), pd.to_datetime(j.ended_at)
+    assert billed.max() <= end and (billed >= ended).all()
+    # A stay ending within the five-day minimum of the end is billed between its end and the end.
+    close = ended > end - pd.Timedelta(days=5)
+    assert close.any() and (billed[close] < ended[close] + pd.Timedelta(days=5)).all()
+    assert billed[close].nunique() == close.sum()
+
+
+@pytest.mark.parametrize("bad, message", [
+    ({"latest": "end of year"}, "not a date or timestamp"),
+])
+def test_latest_must_be_an_instant(bad, message):
+    with pytest.raises(ValueError, match=message):
+        misata.from_dict_schema(_latest_spec(**bad))
+
+
+def test_latest_needs_a_parent_time():
+    from misata.schema import Column
+
+    with pytest.raises(ValueError, match="declares no relative_to"):
+        Column(name="billed_at", type="datetime",
+               distribution_params={"latest": "2024-12-31T23:59:59"})
 
 
 def _load_example(name: str):

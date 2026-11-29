@@ -278,13 +278,23 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   the declared gap in days, with a time of day of its own; `relative_to`
   also takes `delta_shape: "skewed"`, as `after_column` does, and `latest`:
   a time the gap would carry past it lands at a uniform point between the
-  row's earliest time and `latest`, so a claim for a stay discharged on the
-  last day is submitted by the end of the data, with no pile of rows there.
+  row's earliest time and `latest`, or between its parent's time and
+  `latest` when the earliest is past it too, so a claim for a stay
+  discharged on the last day is submitted by the end of the data, with no
+  pile of rows there and every other claim's gap untouched. `latest` is
+  refused unless it is a date or timestamp on a column declaring
+  `relative_to`.
 - The sentence report describes what a `when_then` writes on the rows its
   condition selects (`pending where decided_at > 2024-12-31T23:59:59`,
   `empty where outcome == pending`), where a formula column's `null_if`
   leaves it empty, and a time's declared hour and weekday weights (`busiest
   at 09:00, 3.47% at weekends`).
+
+### Fixed
+
+- Lifecycles read start columns of any datetime unit and time zone: a start
+  column held in microseconds was read as nanoseconds, and one with a time
+  zone stopped the lifecycle with a warning. A zoned start is read in UTC.
 
 ### Changed
 
@@ -379,7 +389,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   3.5 days by type, and an encounter still under way at the end of 2024 is
   `admitted` with no `discharged_at`. `claims` (1.2 per encounter) bill
   every discharged encounter at least once (about one in six twice or
-  more), within thirty days of discharge and never after the data ends;
+  more), one to thirty days after discharge and never after the data
+  ends (a stay discharged within a day of the end is billed sooner);
   carry their encounter's type; are paid or denied
   three to sixty days later (denials 10% outpatient, 14% emergency, 17%
   inpatient) or `pending` with no `decided_at` when the decision would fall
@@ -400,7 +411,7 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   are have none, and `length_of_stay_days` is counted from the dates. A new
   `claims` table bills every finished stay after discharge, and the example
   binds the three `healthcare` rules and prints their attestation. Claims
-  are submitted within thirty days of discharge and never after the data
+  are submitted one to thirty days after discharge and never after the data
   ends. `build()` returns the schema and the tables.
 - Fintech sentences generate accounts whose books reconcile. Accounts gain
   `account_side`, `opening_balance` (lognormal by type; a first deposit for

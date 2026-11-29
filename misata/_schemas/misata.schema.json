@@ -2238,6 +2238,10 @@
           "type": "string",
           "description": "Parent-relative date in the form 'parent_table.column'."
         },
+        "latest": {
+          "type": "string",
+          "description": "With relative_to: the latest date or timestamp the derived time may take. A time the gap would carry past it lands at a uniform point between the row's earliest time (or, when that is past latest too, its parent time) and latest."
+        },
         "depends_on": {
           "type": "string",
           "description": "Conditional generation: another column this column's value depends on."

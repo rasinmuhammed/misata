@@ -667,3 +667,16 @@ class TestDurationsAndTheEndOfTheData:
                          durations={"first": {"open": hour}, "second": {"open": day}})
         assert (df.a_at - df.start).eq(pd.Timedelta(hours=1)).all()
         assert (df.b_at - df.start).eq(pd.Timedelta(days=1)).all()
+
+    def test_a_start_column_with_a_time_zone_is_read_as_utc(self):
+        df = pd.DataFrame({"start": pd.to_datetime(["2024-01-01 05:00"] * 3).tz_localize(
+            "Europe/Berlin"), "status": "open", "closed_at": pd.NaT})
+        lifecycle = Lifecycle(
+            name="visit", table="t", state_column="status", start_column="start", initial="open",
+            states=[LifecycleState(name="open"),
+                    LifecycleState(name="closed", timestamp="closed_at", terminal=True)],
+            transitions=[("open", "closed")], weights={"closed": 1.0}, max_days_per_step=1)
+        apply_lifecycle(df, lifecycle, np.random.default_rng(2))
+        assert df.status.eq("closed").all()
+        gap = pd.to_datetime(df.closed_at) - pd.Timestamp("2024-01-01 04:00")
+        assert gap.between(pd.Timedelta(0), pd.Timedelta(days=1)).all()

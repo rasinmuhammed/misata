@@ -192,6 +192,8 @@ def apply_lifecycle(
         pool = [pd.to_datetime(df[c], errors="coerce") for c in ts_cols]
         stacked = pd.concat(pool, axis=1).min(axis=1)
         base = stacked.fillna(pd.Timestamp("2024-01-01"))
+    if isinstance(base.dtype, pd.DatetimeTZDtype):
+        base = base.dt.tz_convert("UTC").dt.tz_localize(None)
     base_ns = base.astype("datetime64[ns]").astype("int64").to_numpy()
 
     # Every timestamp column starts empty, then only path states get a value.
