@@ -102,3 +102,57 @@ def test_the_insurance_sentence_attests_its_rules_by_name(tmp_path):
     assert attested.passed
     assert sorted(r["rule"] for r in attested.rules) == INSURANCE_RULES
     assert "claims.amount_paid: lognormal" not in result.report.summary()
+
+
+def _contained(kind: str, seed: int) -> dict:
+    return {
+        "name": "contained", "seed": seed,
+        "tables": {
+            "policies": {"rows": 100, "columns": {
+                "policy_id": {"type": "int", "unique": True, "min": 1, "max": 100},
+                "start_date": {"type": "date", "start": "2020-01-01", "end": "2023-12-31"},
+                "end_date": {"type": "date", "after_column": "start_date",
+                             "min_delta_days": 90, "max_delta_days": 365}}},
+            "claims": {"rows": 1000, "columns": {
+                "claim_id": {"type": "int", "unique": True, "min": 1, "max": 1000},
+                "policy_id": {"type": "int"},
+                "filed_at": {"type": kind, "start": "2018-01-01", "end": "2025-12-31"},
+                "resolved_at": {"type": kind, "after_column": "filed_at",
+                                "min_delta_days": 7, "max_delta_days": 30}}}},
+        "relationships": [{"parent_table": "policies", "child_table": "claims",
+                           "parent_key": "policy_id", "child_key": "policy_id",
+                           "parent_time": "start_date", "parent_end": "end_date",
+                           "child_time": "filed_at"}],
+    }
+
+
+@pytest.mark.parametrize("kind", ["date", "datetime"])
+def test_a_contained_time_carries_its_declared_followers(kind):
+    config = misata.from_dict_schema(_contained(kind, 3))
+    tables = misata.generate_from_schema(config)
+    c, p = tables["claims"], tables["policies"]
+    joined = c.merge(p, on="policy_id")
+    filed = pd.to_datetime(joined.filed_at)
+    assert (filed < pd.to_datetime(joined.start_date)).sum() == 0
+    assert (filed.dt.normalize() > pd.to_datetime(joined.end_date)).sum() == 0
+    gap = pd.to_datetime(c.resolved_at) - pd.to_datetime(c.filed_at)
+    assert gap.min() >= pd.Timedelta(days=7) and gap.max() <= pd.Timedelta(days=30)
+    again = misata.generate_from_schema(misata.from_dict_schema(_contained(kind, 3)))
+    assert misata.fingerprint(again)["__all__"] == misata.fingerprint(tables)["__all__"]
+
+
+@pytest.mark.parametrize("seed", [42, 7])
+def test_insurance_resolutions_keep_their_declared_gap(seed):
+    _, tables = _insurance(seed)
+    c = tables["claims"].dropna(subset=["resolved_at"])
+    gap = pd.to_datetime(c.resolved_at) - pd.to_datetime(c.filed_at)
+    assert gap.min() >= pd.Timedelta(days=7) and gap.max() <= pd.Timedelta(days=180)
+
+
+@pytest.mark.parametrize("seed", [42, 7])
+def test_insurance_customers_join_within_the_data_window(seed):
+    _, tables = _insurance(seed)
+    since = pd.to_datetime(tables["customers"].customer_since)
+    born = pd.to_datetime(tables["customers"].date_of_birth)
+    assert since.max() <= pd.Timestamp("2024-12-31")
+    assert ((since - born).dt.days >= 18 * 365).all()

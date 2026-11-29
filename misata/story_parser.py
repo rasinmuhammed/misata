@@ -3974,7 +3974,7 @@ class StoryParser:
                 Column(name="first_name",    type="text", distribution_params={"text_type": "first_name"}),
                 Column(name="last_name",     type="text", distribution_params={"text_type": "last_name"}),
                 Column(name="email",         type="text", distribution_params={"text_type": "email"}),
-                Column(name="date_of_birth", type="date", distribution_params={"start": "1950-01-01", "end": "2000-12-31"}),
+                Column(name="date_of_birth", type="date", distribution_params={"start": "1950-01-01", "end": "1992-12-31"}),
                 Column(name="gender",        type="categorical", distribution_params={
                     "choices": ["male", "female", "non_binary", "prefer_not_to_say"],
                     "probabilities": [0.48, 0.48, 0.02, 0.02],
@@ -3988,8 +3988,11 @@ class StoryParser:
                     "probabilities": [0.12, 0.10, 0.08, 0.08, 0.05, 0.05, 0.04, 0.04, 0.04, 0.04,
                                       0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.03, 0.03, 0.02],
                 }),
+                # Customers join from 2011, when the youngest are adults, until
+                # the end of the data; each policy starts once its holder is a
+                # customer.
                 Column(name="customer_since", type="date", distribution_params={
-                    "after_column": "date_of_birth", "min_delta_days": 6570, "max_delta_days": 27375,
+                    "start": "2011-01-01", "end": "2024-12-31",
                 }),
             ],
             "policies": [
@@ -4069,7 +4072,8 @@ class StoryParser:
             ],
         }
         relationships = [
-            Relationship(parent_table="customers", child_table="policies",  parent_key="customer_id", child_key="customer_id"),
+            Relationship(parent_table="customers", child_table="policies",  parent_key="customer_id", child_key="customer_id",
+                         parent_time="customer_since", child_time="start_date"),
             # A claim is filed while its policy is in force.
             Relationship(parent_table="policies",  child_table="claims",    parent_key="policy_id",   child_key="policy_id",
                          parent_time="start_date", parent_end="end_date", child_time="filed_at"),

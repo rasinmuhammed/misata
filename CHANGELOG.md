@@ -282,14 +282,33 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - A `datetime` column declared with `after_column` follows its base by the
   declared gap in days, as a `date` column already did, with a time of day
   of its own; before, it ignored the declaration and was drawn from its
-  window. This includes every `*_at` column a sentence template derives.
+  window. Sentence templates affected: logistics and food delivery
+  (`delivered_at`), edtech (`completed_at`), streaming (`last_active_at`,
+  `churned_at`) and insurance (`resolved_at`).
 - A derived time keeps its gap to its base when the parent-causality pass
   moves the row's times: an `after_column` column moves with its base.
   Before, the base moved alone, which narrowed the gap below
-  `min_delta_days` or reversed it. Affected: `golden/ddl_saas_seed7`, whose
-  `invoices.due_on` (7 to 60 days after `issued_on`) had gaps from 2 days and
-  now holds 7 to 60; the other 19 specs fingerprint the same
-  (`python tools/output_diff.py --base origin/main`: 20 specs, 1 changed).
+  `min_delta_days` or reversed it. Containment moves them together too: when
+  a contained time is placed inside its parent's span, in either direction,
+  its `after_column` followers move by the same amount, so their declared gap
+  holds exactly (before, a follower was carried only when a forward move
+  passed it, and insurance `resolved_at` gaps reached 3,183 days against a
+  declared 180). Affected: `golden/ddl_saas_seed7`, whose `invoices.due_on`
+  (7 to 60 days after `issued_on`) had gaps from 2 days and now holds 7 to 60.
+- A foreign key on a relationship that declares `parent_time` and
+  `child_time` is generated after the child's time, so its parent is drawn
+  from those alive at that time. Before, a key declared ahead of the time
+  column was drawn from every parent and containment moved the time instead.
+  Output column order is unchanged. Affected: `suite/borough` (`orders` now
+  draws cafe visits that had started by each order; all 51 assertions hold).
+  With the change above, `python tools/output_diff.py --base origin/main`
+  lists 20 specs, 2 changed (`golden/ddl_saas_seed7`, `suite/borough`).
+- Insurance customers join between 2011 and 2024 (`customer_since`, a plain
+  window; `date_of_birth` now spans 1950 to 1992, so every customer is an
+  adult when they join), and each policy starts once its holder is a
+  customer (`parent_time: customer_since` on customers to policies). Before,
+  `customer_since` followed `date_of_birth` by 18 to 75 years and about 45%
+  of customers joined after 2024, up to 2075.
 - A `formula` column with `null_if` is blank on the rows `null_if` names,
   also after formulas are recomputed following constraints.
 - The sentence report describes a date derived from another column by its

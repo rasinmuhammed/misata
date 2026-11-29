@@ -103,6 +103,47 @@ def _same_period(config: Any, table: str, column: str,
     return np.asarray((old == new).all(axis=1), dtype=bool)
 
 
+def gap_followers(config: Any, table: str, df: pd.DataFrame, moved: list[str]) -> list[str]:
+    """Same-row times derived from ``moved`` columns, in derivation order.
+
+    A column declared with ``after_column`` keeps its gap to its base, so a
+    pass that moves the base moves the follower by the same amount; a
+    follower of a follower moves too.
+    """
+    params = {c.name: c.distribution_params or {}
+              for c in (getattr(config, "columns", None) or {}).get(table, [])}
+    moving = set(moved)
+    followers: list[str] = []
+    grew = True
+    while grew:
+        grew = False
+        for name, p in params.items():
+            if (name not in moving and p.get("after_column") in moving
+                    and name in df.columns
+                    and pd.api.types.is_datetime64_any_dtype(df[name])):
+                moving.add(name)
+                followers.append(name)
+                grew = True
+    return followers
+
+
+def _carry_followers(df: pd.DataFrame, config: Any, table: str, moved_column: str,
+                     rows: np.ndarray, delta: np.ndarray) -> set[str]:
+    """Move the declared followers of ``moved_column`` by each row's ``delta``.
+
+    A follower keeps its declared gap to the time it derives from whichever
+    way that time moved. Returns the followers, so later carrying skips them.
+    """
+    types = _column_types(config, table)
+    followers = gap_followers(config, table, df, [moved_column])
+    for name in followers:
+        values, known = _ns(df, name)
+        sel = rows[known[rows]]
+        values[sel] = values[sel] + delta[known[rows]]
+        _write_ns(df, name, values, sel, types.get(name))
+    return set(followers)
+
+
 def _carry_later(df: pd.DataFrame, moved_column: str, rows: np.ndarray,
                  old: np.ndarray, new: np.ndarray, skip: Set[str]) -> None:
     """Move a row's other timestamps that a forward move would reach.
@@ -444,7 +485,9 @@ def apply_containment(tables: Dict[str, pd.DataFrame], config: Any,
         rows, new = rows[ok], new[ok]
         if not rows.size:
             continue
-        _carry_later(child, rel.child_time, rows, t[rows], new, set())
+        followers = _carry_followers(child, config, rel.child_table, rel.child_time,
+                                     rows, new - t[rows])
+        _carry_later(child, rel.child_time, rows, t[rows], new, followers)
         full = t.copy()
         full[rows] = new
         _write_ns(child, rel.child_time, full, rows, types.get(rel.child_time))

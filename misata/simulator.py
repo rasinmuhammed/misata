@@ -695,12 +695,16 @@ class DataSimulator:
         return None
 
     @staticmethod
-    def _dependency_order(columns):
-        """Stable generation order where a depends_on column comes after its
-        parent (a review_text grouped by sentiment must see sentiment already
-        generated, even if the schema declares it first). Output column order
-        is unaffected; callers restore the declared order afterwards. Cycles
-        fall back to declared order."""
+    def _dependency_order(columns, follows: dict[str, str] | None = None):
+        """Stable generation order where a column comes after the one it reads.
+
+        A depends_on column comes after its parent (a review_text grouped by
+        sentiment must see sentiment already generated, even if the schema
+        declares it first), and a column named in ``follows`` comes after the
+        column it maps to. Output column order is unaffected; callers restore
+        the declared order afterwards. Cycles fall back to declared order.
+        """
+        follows = follows or {}
         names = {c.name for c in columns}
         order, placed = [], set()
         pending = list(columns)
@@ -708,8 +712,8 @@ class DataSimulator:
             progressed = False
             for c in list(pending):
                 dep = (c.distribution_params or {}).get("depends_on")
-                parent = str(dep).split(".")[0] if dep else None
-                if (not dep or parent == c.name or parent not in names
+                parent = str(dep).split(".")[0] if dep else follows.get(c.name)
+                if (not parent or parent == c.name or parent not in names
                         or parent in placed):
                     order.append(c)
                     placed.add(c.name)
@@ -719,6 +723,25 @@ class DataSimulator:
                 order.extend(pending)
                 break
         return order
+
+    def _eligibility_follows(self, table_name: str) -> dict[str, str]:
+        """Foreign keys drawn by temporal eligibility, mapped to the time they read.
+
+        A relationship with ``parent_time`` and ``child_time`` draws each row's
+        parent from those alive at the row's own time, so the key is generated
+        after that time. A time derived from the parent itself (``relative_to``,
+        ``inherits_curve_from``) needs the key first and keeps declared order.
+        """
+        params = {c.name: c.distribution_params or {}
+                  for c in self.config.columns.get(table_name, [])}
+        return {
+            rel.child_key: rel.child_time
+            for rel in self.config.relationships
+            if rel.child_table == table_name and rel.parent_time and rel.child_time
+            and not rel.child_time_table
+            and not any(k in params.get(rel.child_time, {})
+                        for k in ("relative_to", "inherits_curve_from"))
+        }
 
     def _generate_template_text(self, column, params, table_data, size: int) -> np.ndarray:
         """Fill user-declared sentence templates per row.
@@ -3578,7 +3601,8 @@ class DataSimulator:
 
         df_batch = self.fact_engine.generate(plan, column_map)
 
-        for column in self._dependency_order(self._prose_last(table_name, columns)):
+        for column in self._dependency_order(self._prose_last(table_name, columns),
+                                             self._eligibility_follows(table_name)):
             if column.name in df_batch.columns:
                 continue
             values = self.generate_column(table_name, column, len(df_batch), df_batch)
@@ -3910,7 +3934,8 @@ class DataSimulator:
             data = {}
             df_batch = pd.DataFrame()
 
-            for column in self._dependency_order(self._prose_last(table_name, columns)):
+            for column in self._dependency_order(self._prose_last(table_name, columns),
+                                                 self._eligibility_follows(table_name)):
                 with self._anchor("column", table_name, column.name, rows_generated):
                     values = self.generate_column(table_name, column, batch_size, df_batch)
                 data[column.name] = values
@@ -6314,29 +6339,6 @@ class DataSimulator:
                 df[anchor] = stamps.astype("datetime64[ns]")
         return df
 
-    def _gap_followers(self, table_name: str, df: pd.DataFrame, moved: list[str]) -> list[str]:
-        """Same-row times derived from ``moved`` columns, in derivation order.
-
-        A column declared with ``after_column`` keeps its gap to its base, so a
-        pass that moves the base moves the follower by the same amount; a
-        follower of a follower moves too.
-        """
-        params = {c.name: c.distribution_params or {}
-                  for c in self.config.columns.get(table_name, [])}
-        moving = set(moved)
-        followers: list[str] = []
-        grew = True
-        while grew:
-            grew = False
-            for name, p in params.items():
-                if (name not in moving and p.get("after_column") in moving
-                        and name in df.columns
-                        and pd.api.types.is_datetime64_any_dtype(df[name])):
-                    moving.add(name)
-                    followers.append(name)
-                    grew = True
-        return followers
-
     def _fix_cross_table_temporal(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame:
         """A child row's events cannot predate the parent it belongs to.
 
@@ -6503,8 +6505,9 @@ class DataSimulator:
                     f"window to avoid this.",
                     ConformanceWarning,
                 )
+            from misata.intervals import gap_followers
             col_types = {c.name: c.type for c in self.config.columns.get(table_name, [])}
-            for c in child_dt + self._gap_followers(table_name, df, child_dt):
+            for c in child_dt + gap_followers(self.config, table_name, df, child_dt):
                 shifted = df[c] + final_shift
                 if col_types.get(c) == "date":
                     # A "date" is a calendar day: a shift of a few hours must
