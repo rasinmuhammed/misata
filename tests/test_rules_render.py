@@ -157,9 +157,22 @@ def test_negative_numbers_are_parenthesised(n, literal):
     assert _count(sql, "CREATE TABLE t (c DOUBLE)", [200.0]) == 0
 
 
-def test_negative_windows_are_parenthesised():
-    sql = render(WINDOW_RULE, binding(window=-3)).violations_sql
-    assert sql.endswith("+ (-3)")
+@pytest.mark.parametrize("window", [-3, -0.5, np.int64(-1)])
+def test_negative_windows_are_refused(window):
+    with pytest.raises(RuleError, match="demo.resolved_within@1.*window.*negative"):
+        render(WINDOW_RULE, binding(window=window))
+
+
+def test_a_zero_window_renders():
+    assert render(WINDOW_RULE, binding(window=0)).violations_sql.endswith("+ 0")
+
+
+def test_rule_windows_render_as_window_labels_render_them():
+    from misata.windowlabels import window_sql
+
+    for window in ("30m", "24h", "7d", 24, 1.5):
+        assert render(WINDOW_RULE, binding(window=window)).violations_sql.endswith(
+            f"+ {window_sql(window)}")
 
 
 @pytest.mark.parametrize("value, literal", [

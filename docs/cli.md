@@ -310,8 +310,8 @@ misata rules suggest ./exports > rules.yaml
 
 A shipped rule is suggested when every one of its roles matches exactly one
 table or column; a rule with an ambiguous role is left out. Joins are named
-as explicit `keys`. Nothing is written, and a suggestion certifies nothing
-until it is bound. Exits 0, with or without suggestions, and 2 when the
+as explicit `keys`, and each binding pins the rule's current `version`.
+Nothing is written, and a suggestion certifies nothing until it is bound. Exits 0, with or without suggestions, and 2 when the
 path does not exist or cannot be read. With `--json`, `data.suggestions`
 holds the bindings.
 

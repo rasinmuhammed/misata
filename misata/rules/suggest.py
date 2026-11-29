@@ -7,8 +7,8 @@ a hint as a whole, ignoring case, with a compatible type) and each join role
 resolves to exactly one pair of keys. An ambiguous or missing role yields no
 suggestion for that rule, never a guess.
 
-A suggestion is a plain ``RuleBinding`` with its parameters left at their
-defaults. Nothing here certifies anything: a rule is checked or attested only
+A suggestion is a plain ``RuleBinding`` pinned to the rule version it was
+proposed for, with its parameters left at their defaults. Nothing here certifies anything: a rule is checked or attested only
 once its binding is written into a schema or a bindings file.
 """
 
@@ -18,6 +18,7 @@ import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from misata.rules.binding import RelationshipKeys, relationship_pairs
 from misata.rules.loader import builtin_packs
 from misata.rules.model import ColumnType, RoleSpec, Rule, RuleError
 from misata.rules.render import render
@@ -52,7 +53,7 @@ _TEMPORAL_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMP_S", "TIMESTAMP_MS",
 _CATCH_ALL = frozenset({".*", ".+"})
 
 Columns = Mapping[str, Sequence[tuple[str, str]]]
-Relationship = tuple[str, str, str, str]
+Relationship = RelationshipKeys
 
 
 def _compatible(role: RoleSpec, column_type: str) -> bool:
@@ -91,21 +92,6 @@ def _column_for(columns: Sequence[tuple[str, str]], role: RoleSpec) -> str | Non
     return _only(_hinted(fitting, role))
 
 
-def _pairs(relationships: Sequence[Relationship], left: str, right: str) -> list[tuple[str, str]]:
-    """The distinct ``(left column, right column)`` pairs the relationships declare.
-
-    A relationship counts in either direction; one that references its own
-    table reads child to parent.
-    """
-    pairs: list[tuple[str, str]] = []
-    for parent, parent_key, child, child_key in relationships:
-        if (child, parent) == (left, right):
-            pairs.append((child_key, parent_key))
-        elif (parent, child) == (left, right):
-            pairs.append((parent_key, child_key))
-    return list(dict.fromkeys(pairs))
-
-
 def _shared_names(tables: Columns, left: str, right: str) -> list[tuple[str, str]]:
     """The column names the two tables have in common, ignoring case, as key pairs."""
     right_names = {name.lower(): name for name, _ in tables[right]}
@@ -116,7 +102,7 @@ def _shared_names(tables: Columns, left: str, right: str) -> list[tuple[str, str
 def _join_for(tables: Columns, relationships: Sequence[Relationship], left: str,
               right: str) -> JoinBinding | None:
     """The one join the declared relationships give, else the one shared column name."""
-    pairs = _pairs(relationships, left, right)
+    pairs = relationship_pairs(relationships, left, right)
     if not pairs and left != right:
         pairs = _shared_names(tables, left, right)
     return JoinBinding(keys=pairs) if len(pairs) == 1 else None
@@ -166,7 +152,7 @@ def _suggest(rule: Rule, tables: Columns, relationships: Sequence[Relationship]
             roles[name] = join
         else:
             roles[name] = named[name] if spec.kind == "table" else columns[name]
-    binding = RuleBinding(rule=rule.id, roles=roles)
+    binding = RuleBinding(rule=rule.id, version=rule.version, roles=roles)
     try:
         render(rule, binding)
     except RuleError:
@@ -189,8 +175,8 @@ def suggest_bindings(tables: Columns, relationships: Sequence[Relationship] = ()
     candidate by a case-insensitive whole-name match of its ``hints`` and a
     compatible type, and each join role resolves to exactly one key pair.
     At least one role must match a hint more specific than ``.*``: a
-    catch-all hint completes a binding but cannot start one. Parameters are
-    left at their defaults.
+    catch-all hint completes a binding but cannot start one. Each binding
+    pins the rule's current version; parameters are left at their defaults.
     """
     suggestions = (_suggest(rule, tables, relationships)
                    for pack in builtin_packs().values() for rule in pack.rules)

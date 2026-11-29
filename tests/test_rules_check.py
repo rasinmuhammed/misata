@@ -239,6 +239,15 @@ def test_check_needs_a_folder_and_a_rule(tmp_path):
 # Bindings
 # --------------------------------------------------------------------------- #
 
+def test_bindings_in_memory_may_be_a_document_with_rules(tmp_path):
+    (binding,) = load_bindings({"rules": [BINDING_DICT]})
+    assert binding.rule == "insurance.paid_le_claimed"
+    report = misata.check(_claims(tmp_path), {"rules": [BINDING_DICT]})
+    assert report.outcomes[0].violations == 1
+    with pytest.raises(RuleError, match="'rules'"):
+        load_bindings({"bindings": [BINDING_DICT]})
+
+
 def test_load_bindings_reads_a_bindings_file(tmp_path):
     (binding,) = load_bindings(_bindings_file(tmp_path / "rules.yaml", FILED))
     assert binding.roles["policy"] == JoinBinding(keys=[("policy_id", "id")])

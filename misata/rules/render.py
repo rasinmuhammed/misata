@@ -72,10 +72,6 @@ _TOKEN = re.compile(f"{UNCONVERTED.pattern}|{PLACEHOLDER.pattern}")
 #: a table or view of the database or to a registered frame, never to a CTE.
 TABLE_SCHEMA = "main"
 
-# ASCII digits only: ``\d`` also matches other scripts' digits, which are not SQL.
-_DURATION = re.compile(r"([0-9]+)(m|h|d)")
-_INTERVAL_UNITS = {"m": "MINUTE", "h": "HOUR", "d": "DAY"}
-
 
 @dataclass(frozen=True)
 class RenderedRule:
@@ -136,13 +132,15 @@ def _string_list(value: Any) -> str:
 
 
 def _window(value: Any) -> str:
+    """A window as window labels write it: a duration's interval, else a number, never negative."""
+    from misata.windowlabels import duration_sql
+
     if isinstance(value, str):
-        match = _DURATION.fullmatch(value)
-        if match is None:
-            raise ValueError(f"{value!r} is neither a number nor a duration such as "
-                             f"30m, 24h or 7d")
-        return f"INTERVAL {int(match.group(1))} {_INTERVAL_UNITS[match.group(2)]}"
-    return _number(value)
+        return duration_sql(value)
+    literal = _number(value)
+    if float(value) < 0:
+        raise ValueError(f"{value!r} is negative; a window reaches ahead, so it is zero or more")
+    return literal
 
 
 _PARAM_RENDERERS: Dict[ParamKind, Callable[[Any], str]] = {

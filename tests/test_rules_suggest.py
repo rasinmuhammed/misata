@@ -32,7 +32,7 @@ def test_suggest_binds_only_unambiguous_roles():
     tables = {"claims": CLAIMS}
     (binding,) = _rules(suggest_bindings(tables), PAID)
     assert binding.roles == {"claims": "claims", "paid": "amount_paid", "claimed": "amount_claimed"}
-    assert binding.params == {} and binding.version is None
+    assert binding.params == {} and binding.version == 1
     two = {"claims": CLAIMS + [("paid_amount", "numeric")]}
     assert not _rules(suggest_bindings(two), PAID)
 
@@ -119,6 +119,7 @@ def test_cli_suggest_prints_pasteable_yaml(tmp_path):
                           "nothing until it is in misata.yaml or a bindings file.\nrules:")
     document = yaml.safe_load(out)
     assert document["rules"][0]["rule"] == PAID
+    assert all(entry["version"] >= 1 for entry in document["rules"])
     bindings = tmp_path.parent / "suggested.yaml"
     bindings.write_text(out)
     assert check(tmp_path, bindings).outcomes[0].violations == 1

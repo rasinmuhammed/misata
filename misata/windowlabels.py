@@ -29,6 +29,7 @@ __all__ = [
     "apply_all_window_labels",
     "apply_window_labels",
     "event_mask",
+    "duration_sql",
     "is_duration",
     "same_window_label",
     "where_columns",
@@ -63,15 +64,25 @@ def window_delta(window: Union[int, float, str]) -> Union[float, pd.Timedelta]:
     return pd.Timedelta(**{_UNITS[match.group(2)]: int(match.group(1))})
 
 
+def duration_sql(duration: str) -> str:
+    """A duration such as ``24h`` as a whitelisted SQL interval, ``INTERVAL 24 HOUR``.
+
+    Raises:
+        ValueError: ``duration`` is not a whole number of minutes, hours or
+            days in ASCII digits.
+    """
+    match = WINDOW_DURATION.fullmatch(duration)
+    if match is None:
+        raise ValueError(f"window {duration!r} is neither a number nor a duration such as "
+                         f"30m, 24h or 7d")
+    return f"INTERVAL {int(match.group(1))} {_SQL_UNITS[match.group(2)]}"
+
+
 def window_sql(window: Union[int, float, str]) -> str:
     """``window`` as a SQL term to add to a time: a numeric literal or a whitelisted interval."""
     if not is_duration(window):
         return repr(float(window)) if isinstance(window, float) else repr(int(window))
-    match = WINDOW_DURATION.fullmatch(str(window))
-    if match is None:
-        raise ValueError(f"window {window!r} is neither a number nor a duration such as "
-                         f"30m, 24h or 7d")
-    return f"INTERVAL {int(match.group(1))} {_SQL_UNITS[match.group(2)]}"
+    return duration_sql(str(window))
 
 
 def where_values(where: Optional[Mapping[str, Any]]) -> Dict[str, List[Any]]:

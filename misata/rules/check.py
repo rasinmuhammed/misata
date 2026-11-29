@@ -40,7 +40,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = ["CheckReport", "check", "load_bindings"]
 
-BindingsSource = str | Path | Sequence[RuleBinding | Mapping[str, Any]]
+BindingsSource = str | Path | Mapping[str, Any] | Sequence[RuleBinding | Mapping[str, Any]]
 
 #: The ``spec`` name recorded for bindings given in memory rather than as a file.
 IN_MEMORY_SPEC = "rules.json"
@@ -80,6 +80,15 @@ def _schema_bindings(path: Path) -> list[RuleBinding]:
     return bound_rules(schema)
 
 
+def _document_rules(document: Mapping[str, Any]) -> list[Any]:
+    """The ``rules`` list of a bindings document; refused when it has none."""
+    rules = document.get("rules")
+    if not isinstance(rules, list):
+        raise RuleError("a bindings document is a mapping with 'rules', a list of rule "
+                        "bindings")
+    return rules
+
+
 def _file_bindings(path: Path) -> list[RuleBinding]:
     """The bindings a bindings file lists, or those a schema file binds."""
     try:
@@ -114,8 +123,9 @@ def load_bindings(source: BindingsSource) -> list[RuleBinding]:
 
     ``source`` is a bindings file (``{rules: [...]}``), a schema file such as
     ``misata.yaml`` (every rule it binds, joins completed from its
-    relationships, implied rules included) or bindings in memory, as
-    ``RuleBinding`` objects or mappings.
+    relationships, implied rules included) or bindings in memory: a list of
+    ``RuleBinding`` objects or mappings, or a bindings document, a mapping
+    whose ``rules`` is that list.
 
     Raises:
         RuleError: the file is not a bindings file or schema, a binding is
@@ -124,6 +134,8 @@ def load_bindings(source: BindingsSource) -> list[RuleBinding]:
             its rule's roles and params. A file's errors open with its path.
         OSError: the file cannot be read.
     """
+    if isinstance(source, Mapping):
+        return [_validated(_binding(entry)) for entry in _document_rules(source)]
     if not isinstance(source, (str, Path)):
         return [_validated(_binding(entry)) for entry in source]
     path = Path(source)

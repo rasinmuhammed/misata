@@ -59,7 +59,7 @@ A rule pack is a YAML file of rules sharing one namespace. This is
 | `title`, `statement` | One line naming the property, and the property in full, including how missing, NaN and unconvertible values count. |
 | `roles` | What a binding supplies. A `table` role binds a table; a `column` role a column of the table its `table` names, read as its `type` (`numeric`, `integer`, `temporal`, `string`, `boolean`, `time` or `any`); a `join` role the column pairs linking its `from` and `to` tables. `finite` counts a stored NaN or infinity as a violation. `hints` are the name patterns `misata rules suggest` matches. |
 | `subject` | The table role the rule is about, and the certificate's `table`. Defaults to the first table role. |
-| `params` | Values a binding may set: `string`, `string_list`, `number` or `window` (a number, or a duration such as `30m`, `24h` or `7d`), with a `default` and optional `choices`. |
+| `params` | Values a binding may set: `string`, `string_list`, `number` or `window` (a number of zero or more, or a duration such as `30m`, `24h` or `7d`), with a `default` and optional `choices`. |
 | `applies_when` | SQL selecting the rows the rule applies to. |
 | `violations` | SQL returning one integer, the rows breaking the rule; the rule holds when it is 0. |
 | `exercised` | SQL counting the rows the rule applies to. Defaults to the subject table filtered by `applies_when`. |
@@ -233,6 +233,7 @@ misata rules suggest out
 # Suggested from column names and types. A suggestion certifies nothing until it is in misata.yaml or a bindings file.
 rules:
 - rule: accounting.opening_equals_prior_closing
+  version: 1
   roles:
     ledger: statements
     entity: account_id
@@ -246,8 +247,11 @@ role matches exactly one table or column by its hints and type. A rule with
 an ambiguous or unmatched role is left out, and so is a binding in which no
 table or column matches more than a catch-all hint such as `.*`. Joins come
 from the schema's relationships, else from the one column name two tables
-share. Read the suggestions before using them: a suggestion matches names,
-not meaning, and certifies nothing until it is bound.
+share. Each suggestion pins the rule version it was proposed for, so a
+later change to the rule's meaning refuses the binding instead of checking
+it under the new meaning. Read the suggestions before using them: a
+suggestion matches names, not meaning, and certifies nothing until it is
+bound.
 
 ## Validating a pack: `misata rules validate`
 

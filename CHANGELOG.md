@@ -174,6 +174,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `list_rules` list every shipped rule's id, version, title, roles (kind,
   and a column's type and table role or a join's tables) and params with
   their defaults.
+- `misata rules suggest` pins each suggested binding to the rule's current
+  `version`; `misata.check` takes bindings in memory as a document with a
+  `rules` list too; a rule's `window` param refuses a negative number.
 - A degradation's run-to-failure structure is certified: each unit's
   cycles run 1 to n (`cycle_sequence`), the failure label and failure mode
   mark the last cycle only (`failure_label`, `failure_mode`), remaining life

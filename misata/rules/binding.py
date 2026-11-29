@@ -16,7 +16,7 @@ without the schema's relationships.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any
@@ -32,8 +32,8 @@ from misata.schema import (
     WindowLabel,
 )
 
-__all__ = ["ImpliedRule", "bindings_document", "bound_rules", "complete_joins", "covers",
-           "implied_bindings", "implied_rules"]
+__all__ = ["ImpliedRule", "RelationshipKeys", "bindings_document", "bound_rules",
+           "complete_joins", "covers", "implied_bindings", "implied_rules", "relationship_pairs"]
 
 OPENING_EQUALS_PRIOR_CLOSING = "accounting.opening_equals_prior_closing"
 NON_NEGATIVE = "physical.non_negative"
@@ -44,7 +44,11 @@ WINDOW_LABEL_AGREES = "event_labels.window_label_agrees"
 # Joins from relationships
 # --------------------------------------------------------------------------- #
 
-def _relationship_keys(schema: SchemaConfig, from_table: str,
+#: A relationship as ``(parent_table, parent_key, child_table, child_key)``.
+RelationshipKeys = tuple[str, str, str, str]
+
+
+def relationship_pairs(relationships: Iterable[RelationshipKeys], from_table: str,
                        to_table: str) -> list[tuple[str, str]]:
     """The distinct ``(from column, to column)`` pairs of every relationship linking the tables.
 
@@ -53,12 +57,19 @@ def _relationship_keys(schema: SchemaConfig, from_table: str,
     child to parent.
     """
     pairs: list[tuple[str, str]] = []
-    for rel in schema.relationships:
-        if (rel.child_table, rel.parent_table) == (from_table, to_table):
-            pairs.append((rel.child_key, rel.parent_key))
-        elif (rel.parent_table, rel.child_table) == (from_table, to_table):
-            pairs.append((rel.parent_key, rel.child_key))
+    for parent, parent_key, child, child_key in relationships:
+        if (child, parent) == (from_table, to_table):
+            pairs.append((child_key, parent_key))
+        elif (parent, child) == (from_table, to_table):
+            pairs.append((parent_key, child_key))
     return list(dict.fromkeys(pairs))
+
+
+def _relationship_keys(schema: SchemaConfig, from_table: str,
+                       to_table: str) -> list[tuple[str, str]]:
+    """``relationship_pairs`` over the schema's relationships."""
+    return relationship_pairs(((rel.parent_table, rel.parent_key, rel.child_table, rel.child_key)
+                               for rel in schema.relationships), from_table, to_table)
 
 
 def _join_from_relationship(schema: SchemaConfig, rule: Rule, role: str,
