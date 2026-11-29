@@ -685,7 +685,7 @@ def _check_temporal_eligibility(config: Any) -> List[Conflict]:
 
 
 def _check_containment_windows(config: Any) -> list[Conflict]:
-    """A child time whose declared window starts after every parent span ends can never be contained.
+    """A child time whose window starts after every parent span ends cannot be contained.
 
     Containment keeps a time inside its own declared window (and the window
     of the time it follows by a fixed gap) as well as its parent's span; when

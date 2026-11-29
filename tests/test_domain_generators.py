@@ -379,3 +379,16 @@ def test_a_plain_contained_time_keeps_its_own_window(tmp_path):
         tables = misata.generate_from_schema(config)
     _chain_holds(tables, filed)
     assert not attest(_write(tables, tmp_path), config, write=False).passed
+
+
+def test_causality_is_measured_from_the_declared_child_time():
+    # A parent may start after a claim was filed so long as the claim was
+    # reported inside the policy: the filed time keeps its own window.
+    filed = ("2020-01-01", "2020-12-31")
+    config = misata.from_dict_schema(
+        _chain_spec(("2015-01-01", "2024-12-31"), (30, 400), filed, seed=2))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ConformanceWarning)
+        tables = misata.generate_from_schema(config)
+    _chain_holds(tables, filed)
+    assert _outside_span(tables) == 0

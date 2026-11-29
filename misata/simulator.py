@@ -162,6 +162,22 @@ def _in_force(eligibility: _Eligibility, parent: Any, row: int) -> bool:
     return end is None or moment == _UNDATED or moment <= end
 
 
+def _causal_start(df: pd.DataFrame, rel: Relationship, birth: pd.Series) -> pd.Series:
+    """The time a child row must not place before its parent's birth.
+
+    A relationship that declares the child's own ``child_time`` holds that
+    moment to the parent: an earlier time on the row (the head of a declared
+    gap that ends at ``child_time``) may legitimately predate the parent.
+    Otherwise, and on a row with no ``child_time``, the row's earliest
+    causal time, ``birth``, is held.
+    """
+    column = rel.child_time
+    if (column is None or rel.child_time_table is not None or column not in df.columns
+            or not pd.api.types.is_datetime64_any_dtype(df[column])):
+        return birth
+    return df[column].fillna(birth)
+
+
 def _datetime_range_ns(start: "pd.Timestamp", end: "pd.Timestamp") -> "tuple[int, int]":
     """Sampling bounds for a declared date range, tolerating degenerate input.
 
@@ -1490,8 +1506,9 @@ class DataSimulator:
 
         ``eligibility`` carries temporal eligibility as (parent birth in ns,
         child time in ns, parent end in ns for parents that end). When present,
-        a row is only donated to a parent in force at that row's moment, so coverage can never manufacture
-        the very violation :meth:`_temporal_eligible_fk` just removed. A parent
+        a row is only donated to a parent in force at that row's moment, so
+        coverage can never manufacture the very violation
+        :meth:`_temporal_eligible_fk` just removed. A parent
         born after every child row is genuinely uncoverable, and that is a fact
         about the declarations rather than a failure of the search.
 
@@ -6503,12 +6520,13 @@ class DataSimulator:
             parent_birth = parent_birth[~parent_birth.index.duplicated(keep="first")]
             mapped = parent_birth.reindex(df[rel.child_key].values)
             mapped.index = df.index
+            start = _causal_start(df, rel, child_min)
             required = mapped + epsilon                      # earliest allowed child start
-            deficit = (required - (child_min + total_shift))
+            deficit = (required - (start + total_shift))
             deficit = deficit.where(deficit > pd.Timedelta(0), pd.Timedelta(0))
             total_shift = total_shift + deficit.fillna(pd.Timedelta(0))
             # The hard causality floor: one second after the parent's birth.
-            strict = (mapped + one_sec) - (child_min + strict_shift)
+            strict = (mapped + one_sec) - (start + strict_shift)
             strict = strict.where(strict > pd.Timedelta(0), pd.Timedelta(0))
             strict_shift = strict_shift + strict.fillna(pd.Timedelta(0))
 
