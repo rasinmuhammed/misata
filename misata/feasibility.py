@@ -2299,7 +2299,117 @@ def _check_rule_bindings(config: Any) -> List[Conflict]:
     return out + list(compile_rules(config).conflicts)
 
 
+def first_child_value_problem(config: Any, table: str, column: str, value: Any) -> str | None:
+    """Why ``table.column`` cannot hold ``value`` for every first child, or None."""
+    from misata.composition import writers_after
+
+    col = _columns_of(config, table).get(column)
+    if col is None:
+        return f"{table} has no column {column}"
+    params = col.distribution_params or {}
+    if params.get("formula"):
+        return f"{table}.{column} is a formula, which is computed after the value is set"
+    if col.unique:
+        return f"{table}.{column} is unique, so every parent's first child cannot hold one value"
+    if isinstance(value, (list, tuple, dict)):
+        return f"{table}.{column} takes one value, not {value!r}"
+    try:
+        typed = _typed_values(config, table, column, value)[0]
+    except ValueError as exc:
+        return f"{table}.{column}: {exc}"
+    choices = params.get("choices")
+    if choices and typed not in list(choices):
+        return f"{table}.{column} holds only {list(choices)}, not {value!r}"
+    lo, hi = params.get("min"), params.get("max")
+    if isinstance(typed, (int, float)) and not isinstance(typed, bool) and (
+            (lo is not None and typed < lo) or (hi is not None and typed > hi)):
+        return f"{table}.{column} is declared within [{lo}, {hi}], and {value!r} is outside it"
+    late = writers_after(config, table, column, "columns")
+    late = [w for w in late if not w.startswith("first_child ")]
+    if late:
+        return f"{table}.{column} is rewritten by {', '.join(late)} after the first child is set"
+    return None
+
+
+def first_child_values(config: Any, rel: Any) -> dict[str, Any]:
+    """``rel.first_child`` with each value read as its column's declared type."""
+    return {column: _typed_values(config, rel.child_table, column, value)[0]
+            for column, value in rel.first_child.items()}
+
+
+def _first_child_problems(config: Any, rel: Any) -> list[str]:
+    """Why ``rel.first_child`` cannot be placed and held as declared."""
+    reasons = []
+    parent, child = _columns_of(config, rel.parent_table), _columns_of(config, rel.child_table)
+    if rel.parent_time not in parent:
+        reasons.append(f"{rel.parent_table} has no column {rel.parent_time} (parent_time)")
+    if rel.child_time not in child:
+        reasons.append(f"{rel.child_table} has no column {rel.child_time} (child_time)")
+    key = child.get(rel.child_key)
+    if key is not None and key.unique:
+        reasons.append(f"{rel.child_table}.{rel.child_key} is unique, so a parent has at most "
+                       f"one child and its key is not drawn by temporal eligibility")
+    if rel.parent_table == rel.child_table:
+        reasons.append("a self-referencing key is not drawn by temporal eligibility")
+    for column, value in rel.first_child.items():
+        reason = first_child_value_problem(config, rel.child_table, column, value)
+        if reason:
+            reasons.append(reason)
+    return reasons
+
+
+def _check_first_child(config: Any) -> List[Conflict]:
+    """A ``first_child`` names times and columns its child can be placed at and hold.
+
+    The first child is placed by temporal eligibility, so both times must be
+    declared columns and the key a plain foreign key; each value must be one
+    its column can hold (its type, choices and range), on a column that is
+    drawn rather than computed, is not unique, and that no later pass rewrites.
+    """
+    out: List[Conflict] = []
+    for rel in (getattr(config, "relationships", None) or []):
+        if not rel.first_child:
+            continue
+        link = f"{rel.parent_table}→{rel.child_table}"
+        out += [Conflict(
+            kind="first_child_invalid",
+            where=f"{rel.child_table}.{rel.child_key}",
+            declarations=[f"first_child {rel.first_child} on {link}"],
+            arithmetic=reason,
+            remedy=("place the first child with parent_time and child_time naming declared "
+                    "columns, on a non-unique key, and set drawn, non-unique columns to "
+                    "values they can hold"),
+        ) for reason in _first_child_problems(config, rel)]
+    return out
+
+
+def first_child_shared(config: Any, rel: Any) -> list[str]:
+    """The ``first_child`` values other children may also draw, one sentence each.
+
+    A value with weight in its column's own draw (its probabilities, or any
+    profile's) can land on later children too, so the first child is then
+    not the only one holding it.
+    """
+    out = []
+    for column, value in (rel.first_child or {}).items():
+        col = _columns_of(config, rel.child_table).get(column)
+        params = (col.distribution_params or {}) if col is not None else {}
+        choices = list(params.get("choices") or [])
+        if not choices or value not in choices:
+            continue
+        index = choices.index(value)
+        draws = [params, *(params.get("profiles") or [])]
+        weighted = [d for d in draws
+                    if len(d.get("probabilities") or []) == len(choices)
+                    and float(d["probabilities"][index]) > 0]
+        if weighted or not params.get("probabilities"):
+            out.append(f"{rel.child_table}.{column} gives {value!r} weight in its own draw, "
+                       f"so children after the first can hold it too; give it probability 0")
+    return out
+
+
 _CHECKS = _CHECKS + (
+    _check_first_child,
     _check_intervals,
     _check_process_wiring,
     _check_injected_counts,

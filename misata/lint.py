@@ -49,6 +49,8 @@ def _columns_of(schema: "SchemaConfig", table: str) -> Dict[str, Any]:
 
 
 def _check_relationships(schema: "SchemaConfig") -> List[LintFinding]:
+    from misata.feasibility import first_child_shared
+
     out = []
     table_names = {t.name for t in schema.tables}
     for i, rel in enumerate(schema.relationships or []):
@@ -65,6 +67,7 @@ def _check_relationships(schema: "SchemaConfig") -> List[LintFinding]:
         elif rel.child_key not in _columns_of(schema, rel.child_table):
             out.append(LintFinding("error", where,
                        f"child key '{rel.child_table}.{rel.child_key}' does not exist"))
+        out += [LintFinding("warning", where, note) for note in first_child_shared(schema, rel)]
     return out
 
 

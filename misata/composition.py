@@ -209,17 +209,21 @@ def _stock_flow_claims(config: Any) -> Iterator[_Raw]:
 
 
 def _relationship_claims(config: Any) -> Iterator[_Raw]:
-    """Parent columns a relationship reads when its child keys are drawn.
+    """Parent columns a relationship reads, and child columns it sets, as its keys are drawn.
 
     ``filters`` decide which parents a child may point at and
     ``min_children_when`` which of them are owed children; both read the
-    parent as it stands once its lifecycles have run.
+    parent as it stands once its lifecycles have run. ``first_child`` writes
+    the child's time and its declared columns as the key is drawn.
     """
     for rel in _specs(config, "relationships"):
         link = f"{rel.parent_table}->{rel.child_table}"
         for key in ("filters", "min_children_when"):
             for column in getattr(rel, key, None) or {}:
                 yield rel.parent_table, column, f"{key} {link}", "lifecycle", False
+        first = getattr(rel, "first_child", None) or {}
+        for column in [rel.child_time, *first] if first else []:
+            yield rel.child_table, column, f"first_child {link}", "columns", True
 
 
 def _claims(config: Any) -> List[Claim]:

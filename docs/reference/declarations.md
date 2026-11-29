@@ -173,12 +173,14 @@ column's declared type. When a dirt declaration or noise disturbs a
 condition column, the claim is listed under `skipped` with the reason
 instead.
 
-`first_child` names the values each parent's first child holds. With
-temporal eligibility (`parent_time` and `child_time` on the child itself),
-that child is placed at the parent's own time, a date child on its day, so no
-other child precedes it, and the columns drawn after the key read its values:
-an account's first posting is its opening deposit, with an opening deposit's
-amount.
+`first_child` names the values each parent's first child holds. It needs
+temporal eligibility, `parent_time` and `child_time` on the child itself:
+that child is placed at the parent's own time, a date child on its day, so
+no other child precedes it. Its time is the parent's even when that falls
+outside `child_time`'s declared `start` and `end`. The columns it sets are
+drawn after the key, whatever order they are declared in, so the columns
+drawn after them read its values: an account's first posting is its opening
+deposit, with an opening deposit's amount.
 
 ```yaml
 relationships:
@@ -191,9 +193,21 @@ relationships:
 ```
 
 Give the values no weight in the columns' own draw (`opening_deposit` at
-probability 0) so the first child alone holds them. A column it sets must be
-generated, not a formula, declared after the key and, when it has choices,
-hold one of them; otherwise generation stops with the reason. [`examples/accounting_statements.yaml`](../../examples/accounting_statements.yaml)
+probability 0) so the first child alone holds them; `misata lint` and
+`misata explain` warn when the draw gives a value weight.
+
+Refused before any row exists (`first_child_invalid`): a `parent_time` or
+`child_time` that is not a declared column, a unique or self-referencing
+key, and a set column that is missing, a formula, unique, rewritten by a
+later pass, or cannot hold the value (its type, its choices or its `min`
+and `max`).
+
+Attestation certifies it as the relationship's `first_child` invariant:
+every parent with children has a child at the parent's time (its day, for a
+date child) holding each value, compared as the column's declared type.
+When a dirt declaration or a later pass disturbs the time or a set column,
+the claim is listed under `skipped` with the reason instead.
+[`examples/accounting_statements.yaml`](../../examples/accounting_statements.yaml)
 uses it for opening deposits.
 
 ### `constraints`, row-level rules

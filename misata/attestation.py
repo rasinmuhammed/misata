@@ -557,6 +557,69 @@ def _min_children_claims(schema: SchemaConfig) -> tuple[list[Invariant], list[di
     return held, skipped
 
 
+def _first_child_disturbed(schema: SchemaConfig, rel: Relationship) -> str | None:
+    """Why ``rel``'s first children can no longer be read off the rows, or None.
+
+    A dirt declaration or a later pass that rewrites the child's time or a
+    set column (other than the relationship's own containment, which keeps a
+    time already inside the parent's span) leaves them unrecognisable.
+    """
+    from misata.composition import writers_after
+
+    link = f"{rel.parent_table}->{rel.child_table}"
+    columns = [str(rel.child_time), *(rel.first_child or {})]
+    disturbed = disturbed_columns(schema)
+    reasons = _noise_reaches(schema, rel.child_table, columns)
+    for column in columns:
+        if disturbed is not None and (rel.child_table, column) in disturbed:
+            reasons.append(f"{rel.child_table}.{column} is disturbed by a dirt declaration")
+        late = [w for w in writers_after(schema, rel.child_table, column, "columns")
+                if not w.endswith(f" {link}")]
+        if late:
+            reasons.append(f"{rel.child_table}.{column} is rewritten by {', '.join(late)}")
+    return "; ".join(reasons) + ", after the first children were placed" if reasons else None
+
+
+def _first_child_claims(schema: SchemaConfig) -> tuple[list[Invariant], list[dict[str, str]]]:
+    """Every parent with children has a child at its own time holding each ``first_child`` value.
+
+    A date child is compared on the parent's day, any other on the instant.
+    Each value is compared as its column's declared type. Temporal
+    eligibility's own invariant says no child precedes the parent's time.
+    """
+    held: list[Invariant] = []
+    skipped: list[dict[str, str]] = []
+    for rel in schema.relationships:
+        if not rel.first_child or not (rel.parent_time and rel.child_time):
+            continue
+        parent, child = quote_ident(rel.parent_table), quote_ident(rel.child_table)
+        pk, fk = quote_ident(rel.parent_key), quote_ident(rel.child_key)
+        declared = next((c for c in schema.get_columns(rel.child_table)
+                         if c.name == rel.child_time), None)
+        cast = "DATE" if declared is not None and declared.type == "date" else "TIMESTAMP"
+        born = f"CAST(p.{quote_ident(rel.parent_time)} AS {cast})"
+        held_values = " AND ".join(
+            [f"CAST(c.{quote_ident(rel.child_time)} AS {cast}) = {born}",
+             *(_parent_condition(schema, rel.child_table, column, value, alias="c")
+               for column, value in rel.first_child.items())])
+        invariant = Invariant(
+            id=f"{rel.parent_table}.{rel.parent_key}->{rel.child_table}.{rel.child_key}"
+               f".first_child",
+            kind="first_child",
+            sql=(f"SELECT COUNT(*) FROM {parent} p WHERE {born} IS NOT NULL "
+                 f"AND EXISTS (SELECT 1 FROM {child} c WHERE c.{fk} = p.{pk}) "
+                 f"AND NOT EXISTS (SELECT 1 FROM {child} c WHERE c.{fk} = p.{pk} "
+                 f"AND {held_values})"),
+            expected="0", value_type="integer", table=rel.child_table)
+        reason = _first_child_disturbed(schema, rel)
+        if reason:
+            skipped.append({"id": invariant.id, "kind": invariant.kind,
+                            "table": invariant.table, "reason": reason})
+        else:
+            held.append(invariant)
+    return held, skipped
+
+
 def _partition_invariants(schema: "SchemaConfig") -> List[Invariant]:
     """A child shares every ``partition_by`` column with the parent it points at."""
     out = []
@@ -1327,7 +1390,8 @@ def skipped_claims(schema: SchemaConfig) -> list[dict[str, str]]:
     dirt declaration disturbs, are listed here instead of among the
     invariants.
     """
-    return _degradation_claims(schema)[1] + _min_children_claims(schema)[1]
+    return (_degradation_claims(schema)[1] + _min_children_claims(schema)[1]
+            + _first_child_claims(schema)[1])
 
 
 def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
@@ -1358,6 +1422,7 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     invariants += _unique_invariants(schema)
     invariants += _row_rule_invariants(schema)
     invariants += _min_children_claims(schema)[0]
+    invariants += _first_child_claims(schema)[0]
     invariants += _partition_invariants(schema)
     invariants += _graph_invariants(schema)
     invariants += _lifecycle_invariants(schema)

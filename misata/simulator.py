@@ -288,27 +288,18 @@ class _Pins:
     """Values a relationship's ``first_child`` sets on chosen rows of one batch.
 
     ``rows`` are batch positions; ``values`` maps each column to a scalar or
-    to an array aligned with ``rows``: the child's ``time``, already drawn
-    when ``key`` is, and the declared values. A column is written once it
-    has been generated, so the columns drawn after it read the pinned value.
+    to an array aligned with ``rows``: the child's time, already drawn when
+    the key is, and the declared values, drawn after it. A column is written
+    once it has been generated, so the columns drawn after it read the
+    pinned value.
     """
 
-    table: str
-    key: str
-    time: str
     rows: np.ndarray
     values: Dict[str, Any]
     applied: set = field(default_factory=set)
 
-    def apply(self, data: Dict[str, Any], frame: pd.DataFrame, drawn: str) -> None:
-        """Write each pinned column generated so far; ``drawn`` was generated last."""
-        if drawn == self.key:
-            early = [c for c in self.values if c != self.time and c in data]
-            if early:
-                raise MisataError(
-                    f"first_child on {self.table}: {', '.join(early)} is drawn before "
-                    f"{self.key}, so the first child's other columns could not follow "
-                    f"it; declare {', '.join(early)} after {self.key}")
+    def apply(self, data: Dict[str, Any], frame: pd.DataFrame) -> None:
+        """Write each pinned column generated so far and not yet written."""
         for column, value in self.values.items():
             if column in self.applied or column not in data:
                 continue
@@ -820,7 +811,7 @@ class DataSimulator:
         A depends_on column comes after its parent (a review_text grouped by
         sentiment must see sentiment already generated, even if the schema
         declares it first), and a column named in ``follows`` comes after the
-        column it maps to. Output column order is unaffected; callers restore
+        column it maps to as well. Output column order is unaffected; callers restore
         the declared order afterwards. Cycles fall back to declared order.
         """
         follows = follows or {}
@@ -831,9 +822,9 @@ class DataSimulator:
             progressed = False
             for c in list(pending):
                 dep = (c.distribution_params or {}).get("depends_on")
-                parent = str(dep).split(".")[0] if dep else follows.get(c.name)
-                if (not parent or parent == c.name or parent not in names
-                        or parent in placed):
+                needs = {str(dep).split(".")[0] if dep else None, follows.get(c.name)}
+                if all(not parent or parent == c.name or parent not in names
+                       or parent in placed for parent in needs):
                     order.append(c)
                     placed.add(c.name)
                     pending.remove(c)
@@ -844,14 +835,15 @@ class DataSimulator:
         return order
 
     def _eligibility_follows(self, table_name: str) -> dict[str, str]:
-        """Foreign keys drawn by temporal eligibility, mapped to what they read first.
+        """Columns that must be drawn after another, mapped to it.
 
         A relationship with ``parent_time`` and ``child_time`` draws each row's
         parent from those alive at the row's own time, so the key is generated
         after that time, or, when the time lives on another table
         (``child_time_table``), after the key that reaches it. A time derived
         from the parent itself (``relative_to``, ``inherits_curve_from``) needs
-        the key first and keeps declared order.
+        the key first and keeps declared order. A column a ``first_child``
+        sets comes after the key, which chooses the rows it is set on.
         """
         params = {c.name: c.distribution_params or {}
                   for c in self.config.columns.get(table_name, [])}
@@ -868,6 +860,8 @@ class DataSimulator:
             elif not any(k in params.get(rel.child_time, {})
                          for k in ("relative_to", "inherits_curve_from")):
                 follows[rel.child_key] = rel.child_time
+            for column in rel.first_child or {}:
+                follows.setdefault(column, rel.child_key)
         return follows
 
     def _generate_template_text(self, column, params, table_data, size: int) -> np.ndarray:
@@ -1568,6 +1562,16 @@ class DataSimulator:
         cache[ckey] = (ids, weights)
         return weights
 
+    @staticmethod
+    def _first_child_unplaced(relationship: Any, table_name: str) -> MisataError:
+        """The error for a ``first_child`` its key could not place by temporal eligibility."""
+        return MisataError(
+            f"first_child on {relationship.parent_table} -> {table_name} could not be placed: "
+            f"{table_name}.{relationship.child_key} is placed by temporal eligibility, which "
+            f"needs {relationship.parent_table}.{relationship.parent_time} and "
+            f"{table_name}.{relationship.child_time} generated before the key and a "
+            f"non-unique key")
+
     def _place_first_children(self, table_name: str, relationship: Any, values: np.ndarray,
                               eligibility: Optional["_Eligibility"]) -> np.ndarray:
         """Give each parent seen for the first time its ``first_child``.
@@ -1579,22 +1583,20 @@ class DataSimulator:
         in an earlier batch already have theirs. Returns ``values`` unchanged.
         """
         first = relationship.first_child
-        if not first or eligibility is None or len(values) == 0:
+        if not first or len(values) == 0:
             return values
-        declared = {c.name: c for c in self.config.get_columns(table_name)}
-        for name, value in first.items():
-            params = declared[name].distribution_params if name in declared else {}
-            if name not in declared or params.get("formula"):
-                raise MisataError(
-                    f"first_child on {relationship.parent_table} -> {table_name} sets "
-                    f"{name}, which {table_name} does not draw: name a generated column, "
-                    f"not a formula")
-            if params.get("choices") and value not in params["choices"]:
-                raise MisataError(
-                    f"first_child on {relationship.parent_table} -> {table_name}: {value!r} "
-                    f"is not one of {name}'s choices {list(params['choices'])}")
+        if eligibility is None:
+            raise self._first_child_unplaced(relationship, table_name)
+        from misata.feasibility import first_child_value_problem, first_child_values
+        rel_key = self._relationship_key(relationship)
+        if rel_key not in self._first_child_parents:
+            for name, value in first.items():
+                reason = first_child_value_problem(self.config, table_name, name, value)
+                if reason:
+                    raise MisataError(f"first_child on {relationship.parent_table} -> "
+                                      f"{table_name} cannot hold {name}={value!r}: {reason}")
         births, child_ns, _ends = eligibility
-        given = self._first_child_parents.setdefault(self._relationship_key(relationship), set())
+        given = self._first_child_parents.setdefault(rel_key, set())
         order = np.lexsort((np.arange(len(values)), child_ns))
         keys = pd.Series(np.asarray(values, dtype=object)[order])
         earliest = order[~keys.duplicated().to_numpy()]
@@ -1604,12 +1606,13 @@ class DataSimulator:
             return values
         given.update(values[row] for row in rows)
         when = pd.to_datetime(np.array([births[values[row]] for row in rows], dtype=np.int64))
-        time_column = declared.get(relationship.child_time)
+        time_column = next((c for c in self.config.get_columns(table_name)
+                            if c.name == relationship.child_time), None)
         if time_column is not None and time_column.type == "date":
             when = when.normalize()
         self._batch_pins[table_name] = _Pins(
-            table=table_name, key=relationship.child_key, time=relationship.child_time,
-            rows=rows, values={relationship.child_time: when.to_numpy(), **first})
+            rows=rows, values={relationship.child_time: when.to_numpy(),
+                               **first_child_values(self.config, relationship)})
         return values
 
     def _ensure_min_children(
@@ -3223,6 +3226,8 @@ class DataSimulator:
             # context plus PKs generated earlier in this batch — and never
             # let a row reference itself.
             if relationship.parent_table == table_name:
+                if relationship.first_child:
+                    raise self._first_child_unplaced(relationship, table_name)
                 return self._generate_self_referential_fk(relationship, table_data, size)
 
             # Check context instead of data
@@ -3255,6 +3260,8 @@ class DataSimulator:
             # insert. Supabase's `profiles.id -> auth.users.id` is the canonical
             # shape, where the FK column IS the primary key.
             if column.unique:
+                if relationship.first_child:
+                    raise self._first_child_unplaced(relationship, table_name)
                 return self._unique_fk(table_name, column.name, relationship, parent_ids, size)
 
             # Partition isolation outranks everything, including temporal
@@ -3288,6 +3295,8 @@ class DataSimulator:
                 values = self._ensure_min_children(
                     values, parent_ids, relationship, eligibility=elig)
                 return self._place_first_children(table_name, relationship, values, elig)
+            if relationship.first_child:
+                raise self._first_child_unplaced(relationship, table_name)
             if popularity is not None and relationship.parent_table not in \
                     self._parent_temporal_density:
                 probabilities = popularity / popularity.sum()
@@ -4187,7 +4196,7 @@ class DataSimulator:
                 df_batch[column.name] = values
                 pins = self._batch_pins.get(table_name)
                 if pins is not None:
-                    pins.apply(data, df_batch, column.name)
+                    pins.apply(data, df_batch)
 
             # Restore the declared column order (generation order may differ
             # when depends_on forced a parent to be generated first).

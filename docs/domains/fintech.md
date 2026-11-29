@@ -102,6 +102,11 @@ statements posted from the postings. The certificate checks the five
 `accounting` rules by name: entries balance, the trial balance nets to zero,
 statement totals match their month's postings, the first statement opens at
 the account's opening balance and each later one at the previous closing.
+An account's statements run from the month of its opening deposit to the
+month of its last posting, not to the end of the data. Interest is credited
+as an ordinary posting at irregular times, about once a month on a savings
+account on average, so some savings months have none and others two; it is
+not a month-end accrual on the balance.
 
 ```bash
 misata generate -c examples/accounting_statements.yaml -o out

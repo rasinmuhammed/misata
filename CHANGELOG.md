@@ -291,13 +291,18 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   at 09:00, 3.47% at weekends`).
 - A relationship's `first_child` names the values each parent's first child
   holds: `first_child: {kind: opening_deposit}` makes an account's first
-  posting its opening deposit. With temporal eligibility that child is
-  placed at the parent's own time, so no other child precedes it, and the
-  columns drawn after the key read its values (an amount drawn by kind is an
-  opening deposit's). A set column that is a formula, is drawn before the
-  key or does not offer the value among its choices stops generation with
-  the reason. Left out of the spec digest while
-  unset.
+  posting its opening deposit. It needs `parent_time` and `child_time` on
+  the child itself: the child is placed at the parent's own time by
+  temporal eligibility, so no other child precedes it, and the columns it
+  sets are drawn after the key, so columns drawn after them read its values
+  (an amount drawn by kind is an opening deposit's). Refused before any row
+  exists (`first_child_invalid`): a time that is not a declared column, a
+  unique or self-referencing key, and a set column that is missing, a
+  formula, unique, rewritten by a later pass, or cannot hold the value (its
+  type, choices or range). `misata lint` and `misata explain` warn when the
+  column's own draw also gives the value weight. The certificate carries a
+  `first_child` invariant: every parent with children has a child at its
+  time holding each value. Left out of the spec digest while unset.
 - `examples/accounting_statements.yaml`: deposit accounts that open with an
   opening deposit, postings only while open, a two-line general-ledger
   journal entry per posting (cash, customer deposits, interest expense, fee

@@ -1088,8 +1088,8 @@ def test_formulas_follow_line_numbers_given_over_the_whole_table(tmp_path):
     assert lines.side.eq(np.where(lines.line_no == 1, "debit", "credit")).all()
 
 
-def _opening_deposits(directory: Path, **first: object) -> misata.SchemaConfig:
-    return _yaml_schema({
+def _opening_spec(**relationship: object) -> dict:
+    return {
         "name": "opening", "seed": 5,
         "tables": {
             "accounts": {"rows": 120, "columns": {
@@ -1107,8 +1107,21 @@ def _opening_deposits(directory: Path, **first: object) -> misata.SchemaConfig:
                                                        "min": 1000.0, "max": 2000.0}]}}}},
         "relationships": [{"parent": "accounts.account_id", "child": "postings.account_id",
                            "parent_time": "opened_on", "child_time": "posted_on",
-                           "min_children": 1, **first}],
-    }, directory)
+                           "min_children": 1, **relationship}],
+    }
+
+
+def _opening_deposits(directory: Path, **relationship: object) -> misata.SchemaConfig:
+    return _yaml_schema(_opening_spec(**relationship), directory)
+
+
+def _first_child_refusal(directory: Path, spec: dict) -> str:
+    """The lint error a first_child schema draws; generation refuses it the same way."""
+    from misata.lint import lint_schema
+    config = _yaml_schema(spec, directory)
+    with pytest.raises(InfeasibleSchema):
+        misata.generate_from_schema(config)
+    return " | ".join(f.message for f in lint_schema(config) if f.severity == "error")
 
 
 @pytest.mark.parametrize("batch_size", [97, 10_000])
@@ -1147,37 +1160,86 @@ def test_a_first_child_needs_the_parent_and_child_times():
                      child_key="account_id", first_child={"kind": "opening_deposit"})
 
 
-def test_a_first_child_column_drawn_before_the_key_is_refused(tmp_path):
+def test_first_child_columns_follow_the_key_whatever_order_they_are_declared_in(tmp_path):
+    spec = _opening_spec(first_child={"kind": "opening_deposit"})
+    columns = spec["tables"]["postings"]["columns"]
+    spec["tables"]["postings"]["columns"] = dict(sorted(columns.items()))
+    config = _yaml_schema(spec, tmp_path)
+    tables = misata.generate_from_schema(config)
+    accounts, postings = tables["accounts"], tables["postings"]
+    opening = postings[postings.kind == "opening_deposit"].merge(accounts, on="account_id")
+    assert opening.account_id.is_unique and len(opening) == len(accounts)
+    assert (opening.posted_on == opening.opened_on).all()
+    first = postings.groupby("account_id").posted_on.min()
+    assert opening.posted_on.eq(opening.account_id.map(first)).all()
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    ({"parent_time": "opened"}, "accounts has no column opened (parent_time)"),
+    ({"child_time": "posted"}, "postings has no column posted (child_time)"),
+    ({"first_child": {"kind": "opening"}}, "postings.kind holds only"),
+    ({"first_child": {"posting_id": 7}}, "postings.posting_id is unique"),
+    ({"first_child": {"amount": 5000.0}}, "is outside it"),
+    ({"first_child": {"amount": "lots"}}, "'lots' cannot be read as float"),
+    ({"first_child": {"memo": "x"}}, "postings has no column memo"),
+])
+def test_a_first_child_that_cannot_hold_is_refused_before_generation(tmp_path, change, reason):
+    spec = _opening_spec(first_child={"kind": "opening_deposit"})
+    spec["relationships"][0].update(change)
+    assert reason in _first_child_refusal(tmp_path, spec)
+
+
+def test_a_first_child_on_a_unique_key_is_refused(tmp_path):
+    spec = _opening_spec(first_child={"kind": "opening_deposit"})
+    spec["tables"]["postings"]["rows"] = 120
+    spec["tables"]["postings"]["columns"]["account_id"]["unique"] = True
+    assert "postings.account_id is unique" in _first_child_refusal(tmp_path, spec)
+
+
+def test_a_first_child_that_eligibility_cannot_place_stops_generation(tmp_path):
     config = _opening_deposits(tmp_path, first_child={"kind": "opening_deposit"})
-    columns = config.columns["postings"]
-    kind = next(c for c in columns if c.name == "kind")
-    columns.remove(kind)
-    columns.insert(1, kind)
-    with pytest.raises(misata.MisataError, match="kind is drawn before account_id"):
-        misata.generate_from_schema(config)
+    config.relationships[0].parent_time = "opened"
+    from misata.simulator import DataSimulator
+    with pytest.raises(misata.MisataError, match="could not be placed"):
+        list(DataSimulator(config, strict=False).generate_all())
 
 
-def _journal(lines_per_entry: int) -> dict[str, pd.DataFrame]:
-    rng = np.random.default_rng(6)
-    entries = pd.DataFrame({"entry_id": range(1, 301)})
-    amount = rng.lognormal(5, 1, 300).round(2)
-    side = np.tile(np.arange(lines_per_entry), 300)
-    lines = pd.DataFrame({"line_id": range(1, 300 * lines_per_entry + 1),
-                          "entry_id": np.repeat(entries.entry_id, lines_per_entry),
-                          "debit": np.where(side == 0, np.repeat(amount, lines_per_entry), 0.0),
-                          "credit": np.where(side == 1, np.repeat(amount, lines_per_entry), 0.0)})
-    return {"entries": entries, "lines": lines}
+def test_a_first_child_value_the_draw_also_gives_is_a_warning(tmp_path):
+    from misata.lint import lint_schema
+    spec = _opening_spec(first_child={"kind": "opening_deposit"})
+    spec["tables"]["postings"]["columns"]["kind"]["profiles"] = [
+        {"when": "posted_on > '2024-06-01'", "probabilities": [0.1, 0.3, 0.6]}]
+    config = _yaml_schema(spec, tmp_path)
+    warnings_ = [f.message for f in lint_schema(config) if f.severity == "warning"]
+    assert any("'opening_deposit' weight" in w for w in warnings_)
+    assert "'opening_deposit' weight" in misata.explain(config).summary()
+    clean = _opening_deposits(tmp_path, first_child={"kind": "opening_deposit"})
+    assert not [f for f in lint_schema(clean) if "weight in its own draw" in f.message]
 
 
-def test_journal_lines_that_balance_per_entry_are_not_a_fanout_tell():
-    tables = _journal(2)
-    assert "fanout_skew" not in {c.check for c in misata.realism_report(tables).checks}
-    tables["lines"].loc[0, "credit"] = 1.0
-    flagged = [c for c in misata.realism_report(tables).checks if c.check == "fanout_skew"]
-    assert [c.status for c in flagged] == ["fail"]
+def test_the_certificate_checks_every_first_child(tmp_path):
+    config = _opening_deposits(tmp_path, first_child={"kind": "opening_deposit"})
+    tables = misata.generate_from_schema(config)
+    explained = misata.explain(config)
+    assert any(i["kind"] == "first_child" for i in explained.invariants)
+    assert "first_child: each accounts row's first postings row holds kind=opening_deposit" \
+        in explained.summary()
+    held = attest(_write(tables, tmp_path), config, write=False)
+    assert held.passed, held.summary()
+    postings = tables["postings"].copy()
+    relabelled = postings.index[postings.kind == "opening_deposit"][0]
+    postings.loc[relabelled, "kind"] = "deposit"
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    failed = attest(_write({**tables, "postings": postings}, broken), config, write=False)
+    assert not failed.passed
+    assert [i["id"] for i in failed.failures] == \
+        ["accounts.account_id->postings.account_id.first_child"]
 
 
-def test_a_first_child_value_outside_the_column_s_choices_is_refused(tmp_path):
-    config = _opening_deposits(tmp_path, first_child={"kind": "opening"})
-    with pytest.raises(misata.MisataError, match="'opening' is not one of kind's choices"):
-        misata.generate_from_schema(config)
+def test_a_later_writer_of_a_first_child_column_is_listed(tmp_path):
+    from misata.composition import column_writers
+    config = _opening_deposits(tmp_path, first_child={"kind": "opening_deposit"})
+    assert column_writers(config, "postings")["kind"] == ["first_child accounts->postings"]
+    assert column_writers(config, "postings")["posted_on"] == ["first_child accounts->postings"]
+

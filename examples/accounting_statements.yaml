@@ -35,7 +35,9 @@ tables:
       # opening day (see the relationship below).
       posted_on: {type: date, start: "2024-02-01", end: "2025-12-31"}
       # Drawn after posted_on, from the accounts already open on that day.
-      account_id: {type: foreign_key}
+      # Some accounts are busier than others, within a moderate spread
+      # (popularity_sigma), so most accounts post every month or so.
+      account_id: {type: foreign_key, popularity_sigma: 0.5}
       # The posting account's type, read when the account is drawn.
       account_type:
         type: categorical
@@ -44,8 +46,10 @@ tables:
         mapping: {checking: [checking], savings: [savings]}
       # A checking account mostly spends and is paid into; a savings account
       # is paid into, earns interest and is drawn on now and then. Fees are
-      # rare. The opening deposit carries no weight here: it is each
-      # account's first posting, set by the relationship below.
+      # rare. Interest is credited as an ordinary posting at irregular times,
+      # about once a month on a savings account on average, not as a
+      # month-end accrual. The opening deposit carries no weight here: it is
+      # each account's first posting, set by the relationship below.
       kind:
         type: categorical
         choices: [opening_deposit, deposit, withdrawal, interest, fee]

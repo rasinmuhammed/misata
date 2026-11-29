@@ -102,6 +102,10 @@ class Explanation:
             lines.append("Declarations:")
             for d in self.declarations:
                 lines.append(f"  {d['key']} x{d['count']}: {d['summary']}")
+        for r in self.relationships:
+            if r.get("first_child_placed"):
+                lines.append(f"  first_child: {r['first_child_placed']}")
+                lines += [f"  ! {warning}" for warning in r.get("first_child_warnings", [])]
         for o in self.overlaps:
             lines.append(f"  ! {o['table']}.{o['column']}: {o['later']} runs after "
                          f"{o['earlier']}; {o['note']}")
@@ -241,6 +245,17 @@ def _relationship(schema: SchemaConfig, rel: Any) -> dict[str, Any]:
             first, last = (t.date().isoformat() for t in window)
             out["owed_by"] = (f"{rel.parent_table} in force at some moment of "
                               f"{rel.child_table}.{rel.child_time} {first} to {last}")
+    if rel.first_child:
+        from misata.feasibility import first_child_shared
+
+        held = ", ".join(f"{column}={value}" for column, value in rel.first_child.items())
+        out["first_child"] = dict(rel.first_child)
+        out["first_child_placed"] = (
+            f"each {rel.parent_table} row's first {rel.child_table} row holds {held}, at "
+            f"{rel.parent_table}.{rel.parent_time} in {rel.child_table}.{rel.child_time}")
+        shared = first_child_shared(schema, rel)
+        if shared:
+            out["first_child_warnings"] = shared
     return out
 
 
