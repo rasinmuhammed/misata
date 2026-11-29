@@ -326,7 +326,7 @@ def verify(directory: Path) -> Tuple[bool, List[str]]:
     rule_failures, rule_lines = _verify_rules(con, predicate)
     con.close()
     lines.extend(rule_lines)
-    verdict = "ok  " if broken == 0 else "FAIL"
+    verdict = "ok  " if broken == 0 and rule_failures == 0 else "FAIL"
     closing = f"{verdict}  {len(invariants) - broken} of {len(invariants)} invariant(s) hold"
     if "rules" in predicate:
         unexercised = sum(1 for e in predicate["rules"] if e.get("status") == "not_exercised")
@@ -343,8 +343,8 @@ def _verify_rules(con: Any, predicate: Dict[str, Any]) -> Tuple[int, List[str]]:
     """Check the ``rules`` section; return how many entries fail the run and the report lines.
 
     An entry that was not exercised when the certificate was written is a
-    warning, and a failure only when the certificate requires every rule to be
-    exercised. Any other entry re-runs its ``exercised`` query, which must
+    warning, and a failure, reported as one, when the certificate requires
+    every rule to be exercised. Any other entry re-runs its ``exercised`` query, which must
     still hold: a rule that stopped selecting rows no longer proves anything.
     An exercised entry without a complete query cannot be re-checked and fails,
     as does one whose violation invariant is absent from ``invariants``: the
@@ -356,9 +356,10 @@ def _verify_rules(con: Any, predicate: Dict[str, Any]) -> Tuple[int, List[str]]:
     for entry in predicate.get("rules", []):
         name, exercised = entry.get("id", "an unnamed rule"), entry.get("exercised")
         if entry.get("status") == "not_exercised":
-            lines.append(f"warn  {name}: not exercised "
+            required = bool(predicate.get("requireExercised"))
+            lines.append(f"{'FAIL' if required else 'warn'}  {name}: not exercised "
                          f"({entry.get('reason') or 'no reason given'})")
-            failures += bool(predicate.get("requireExercised"))
+            failures += required
         elif not isinstance(exercised, dict) or not _EXERCISED_KEYS <= exercised.keys():
             lines.append(f"FAIL  {name}: malformed rule entry")
             failures += 1

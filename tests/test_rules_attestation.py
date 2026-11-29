@@ -94,7 +94,10 @@ def test_verifier_warns_on_unexercised_rules_and_fails_when_required(tmp_path):
 
     statement["predicate"]["requireExercised"] = True
     _write(tmp_path, statement)
-    assert verify(tmp_path)[0] is False
+    ok, lines = verify(tmp_path)
+    assert ok is False
+    assert any(line.startswith(f"FAIL  {RULE_ID}: not exercised (no row") for line in lines)
+    assert lines[-1].startswith("FAIL  1 of 1 invariant(s) hold")
 
 
 def test_an_exercised_rule_is_rechecked_and_must_still_be_exercised(tmp_path):
@@ -105,6 +108,7 @@ def test_an_exercised_rule_is_rechecked_and_must_still_be_exercised(tmp_path):
     _with_rules(tmp_path, _rule_entry(exercised={**POSITIVE, "sql": "SELECT 0"}))
     ok, lines = verify(tmp_path)
     assert not ok and f"FAIL  {RULE_ID}: no longer exercised" in lines
+    assert lines[-1].startswith("FAIL  2 of 2 invariant(s) hold")
 
 
 def test_an_exercised_rule_without_its_invariant_fails(tmp_path):
@@ -217,6 +221,43 @@ def test_zero_row_table_is_not_exercised(tmp_path):
     required = attest(_claims_dir(tmp_path, paid=[], claimed=[]), SCHEMA, rules=[BINDING],
                       require_exercised=True)
     assert not required.passed and required.statement["predicate"]["requireExercised"] is True
+
+
+def _required_unexercised(directory: Path, binding: RuleBinding, **rows):
+    return attest(_claims_dir(directory, **rows), SCHEMA, rules=[binding], require_exercised=True)
+
+
+@pytest.mark.parametrize("binding,rows,sql", [
+    (BINDING, {"paid": [], "claimed": []}, "SELECT CASE WHEN ("),
+    (UNEXERCISED, {"paid": [1], "claimed": [2]}, "SELECT 1"),
+])
+def test_a_required_rule_not_exercised_fails_every_reader(tmp_path, binding, rows, sql):
+    data = tmp_path / "data"
+    data.mkdir()
+    result = _required_unexercised(data, binding, **rows)
+    assert result.statement["predicate"]["result"] == "FAILED"
+    (entry,) = result.rules
+    (required,) = [i for i in result.invariants if i["kind"] == "domain_rule_required"]
+    assert required["id"] == f"{entry['id']}.required" and required["sql"].startswith(sql)
+    assert (required["expected"], required["observed"], required["passed"]) == ("0", "1", False)
+    assert required in result.failures and entry["invariant"] is None
+
+    v1 = Path(__file__).parent / "fixtures" / "attestation_verify_v1.py"
+    frozen = subprocess.run([sys.executable, "-I", str(v1), str(data)], capture_output=True,
+                            text=True, check=False)
+    assert frozen.returncode == 1, frozen.stdout
+    assert f"FAIL  {required['id']}" in frozen.stdout
+    shipped = _shipped_verifier(data, _duckdb_only_path(tmp_path / "path"))
+    assert shipped.returncode == 1, shipped.stdout
+    assert f"FAIL  {entry['id']}: not exercised" in shipped.stdout
+    assert shipped.stdout.rstrip().splitlines()[-1].startswith("FAIL  ")
+
+
+def test_a_required_rule_that_is_exercised_adds_no_requirement(tmp_path):
+    result = attest(_claims_dir(tmp_path, paid=[1], claimed=[2]), SCHEMA, rules=[BINDING],
+                    require_exercised=True)
+    assert result.passed
+    assert not [i for i in result.invariants if i["kind"] == "domain_rule_required"]
 
 
 def test_a_rule_whose_tables_are_absent_is_not_exercised_with_the_reason(tmp_path):

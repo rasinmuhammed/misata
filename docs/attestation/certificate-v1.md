@@ -134,6 +134,7 @@ Each invariant:
 | `sensor_floor`, `sensor_ceiling` | a sensor response's `floor`, `ceiling` | readings below the floor or above the ceiling, which must be 0 |
 | `domain_rule` | `rules`, and rules a declaration implies | rows breaking the rule, which must be 0 |
 | `domain_rule_exercised` | `rules` | rows the rule applies to, which must be above 0 (`gt`); recorded inside the rule's `rules[]` entry, not in `invariants` |
+| `domain_rule_required` | `rules` with `requireExercised` | for each rule not exercised, id `<rule id>.required`: 0 when the rule applies to some row, else 1 (`SELECT 1` when the data lacks a bound table or column), which must be 0 |
 | `solved_target` | `misata solve` with a SQL pipeline | the pipeline's metric for a period, with `within_tolerance` |
 
 A lifecycle's state column carries no `domain` invariant: its domain is the
@@ -191,8 +192,9 @@ Each entry of `rules[]`:
 
 A rule that applies to no row is `not_exercised`: it contributes no
 invariant and does not affect `result`, unless `requireExercised` is true,
-when it fails the predicate. A `failed` rule fails the predicate through its
-`domain_rule` invariant.
+when it fails the predicate through a `domain_rule_required` invariant, so a
+reader that ignores `rules` fails it too. A `failed` rule fails the
+predicate through its `domain_rule` invariant.
 
 ## Verifying
 
@@ -216,12 +218,14 @@ when it fails the predicate. A `failed` rule fails the predicate through its
    optimiser cannot fold, such as one with `OFFSET 0`, so the cast is not
    applied strictly inside the reader), then read those columns through
    `TRY_CAST` to the given type and every other column as detected. The
-   key is optional and appears only when needed; a reader that ignores it
-   reads the file as detected.
+   key is optional and appears only when needed. A reader that ignores it
+   reads the file as detected, and may then report an invariant over such
+   a column as failed, or unable to run, where the certificate passed.
 3. Run each invariant's `sql`, write the value as `valueType` at the
    precision of `expected`, and compare with `comparator`.
 4. For each `rules[]` entry: a `not_exercised` entry fails only when
-   `requireExercised` is true. Any other entry must name an `invariant`
+   `requireExercised` is true, as its `domain_rule_required` invariant does
+   in step 3. Any other entry must name an `invariant`
    present in `invariants`, and its `exercised` query, run as in step 3,
    must still pass.
 5. The predicate passes only when every subject's digest matches, every
@@ -248,8 +252,10 @@ Fields may be added within v1. A change to the meaning of an existing field
 gets a new predicate type. `rules` and the `gt` comparator appear only when
 a rule is bound, `skipped` only when a claim is skipped, and
 `requireExercised` only when every bound rule must apply to a row; a reader
-that ignores them still checks every invariant.
+that ignores them still checks every invariant, and a required rule that was
+not exercised carries a `domain_rule_required` invariant that fails for it.
 `annotations.columnTypes` appears on a subject whose reader would mistype a
-column; a reader that ignores it reads the file as detected. New invariant
-kinds are opaque to an older reader, which checks them by their SQL,
-expected value and comparator.
+column; a reader that ignores it reads the file as detected and may report
+that column's invariants as failed where the certificate passed. New
+invariant kinds are opaque to an older reader, which checks them by their
+SQL, expected value and comparator.

@@ -55,7 +55,10 @@ optional ``rules`` list, in binding order:
 A rule that applies to no rows is ``not_exercised``: listed, kept out of
 ``invariants`` and out of the verdict, because passing on no rows proves
 nothing. With ``require_exercised`` the predicate also carries
-``"requireExercised": true`` and any unexercised rule fails the certificate.
+``"requireExercised": true`` and any unexercised rule fails the certificate:
+it adds an invariant of kind ``domain_rule_required``, id ``<rule id>.required``,
+that observes ``1`` while the rule applies to no row and must observe ``0``,
+so a reader that ignores ``rules`` fails the certificate too.
 A certificate with no bound rule has neither key. ``verify.py`` re-runs every
 invariant, re-runs each exercised rule's companion query, which must still
 count at least one row, and honours ``requireExercised``.
@@ -117,6 +120,7 @@ __all__ = [
     "PREDICATE_TYPE",
     "RULE_EXERCISED_KIND",
     "RULE_KIND",
+    "RULE_REQUIRED_KIND",
     "STATEMENT_FILE",
     "AttestationError",
     "Attestation",
@@ -126,6 +130,7 @@ __all__ = [
     "degradation_rewrites",
     "derive_invariants",
     "exercised_invariant",
+    "required_invariant",
     "rule_invariant",
     "skipped_claims",
     "spec_reference",
@@ -138,6 +143,7 @@ PAYLOAD_TYPE = "application/vnd.in-toto+json"
 TABLE_SUFFIXES = (".parquet", ".csv", ".jsonl")
 RULE_KIND = "domain_rule"
 RULE_EXERCISED_KIND = "domain_rule_exercised"
+RULE_REQUIRED_KIND = "domain_rule_required"
 
 #: One certified rule: rendered under its certificate id, its ``rules`` entry,
 #: and its violation invariant as checked, or ``None`` when not exercised.
@@ -236,8 +242,9 @@ class Attestation:
         for failure in self.failures:
             lines.append(f"  FAIL {failure['id']}: expected {failure['expected']}, "
                          f"observed {failure['observed']}")
+        label = "FAIL" if self.statement["predicate"].get("requireExercised") else "warn"
         for rule in self.not_exercised:
-            lines.append(f"  warn {rule['id']}: not exercised ({rule['reason']})")
+            lines.append(f"  {label} {rule['id']}: not exercised ({rule['reason']})")
         for claim in self.skipped:
             lines.append(f"  skip {claim['id']}: {claim['reason']}")
         return "\n".join(lines)
@@ -1470,6 +1477,21 @@ def exercised_invariant(rendered: "RenderedRule") -> Invariant:
                      table=rendered.table, comparator="gt")
 
 
+def required_invariant(rendered: "RenderedRule", entry: Dict[str, Any]) -> Invariant:
+    """The invariant that a rule the certificate requires to be exercised applies to some row.
+
+    It observes 0 once the rule applies to a row and 1 otherwise, so a reader
+    that knows nothing of the ``rules`` section still fails a certificate
+    whose required rule was not exercised. When the data lacked a table or
+    column the binding names (``entry`` has no ``exercised`` query) it is
+    ``SELECT 1``.
+    """
+    sql = ("SELECT 1" if entry["exercised"] is None else
+           f"SELECT CASE WHEN ({rendered.exercised_sql}) > 0 THEN 0 ELSE 1 END")
+    return Invariant(id=f"{entry['id']}.required", kind=RULE_REQUIRED_KIND, sql=sql,
+                     expected="0", value_type="integer", table=rendered.table)
+
+
 def _checked(con: Any, invariant: Invariant) -> Dict[str, Any]:
     """``invariant`` run on ``con``, as the predicate entry the verifier re-checks."""
     observed, held = attestation_verify.evaluate(con, invariant.to_predicate("", False))
@@ -1866,12 +1888,15 @@ def _certify(
         checked = [_checked(con, invariant) for invariant in invariants]
         rendered = _certified_rules(bindings, {invariant["id"] for invariant in checked})
         results = [(item, *_rule_entry(con, item)) for item in rendered]
+        required = [_checked(con, required_invariant(item, entry)) for item, entry, _ in results
+                    if require_exercised and entry["status"] == "not_exercised"]
         if observe is not None:
             observe(con, results)
     finally:
         con.close()
     entries = [entry for _, entry, _ in results]
     checked += [violations for _, _, violations in results if violations is not None]
+    checked += required
 
     passed = all(c["passed"] for c in checked) and not any(
         e["status"] == "failed" or (require_exercised and e["status"] == "not_exercised")
