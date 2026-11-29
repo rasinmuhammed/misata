@@ -2869,15 +2869,21 @@ class StoryParser:
         )
 
     def _build_healthcare_schema(self, story: str, default_rows: int) -> SchemaConfig:
+        from misata import story_healthcare as hospital
+
         num_patients = self.scale_params.get("users", default_rows)
         # 1 doctor per ~20 patients; cap to avoid absurd doctor counts
         num_doctors = self.scale_params.get("doctors", min(max(10, num_patients // 20), 500))
         num_appointments = int(num_patients * 3)
+        num_encounters = int(num_patients * 2)
+        num_claims = int(num_encounters * 1.2)
 
         tables = [
             Table(name="doctors", row_count=num_doctors),
             Table(name="patients", row_count=num_patients),
             Table(name="appointments", row_count=num_appointments),
+            Table(name="encounters", row_count=num_encounters),
+            Table(name="claims", row_count=num_claims, constraints=hospital.claim_constraints()),
         ]
         columns = {
             "doctors": [
@@ -2917,19 +2923,18 @@ class StoryParser:
                     "probabilities": [0.55, 0.25, 0.15, 0.05],
                 }),
             ],
+            "encounters": hospital.encounter_columns(num_encounters),
+            "claims": hospital.claim_columns(num_claims),
         }
-        relationships = [
-            Relationship(parent_table="patients", child_table="appointments", parent_key="patient_id", child_key="patient_id"),
-            Relationship(parent_table="doctors", child_table="appointments", parent_key="doctor_id", child_key="doctor_id"),
-        ]
         outcome_curve = self._build_absolute_monthly_curve(
             story, table="appointments", column="duration_minutes", time_column="appointment_date", avg_transaction_value=25.0,
         )
         return SchemaConfig(
             name="Healthcare Dataset", description=f"Generated from story: {story}",
             domain="healthcare", tables=tables, columns=columns,
-            relationships=relationships, events=[],
+            relationships=hospital.relationships(), events=[],
             outcome_curves=[outcome_curve] if outcome_curve else [],
+            lifecycles=[hospital.encounter_lifecycle()], rules=hospital.rule_bindings(),
         )
 
     def _build_marketplace_schema(self, story: str, default_rows: int) -> SchemaConfig:

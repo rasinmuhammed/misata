@@ -650,6 +650,10 @@ class GroupShares(BaseModel):
     description: Optional[str] = None
 
 
+#: Units a lifecycle state's ``duration`` may be declared in, as seconds each.
+DURATION_UNITS = {"seconds": 1, "minutes": 60, "hours": 3_600, "days": 86_400}
+
+
 class LifecycleState(BaseModel):
     """One state an entity can occupy, and the column that records entering it.
 
@@ -660,11 +664,28 @@ class LifecycleState(BaseModel):
                    path reached this state and NULL for every entity that did
                    not. Omit for states you do not timestamp.
         terminal:  True when no transition leaves this state.
+        duration:  Optional distribution of the time an entity stays in this
+                   state before its next transition, declared as a numeric
+                   column's parameters (``distribution``, its shape, ``min``,
+                   ``max`` and ``profiles`` keyed on the row's columns) plus a
+                   ``unit``: seconds, minutes, hours or days (the default).
+                   A hospital stay lasts hours for an outpatient visit and
+                   days for an inpatient one. Without it, each step's gap is
+                   drawn uniformly up to the lifecycle's ``max_days_per_step``.
     """
 
     name: str
     timestamp: Optional[str] = None
     terminal: bool = False
+    duration: dict[str, Any] | None = None
+
+    @field_validator("duration")
+    @classmethod
+    def _duration_has_a_unit(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        if v is not None and v.get("unit", "days") not in DURATION_UNITS:
+            raise ValueError(f"duration unit {v.get('unit')!r} is not one of "
+                             f"{', '.join(DURATION_UNITS)}")
+        return v
 
 
 class Lifecycle(BaseModel):
@@ -732,6 +753,14 @@ class Lifecycle(BaseModel):
                       the data). A route whose gaps would run past it is
                       compressed to end by it, keeping its order; a route
                       starting after it stays at its start.
+        overrun:      What a route that would run past ``end`` does:
+                      ``compress`` (the default) scales its gaps to finish by
+                      ``end``; ``stop`` leaves the entity in the last state it
+                      entered by ``end``, its later timestamps NULL. With
+                      ``stop`` the weights are the shares of the states routes
+                      head for, and only routes still under way when the data
+                      ends stay short of them: a patient admitted the day
+                      before the end is still admitted, not discharged early.
     """
 
     name: str
@@ -744,7 +773,15 @@ class Lifecycle(BaseModel):
     start_column: Optional[str] = None
     max_days_per_step: int = 30
     end: Optional[str] = None
+    overrun: Literal["compress", "stop"] = "compress"
     description: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _stopping_needs_an_end(self) -> "Lifecycle":
+        if self.overrun == "stop" and self.end is None:
+            raise ValueError(f"Lifecycle '{self.name}': overrun 'stop' needs an end, the "
+                             f"instant at which unfinished routes stop")
+        return self
 
     @field_validator("end")
     @classmethod
@@ -2154,6 +2191,24 @@ def authored_rule_binding(raw: Any) -> RuleBinding:
     return binding
 
 
+def _unset_lifecycle_fields(lifecycle: Lifecycle) -> dict[str, Any]:
+    """The fields of ``lifecycle`` holding their defaults, in pydantic ``exclude`` form.
+
+    Left out of :meth:`SchemaConfig.spec_json`, so a lifecycle declaring
+    none of them digests as it did before they existed.
+    """
+    unset: dict[str, Any] = {}
+    if lifecycle.end is None:
+        unset["end"] = True
+    if lifecycle.overrun == "compress":
+        unset["overrun"] = True
+    plain = {index: {"duration": True} for index, state in enumerate(lifecycle.states)
+             if state.duration is None}
+    if plain:
+        unset["states"] = plain
+    return unset
+
+
 class SchemaConfig(BaseModel):
     """
     Complete configuration for synthetic data generation.
@@ -2312,9 +2367,9 @@ class SchemaConfig(BaseModel):
         """The schema as JSON, the text its spec digests are computed over.
 
         ``rules`` and ``window_labels`` are left out while empty, a
-        relationship's ``min_children_when`` and a lifecycle's ``end`` while
-        unset, and a stock flow's sourced-ledger fields while they hold their
-        defaults, so a schema
+        relationship's ``min_children_when`` and a lifecycle's ``end``,
+        ``overrun`` and state ``duration`` while unset, and a stock flow's
+        sourced-ledger fields while they hold their defaults, so a schema
         that declares none of them digests exactly as it did before they
         existed.
         """
@@ -2325,10 +2380,10 @@ class SchemaConfig(BaseModel):
                          if rel.min_children_when is None}
         if unconditional:
             exclude["relationships"] = unconditional
-        unbounded = {index: {"end"} for index, lifecycle in enumerate(self.lifecycles)
-                     if lifecycle.end is None}
-        if unbounded:
-            exclude["lifecycles"] = unbounded
+        unset = {index: fields for index, lifecycle in enumerate(self.lifecycles)
+                 if (fields := _unset_lifecycle_fields(lifecycle))}
+        if unset:
+            exclude["lifecycles"] = unset
         defaults = {name: StockFlowIdentity.model_fields[name].get_default(
             call_default_factory=True) for name in SOURCED_STOCK_FLOW_FIELDS}
         simulated = {index: {name for name, value in defaults.items()

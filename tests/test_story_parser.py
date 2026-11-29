@@ -45,11 +45,11 @@ class TestFintechDomain:
 
 
 class TestHealthcareDomain:
-    def test_produces_three_tables(self):
+    def test_produces_five_tables(self):
         parser = StoryParser()
         schema = parser.parse("A hospital with 500 patients and doctors.", default_rows=500)
         names = {t.name for t in schema.tables}
-        assert names == {"doctors", "patients", "appointments"}
+        assert names == {"doctors", "patients", "appointments", "encounters", "claims"}
 
     def test_domain_is_healthcare(self):
         parser = StoryParser()

@@ -256,6 +256,26 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   balance the ledger writes, and a contained time (`inside
   accounts.opened_at to inactive_since`). A choice with weight zero is no
   longer listed.
+- `LifecycleState.duration`: how long an entity stays in a state before its
+  next transition, declared as a numeric column's parameters (distribution,
+  bounds and `profiles` on the row's own columns) plus a `unit` (`seconds`,
+  `minutes`, `hours` or `days`). A hospital stay can last hours for an
+  outpatient visit and days for an inpatient one. Optional; without it a
+  step's gap is drawn up to `max_days_per_step`, as before.
+- `Lifecycle.overrun`: `stop` leaves a route that would run past `end` in
+  the last state it entered by then, its later timestamps empty, so only
+  the entities still under way when the data ends fall short of their
+  state (a patient admitted the day before the end is still admitted).
+  `compress`, the default, keeps today's behaviour. With `stop` the
+  certificate checks that no state was entered after `end`
+  (`lifecycle_end`) in place of the weights' mix, which the end decides.
+- A `datetime` column declared `relative_to` a parent's time follows it by
+  the declared gap in days, with a time of day of its own; `relative_to`
+  also takes `delta_shape: "skewed"`, as `after_column` does.
+- The sentence report describes what a `when_then` writes on the rows its
+  condition selects (`pending where decided_at > 2024-12-31T23:59:59`,
+  `empty where outcome == pending`) and where a formula column's `null_if`
+  leaves it empty.
 
 ### Changed
 
@@ -333,9 +353,42 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   its drawn time, applying only the one-second floor after the parent's
   birth. Before, a row within a few hours of its parent's birth was pushed
   forward by whole days although it was already valid.
+- The sentence report gives the gap of a time declared `relative_to` its
+  parent as the gap drawn, one day short of `max_delta_days` (`0 to 539 days
+  after research_projects.start_date` for the pharma template's timesheets,
+  which it described as 540), and a gap declared `after_column` without
+  bounds as the 1 to 30 days drawn.
 
 ### Output changes
 
+- Healthcare sentences generate encounters, claims and payer outcomes.
+  `encounters` (two per patient) are outpatient, emergency or inpatient,
+  drawn on a patient already registered, and follow the lifecycle
+  `encounter_status`: a stay lasts a median of 1.5 hours, 4.5 hours or
+  3.5 days by type, and an encounter still under way at the end of 2024 is
+  `admitted` with no `discharged_at`. `claims` (1.2 per encounter) bill
+  discharged encounters, every inpatient one at least once, one to thirty
+  days after discharge; carry their encounter's type; are paid or denied
+  three to sixty days later (denials 10% outpatient, 14% emergency, 17%
+  inpatient) or `pending` with no `decided_at` when the decision would fall
+  after 2024; and are charged by type (medians about $300, $3,200 and
+  $42,000) with `amount_allowed` a beta-drawn share of the charges, 0 on a
+  denial and empty while pending. The template binds
+  `healthcare.claim_after_discharge` (for every encounter type),
+  `healthcare.outcome_after_submission` and
+  `healthcare.admitted_has_no_discharge` (source `template`). "a hospital
+  with 2000 patients" at seed 42 attests `PASSED` with all three; its
+  realism score goes from 0.94 to 0.98 with no new tells. Appointments are
+  unchanged.
+- `examples/healthcare_hospital.py` takes each admission's `status` and
+  `discharge_date` from a lifecycle: stays last a lognormal number of days
+  by the new `admission_type`, end `discharged` or `transferred`, and a stay
+  still under way when the data ends is `admitted`. Before, every admitted
+  patient carried a discharge date (107 of 107 at seed 7); now the 6 that
+  are have none, and `length_of_stay_days` is counted from the dates. A new
+  `claims` table bills every finished stay after discharge, and the example
+  binds the three `healthcare` rules and prints their attestation. `build()`
+  returns the schema and the tables.
 - Fintech sentences generate accounts whose books reconcile. Accounts gain
   `account_side`, `opening_balance` (lognormal by type; a first deposit for
   an account opened since 2022), `overdraft_opt_in` (20% of checking

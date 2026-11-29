@@ -103,13 +103,17 @@ print(tables["transactions"][["amount", "is_fraud", "transaction_date"]].head())
 
 **Trigger keywords:** `healthcare`, `health`, `patients`, `doctors`, `hospital`, `clinic`, `appointments`, `medical`
 
-**Tables:** `doctors`, `patients`, `appointments`
+**Tables:** `doctors`, `patients`, `appointments`, `encounters`, `claims`
 
 | Table | Key columns |
 |:--|:--|
 | `doctors` | `doctor_id`, `name`, `specialty`, `department`, `years_experience`, `rating` |
 | `patients` | `patient_id`, `name`, `date_of_birth`, `blood_type`, `gender`, `diagnosis`, `insurance_provider` |
 | `appointments` | `appointment_id`, `patient_id`, `doctor_id`, `scheduled_at`, `duration_minutes`, `status`, `notes` |
+| `encounters` | `encounter_id`, `patient_id`, `doctor_id`, `encounter_type`, `admitted_at`, `status`, `discharged_at` |
+| `claims` | `claim_id`, `encounter_id`, `encounter_type`, `submitted_at`, `decided_at`, `outcome`, `amount_billed`, `allowed_ratio`, `amount_allowed` |
+
+Encounters are outpatient (62%), emergency (23%) or inpatient (15%) and last as long as their type does: a median of an hour and a half, four and a half hours and three and a half days. A patient still in the hospital when the data ends is `admitted`, with no `discharged_at`. Claims bill discharged encounters one to thirty days after discharge (every inpatient stay at least once), are paid or denied three to sixty days later (inpatient claims are denied most often) or `pending` if that falls after the data ends, and are charged by type (a median of about $300, $3,200 and $42,000). The payer allows a share of the charges, nothing on a denial. The template binds `healthcare.claim_after_discharge`, `healthcare.outcome_after_submission` and `healthcare.admitted_has_no_discharge`.
 
 **Distributions:** Blood types match real ABO/Rh frequencies (O+ 37.4%, A+ 35.7%, B+ 8.5%, …). Patient ages centred on chronic-care population (μ=52, σ=18). No-show rate ~15%. Doctor specialties drawn from realistic distribution (internal medicine, cardiology, orthopedics, …).
 

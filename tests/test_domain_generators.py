@@ -550,6 +550,179 @@ def test_each_account_type_transacts_as_it_does_at_a_bank(fintech):
     assert not t.loc[t.account_type_account != "checking", "overdraft_eligible"].any()
 
 
+HEALTHCARE_RULES = ["healthcare.admitted_has_no_discharge", "healthcare.claim_after_discharge",
+                    "healthcare.outcome_after_submission"]
+HOSPITAL = "a hospital with 2000 patients"
+
+
+def _hospital(seed: int) -> tuple[misata.SchemaConfig, dict]:
+    config = misata.parse(HOSPITAL)
+    config.seed = seed
+    return config, misata.generate_from_schema(config)
+
+
+@pytest.fixture(scope="module")
+def hospital() -> tuple[misata.SchemaConfig, dict]:
+    return _hospital(42)
+
+
+def test_healthcare_template_certifies_its_rules(hospital, tmp_path):
+    config, tables = hospital
+    result = attest(_write(tables, tmp_path), config, write=False)
+    assert result.passed, result.summary()
+    assert sorted(r["rule"] for r in result.rules) == HEALTHCARE_RULES
+    assert all(r["status"] == "passed" for r in result.rules)
+    assert {r["source"] for r in result.rules} == {"template"}
+
+
+@pytest.mark.parametrize("seed", [42, 7])
+def test_hospital_stays_last_as_long_as_their_type(seed):
+    _, tables = _hospital(seed)
+    e = tables["encounters"]
+    done = e[e.status == "discharged"]
+    hours = (pd.to_datetime(done.discharged_at) - pd.to_datetime(done.admitted_at)) \
+        .dt.total_seconds() / 3600
+    by_type = hours.groupby(done.encounter_type).median()
+    assert 0.75 < by_type["outpatient"] < 3
+    assert 2.5 < by_type["emergency"] < 8
+    assert 48 < by_type["inpatient"] < 130
+    shares = e.encounter_type.value_counts(normalize=True)
+    assert np.allclose(shares[["outpatient", "emergency", "inpatient"]], [0.62, 0.23, 0.15],
+                       atol=0.02)
+
+
+@pytest.mark.parametrize("seed", [42, 7])
+def test_only_patients_in_the_hospital_when_the_data_ends_are_still_admitted(seed):
+    _, tables = _hospital(seed)
+    e = tables["encounters"]
+    admitted = e[e.status == "admitted"]
+    assert admitted.discharged_at.isna().all()
+    assert e.loc[e.status == "discharged", "discharged_at"].notna().all()
+    assert pd.to_datetime(e.discharged_at).max() <= pd.Timestamp("2024-12-31 23:59:59")
+    assert (pd.to_datetime(admitted.admitted_at) >= pd.Timestamp("2024-09-01")).all()
+    assert len(admitted) < 0.02 * len(e)
+
+
+@pytest.mark.parametrize("seed", [42, 7])
+def test_encounters_fall_after_the_patient_registered(seed):
+    _, tables = _hospital(seed)
+    j = tables["encounters"].merge(tables["patients"], on="patient_id")
+    assert (pd.to_datetime(j.admitted_at) >= pd.to_datetime(j.registered_at)).all()
+
+
+@pytest.mark.parametrize("seed", [42, 7])
+def test_claims_follow_discharge_and_payers_decide_after_submission(seed):
+    _, tables = _hospital(seed)
+    e, c = tables["encounters"], tables["claims"]
+    j = c.merge(e, on="encounter_id", suffixes=("", "_encounter"))
+    assert j.status.eq("discharged").all()
+    assert j.encounter_type.eq(j.encounter_type_encounter).all()
+    submitted, discharged = pd.to_datetime(j.submitted_at), pd.to_datetime(j.discharged_at)
+    lag = (submitted - discharged.dt.normalize()).dt.days
+    assert lag.between(1, 30).all() and lag.median() <= 10
+    decided = pd.to_datetime(c.decided_at)
+    pending = c.outcome.eq("pending")
+    assert decided[pending].isna().all() and decided[~pending].notna().all()
+    wait = (decided - pd.to_datetime(c.submitted_at)).dt.days.dropna()
+    assert wait.between(3, 60).all() and 7 <= wait.median() <= 21
+    assert (pd.to_datetime(c.submitted_at[pending]) >= pd.Timestamp("2024-10-01")).all()
+    assert pending.mean() < 0.06
+    owed = e[(e.status == "discharged") & (e.encounter_type == "inpatient")]
+    assert owed.encounter_id.isin(c.encounter_id).all()
+
+
+@pytest.mark.parametrize("seed", [42, 7])
+def test_claim_amounts_follow_the_encounter_type(seed):
+    _, tables = _hospital(seed)
+    c = tables["claims"]
+    billed = c.groupby("encounter_type").amount_billed.median()
+    assert billed["inpatient"] > 10 * billed["emergency"] > 10 * billed["outpatient"]
+    decided = c[c.outcome != "pending"]
+    assert (decided.amount_allowed <= decided.amount_billed).all()
+    assert decided.loc[decided.outcome == "denied", "amount_allowed"].eq(0).all()
+    paid = decided[decided.outcome == "paid"]
+    assert paid.amount_allowed.gt(0).all()
+    assert 0.3 < (paid.amount_allowed / paid.amount_billed).median() < 0.65
+    assert c.loc[c.outcome == "pending", "amount_allowed"].isna().all()
+    denial = decided.groupby("encounter_type").outcome.apply(lambda s: s.eq("denied").mean())
+    assert denial["inpatient"] > denial["outpatient"]
+
+
+def test_hospital_template_streams_as_it_generates(hospital):
+    config, tables = hospital
+    streamed: dict = {}
+    for name, batch in misata.generate_stream(config):
+        streamed.setdefault(name, []).append(batch)
+    streamed = {name: pd.concat(parts, ignore_index=True) for name, parts in streamed.items()}
+    assert misata.fingerprint(streamed)["__all__"] == misata.fingerprint(tables)["__all__"]
+
+
+def test_hospital_yaml_round_trips(hospital, tmp_path):
+    config, tables = hospital
+    path = tmp_path / "hospital.yaml"
+    misata.save_yaml_schema(config, path)
+    again = misata.generate_from_schema(misata.load_yaml_schema(path))
+    assert misata.fingerprint(again)["__all__"] == misata.fingerprint(tables)["__all__"]
+
+
+def test_hospital_rows_show_no_new_tells(hospital):
+    _, tables = hospital
+    report = misata.realism_report(tables)
+    flagged = {(c.check, c.table) for c in report.checks if c.status != "pass"}
+    assert flagged <= {("too_clean", "patients")}, report.summary()
+    assert report.score >= 0.95
+
+
+def _hospital_line(table: str, column: str) -> str:
+    return next(d.value for d in misata.generate(HOSPITAL, seed=42).report.defaults
+                if (d.table, d.column) == (table, column))
+
+
+def test_the_hospital_report_says_how_each_new_column_is_filled():
+    assert "once admitted lasted" in _hospital_line("encounters", "discharged_at")
+    assert "encounter_type == 'inpatient'" in _hospital_line("encounters", "discharged_at")
+    assert "a route unfinished by" in _hospital_line("encounters", "status")
+    assert _hospital_line("claims", "encounter_type") == "same as encounter_id.encounter_type"
+    assert "after encounters.discharged_at" in _hospital_line("claims", "submitted_at")
+    assert "empty where outcome == pending" in _hospital_line("claims", "decided_at")
+    assert "pending where decided_at > 2024-12-31T23:59:59" in _hospital_line("claims", "outcome")
+    allowed = _hospital_line("claims", "amount_allowed")
+    assert "where(outcome == 'denied', 0.0, round(amount_billed * allowed_ratio, 2))" in allowed
+    assert "empty where outcome in [pending]" in allowed
+
+
+@pytest.fixture(scope="module")
+def hospital_example() -> tuple[misata.SchemaConfig, dict]:
+    return _load_example("healthcare_hospital").build()
+
+
+def test_admitted_patients_have_no_discharge_date(hospital_example):
+    _config, tables = hospital_example
+    adm = tables["admissions"]
+    assert adm.loc[adm.status == "admitted", "discharge_date"].notna().sum() == 0
+    assert (adm.status == "admitted").sum() > 0
+    assert adm.loc[adm.status != "admitted", "discharge_date"].notna().all()
+
+
+def test_the_hospital_example_certifies_healthcare(hospital_example, tmp_path):
+    config, tables = hospital_example
+    result = attest(_write(tables, tmp_path), config, write=False)
+    assert result.passed, result.summary()
+    assert sorted(r["rule"] for r in result.rules) == HEALTHCARE_RULES
+    assert all(r["status"] == "passed" for r in result.rules)
+
+
+def test_the_hospital_example_bills_every_finished_stay_after_it_ends(hospital_example):
+    _config, tables = hospital_example
+    adm, claims = tables["admissions"], tables["claims"]
+    finished = adm[adm.status != "admitted"]
+    assert finished.admission_id.isin(claims.admission_id).all()
+    j = claims.merge(adm, on="admission_id")
+    assert (pd.to_datetime(j.submitted_at) > pd.to_datetime(j.discharge_date)).all()
+    stay = finished.length_of_stay_days
+    assert stay.notna().all() and adm.loc[adm.status == "admitted", "length_of_stay_days"].isna().all()
+
+
 def _load_example(name: str):
     import importlib.util
     import sys

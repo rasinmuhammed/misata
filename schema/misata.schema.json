@@ -519,7 +519,7 @@
       "type": "array",
       "description": "Entity lifecycles: a row's state implies a legal, ordered, fully-timestamped history through every state it must have passed.",
       "items": {
-        "description": "Declare the state machine an entity moves through, and prove it held.\n\nA status column plus a scatter of per-state timestamps is the most common\nshape in real operational data, and the most commonly wrong: an \"active\"\nsubscription carrying a cancellation date, a \"cancelled\" order with a\ndelivery time, a \"shipped\" row whose ship date precedes its order date.\nThose are all the same defect \u2014 a row whose columns describe a history\nthat could not have happened.\n\nDeclaring the machine makes the whole class impossible. For a row in state\nS, the engine derives the path from ``initial`` to S and guarantees:\n\n1. ``state_column`` only ever holds a declared state name.\n2. Every state on the path has its timestamp populated, in path order.\n3. Every state off the path has its timestamp NULL.\n4. The whole chain postdates ``start_column`` when one is given.\n\nThis subsumes hand-written ``when_then`` rules and status gating: instead\nof enumerating \"if cancelled then cancelled_at is not null\" for every pair,\nyou declare the machine once and every implication follows from it.\n\nExample, an order that ships then completes, or is cancelled outright::\n\n    Lifecycle(\n        name=\"order_lifecycle\",\n        table=\"orders\",\n        state_column=\"status\",\n        start_column=\"order_date\",\n        initial=\"placed\",\n        states=[\n            LifecycleState(name=\"placed\",    timestamp=\"placed_at\"),\n            LifecycleState(name=\"shipped\",   timestamp=\"shipped_at\"),\n            LifecycleState(name=\"completed\", timestamp=\"completed_at\", terminal=True),\n            LifecycleState(name=\"cancelled\", timestamp=\"cancelled_at\", terminal=True),\n        ],\n        transitions=[\n            (\"placed\", \"shipped\"),\n            (\"shipped\", \"completed\"),\n            (\"placed\", \"cancelled\"),\n        ],\n        weights={\"placed\": 0.10, \"shipped\": 0.15,\n                 \"completed\": 0.60, \"cancelled\": 0.15},\n    )\n\nAttributes:\n    name:         Identifier used in warnings and audit findings.\n    table:        Table whose rows are the entities.\n    state_column: Column holding the entity's current state.\n    states:       Every reachable state. Names must be unique.\n    transitions:  Legal (from_state, to_state) pairs.\n    initial:      The state every entity starts in.\n    weights:      Optional share of rows to place in each state. Normalised\n                  with a warning if the values do not sum to 1. States\n                  omitted get zero rows. Defaults to uniform over states\n                  that are reachable.\n    start_column: Optional existing timestamp the whole chain must postdate\n                  (an order's ``order_date``, a customer's ``signup_date``).\n    max_days_per_step: Upper bound on the gap between consecutive state\n                  timestamps, so a shipped-to-completed hop stays plausible.\n    end:          Optional latest instant a state is entered (the end of\n                  the data).",
+        "description": "Declare the state machine an entity moves through, and prove it held.\n\nA status column plus a scatter of per-state timestamps is the most common\nshape in real operational data, and the most commonly wrong: an \"active\"\nsubscription carrying a cancellation date, a \"cancelled\" order with a\ndelivery time, a \"shipped\" row whose ship date precedes its order date.\nThose are all the same defect \u2014 a row whose columns describe a history\nthat could not have happened.\n\nDeclaring the machine makes the whole class impossible. For a row in state\nS, the engine derives the path from ``initial`` to S and guarantees:\n\n1. ``state_column`` only ever holds a declared state name.\n2. Every state on the path has its timestamp populated, in path order.\n3. Every state off the path has its timestamp NULL.\n4. The whole chain postdates ``start_column`` when one is given.\n\nThis subsumes hand-written ``when_then`` rules and status gating: instead\nof enumerating \"if cancelled then cancelled_at is not null\" for every pair,\nyou declare the machine once and every implication follows from it.\n\nExample, an order that ships then completes, or is cancelled outright::\n\n    Lifecycle(\n        name=\"order_lifecycle\",\n        table=\"orders\",\n        state_column=\"status\",\n        start_column=\"order_date\",\n        initial=\"placed\",\n        states=[\n            LifecycleState(name=\"placed\",    timestamp=\"placed_at\"),\n            LifecycleState(name=\"shipped\",   timestamp=\"shipped_at\"),\n            LifecycleState(name=\"completed\", timestamp=\"completed_at\", terminal=True),\n            LifecycleState(name=\"cancelled\", timestamp=\"cancelled_at\", terminal=True),\n        ],\n        transitions=[\n            (\"placed\", \"shipped\"),\n            (\"shipped\", \"completed\"),\n            (\"placed\", \"cancelled\"),\n        ],\n        weights={\"placed\": 0.10, \"shipped\": 0.15,\n                 \"completed\": 0.60, \"cancelled\": 0.15},\n    )\n\nAttributes:\n    name:         Identifier used in warnings and audit findings.\n    table:        Table whose rows are the entities.\n    state_column: Column holding the entity's current state.\n    states:       Every reachable state. Names must be unique.\n    transitions:  Legal (from_state, to_state) pairs.\n    initial:      The state every entity starts in.\n    weights:      Optional share of rows to place in each state. Normalised\n                  with a warning if the values do not sum to 1. States\n                  omitted get zero rows. Defaults to uniform over states\n                  that are reachable.\n    start_column: Optional existing timestamp the whole chain must postdate\n                  (an order's ``order_date``, a customer's ``signup_date``).\n    max_days_per_step: Upper bound on the gap between consecutive state\n                  timestamps, so a shipped-to-completed hop stays plausible.\n    end:          Optional latest instant a state is entered (the end of\n                  the data).\n    overrun:      What a route that would run past ``end`` does:\n                  ``compress`` (the default) scales its gaps to finish by\n                  ``end``; ``stop`` leaves the entity in the last state it\n                  entered by ``end``, its later timestamps NULL. With\n                  ``stop`` the weights are the shares of the states routes\n                  head for, and only routes still under way when the data\n                  ends stay short of them: a patient admitted the day\n                  before the end is still admitted, not discharged early.",
         "properties": {
           "name": {
             "type": "string"
@@ -532,7 +532,7 @@
           },
           "states": {
             "items": {
-              "description": "One state an entity can occupy, and the column that records entering it.\n\nAttributes:\n    name:      The value that appears in the lifecycle's ``state_column``.\n    timestamp: Optional column recording when the entity entered this\n               state. When given, the column is NOT NULL for entities whose\n               path reached this state and NULL for every entity that did\n               not. Omit for states you do not timestamp.\n    terminal:  True when no transition leaves this state.",
+              "description": "One state an entity can occupy, and the column that records entering it.\n\nAttributes:\n    name:      The value that appears in the lifecycle's ``state_column``.\n    timestamp: Optional column recording when the entity entered this\n               state. When given, the column is NOT NULL for entities whose\n               path reached this state and NULL for every entity that did\n               not. Omit for states you do not timestamp.\n    terminal:  True when no transition leaves this state.\n    duration:  Optional distribution of the time an entity stays in this\n               state before its next transition, declared as a numeric\n               column's parameters (``distribution``, its shape, ``min``,\n               ``max`` and ``profiles`` keyed on the row's columns) plus a\n               ``unit``: seconds, minutes, hours or days (the default).\n               A hospital stay lasts hours for an outpatient visit and\n               days for an inpatient one. Without it, each step's gap is\n               drawn uniformly up to the lifecycle's ``max_days_per_step``.",
               "properties": {
                 "name": {
                   "type": "string"
@@ -551,6 +551,19 @@
                 "terminal": {
                   "default": false,
                   "type": "boolean"
+                },
+                "duration": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Distribution of the time an entity stays in this state before its next transition: a numeric column's parameters (distribution, shape, min, max, profiles) plus a unit (seconds, minutes, hours or days, the default)."
                 }
               },
               "required": [
@@ -626,7 +639,16 @@
               }
             ],
             "default": null,
-            "description": "Latest instant a state is entered; a route that would run past it is compressed to end by it."
+            "description": "Latest instant a state is entered; a route that would run past it is compressed to end by it, or stops there (see overrun)."
+          },
+          "overrun": {
+            "default": "compress",
+            "enum": [
+              "compress",
+              "stop"
+            ],
+            "type": "string",
+            "description": "What a route that would run past end does: compress (scale its gaps to finish by end) or stop (stay in the last state entered by end, later timestamps null)."
           },
           "description": {
             "anyOf": [

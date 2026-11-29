@@ -3076,42 +3076,10 @@ class DataSimulator:
             if derived is not None:
                 return derived
 
-            # Parent-Relative Date Generation (Time Travel Fix)
-            if "relative_to" in params:
-                # Format: "parent_table.column_name"
-                try:
-                    rel_table, rel_col = params["relative_to"].split(".")
-                    # Find relationship
-                    relationship = None
-                    for rel in self.config.relationships:
-                        if rel.child_table == table_name and rel.parent_table == rel_table:
-                            relationship = rel
-                            break
-
-                    if relationship and table_data is not None and relationship.child_key in table_data.columns:
-                        # Vectorized lookup!
-                        child_fk_values = table_data[relationship.child_key].values
-                        parent_df = self.context.get(rel_table)
-
-                        if parent_df is not None and rel_col in parent_df.columns:
-                            # Map FK to Parent Date
-                            # Create a lookup series/dict
-                            parent_date_map = parent_df.set_index(relationship.parent_key)[rel_col]
-                            parent_dates = parent_date_map.reindex(child_fk_values).values
-
-                            # Generate deltas
-                            min_delta = params.get("min_delta_days", 0)
-                            max_delta = params.get("max_delta_days", 365)
-                            deltas = self.rng.integers(min_delta, max_delta, size=size)
-                            deltas_ns = deltas.astype('timedelta64[D]')
-
-                            # Child Date = Parent Date + Delta. Normalized for
-                            # the same reason as the after_column path above:
-                            # "date" means a calendar day, never a timestamp.
-                            values = parent_dates + deltas_ns
-                            return pd.DatetimeIndex(pd.to_datetime(values)).normalize().values
-                except Exception as e:  # noqa: BLE001 - falls back to the declared range with a warning
-                    warn(f"Failed to generate relative date: {e}. Falling back to random range.", ConformanceWarning)
+            derived = self._parent_relative_times(params, table_data, size, table_name, column,
+                                                  date_only=True)
+            if derived is not None:
+                return derived
 
             # Level-2 curve inheritance: ``inherits_curve_from: "parent_table.time_col"``
             # samples dates from the parent table's temporal density, so child row
@@ -3611,6 +3579,9 @@ class DataSimulator:
         elif column.type == "datetime":
             derived = self._after_column_times(params, table_data, size, table_name,
                                                column, date_only=False)
+            if derived is None:
+                derived = self._parent_relative_times(params, table_data, size, table_name,
+                                                      column, date_only=False)
             if derived is not None:
                 return derived
             start = pd.to_datetime(params.get("start", "2020-01-01"))
@@ -5679,6 +5650,66 @@ class DataSimulator:
             return 1.0
         return 0.8
 
+    def _parent_relative_times(self, params: dict[str, Any], table_data: pd.DataFrame | None,
+                               size: int, table_name: str, column: Column, *,
+                               date_only: bool) -> np.ndarray | None:
+        """Times that follow each row's parent's time by a declared gap in days.
+
+        ``relative_to`` names the parent's column (``"encounters.discharged_at"``),
+        reached through the relationship from ``table_name`` to that parent,
+        and ``min_delta_days`` up to, not including, ``max_delta_days`` bound
+        the gap; ``delta_shape: "skewed"`` makes most gaps short. A ``date`` is
+        the calendar day; a ``datetime`` takes the daily and weekly rhythm of
+        its own mechanism within its gap, so it does not repeat its parent's
+        time of day. Returns None when the column declares no parent time or
+        the parent or the key is not available yet, so the column falls back
+        to its declared range.
+        """
+        if "relative_to" not in params:
+            return None
+        try:
+            rel_table, rel_col = params["relative_to"].split(".")
+            relationship = next((rel for rel in self.config.relationships
+                                 if rel.child_table == table_name
+                                 and rel.parent_table == rel_table), None)
+            parent_df = self.context.get(rel_table)
+            if (relationship is None or table_data is None
+                    or relationship.child_key not in table_data.columns
+                    or parent_df is None or rel_col not in parent_df.columns):
+                return None
+            parent_times = parent_df.set_index(relationship.parent_key)[rel_col]
+            base = pd.DatetimeIndex(pd.to_datetime(
+                parent_times.reindex(table_data[relationship.child_key].values).values))
+            min_delta = params.get("min_delta_days", 0)
+            max_delta = params.get("max_delta_days", 365)
+            shifted = base + pd.to_timedelta(self._gap_days(params, min_delta, max_delta, size),
+                                             unit="D")
+        except Exception as e:  # noqa: BLE001 - falls back to the declared range with a warning
+            warn(f"Failed to generate relative date: {e}. Falling back to random range.",
+                 ConformanceWarning)
+            return None
+        if date_only:
+            return shifted.normalize().values
+        earliest = base + pd.Timedelta(days=min_delta)
+        latest = base + pd.Timedelta(days=max(max_delta - 1, min_delta))
+        if earliest.notna().any():
+            shaped = self._shape_activity_times(
+                shifted, table_name, column, earliest.min(), latest.max(), date_only=False)
+            shifted = shaped.where((shaped >= earliest) & (shaped <= latest), shifted)
+        return shifted.values
+
+    def _gap_days(self, params: dict[str, Any], low: int, high: int, size: int) -> np.ndarray:
+        """Whole-day gaps from ``low`` up to, not including, ``high``.
+
+        Uniform by default; ``delta_shape: "skewed"`` makes most gaps short
+        and a few long, as the wait for a claim's decision or a delivery is.
+        """
+        if params.get("delta_shape") == "skewed":
+            span = max(high - 1 - low, 1)
+            return low + np.minimum(np.floor(self.rng.exponential(span / 4.0, size)),
+                                    span).astype(int)
+        return self.rng.integers(low, high, size=size)
+
     def _after_column_times(self, params: dict[str, Any], table_data: Optional[pd.DataFrame],
                             size: int, table_name: str, column: Column, *,
                             date_only: bool) -> Optional[np.ndarray]:
@@ -5699,12 +5730,7 @@ class DataSimulator:
             return None
         min_delta = params.get("min_delta_days", 1)
         max_delta = params.get("max_delta_days", 30)
-        if params.get("delta_shape") == "skewed":
-            span = max(max_delta - min_delta, 1)
-            deltas = min_delta + np.minimum(
-                np.floor(self.rng.exponential(span / 4.0, size)), span).astype(int)
-        else:
-            deltas = self.rng.integers(min_delta, max_delta + 1, size=size)
+        deltas = self._gap_days(params, min_delta, max_delta + 1, size)
         base = pd.DatetimeIndex(pd.to_datetime(table_data[base_col], errors="coerce"))
         shifted = base + pd.to_timedelta(deltas, unit="D")
         earliest = base + pd.Timedelta(days=min_delta)
@@ -7219,9 +7245,31 @@ class DataSimulator:
                         self.rng,
                         date_columns=[c.name for c in self.config.get_columns(table_name)
                                       if c.type == "date"],
+                        durations=self._lifecycle_durations(table_name, spec, df),
                     )
             self._refresh_context(table_name, df)
         return df
+
+    def _lifecycle_durations(self, table_name: str, spec: Any,
+                             df: pd.DataFrame) -> dict[str, np.ndarray]:
+        """How long each row stays in each state that declares a ``duration``, in nanoseconds.
+
+        A duration is drawn as a float column with the state's parameters,
+        so its distribution, bounds and ``profiles`` on the row's own
+        columns (a stay by encounter type) mean what they mean on a column.
+        """
+        from misata.lifecycle import duration_ns
+
+        out: dict[str, np.ndarray] = {}
+        for state in spec.states:
+            if not state.duration:
+                continue
+            params = {k: v for k, v in state.duration.items() if k != "unit"}
+            column = Column(name=f"{spec.state_column}__{state.name}__duration", type="float",
+                            distribution_params=params)
+            values = self.generate_column(table_name, column, len(df), df)
+            out[state.name] = duration_ns(values, state.duration.get("unit", "days"))
+        return out
 
     def _apply_table_identities(self, buffered: Dict[str, pd.DataFrame],
                                 plan: "_BufferPlan") -> None:

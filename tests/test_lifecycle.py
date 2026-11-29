@@ -522,3 +522,100 @@ class TestLifecycleOnAChildTable:
         schema, tables, _ = generated
         report = coherence_audit(tables, schema=schema)
         assert report.clean, [f.message for f in report.findings]
+
+
+class TestDurationsAndTheEndOfTheData:
+    """A state's declared duration, and routes the end of the data interrupts."""
+
+    END = "2024-06-30T23:59:59"
+
+    @staticmethod
+    def _visits(**over):
+        stay = {"distribution": "lognormal", "mu": float(np.log(2.0)), "sigma": 0.3,
+                "min": 0.5, "max": 6.0, "unit": "hours",
+                "profiles": [{"when": "kind == 'long'", "mu": float(np.log(72.0)),
+                              "min": 24.0, "max": 400.0}]}
+        lifecycle = {
+            "name": "visit", "table": "visits", "state_column": "status",
+            "start_column": "started_at", "initial": "open",
+            "states": [LifecycleState(name="open", duration=stay),
+                       LifecycleState(name="closed", timestamp="closed_at", terminal=True)],
+            "transitions": [("open", "closed")], "weights": {"open": 0.0, "closed": 1.0},
+            "end": TestDurationsAndTheEndOfTheData.END, "overrun": "stop"}
+        lifecycle.update(over)
+        return SchemaConfig(
+            name="visits", seed=11,
+            tables=[Table(name="visits", row_count=3000)],
+            columns={"visits": [
+                Column(name="visit_id", type="int", unique=True,
+                       distribution_params={"min": 1, "max": 3001}),
+                Column(name="kind", type="categorical", distribution_params={
+                    "choices": ["short", "long"], "probabilities": [0.7, 0.3]}),
+                Column(name="started_at", type="datetime",
+                       distribution_params={"start": "2024-01-01", "end": "2024-06-30"}),
+                Column(name="status", type="categorical",
+                       distribution_params={"choices": ["open", "closed"]}),
+                Column(name="closed_at", type="datetime", nullable=True),
+            ]},
+            lifecycles=[Lifecycle(**lifecycle)])
+
+    @pytest.fixture(scope="class")
+    def visits(self):
+        return misata.generate_from_schema(self._visits())["visits"]
+
+    def test_a_state_lasts_its_declared_duration_for_each_profile(self, visits):
+        closed = visits[visits.status == "closed"]
+        hours = (closed.closed_at - closed.started_at).dt.total_seconds() / 3600
+        short, long = hours[closed.kind == "short"], hours[closed.kind == "long"]
+        assert short.between(0.5, 6.0).all() and long.between(24.0, 400.0).all()
+        assert 1.6 < short.median() < 2.5
+        assert 55 < long.median() < 95
+
+    def test_a_route_the_end_interrupts_stays_in_the_state_it_had_reached(self, visits):
+        end = pd.Timestamp(self.END)
+        assert visits.closed_at.max() <= end
+        still_open = visits[visits.status == "open"]
+        assert len(still_open) > 0 and still_open.closed_at.isna().all()
+        # Only a visit begun within its longest possible stay of the end is still open.
+        assert (still_open.started_at >= end - pd.Timedelta(hours=400)).all()
+        short_open = still_open[still_open.kind == "short"]
+        assert (short_open.started_at >= end - pd.Timedelta(hours=6)).all()
+
+    def test_durations_follow_the_seed_and_stream_as_generated(self, visits):
+        again = misata.generate_from_schema(self._visits())["visits"]
+        pd.testing.assert_frame_equal(visits, again)
+        streamed = pd.concat([batch for _, batch in misata.generate_stream(self._visits())],
+                             ignore_index=True)
+        assert misata.fingerprint({"visits": streamed})["__all__"] == \
+            misata.fingerprint({"visits": visits})["__all__"]
+
+    def test_stopping_needs_an_end(self):
+        with pytest.raises(ValueError, match="overrun"):
+            _order_lifecycle(overrun="stop")
+
+    def test_a_duration_names_a_known_unit(self):
+        with pytest.raises(ValueError, match="unit"):
+            LifecycleState(name="open", duration={"distribution": "uniform", "min": 1,
+                                                  "max": 2, "unit": "fortnights"})
+
+    def test_the_certificate_checks_the_end_instead_of_the_mix(self, visits, tmp_path):
+        from misata.attestation import attest
+
+        visits.to_parquet(tmp_path / "visits.parquet", index=False)
+        result = attest(tmp_path, self._visits(), write=False)
+        assert result.passed, result.summary()
+        kinds = {inv["kind"] for inv in result.invariants}
+        assert {"lifecycle_history", "lifecycle_end"} <= kinds
+        assert "lifecycle_mix" not in kinds
+
+    def test_unset_fields_leave_the_spec_digest_alone(self):
+        plain = _schema(_order_lifecycle())
+        assert "overrun" not in plain.spec_json() and "duration" not in plain.spec_json()
+        assert '"overrun":"stop"' in self._visits().spec_json()
+
+    def test_the_report_describes_the_duration_and_the_stop(self):
+        from misata.story_defaults import derived_columns
+
+        text = derived_columns(self._visits())[("visits", "closed_at")]
+        assert "once open lasted" in text and "hours" in text and "kind == 'long'" in text
+        assert f"routes unfinished by {self.END} stop there" in text

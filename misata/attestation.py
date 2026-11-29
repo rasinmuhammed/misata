@@ -659,7 +659,10 @@ def _lifecycle_invariants(schema: "SchemaConfig") -> List[Invariant]:
     ``initial`` to S is set, in route order and not before ``start_column``,
     and every other timestamp is NULL. Each state's row count is within one row of its
     share of the table, which is what largest-remainder allocation
-    guarantees whatever the table's final size.
+    guarantees whatever the table's final size. When routes stop at the
+    lifecycle's end, the mix is what the end left unfinished rather than
+    the weights, so the certificate checks instead that no state was
+    entered after the end.
     """
     disturbed = disturbed_columns(schema)
     if disturbed is None:
@@ -698,6 +701,15 @@ def _lifecycle_invariants(schema: "SchemaConfig") -> List[Invariant]:
             expected="0", value_type="integer", table=spec.table,
         ))
 
+        if spec.overrun == "stop" and spec.end is not None and stamps:
+            after = " OR ".join(f"{at(c)} > CAST({quote_literal(spec.end)} AS TIMESTAMP)"
+                                for c in stamps)
+            out.append(Invariant(
+                id=f"{spec.table}.{spec.name}.lifecycle_end", kind="lifecycle_end",
+                sql=f"SELECT COUNT(*) FROM {table} WHERE {after}",
+                expected="0", value_type="integer", table=spec.table,
+            ))
+            continue
         weights = {s: float((spec.weights or {}).get(s, 0.0)) for s in paths}
         if not spec.weights:
             weights = dict.fromkeys(paths, 1.0)

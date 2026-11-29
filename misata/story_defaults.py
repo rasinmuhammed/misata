@@ -87,11 +87,20 @@ def _describe_date(params: dict[str, Any]) -> str | None:
 
     A derived date follows its anchor by the declared gap wherever the anchor
     lands, so a window it also carries does not bound it and is not claimed.
+    A gap from a same-row column (``after_column``) reaches its
+    ``max_delta_days``; one from the parent (``relative_to``) stops a day
+    short of it.
     """
-    anchor = params.get("after_column") or params.get("relative_to")
-    if anchor is None:
+    if "after_column" in params:
+        anchor, low, high = params["after_column"], params.get("min_delta_days", 1), \
+            params.get("max_delta_days", 30)
+    elif "relative_to" in params:
+        anchor, low, high = params["relative_to"], params.get("min_delta_days", 0), \
+            params.get("max_delta_days", 365) - 1
+    else:
         return f"{params['start']} to {params['end']}" if "start" in params and "end" in params else None
-    return f"{params.get('min_delta_days', 0)} to {params.get('max_delta_days', '?')} days after {anchor}"
+    shape = ", most of them short" if params.get("delta_shape") == "skewed" else ""
+    return f"{low} to {high} days after {anchor}{shape}"
 
 
 def _structural(col: Column) -> bool:
@@ -182,6 +191,7 @@ def collect_defaults(schema: SchemaConfig, claims: Iterable[Claim]) -> tuple[Def
     """
     claims = list(claims)
     derived = derived_columns(schema)
+    conditional = conditional_rules(schema)
     cascaded = cascade_rules(schema)
     realism = schema.realism
     domain = schema.domain or getattr(realism, "domain_hint", None)
@@ -201,9 +211,34 @@ def collect_defaults(schema: SchemaConfig, claims: Iterable[Claim]) -> tuple[Def
                     defaults.append(Default(table.name, col.name, cascaded[(table.name, col.name)]))
                 continue
             value = describe_default(col, domain, locale, derived.get((table.name, col.name)))
-            if value is not None:
+            value = "; ".join(filter(None, [value, *conditional.get((table.name, col.name), [])]))
+            if value:
                 defaults.append(Default(table.name, col.name, value))
     return tuple(defaults)
+
+
+def _condition_value(value: Any) -> str:
+    if isinstance(value, (list, tuple, set)):
+        return "[" + ", ".join(_number(v) for v in value) + "]"
+    return _number(value)
+
+
+def conditional_rules(schema: SchemaConfig) -> dict[Target, list[str]]:
+    """What each declared ``when_then`` writes on rows matching its condition, per column.
+
+    The rules run after a column is drawn, in declaration order, so each
+    one is described after the draw: ``empty where outcome == pending``.
+    """
+    out: dict[Target, list[str]] = {}
+    for table in schema.tables:
+        for rule in table.constraints:
+            if rule.type != "when_then" or not rule.then_column or rule.then is None:
+                continue
+            where = f"where {rule.when_column} {rule.when_op} {_condition_value(rule.when_value)}"
+            what = {"null": "empty", "not_null": "filled",
+                    "set": _condition_value(rule.then_value)}[rule.then]
+            out.setdefault((table.name, rule.then_column), []).append(f"{what} {where}")
+    return out
 
 
 # ── derivations ───────────────────────────────────────────────────────────
@@ -239,7 +274,11 @@ def _rollups(schema: SchemaConfig, derived: dict[Target, str]) -> None:
 
 def _declared_derivation(params: dict[str, Any]) -> str | None:
     if "formula" in params:
-        return f"derived: {params['formula']}"
+        blank = params.get("null_if") or {}
+        values = blank.get("values") or ([blank["value"]] if "value" in blank else [])
+        empty = f"; empty where {blank.get('column')} in {_condition_value(values)}" \
+            if blank.get("column") and values else ""
+        return f"derived: {params['formula']}{empty}"
     if "date_diff_to" in params:
         return (f"derived: years from {params['date_diff_to']} to the generation date, "
                 f"at most {_number(params.get('max', 50.0))}")
@@ -319,25 +358,52 @@ def _without(params: dict[str, Any], value: Any) -> dict[str, Any]:
     return trimmed
 
 
+def _stay(state: Any) -> str:
+    """How long a lifecycle state lasts: its declared duration, in its unit."""
+    params = {k: v for k, v in state.duration.items() if k != "unit"}
+    drawn = describe_default(Column(name=f"{state.name}_duration", type="float",
+                                    distribution_params=params))
+    return f"{drawn} ({state.duration.get('unit', 'days')})"
+
+
+def _steps(spec: Any, state: Any) -> str:
+    """The gap before ``state`` is entered: each preceding state's duration, or the drawn cap."""
+    timed = {s.name: s for s in spec.states if s.duration}
+    before = [a for a, b in spec.transitions if b == state.name]
+    parts = [f"once {a} lasted {_stay(timed[a])}" for a in before if a in timed]
+    if not parts or len(parts) < len(before):
+        parts.append(f"at most {spec.max_days_per_step} days per step")
+    return "; ".join(parts)
+
+
 def _lifecycles(schema: SchemaConfig, derived: dict[Target, str]) -> None:
-    """A lifecycle writes its state column by its weights and stamps each state on a row's route."""
+    """A lifecycle writes its state column by its weights and stamps each state on a row's route.
+
+    Routes that stop at the lifecycle's end leave some rows short of the
+    state they head for, so the weights are described as where routes head.
+    """
     for spec in schema.lifecycles:
         name = f"lifecycle {spec.name}"
+        stops = spec.overrun == "stop" and spec.end is not None
         weights = spec.weights or {}
         if weights:
             total = sum(weights.values()) or 1.0
             shares = {"choices": list(weights),
                       "probabilities": [w / total for w in weights.values()]}
-            derived[(spec.table, spec.state_column)] = f"{name}: {_describe_choices(shares)}"
+            mix = _describe_choices(shares)
         else:
-            derived[(spec.table, spec.state_column)] = f"{name}: uniform over its states"
+            mix = "uniform over its states"
+        derived[(spec.table, spec.state_column)] = (
+            f"{name}: routes head for {mix}; a route unfinished by {spec.end} stays in the "
+            f"state it reached" if stops else f"{name}: {mix}")
         after = f" after {spec.start_column}" if spec.start_column else ""
-        by = f", by {spec.end}" if spec.end else ""
+        by = f"; routes unfinished by {spec.end} stop there" if stops else \
+            (f", by {spec.end}" if spec.end else "")
         for state in spec.states:
             if state.timestamp:
                 derived[(spec.table, state.timestamp)] = (
-                    f"{name}: when the row entered {state.name}{after}, at most "
-                    f"{spec.max_days_per_step} days per step{by}; empty off its route")
+                    f"{name}: when the row entered {state.name}{after}, {_steps(spec, state)}"
+                    f"{by}; empty off its route")
 
 
 def _posting(source: Any, prefix: str = "") -> str:
