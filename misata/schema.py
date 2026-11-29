@@ -262,6 +262,30 @@ class Relationship(BaseModel):
     # parents a child may point at at all; the two compose, so a parent must
     # match both to be owed children. The columns are read as the parent is
     # generated, so a column a later pass rewrites is refused.
+    first_child: dict[str, Any] | None = None
+    # The values each parent's first child holds: {"kind": "opening_deposit"}
+    # makes an account's first posting its opening deposit. That child is
+    # placed at the parent's own time (`parent_time`, a date child taking its
+    # day), so with temporal eligibility no other child precedes it, and the
+    # columns drawn after the key read its values, so an amount drawn by kind
+    # is an opening deposit's amount. Give the values no weight in the
+    # columns' own draw so the first child alone holds them.
+
+    @model_validator(mode="after")
+    def _check_first_child(self) -> "Relationship":
+        if self.first_child is None:
+            return self
+        if not self.first_child:
+            raise ValueError(f"first_child on {self.parent_table} -> {self.child_table} "
+                             f"names no column")
+        if not (self.parent_time and self.child_time) or self.child_time_table:
+            raise ValueError(f"first_child places {self.child_table}'s first child at "
+                             f"{self.parent_table}'s time: declare parent_time, and "
+                             f"child_time on {self.child_table} itself")
+        if self.child_key in self.first_child or self.child_time in self.first_child:
+            raise ValueError(f"first_child sets columns other than the key and the time "
+                             f"it places, {self.child_key} and {self.child_time}")
+        return self
 
 
 class Constraint(BaseModel):
@@ -2414,17 +2438,18 @@ class SchemaConfig(BaseModel):
         """The schema as JSON, the text its spec digests are computed over.
 
         ``rules`` and ``window_labels`` are left out while empty, a
-        relationship's ``min_children_when`` and a lifecycle's ``end``,
-        ``overrun`` and state ``duration`` while unset, and a stock flow's
-        sourced-ledger fields while they hold their defaults, so a schema
-        that declares none of them digests exactly as it did before they
-        existed.
+        relationship's ``min_children_when`` and ``first_child`` and a
+        lifecycle's ``end``, ``overrun`` and state ``duration`` while unset,
+        and a stock flow's sourced-ledger fields while they hold their
+        defaults, so a schema that declares none of them digests exactly as
+        it did before they existed.
         """
         exclude: dict[str, Any] = {name: True for name in ("rules", "window_labels")
                                    if not getattr(self, name)}
-        unconditional = {index: {"min_children_when"}
-                         for index, rel in enumerate(self.relationships)
-                         if rel.min_children_when is None}
+        unconditional = {index: unset_fields for index, rel in enumerate(self.relationships)
+                         if (unset_fields := {name for name in ("min_children_when",
+                                                                "first_child")
+                                              if getattr(rel, name) is None})}
         if unconditional:
             exclude["relationships"] = unconditional
         unset = {index: fields for index, lifecycle in enumerate(self.lifecycles)

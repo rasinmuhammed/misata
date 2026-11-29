@@ -173,6 +173,29 @@ column's declared type. When a dirt declaration or noise disturbs a
 condition column, the claim is listed under `skipped` with the reason
 instead.
 
+`first_child` names the values each parent's first child holds. With
+temporal eligibility (`parent_time` and `child_time` on the child itself),
+that child is placed at the parent's own time, a date child on its day, so no
+other child precedes it, and the columns drawn after the key read its values:
+an account's first posting is its opening deposit, with an opening deposit's
+amount.
+
+```yaml
+relationships:
+  - parent: accounts.account_id
+    child: postings.account_id
+    parent_time: opened_on
+    child_time: posted_on
+    min_children: 1
+    first_child: {kind: opening_deposit}
+```
+
+Give the values no weight in the columns' own draw (`opening_deposit` at
+probability 0) so the first child alone holds them. A column it sets must be
+generated, not a formula, declared after the key and, when it has choices,
+hold one of them; otherwise generation stops with the reason. [`examples/accounting_statements.yaml`](../../examples/accounting_statements.yaml)
+uses it for opening deposits.
+
 ### `constraints`, row-level rules
 
 Bounds, inequalities between columns, composite uniqueness, and expressions.

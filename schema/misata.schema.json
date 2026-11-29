@@ -2434,6 +2434,18 @@
                 ]
               },
               "description": "Narrows min_children to the parents whose columns hold these values (a list means any of them); other parents may have no children."
+            },
+            "first_child": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "description": "Values each parent's first child holds, placed at the parent's time (needs parent_time and child_time); columns drawn after the key read them."
             }
           },
           "allOf": [

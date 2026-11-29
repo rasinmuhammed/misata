@@ -289,8 +289,33 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `empty where outcome == pending`), where a formula column's `null_if`
   leaves it empty, and a time's declared hour and weekday weights (`busiest
   at 09:00, 3.47% at weekends`).
+- A relationship's `first_child` names the values each parent's first child
+  holds: `first_child: {kind: opening_deposit}` makes an account's first
+  posting its opening deposit. With temporal eligibility that child is
+  placed at the parent's own time, so no other child precedes it, and the
+  columns drawn after the key read its values (an amount drawn by kind is an
+  opening deposit's). A set column that is a formula, is drawn before the
+  key or does not offer the value among its choices stops generation with
+  the reason. Left out of the spec digest while
+  unset.
+- `examples/accounting_statements.yaml`: deposit accounts that open with an
+  opening deposit, postings only while open, a two-line general-ledger
+  journal entry per posting (cash, customer deposits, interest expense, fee
+  income) and monthly statements posted from the postings. It binds
+  `accounting.journal_balanced`, `trial_balance_zero`,
+  `statement_totals_match` and `first_statement_opening`, and the ledger
+  implies `opening_equals_prior_closing`; `misata attest` certifies all
+  five by name.
+- `realism_report` does not read a journal's lines per entry as a fan-out
+  tell when every entry's debits equal its credits: double entry, not
+  popularity, sets how many lines an entry has.
 
 ### Fixed
+
+- A formula reading a column a composite key numbers within its group (a
+  journal line's side from its `line_no`) follows the numbers given over the
+  whole table: a group whose rows fell in different batches was numbered
+  again after its formulas ran, leaving them computed from the old numbers.
 
 - Lifecycles read start columns of any datetime unit and time zone: a start
   column held in microseconds was read as nanoseconds, and one with a time

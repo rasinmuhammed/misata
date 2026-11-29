@@ -284,6 +284,42 @@ class GenerationResult:
 
 
 @dataclass
+class _Pins:
+    """Values a relationship's ``first_child`` sets on chosen rows of one batch.
+
+    ``rows`` are batch positions; ``values`` maps each column to a scalar or
+    to an array aligned with ``rows``: the child's ``time``, already drawn
+    when ``key`` is, and the declared values. A column is written once it
+    has been generated, so the columns drawn after it read the pinned value.
+    """
+
+    table: str
+    key: str
+    time: str
+    rows: np.ndarray
+    values: Dict[str, Any]
+    applied: set = field(default_factory=set)
+
+    def apply(self, data: Dict[str, Any], frame: pd.DataFrame, drawn: str) -> None:
+        """Write each pinned column generated so far; ``drawn`` was generated last."""
+        if drawn == self.key:
+            early = [c for c in self.values if c != self.time and c in data]
+            if early:
+                raise MisataError(
+                    f"first_child on {self.table}: {', '.join(early)} is drawn before "
+                    f"{self.key}, so the first child's other columns could not follow "
+                    f"it; declare {', '.join(early)} after {self.key}")
+        for column, value in self.values.items():
+            if column in self.applied or column not in data:
+                continue
+            series = pd.Series(data[column]).copy()
+            series.iloc[self.rows] = value
+            data[column] = series.to_numpy()
+            frame[column] = data[column]
+            self.applied.add(column)
+
+
+@dataclass
 class _BufferPlan:
     """Which tables a run materialises whole, and the passes that need them."""
 
@@ -440,6 +476,12 @@ class DataSimulator:
         self._pk_store: Dict[str, np.ndarray] = {}  # Full PK arrays for FK sampling
         # Tables whose row count a pass decides (the fees a ledger posts).
         self._row_count_overrides: dict[str, int] = {}
+        # Relationship key -> parents already given their first child, across
+        # the batches of one generation of the child table.
+        self._first_child_parents: dict[tuple[str, str, str, str], set] = {}
+        # Child table -> the values a first_child pins on rows of the batch
+        # being drawn, applied as each pinned column is generated.
+        self._batch_pins: dict[str, "_Pins"] = {}
         self._key_store: Dict[Tuple[str, str], np.ndarray] = {}  # the same for parent keys not named "id"
         # Relationship key -> every parent key matching its filters and its
         # min_children_when, in generation order. Kept whole rather than read
@@ -1525,6 +1567,50 @@ class DataSimulator:
             weights = np.exp(sigma * ndtri(u))
         cache[ckey] = (ids, weights)
         return weights
+
+    def _place_first_children(self, table_name: str, relationship: Any, values: np.ndarray,
+                              eligibility: Optional["_Eligibility"]) -> np.ndarray:
+        """Give each parent seen for the first time its ``first_child``.
+
+        Of a parent's rows in this batch, the one earliest in time (then in
+        position) becomes its first child: it moves to the parent's own time,
+        which temporal eligibility puts at or before every other child, and
+        holds the declared values once their columns are drawn. Parents met
+        in an earlier batch already have theirs. Returns ``values`` unchanged.
+        """
+        first = relationship.first_child
+        if not first or eligibility is None or len(values) == 0:
+            return values
+        declared = {c.name: c for c in self.config.get_columns(table_name)}
+        for name, value in first.items():
+            params = declared[name].distribution_params if name in declared else {}
+            if name not in declared or params.get("formula"):
+                raise MisataError(
+                    f"first_child on {relationship.parent_table} -> {table_name} sets "
+                    f"{name}, which {table_name} does not draw: name a generated column, "
+                    f"not a formula")
+            if params.get("choices") and value not in params["choices"]:
+                raise MisataError(
+                    f"first_child on {relationship.parent_table} -> {table_name}: {value!r} "
+                    f"is not one of {name}'s choices {list(params['choices'])}")
+        births, child_ns, _ends = eligibility
+        given = self._first_child_parents.setdefault(self._relationship_key(relationship), set())
+        order = np.lexsort((np.arange(len(values)), child_ns))
+        keys = pd.Series(np.asarray(values, dtype=object)[order])
+        earliest = order[~keys.duplicated().to_numpy()]
+        rows = np.sort(np.array([row for row in earliest if values[row] not in given
+                                 and values[row] in births], dtype=np.int64))
+        if not len(rows):
+            return values
+        given.update(values[row] for row in rows)
+        when = pd.to_datetime(np.array([births[values[row]] for row in rows], dtype=np.int64))
+        time_column = declared.get(relationship.child_time)
+        if time_column is not None and time_column.type == "date":
+            when = when.normalize()
+        self._batch_pins[table_name] = _Pins(
+            table=table_name, key=relationship.child_key, time=relationship.child_time,
+            rows=rows, values={relationship.child_time: when.to_numpy(), **first})
+        return values
 
     def _ensure_min_children(
         self,
@@ -3179,9 +3265,10 @@ class DataSimulator:
                 relationship, table_data, parent_ids, size)
             if partitioned is not None:
                 values, elig, part = partitioned
-                return self._ensure_min_children(
+                values = self._ensure_min_children(
                     values, parent_ids, relationship,
                     eligibility=elig, partition=part)
+                return self._place_first_children(table_name, relationship, values, elig)
 
             # Fan-out is popularity-weighted unless the column opts out with
             # ``sampling="uniform"``; see _fk_popularity_weights.
@@ -3198,8 +3285,9 @@ class DataSimulator:
                 relationship, table_data, parent_ids, size, popularity)
             if eligible is not None:
                 values, elig = eligible
-                return self._ensure_min_children(
+                values = self._ensure_min_children(
                     values, parent_ids, relationship, eligibility=elig)
+                return self._place_first_children(table_name, relationship, values, elig)
             if popularity is not None and relationship.parent_table not in \
                     self._parent_temporal_density:
                 probabilities = popularity / popularity.sum()
@@ -4034,6 +4122,8 @@ class DataSimulator:
             raise ValueError(f"Table '{table_name}' not found in schema")
 
         self._reset_exact_rate_state(table_name)
+        for key in [k for k in self._first_child_parents if k[2] == table_name]:
+            del self._first_child_parents[key]
 
         # Reference table with inline data - yield as single batch
         if table.is_reference and table.inline_data:
@@ -4088,12 +4178,16 @@ class DataSimulator:
             data = {}
             df_batch = pd.DataFrame()
 
+            self._batch_pins.pop(table_name, None)
             for column in self._dependency_order(self._prose_last(table_name, columns),
                                                  self._eligibility_follows(table_name)):
                 with self._anchor("column", table_name, column.name, rows_generated):
                     values = self.generate_column(table_name, column, batch_size, df_batch)
                 data[column.name] = values
                 df_batch[column.name] = values
+                pins = self._batch_pins.get(table_name)
+                if pins is not None:
+                    pins.apply(data, df_batch, column.name)
 
             # Restore the declared column order (generation order may differ
             # when depends_on forced a parent to be generated first).
@@ -5254,12 +5348,39 @@ class DataSimulator:
         table = self.config.get_table(table_name)
         for c in (table.constraints or []):
             if c.type == "unique_combination":
-                df = self._unique_combination(df, list(c.group_by), table_name)
+                df = self._renumber_whole_table(df, list(c.group_by), table_name)
             elif c.type == "inequality":
                 df = self._apply_inequality_constraint(df, c)
             elif c.type == "balanced_ledger":
                 df = self._apply_balanced_ledger(df, c)
         return df.reset_index(drop=True)
+
+    def _renumber_whole_table(self, df: pd.DataFrame, cols: list[str],
+                              table_name: str) -> pd.DataFrame:
+        """:meth:`_unique_combination` over the whole table, formulas following the numbers.
+
+        A group whose rows fell in different batches is numbered again here,
+        after each batch's formulas ran, so a formula reading the number (a
+        journal line's side from its line number) is evaluated again on the
+        rows whose combination changed. A formula value a later pass blanked
+        stays blank.
+        """
+        position = "__misata_row__"
+        numbered = self._unique_combination(df.assign(**{position: np.arange(len(df))}),
+                                            cols, table_name)
+        rows = numbered.pop(position).to_numpy()
+        kept = [c for c in cols if c in df.columns]
+        changed = ~(numbered[kept].reset_index(drop=True)
+                    .eq(df[kept].iloc[rows].reset_index(drop=True))).all(axis=1).to_numpy()
+        formulas = [c.name for c in self.config.get_columns(table_name)
+                    if c.distribution_params.get("formula") and c.name in numbered.columns]
+        if not changed.any() or not formulas:
+            return numbered
+        derived = self._apply_formula_columns(numbered.copy(), table_name)
+        for name in formulas:
+            redo = changed & numbered[name].notna().to_numpy()
+            numbered.loc[redo, name] = derived.loc[redo, name]
+        return numbered
 
     def _unique_combination(self, df: pd.DataFrame, cols: List[str],
                             table_name: Optional[str] = None) -> pd.DataFrame:

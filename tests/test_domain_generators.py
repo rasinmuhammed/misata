@@ -966,3 +966,218 @@ def test_the_shipped_evalpack_attests(planted, tmp_path):
 def test_the_demo_bundle_reconciles_every_rollup():
     bundle = _load_example("build_demo_bundle").build()
     assert bundle["meta"]["rollups_reconciled"] == bundle["meta"]["rollups_total"]
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ACCOUNTING_RULES = ["accounting.first_statement_opening", "accounting.journal_balanced",
+                    "accounting.opening_equals_prior_closing",
+                    "accounting.statement_totals_match", "accounting.trial_balance_zero"]
+
+
+@pytest.fixture(scope="module")
+def statements_example() -> tuple[misata.SchemaConfig, dict]:
+    config = misata.load_yaml_schema(ROOT / "examples" / "accounting_statements.yaml")
+    return config, misata.generate_from_schema(config)
+
+
+def test_accounting_statements_certify_five_rules(statements_example, tmp_path):
+    path = ROOT / "examples" / "accounting_statements.yaml"
+    config, tables = statements_example
+    result = attest(_write(tables, tmp_path), config, spec_path=path)
+    assert result.passed and len(result.rules) == 5, result.summary()
+    assert sorted(r["rule"] for r in result.rules) == ACCOUNTING_RULES
+    assert all(r["status"] == "passed" for r in result.rules)
+
+
+def test_each_account_opens_with_one_deposit_and_posts_only_while_open(statements_example):
+    _config, tables = statements_example
+    accounts, postings = tables["accounts"], tables["postings"]
+    opening = postings[postings.kind == "opening_deposit"]
+    assert opening.account_id.is_unique and set(opening.account_id) == set(accounts.account_id)
+    both = postings.merge(accounts, on="account_id", suffixes=("", "_account"))
+    assert (both.posted_on >= both.opened_on).all()
+    assert (both.loc[both.kind == "opening_deposit", "posted_on"]
+            == both.loc[both.kind == "opening_deposit", "opened_on"]).all()
+    first = postings.groupby("account_id").posted_on.min()
+    assert opening.posted_on.eq(opening.account_id.map(first)).all()
+    assert (opening.amount >= 50).all() and (accounts.opening_balance == 0).all()
+
+
+def test_the_journal_records_each_posting_in_its_ledger_accounts(statements_example):
+    _config, tables = statements_example
+    lines = tables["journal_lines"].merge(tables["postings"], on="posting_id")
+    assert lines.groupby("posting_id").line_no.apply(sorted).map([1, 2].__eq__).all()
+    debit, credit = lines[lines.line_no == 1], lines[lines.line_no == 2]
+    assert (debit.debit == debit.amount).all() and (debit.credit == 0).all()
+    assert (credit.credit == credit.amount).all() and (credit.debit == 0).all()
+    deposits = np.where(lines.account_type == "savings", 2120, 2110)
+    cash_in = lines.kind.isin(["opening_deposit", "deposit"])
+    expected = np.select(
+        [cash_in, lines.kind == "withdrawal", lines.kind == "interest", lines.kind == "fee"],
+        [np.where(lines.line_no == 1, 1010, deposits),
+         np.where(lines.line_no == 1, deposits, 1010),
+         np.where(lines.line_no == 1, 5110, deposits),
+         np.where(lines.line_no == 1, deposits, 4410)])
+    assert (lines.gl_account == expected).all()
+
+
+def test_statements_rarely_overdraw_and_interest_lands_on_savings(statements_example):
+    _config, tables = statements_example
+    accounts, postings = tables["accounts"], tables["postings"]
+    statements = tables["statements"].merge(accounts[["account_id", "account_type"]],
+                                            on="account_id")
+    checking = statements[statements.account_type == "checking"]
+    savings = statements[statements.account_type == "savings"]
+    assert (checking.closing_balance < 0).mean() < 0.05
+    assert (savings.closing_balance < 0).mean() < 0.01
+    kinds = postings.kind.value_counts(normalize=True)
+    assert kinds["withdrawal"] > kinds["deposit"] > kinds["interest"] > kinds["fee"]
+    interest = postings[postings.kind == "interest"]
+    assert (interest.account_type == "savings").mean() > 0.8 and interest.amount.median() < 5
+    last = statements.sort_values("period").groupby("account_id").closing_balance.last()
+    assert np.allclose(accounts.set_index("account_id").balance, last.loc[accounts.account_id])
+
+
+def test_the_statements_example_streams_and_round_trips(statements_example, tmp_path):
+    config, tables = statements_example
+    streamed: dict = {}
+    for name, batch in misata.generate_stream(config):
+        streamed.setdefault(name, []).append(batch)
+    streamed = {name: pd.concat(parts, ignore_index=True) for name, parts in streamed.items()}
+    whole = misata.fingerprint(tables)["__all__"]
+    assert misata.fingerprint(streamed)["__all__"] == whole
+    path = tmp_path / "statements.yaml"
+    misata.save_yaml_schema(config, path)
+    again = misata.generate_from_schema(misata.load_yaml_schema(path))
+    assert misata.fingerprint(again)["__all__"] == whole
+
+
+def _yaml_schema(spec: dict, directory: Path) -> misata.SchemaConfig:
+    import yaml
+    path = directory / "schema.yaml"
+    path.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
+    return misata.load_yaml_schema(path)
+
+
+def _numbered_lines(directory: Path) -> misata.SchemaConfig:
+    return _yaml_schema({
+        "name": "numbered", "seed": 3,
+        "tables": {
+            "entries": {"rows": 300, "columns": {
+                "entry_id": {"type": "int", "unique": True, "min": 1, "max": 300}}},
+            "lines": {"rows": 600, "columns": {
+                "line_id": {"type": "int", "unique": True, "min": 1, "max": 600},
+                "entry_id": {"type": "foreign_key"},
+                "line_no": {"type": "int", "min": 1, "max": 2},
+                "side": {"type": "categorical", "choices": ["debit", "credit"],
+                         "formula": "where(line_no == 1, 'debit', 'credit')"}},
+                "constraints": [{"name": "numbered", "type": "unique_combination",
+                                 "group_by": ["entry_id", "line_no"]}]}},
+        "relationships": [{"parent": "entries.entry_id", "child": "lines.entry_id",
+                           "min_children": 2}],
+    }, directory)
+
+
+def test_formulas_follow_line_numbers_given_over_the_whole_table(tmp_path):
+    from misata.simulator import DataSimulator
+    frames: dict = {}
+    for name, frame in DataSimulator(_numbered_lines(tmp_path), batch_size=97).generate_all():
+        frames.setdefault(name, []).append(frame)
+    lines = pd.concat(frames["lines"], ignore_index=True)
+    assert lines.groupby("entry_id").line_no.apply(sorted).map([1, 2].__eq__).all()
+    assert lines.side.eq(np.where(lines.line_no == 1, "debit", "credit")).all()
+
+
+def _opening_deposits(directory: Path, **first: object) -> misata.SchemaConfig:
+    return _yaml_schema({
+        "name": "opening", "seed": 5,
+        "tables": {
+            "accounts": {"rows": 120, "columns": {
+                "account_id": {"type": "int", "unique": True, "min": 1, "max": 120},
+                "opened_on": {"type": "date", "start": "2024-01-01", "end": "2024-10-31"}}},
+            "postings": {"rows": 1500, "columns": {
+                "posting_id": {"type": "int", "unique": True, "min": 1, "max": 1500},
+                "posted_on": {"type": "date", "start": "2024-02-01", "end": "2024-12-31"},
+                "account_id": {"type": "foreign_key"},
+                "kind": {"type": "categorical", "choices": ["opening_deposit", "deposit",
+                                                            "withdrawal"],
+                         "probabilities": [0.0, 0.4, 0.6]},
+                "amount": {"type": "float", "distribution": "uniform", "min": 1.0,
+                           "max": 100.0, "profiles": [{"when": "kind == 'opening_deposit'",
+                                                       "min": 1000.0, "max": 2000.0}]}}}},
+        "relationships": [{"parent": "accounts.account_id", "child": "postings.account_id",
+                           "parent_time": "opened_on", "child_time": "posted_on",
+                           "min_children": 1, **first}],
+    }, directory)
+
+
+@pytest.mark.parametrize("batch_size", [97, 10_000])
+def test_each_parent_s_first_child_holds_the_declared_values_at_the_parent_s_time(
+        tmp_path, batch_size):
+    from misata.simulator import DataSimulator
+    config = _opening_deposits(tmp_path, first_child={"kind": "opening_deposit"})
+    frames: dict = {}
+    for name, frame in DataSimulator(config, batch_size=batch_size).generate_all():
+        frames.setdefault(name, []).append(frame)
+    accounts, postings = (pd.concat(frames[n], ignore_index=True) for n in ("accounts", "postings"))
+    opening = postings[postings.kind == "opening_deposit"]
+    assert opening.account_id.is_unique and set(opening.account_id) == set(accounts.account_id)
+    opened = opening.merge(accounts, on="account_id")
+    assert (opened.posted_on == opened.opened_on).all()
+    first = postings.groupby("account_id").posted_on.min()
+    assert opening.posted_on.eq(opening.account_id.map(first)).all()
+    assert opening.amount.between(1000, 2000).all()
+    assert postings.loc[postings.kind != "opening_deposit", "amount"].le(100).all()
+
+
+def test_the_first_child_streams_as_it_generates(tmp_path):
+    config = _opening_deposits(tmp_path, first_child={"kind": "opening_deposit"})
+    whole = misata.generate_from_schema(config)
+    streamed: dict = {}
+    for name, batch in misata.generate_stream(config):
+        streamed.setdefault(name, []).append(batch)
+    streamed = {name: pd.concat(parts, ignore_index=True) for name, parts in streamed.items()}
+    assert misata.fingerprint(streamed)["__all__"] == misata.fingerprint(whole)["__all__"]
+
+
+def test_a_first_child_needs_the_parent_and_child_times():
+    from misata.schema import Relationship
+    with pytest.raises(ValueError, match="first_child places"):
+        Relationship(parent_table="accounts", child_table="postings", parent_key="account_id",
+                     child_key="account_id", first_child={"kind": "opening_deposit"})
+
+
+def test_a_first_child_column_drawn_before_the_key_is_refused(tmp_path):
+    config = _opening_deposits(tmp_path, first_child={"kind": "opening_deposit"})
+    columns = config.columns["postings"]
+    kind = next(c for c in columns if c.name == "kind")
+    columns.remove(kind)
+    columns.insert(1, kind)
+    with pytest.raises(misata.MisataError, match="kind is drawn before account_id"):
+        misata.generate_from_schema(config)
+
+
+def _journal(lines_per_entry: int) -> dict[str, pd.DataFrame]:
+    rng = np.random.default_rng(6)
+    entries = pd.DataFrame({"entry_id": range(1, 301)})
+    amount = rng.lognormal(5, 1, 300).round(2)
+    side = np.tile(np.arange(lines_per_entry), 300)
+    lines = pd.DataFrame({"line_id": range(1, 300 * lines_per_entry + 1),
+                          "entry_id": np.repeat(entries.entry_id, lines_per_entry),
+                          "debit": np.where(side == 0, np.repeat(amount, lines_per_entry), 0.0),
+                          "credit": np.where(side == 1, np.repeat(amount, lines_per_entry), 0.0)})
+    return {"entries": entries, "lines": lines}
+
+
+def test_journal_lines_that_balance_per_entry_are_not_a_fanout_tell():
+    tables = _journal(2)
+    assert "fanout_skew" not in {c.check for c in misata.realism_report(tables).checks}
+    tables["lines"].loc[0, "credit"] = 1.0
+    flagged = [c for c in misata.realism_report(tables).checks if c.check == "fanout_skew"]
+    assert [c.status for c in flagged] == ["fail"]
+
+
+def test_a_first_child_value_outside_the_column_s_choices_is_refused(tmp_path):
+    config = _opening_deposits(tmp_path, first_child={"kind": "opening"})
+    with pytest.raises(misata.MisataError, match="'opening' is not one of kind's choices"):
+        misata.generate_from_schema(config)

@@ -765,11 +765,34 @@ def _infer_relationships(tables: Dict[str, pd.DataFrame]) -> List[Tuple[str, str
     return out
 
 
+_DEBIT_RE = re.compile(r"(?:^|_)(?:debits?|dr)(?:_|$)", re.IGNORECASE)
+_CREDIT_RE = re.compile(r"(?:^|_)(?:credits?|cr)(?:_|$)", re.IGNORECASE)
+
+
+def _balances_by(df: pd.DataFrame, key: str) -> bool:
+    """Whether ``df`` holds journal lines whose entries, keyed by ``key``, balance.
+
+    One numeric debit and one numeric credit column, and every entry's
+    debits equal its credits to the cent: how many lines an entry has is
+    then set by double entry (a debit and a credit, at least), not by how
+    popular the entry is.
+    """
+    debit = [c for c in df.columns if _DEBIT_RE.search(str(c)) and _is_numeric(df[c])]
+    credit = [c for c in df.columns if _CREDIT_RE.search(str(c)) and _is_numeric(df[c])]
+    if len(debit) != 1 or len(credit) != 1:
+        return False
+    sums = df[[key]].assign(debit=df[debit[0]].fillna(0), credit=df[credit[0]].fillna(0)) \
+        .groupby(key)[["debit", "credit"]].sum()
+    return bool(len(sums)) and bool(((sums["debit"] - sums["credit"]).abs() <= 0.005).all())
+
+
 def _check_fanout(parent: str, pkey: str, child: str, ckey: str,
                   tables: Dict[str, pd.DataFrame]) -> Optional[TellCheck]:
     pdf, cdf = tables[parent], tables[child]
     keys = pdf[pkey].dropna()
     refs = cdf[ckey].dropna()
+    if _balances_by(cdf, ckey):
+        return None
     # About one child per parent (most buyers on a marketplace buy once) has
     # no fan-out shape to judge: the counts are necessarily even. Calibrated
     # on Olist's real orders, where 30,000 orders over 29,651 customers give

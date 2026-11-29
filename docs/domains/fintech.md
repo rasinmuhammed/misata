@@ -93,6 +93,21 @@ tables = misata.generate("US lending fintech with 5k customers, FICO scoring", r
 tables = misata.generate("Indian fintech with UPI transactions and 2k customers", rows=2000)
 ```
 
+## Advanced: accounting statements from a schema file
+
+[`examples/accounting_statements.yaml`](https://github.com/rasinmuhammed/misata/blob/main/examples/accounting_statements.yaml)
+declares deposit accounts that open with an opening deposit, their postings,
+a two-line general-ledger journal entry for every posting and monthly
+statements posted from the postings. The certificate checks the five
+`accounting` rules by name: entries balance, the trial balance nets to zero,
+statement totals match their month's postings, the first statement opens at
+the account's opening balance and each later one at the previous closing.
+
+```bash
+misata generate -c examples/accounting_statements.yaml -o out
+misata attest out -s examples/accounting_statements.yaml
+```
+
 ## Advanced: quality-guaranteed generation
 
 ```python
