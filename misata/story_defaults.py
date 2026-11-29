@@ -98,9 +98,24 @@ def _describe_date(params: dict[str, Any]) -> str | None:
         anchor, low, high = params["relative_to"], params.get("min_delta_days", 0), \
             params.get("max_delta_days", 365) - 1
     else:
-        return f"{params['start']} to {params['end']}" if "start" in params and "end" in params else None
+        if "start" not in params or "end" not in params:
+            return None
+        return f"{params['start']} to {params['end']}{_rhythm(params)}"
     shape = ", most of them short" if params.get("delta_shape") == "skewed" else ""
-    return f"{low} to {high} days after {anchor}{shape}"
+    latest = f", by {params['latest']}" if "relative_to" in params and params.get("latest") else ""
+    return f"{low} to {high} days after {anchor}{shape}{latest}"
+
+
+def _rhythm(params: dict[str, Any]) -> str:
+    """The declared hour-of-day and day-of-week weights, as their peak hour and weekend share."""
+    parts = []
+    hours = params.get("hour_weights")
+    if isinstance(hours, (list, tuple)) and len(hours) == 24 and sum(hours) > 0:
+        parts.append(f"busiest at {max(range(24), key=lambda h: hours[h]):02d}:00")
+    days = params.get("weekday_weights")
+    if isinstance(days, (list, tuple)) and len(days) == 7 and sum(days) > 0:
+        parts.append(f"{_percent((days[5] + days[6]) / sum(days))} at weekends")
+    return "".join(f", {part}" for part in parts)
 
 
 def _structural(col: Column) -> bool:

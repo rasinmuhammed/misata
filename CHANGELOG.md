@@ -262,6 +262,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `minutes`, `hours` or `days`). A hospital stay can last hours for an
   outpatient visit and days for an inpatient one. Optional; without it a
   step's gap is drawn up to `max_days_per_step`, as before.
+- A lifecycle state's `duration` is checked when the schema loads, as a
+  float column's parameters are, and refused on a state no transition
+  leaves. A lifecycle declaring durations and an `end` must set
+  `overrun: "stop"`: compressing routes into the end would shorten the
+  declared durations, so that combination is refused with the remedy.
 - `Lifecycle.overrun`: `stop` leaves a route that would run past `end` in
   the last state it entered by then, its later timestamps empty, so only
   the entities still under way when the data ends fall short of their
@@ -271,11 +276,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   (`lifecycle_end`) in place of the weights' mix, which the end decides.
 - A `datetime` column declared `relative_to` a parent's time follows it by
   the declared gap in days, with a time of day of its own; `relative_to`
-  also takes `delta_shape: "skewed"`, as `after_column` does.
+  also takes `delta_shape: "skewed"`, as `after_column` does, and `latest`:
+  a time the gap would carry past it lands at a uniform point between the
+  row's earliest time and `latest`, so a claim for a stay discharged on the
+  last day is submitted by the end of the data, with no pile of rows there.
 - The sentence report describes what a `when_then` writes on the rows its
   condition selects (`pending where decided_at > 2024-12-31T23:59:59`,
-  `empty where outcome == pending`) and where a formula column's `null_if`
-  leaves it empty.
+  `empty where outcome == pending`), where a formula column's `null_if`
+  leaves it empty, and a time's declared hour and weekday weights (`busiest
+  at 09:00, 3.47% at weekends`).
 
 ### Changed
 
@@ -363,12 +372,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 - Healthcare sentences generate encounters, claims and payer outcomes.
   `encounters` (two per patient) are outpatient, emergency or inpatient,
-  drawn on a patient already registered, and follow the lifecycle
+  drawn on a patient already registered, arrive at the hours their care is
+  given (clinics in weekday office hours, the emergency department and
+  admissions round the clock), and follow the lifecycle
   `encounter_status`: a stay lasts a median of 1.5 hours, 4.5 hours or
   3.5 days by type, and an encounter still under way at the end of 2024 is
   `admitted` with no `discharged_at`. `claims` (1.2 per encounter) bill
-  discharged encounters, every inpatient one at least once, one to thirty
-  days after discharge; carry their encounter's type; are paid or denied
+  every discharged encounter at least once (about one in six twice or
+  more), within thirty days of discharge and never after the data ends;
+  carry their encounter's type; are paid or denied
   three to sixty days later (denials 10% outpatient, 14% emergency, 17%
   inpatient) or `pending` with no `decided_at` when the decision would fall
   after 2024; and are charged by type (medians about $300, $3,200 and
@@ -387,8 +399,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   patient carried a discharge date (107 of 107 at seed 7); now the 6 that
   are have none, and `length_of_stay_days` is counted from the dates. A new
   `claims` table bills every finished stay after discharge, and the example
-  binds the three `healthcare` rules and prints their attestation. `build()`
-  returns the schema and the tables.
+  binds the three `healthcare` rules and prints their attestation. Claims
+  are submitted within thirty days of discharge and never after the data
+  ends. `build()` returns the schema and the tables.
 - Fintech sentences generate accounts whose books reconcile. Accounts gain
   `account_side`, `opening_balance` (lognormal by type; a first deposit for
   an account opened since 2022), `overdraft_opt_in` (20% of checking

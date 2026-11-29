@@ -50,14 +50,14 @@ It prints the attestation of the three `healthcare` rules the schema binds, re-c
 Attestation: PASSED  (37 of 37 invariants hold on the written files)
   Rule                                       Status     Rows
   healthcare.claim_after_discharge           passed    1,100
-  healthcare.outcome_after_submission        passed    1,055
+  healthcare.outcome_after_submission        passed    1,058
   healthcare.admitted_has_no_discharge       passed        6
 
 [OK] an admitted patient has no discharge date
 [OK] a discharged or transferred patient has one, after admission
 [OK] length of stay reconciles on every finished stay
 [OK] every finished stay is billed, and only finished stays are
-[OK] every claim is submitted after discharge
+[OK] every claim is submitted after discharge and by the end of the data
 [OK] a decided claim is decided after submission; a pending one is not decided
 [OK] the payer allows no more than was billed, and nothing on a denial
 [OK] every diagnosis/icd_code pair is a real, matched pair
@@ -85,7 +85,7 @@ Six tables, referentially intact.
 ### Guarantees
 
 - **A patient still in the hospital has no discharge date.** An admission's `status` and `discharge_date` come from a lifecycle: each stay lasts a lognormal number of days by admission type (elective stays shortest), ends in `discharged` or `transferred` with its discharge date, and a stay still under way when the data ends stays `admitted`. Length of stay is counted in midnights from those dates, so it reconciles on every finished stay.
-- **Every finished stay is billed after discharge, and the payer decides after submission.** A claim is submitted one to thirty days after discharge and decided three to sixty days later; one the payer would decide after the data ends is `pending`, with no decision date and no allowed amount. A denied claim is allowed nothing and a paid one a share of the charges.
+- **Every finished stay is billed after discharge, and the payer decides after submission.** A claim is submitted within thirty days of discharge, never after the data ends, and decided three to sixty days later; one the payer would decide after the data ends is `pending`, with no decision date and no allowed amount. A denied claim is allowed nothing and a paid one a share of the charges.
 - **Diagnoses use real ICD-10 codes, correctly paired with their diagnosis name**, never lorem ipsum, and never a code mismatched to the wrong condition.
 - **A doctor's `total_admissions` equals the count of their actual admission rows.** Checked with a `groupby` against the real admissions table after generation, not declared and left unverified.
 - **Lab result flags (`low` / `normal` / `high`) match the stated clinical reference range** for that specific test, for every row.
@@ -148,4 +148,4 @@ tables = misata.generate("A hospital with 500 patients and 50 doctors", rows=500
 print(list(tables.keys()))   # ['doctors', 'patients', 'appointments', 'encounters', 'claims']
 ```
 
-This one-line, story-based form is the fastest way to get a plausible hospital dataset for prototyping. Encounters are outpatient, emergency or inpatient and last as long as that kind of encounter does; the patients still in the hospital when the data ends are `admitted`, with no discharge time. Claims bill discharged encounters (every inpatient stay at least once), are decided by the payer days to weeks after submission, and are priced by encounter type. The template binds the three `healthcare` rules, so `misata attest` certifies them by name. It has no diagnoses or lab tests. For the complete hospital schema with reconciled length of stay, real ICD-10 codes, and lab reference ranges, use `generate_from_schema` with an explicit schema as shown above, or run `examples/healthcare_hospital.py` directly.
+This one-line, story-based form is the fastest way to get a plausible hospital dataset for prototyping. Encounters are outpatient, emergency or inpatient and last as long as that kind of encounter does; the patients still in the hospital when the data ends are `admitted`, with no discharge time. Claims bill every discharged encounter (about one in six twice) by the end of the data, are decided by the payer days to weeks after submission, and are priced by encounter type. The template binds the three `healthcare` rules, so `misata attest` certifies them by name. It has no diagnoses or lab tests. For the complete hospital schema with reconciled length of stay, real ICD-10 codes, and lab reference ranges, use `generate_from_schema` with an explicit schema as shown above, or run `examples/healthcare_hospital.py` directly.

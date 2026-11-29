@@ -681,10 +681,20 @@ class LifecycleState(BaseModel):
 
     @field_validator("duration")
     @classmethod
-    def _duration_has_a_unit(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
-        if v is not None and v.get("unit", "days") not in DURATION_UNITS:
+    def _duration_is_a_numeric_draw(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        """A known unit, and parameters a float column accepts, checked when the schema loads."""
+        if v is None:
+            return v
+        if v.get("unit", "days") not in DURATION_UNITS:
             raise ValueError(f"duration unit {v.get('unit')!r} is not one of "
                              f"{', '.join(DURATION_UNITS)}")
+        params = {k: value for k, value in v.items() if k != "unit"}
+        Column(name="lifecycle_gap", type="float", distribution_params=params)
+        for profile in params.get("profiles") or []:
+            overrides = {k: value for k, value in profile.items() if k != "when"}
+            Column(name="lifecycle_gap", type="float",
+                   distribution_params={**{k: value for k, value in params.items()
+                                           if k != "profiles"}, **overrides})
         return v
 
 
@@ -777,10 +787,31 @@ class Lifecycle(BaseModel):
     description: Optional[str] = None
 
     @model_validator(mode="after")
-    def _stopping_needs_an_end(self) -> "Lifecycle":
+    def _durations_hold_as_declared(self) -> "Lifecycle":
+        """Refuse declarations under which a state's duration could not hold.
+
+        Routes stop at ``end`` only with ``overrun: "stop"``, so it needs an
+        end. A terminal state is never left, so a duration on it says
+        nothing. And compressing routes into ``end`` would shorten declared
+        durations, so a lifecycle declaring both has its routes stop there.
+        """
         if self.overrun == "stop" and self.end is None:
             raise ValueError(f"Lifecycle '{self.name}': overrun 'stop' needs an end, the "
                              f"instant at which unfinished routes stop")
+        leaving = {a for a, _ in self.transitions}
+        timed = [s.name for s in self.states if s.duration]
+        endless = [name for name in timed
+                   if name not in leaving or any(s.terminal for s in self.states
+                                                 if s.name == name)]
+        if endless:
+            raise ValueError(f"Lifecycle '{self.name}': state(s) {endless} declare a duration "
+                             f"but no transition leaves them; a duration is the time spent "
+                             f"in a state before leaving it")
+        if timed and self.end is not None and self.overrun == "compress":
+            raise ValueError(f"Lifecycle '{self.name}': state(s) {timed} declare a duration "
+                             f"and routes are compressed to finish by end {self.end}, which "
+                             f"would shorten them; set overrun: \"stop\" so a route still "
+                             f"under way at the end stops there")
         return self
 
     @field_validator("end")

@@ -131,10 +131,12 @@ def schema_dict(n_patients: int = 500, n_doctors: int = 50, seed: int = SEED) ->
             "claim_id": {"type": "integer", "primary_key": True},
             "admission_id": {"type": "integer",
                              "foreign_key": {"table": "admissions", "column": "admission_id"}},
-            # Submitted one to thirty days after discharge, most within a
-            # week, and decided three to sixty days later.
+            # Submitted within thirty days of discharge, most within a week
+            # and never after the data ends, and decided three to sixty days
+            # later.
             "submitted_at": {"type": "datetime", "relative_to": "admissions.discharge_date",
-                             "min_delta_days": 1, "max_delta_days": 31, "delta_shape": "skewed"},
+                             "min_delta_days": 0, "max_delta_days": 31, "delta_shape": "skewed",
+                             "latest": DATA_END_INSTANT},
             "decided_at": {"type": "datetime", "after_column": "submitted_at",
                            "min_delta_days": 3, "max_delta_days": 60, "delta_shape": "skewed"},
             # The payer pays or denies; a claim it would decide after the
@@ -286,9 +288,10 @@ def verify(tables: dict) -> bool:
     checks.append(("every finished stay is billed, and only finished stays are",
                    finished["admission_id"].isin(claims["admission_id"]).all()
                    and billed["status"].isin(FINISHED).all()))
-    checks.append(("every claim is submitted after discharge",
-                   (pd.to_datetime(billed["submitted_at"])
-                    > pd.to_datetime(billed["discharge_date"])).all()))
+    submitted = pd.to_datetime(billed["submitted_at"])
+    checks.append(("every claim is submitted after discharge and by the end of the data",
+                   (submitted >= pd.to_datetime(billed["discharge_date"])).all()
+                   and (submitted <= pd.Timestamp(DATA_END_INSTANT)).all()))
     decided = claims["outcome"] != "pending"
     checks.append(("a decided claim is decided after submission; a pending one is not decided",
                    (pd.to_datetime(claims.loc[decided, "decided_at"])

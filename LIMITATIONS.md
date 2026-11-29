@@ -202,6 +202,11 @@ bug worth reporting.
   doubled over the year") the transactions fall in the curve's months and
   their amounts are fitted to its totals, so a deposit is no larger than a
   card purchase and weekends are not quieter; the books still reconcile.
+- **A hospital sentence's charges do not follow the length of stay.** A
+  claim's `amount_billed` is drawn by encounter type, so a ten-day inpatient
+  stay is not billed more than a two-day one. The economics are US: charges,
+  allowed shares and denial rates of a US payer, and no interim billing of
+  long stays (a claim is submitted only after discharge).
 
 ## Realism report
 

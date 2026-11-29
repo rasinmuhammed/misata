@@ -619,3 +619,51 @@ class TestDurationsAndTheEndOfTheData:
         text = derived_columns(self._visits())[("visits", "closed_at")]
         assert "once open lasted" in text and "hours" in text and "kind == 'long'" in text
         assert f"routes unfinished by {self.END} stop there" in text
+
+    @pytest.mark.parametrize("table", ["visits", "appointments"])
+    def test_a_duration_is_drawn_as_declared_whatever_the_table_is_called(self, table):
+        schema = self._visits(
+            states=[LifecycleState(name="open", duration={
+                "distribution": "uniform", "min": 20, "max": 30, "unit": "days"}),
+                LifecycleState(name="closed", timestamp="closed_at", terminal=True)],
+            table=table, end="2030-01-01T00:00:00")
+        schema.tables[0].name = table
+        schema.columns = {table: schema.columns["visits"]}
+        df = misata.generate_from_schema(schema)[table]
+        days = (df.closed_at - df.started_at).dt.total_seconds() / 86_400
+        assert days.between(20, 30).all() and days.round(3).nunique() > 100
+
+    def test_a_terminal_state_cannot_declare_a_duration(self):
+        with pytest.raises(ValueError, match="no transition leaves them"):
+            self._visits(states=[
+                LifecycleState(name="open"),
+                LifecycleState(name="closed", timestamp="closed_at", terminal=True,
+                               duration={"distribution": "uniform", "min": 1, "max": 2})])
+
+    def test_durations_are_not_compressed_into_the_end(self):
+        with pytest.raises(ValueError, match='overrun: "stop"'):
+            self._visits(overrun="compress")
+
+    def test_a_misspelled_duration_is_refused_when_the_schema_loads(self):
+        with pytest.raises(ValueError, match="lognormall"):
+            LifecycleState(name="open", duration={"distribution": "lognormall", "mu": 1,
+                                                  "sigma": 1})
+
+    def test_two_lifecycles_with_a_state_of_the_same_name_keep_their_own_durations(self):
+        from misata.lifecycle import apply_lifecycles
+
+        def spec(name, column):
+            return Lifecycle(
+                name=name, table="t", state_column=column, start_column="start", initial="open",
+                states=[LifecycleState(name="open", duration={"distribution": "uniform"}),
+                        LifecycleState(name="closed", timestamp=f"{column}_at", terminal=True)],
+                transitions=[("open", "closed")], weights={"closed": 1.0})
+
+        df = pd.DataFrame({"start": pd.to_datetime(["2024-01-01"] * 4), "a": "open",
+                           "b": "open", "a_at": pd.NaT, "b_at": pd.NaT})
+        hour, day = np.full(4, 3_600e9), np.full(4, 86_400e9)
+        config = type("C", (), {"lifecycles": [spec("first", "a"), spec("second", "b")]})()
+        apply_lifecycles({"t": df}, config, np.random.default_rng(1),
+                         durations={"first": {"open": hour}, "second": {"open": day}})
+        assert (df.a_at - df.start).eq(pd.Timedelta(hours=1)).all()
+        assert (df.b_at - df.start).eq(pd.Timedelta(days=1)).all()

@@ -192,7 +192,7 @@ def apply_lifecycle(
         pool = [pd.to_datetime(df[c], errors="coerce") for c in ts_cols]
         stacked = pd.concat(pool, axis=1).min(axis=1)
         base = stacked.fillna(pd.Timestamp("2024-01-01"))
-    base_ns = base.astype("int64").to_numpy()
+    base_ns = base.astype("datetime64[ns]").astype("int64").to_numpy()
 
     # Every timestamp column starts empty, then only path states get a value.
     for c in ts_cols:
@@ -339,19 +339,21 @@ def apply_lifecycles(
     config: Any,
     rng: np.random.Generator,
     date_columns: Iterable[str] = (),
-    durations: Mapping[str, np.ndarray] | None = None,
+    durations: Mapping[str, Mapping[str, np.ndarray]] | None = None,
 ) -> Dict[str, pd.DataFrame]:
     """Apply every declared lifecycle whose table is present.
 
-    ``durations`` is passed to each lifecycle as :func:`apply_lifecycle`
-    takes it, so it is given when one lifecycle is applied.
+    ``durations`` maps a lifecycle's name to its states' durations, in the
+    form :func:`apply_lifecycle` takes them, so two lifecycles whose states
+    share a name keep their own.
     """
     for spec in (getattr(config, "lifecycles", None) or []):
         df = tables.get(spec.table)
         if df is None:
             continue
         try:
-            tables[spec.table] = apply_lifecycle(df, spec, rng, date_columns, durations)
+            tables[spec.table] = apply_lifecycle(df, spec, rng, date_columns,
+                                                 (durations or {}).get(spec.name))
         except Exception as e:  # noqa: BLE001 - a failed lifecycle warns and leaves the table as generated
             warn(
                 f"Lifecycle '{spec.name}' could not be applied ({e}); "

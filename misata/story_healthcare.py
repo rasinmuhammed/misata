@@ -49,8 +49,27 @@ STAY_HOURS = {**_by_type(_lognormal(1.5, 0.5, 0.25, 10.0),
               "unit": "hours"}
 
 
+#: When patients arrive, by hour of day: clinics see them in office hours,
+#: the emergency department round the clock with an afternoon and evening
+#: peak, and wards admit mostly from mid-morning (elective) into the evening
+#: (from the emergency department).
+CLINIC_HOURS = [0, 0, 0, 0, 0, 0, 0, 1, 7, 9, 9, 8, 4, 7, 8, 8, 6, 2, 1, 0, 0, 0, 0, 0]
+EMERGENCY_HOURS = [2.4, 1.9, 1.6, 1.3, 1.2, 1.2, 1.5, 2.2, 3.1, 3.7, 4.0, 4.1,
+                   4.1, 4.0, 3.9, 3.9, 4.0, 4.1, 4.1, 4.0, 3.7, 3.3, 2.9, 2.6]
+ADMISSION_HOURS = [1.5, 1.2, 1.0, 0.9, 0.9, 1.0, 1.6, 3.0, 4.8, 5.2, 5.0, 4.6,
+                   4.2, 4.1, 4.0, 4.0, 3.9, 3.7, 3.5, 3.2, 2.9, 2.5, 2.1, 1.8]
+#: Clinics are open on weekdays and a little on Saturday; hospitals every day.
+CLINIC_DAYS = [1.0, 1.0, 1.0, 1.0, 1.0, 0.15, 0.03]
+EVERY_DAY = [1.0, 1.0, 1.0, 1.0, 1.0, 0.95, 0.95]
+
+
 def encounter_columns(num_encounters: int) -> list[Column]:
-    """Encounters: a patient seen by a doctor, the kind of encounter, and its lifecycle."""
+    """Encounters: a patient seen by a doctor, the kind of encounter, and its lifecycle.
+
+    An encounter arrives at the hours and on the days its kind of care is
+    given: a clinic visit in office hours on a weekday, an emergency or an
+    admission at any hour on any day.
+    """
     return [
         Column(name="encounter_id", type="int", unique=True,
                distribution_params={"min": 1, "max": num_encounters + 1}),
@@ -58,8 +77,11 @@ def encounter_columns(num_encounters: int) -> list[Column]:
         Column(name="doctor_id", type="foreign_key"),
         Column(name="encounter_type", type="categorical", distribution_params={
             "choices": ENCOUNTER_TYPES, "probabilities": [0.62, 0.23, 0.15]}),
-        Column(name="admitted_at", type="datetime", distribution_params={
-            "start": DATA_START, "end": DATA_END}),
+        Column(name="admitted_at", type="datetime", distribution_params=_by_type(
+            {"start": DATA_START, "end": DATA_END, "hour_weights": CLINIC_HOURS,
+             "weekday_weights": CLINIC_DAYS},
+            emergency={"hour_weights": EMERGENCY_HOURS, "weekday_weights": EVERY_DAY},
+            inpatient={"hour_weights": ADMISSION_HOURS, "weekday_weights": EVERY_DAY})),
         Column(name="status", type="categorical", distribution_params={
             "choices": ["admitted", "discharged"]}),
         Column(name="discharged_at", type="datetime", nullable=True),
@@ -86,8 +108,9 @@ def encounter_lifecycle() -> Lifecycle:
 def claim_columns(num_claims: int) -> list[Column]:
     """Claims: billed after discharge, decided by the payer, priced by encounter type.
 
-    A claim is submitted one to thirty days after its encounter's
-    discharge, most within a week, and decided three to sixty days later,
+    A claim is submitted up to thirty days after its encounter's discharge,
+    most within a week and never after the data ends (a stay discharged
+    near the end is billed before it), and decided three to sixty days later,
     most within three weeks. Charges run from hundreds of dollars for a
     clinic visit to tens of thousands for a stay; the payer allows a share
     of them that is smaller for a stay, whose charges carry the largest
@@ -98,14 +121,14 @@ def claim_columns(num_claims: int) -> list[Column]:
         Column(name="claim_id", type="int", unique=True,
                distribution_params={"min": 1, "max": num_claims + 1}),
         Column(name="encounter_id", type="foreign_key",
-               distribution_params={"popularity_sigma": 0.3}),
+               distribution_params={"popularity_sigma": 0.2}),
         Column(name="encounter_type", type="categorical", distribution_params={
             "choices": ENCOUNTER_TYPES, "depends_on": "encounter_id.encounter_type",
             "mapping": {kind: [kind] for kind in ENCOUNTER_TYPES}}),
-        Column(name="submitted_at", type="date", distribution_params={
-            "relative_to": "encounters.discharged_at", "min_delta_days": 1,
-            "max_delta_days": 31, "delta_shape": "skewed"}),
-        Column(name="decided_at", type="date", nullable=True, distribution_params={
+        Column(name="submitted_at", type="datetime", distribution_params={
+            "relative_to": "encounters.discharged_at", "min_delta_days": 0,
+            "max_delta_days": 31, "delta_shape": "skewed", "latest": DATA_END_INSTANT}),
+        Column(name="decided_at", type="datetime", nullable=True, distribution_params={
             "after_column": "submitted_at", "min_delta_days": 3, "max_delta_days": 60,
             "delta_shape": "skewed"}),
         Column(name="outcome", type="categorical", distribution_params=_by_type(
@@ -151,8 +174,8 @@ def claim_constraints() -> list[Constraint]:
 def relationships() -> list[Relationship]:
     """A patient is seen once registered; a claim bills a discharged encounter after discharge.
 
-    Every inpatient stay is billed at least once; a clinic or emergency
-    visit may be billed or not.
+    Every discharged encounter is billed at least once, and about one in
+    five a second time.
     """
     return [
         Relationship(parent_table="patients", child_table="appointments",
@@ -167,8 +190,7 @@ def relationships() -> list[Relationship]:
         Relationship(parent_table="encounters", child_table="claims",
                      parent_key="encounter_id", child_key="encounter_id",
                      filters={"status": "discharged"}, parent_time="discharged_at",
-                     child_time="submitted_at", min_children=1,
-                     min_children_when={"encounter_type": "inpatient"}),
+                     child_time="submitted_at", min_children=1),
     ]
 
 

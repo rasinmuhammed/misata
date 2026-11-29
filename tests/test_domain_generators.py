@@ -553,6 +553,7 @@ def test_each_account_type_transacts_as_it_does_at_a_bank(fintech):
 HEALTHCARE_RULES = ["healthcare.admitted_has_no_discharge", "healthcare.claim_after_discharge",
                     "healthcare.outcome_after_submission"]
 HOSPITAL = "a hospital with 2000 patients"
+END = "2024-12-31 23:59:59"
 
 
 def _hospital(seed: int) -> tuple[misata.SchemaConfig, dict]:
@@ -618,8 +619,11 @@ def test_claims_follow_discharge_and_payers_decide_after_submission(seed):
     assert j.status.eq("discharged").all()
     assert j.encounter_type.eq(j.encounter_type_encounter).all()
     submitted, discharged = pd.to_datetime(j.submitted_at), pd.to_datetime(j.discharged_at)
-    lag = (submitted - discharged.dt.normalize()).dt.days
-    assert lag.between(1, 30).all() and lag.median() <= 10
+    lag = (submitted - discharged).dt.total_seconds() / 86_400
+    assert lag.between(0, 31).all() and lag.median() <= 10
+    assert submitted.max() <= pd.Timestamp(END)
+    late = discharged > pd.Timestamp(END) - pd.Timedelta(days=3)
+    assert late.any() and lag[late].max() <= 3
     decided = pd.to_datetime(c.decided_at)
     pending = c.outcome.eq("pending")
     assert decided[pending].isna().all() and decided[~pending].notna().all()
@@ -627,8 +631,23 @@ def test_claims_follow_discharge_and_payers_decide_after_submission(seed):
     assert wait.between(3, 60).all() and 7 <= wait.median() <= 21
     assert (pd.to_datetime(c.submitted_at[pending]) >= pd.Timestamp("2024-10-01")).all()
     assert pending.mean() < 0.06
-    owed = e[(e.status == "discharged") & (e.encounter_type == "inpatient")]
-    assert owed.encounter_id.isin(c.encounter_id).all()
+    discharged = e[e.status == "discharged"]
+    assert discharged.encounter_id.isin(c.encounter_id).all()
+    per_encounter = c.encounter_id.value_counts()
+    assert 0.1 < (per_encounter >= 2).mean() < 0.3 and per_encounter.max() <= 6
+
+
+@pytest.mark.parametrize("seed", [42, 7])
+def test_patients_arrive_when_their_kind_of_care_is_given(seed):
+    _, tables = _hospital(seed)
+    e = tables["encounters"]
+    when = pd.to_datetime(e.admitted_at)
+    clinic = e.encounter_type == "outpatient"
+    assert when[clinic].dt.hour.between(7, 18).mean() > 0.99
+    assert (when[clinic].dt.dayofweek >= 5).mean() < 0.06
+    emergency = when[e.encounter_type == "emergency"]
+    assert emergency.dt.hour.lt(7).mean() > 0.1
+    assert (emergency.dt.dayofweek >= 5).mean() > 0.22
 
 
 @pytest.mark.parametrize("seed", [42, 7])
@@ -683,7 +702,10 @@ def test_the_hospital_report_says_how_each_new_column_is_filled():
     assert "encounter_type == 'inpatient'" in _hospital_line("encounters", "discharged_at")
     assert "a route unfinished by" in _hospital_line("encounters", "status")
     assert _hospital_line("claims", "encounter_type") == "same as encounter_id.encounter_type"
-    assert "after encounters.discharged_at" in _hospital_line("claims", "submitted_at")
+    assert _hospital_line("claims", "submitted_at").endswith(
+        "after encounters.discharged_at, most of them short, by 2024-12-31T23:59:59")
+    assert "otherwise 2022-01-01 to 2024-12-31, busiest at 09:00, 3.47% at weekends" in \
+        _hospital_line("encounters", "admitted_at")
     assert "empty where outcome == pending" in _hospital_line("claims", "decided_at")
     assert "pending where decided_at > 2024-12-31T23:59:59" in _hospital_line("claims", "outcome")
     allowed = _hospital_line("claims", "amount_allowed")
@@ -718,7 +740,9 @@ def test_the_hospital_example_bills_every_finished_stay_after_it_ends(hospital_e
     finished = adm[adm.status != "admitted"]
     assert finished.admission_id.isin(claims.admission_id).all()
     j = claims.merge(adm, on="admission_id")
-    assert (pd.to_datetime(j.submitted_at) > pd.to_datetime(j.discharge_date)).all()
+    submitted = pd.to_datetime(j.submitted_at)
+    assert (submitted >= pd.to_datetime(j.discharge_date)).all()
+    assert submitted.max() <= pd.Timestamp("2025-12-01 23:59:59")
     stay = finished.length_of_stay_days
     assert stay.notna().all() and adm.loc[adm.status == "admitted", "length_of_stay_days"].isna().all()
 
