@@ -270,65 +270,70 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 ### Output changes
 
 - Insurance sentences keep claims inside their policy and their amounts.
-  `claims.amount_paid` is `round(amount_claimed * settlement_ratio, 2)`, with
-  the new `settlement_ratio` drawn from beta(8, 2), so a claim is paid a share
-  of what was asked and never more; `filed_at` is drawn from 2017 to 2024, on
-  a policy in force that day, and contained in its policy's `start_date` to
-  `end_date` (claims per policy in force stay between 0.17 and 0.24 a year);
-  and the template binds
-  `insurance.paid_le_claimed`, `insurance.resolved_after_filed` and
-  `insurance.filed_within_policy` (source `template`), so an attestation
-  certifies them by name. "an insurance company with 2k claims" at seed 42
-  had 633, 779 and 240 violations of the three rules among 2,000 claims
-  (588, 761 and 251 at seed 7); it now has none and attests `PASSED`.
+  `claims.amount_paid` is `round(amount_claimed * settlement_ratio, 2)`,
+  with the new `settlement_ratio` drawn from beta(8, 2), so a claim is paid
+  a share of what was asked and never more. `filed_at` is drawn from 2017 to
+  2024, on a policy in force that day, inside the policy's `start_date` to
+  `end_date`; claims per policy in force stay between 0.17 and 0.24 a year.
+  The template binds `insurance.paid_le_claimed`,
+  `insurance.resolved_after_filed` and `insurance.filed_within_policy`
+  (source `template`), so an attestation certifies them by name. "an
+  insurance company with 2k claims" had 633, 779 and 240 violations of the
+  three rules among 2,000 claims at seed 42 (588, 761 and 251 at seed 7); it
+  now has none and attests `PASSED`.
+- Insurance customers join between 2011 and 2024 (`customer_since`, a
+  plain window; `date_of_birth` now spans 1950 to 1992, so every customer is
+  an adult when they join), and each policy starts once its holder is a
+  customer (`parent_time: customer_since` on customers to policies). Before,
+  `customer_since` followed `date_of_birth` by 18 to 75 years, and about 45%
+  of customers joined after 2024, some as late as 2075.
 - A `datetime` column declared with `after_column` follows its base by the
   declared gap in days, as a `date` column already did, with a time of day
-  of its own; before, it ignored the declaration and was drawn from its
+  of its own. Before, it ignored the declaration and was drawn from its
   window. Sentence templates affected: logistics and food delivery
   (`delivered_at`), edtech (`completed_at`), streaming (`last_active_at`,
   `churned_at`) and insurance (`resolved_at`).
-- A derived time keeps its gap to its base when the parent-causality pass
-  moves the row's times: an `after_column` column moves with its base.
-  Before, the base moved alone, which narrowed the gap below
-  `min_delta_days` or reversed it. Containment moves them together too: when
-  a contained time is placed inside its parent's span, in either direction,
-  its `after_column` followers move by the same amount, so their declared gap
-  holds exactly (before, a follower was carried only when a forward move
-  passed it, and insurance `resolved_at` gaps reached 3,183 days against a
-  declared 180). Affected: `golden/ddl_saas_seed7`, whose `invoices.due_on`
-  (7 to 60 days after `issued_on`) had gaps from 2 days and now holds 7 to 60.
-- A foreign key on a relationship that declares `parent_time` and
-  `child_time` is drawn only from parents alive at the child's time: born by
-  then and, with `parent_end`, not yet ended (a `date` end covers its whole
-  day, a missing end is open). Before, the end was ignored, so a key could
-  name a lapsed parent and containment then pulled the time back inside that
-  parent's span, which reshaped the time's declared distribution: in a
+- A time declared `after_column` keeps its gap whenever another pass moves
+  its base. The parent-causality pass moves it with its base; before, the
+  base moved alone, which narrowed the gap below `min_delta_days` or
+  reversed it (`golden/ddl_saas_seed7`: `invoices.due_on`, declared 7 to 60
+  days after `issued_on`, had gaps from 2 days and now holds 7 to 60).
+  Containment moves the whole chain: when a contained time is placed inside
+  its parent's span, the times it follows and the times that follow it move
+  by the same amount. Before, a follower moved only when a forward move
+  passed it (insurance `resolved_at` gaps reached 3,183 days against a
+  declared 180).
+- Containment keeps a time inside its declared window, and a time in a gap
+  chain inside the window of the chain's head. A row whose parent span does
+  not meet that window keeps its time, a `ConformanceWarning` counts the
+  rows, and the certificate's containment check fails on them; before,
+  the time was moved out of its window without a word. A window that starts
+  after every parent span ends is refused before generation
+  (`containment_window_impossible`).
+- A foreign key on a relationship with `parent_time` and `child_time` is
+  drawn only from parents in force at the child's time: started by then
+  and, with `parent_end`, not yet ended (a `date` end covers its whole day,
+  a missing end is open). `min_children` and `min_children_when` coverage
+  and partitioned keys apply the same rule. A row with no parent in force
+  is drawn among the parents started by then, and containment places its
+  time in that parent's span. The key is generated after the time it reads,
+  or after the key that reaches that time for `child_time_table`; output
+  column order is unchanged. Before, the end was ignored and a key declared
+  ahead of its time was drawn from every parent, so containment pulled
+  times into lapsed parents' spans and reshaped their distribution. In a
   schema with claims declared uniform over 2016 to 2024 on policies of one
-  to five years, claims per year from 2015 were `[81, 288, 421, 536, 604,
-  666, 536, 570, 610, 688]`, some pulled out of the window, and from 2016
-  are now flat, `[561, 535, 574, 590, 578, 571, 515, 538, 538]`. A row with no parent in force at its time is still drawn
-  among the parents born by then, and containment places its time inside
-  that parent's span. The key is generated after the time it reads (after
-  the key that reaches the time, for `child_time_table`), so a key declared
-  ahead of its time column is no longer drawn from every parent; output
-  column order is unchanged. Affected: `suite/borough`, whose `orders` now
-  draw cafe visits in progress at each order (all 51 assertions hold).
-- A contained time declared `after_column` of another keeps that gap: when
-  containment moves it, the times it follows move with it, up to the head of
-  the chain, as do its own followers.
-- With the changes above, `python tools/output_diff.py --base origin/main`
-  lists 20 specs, 2 changed (`golden/ddl_saas_seed7`, `suite/borough`).
-- Insurance customers join between 2011 and 2024 (`customer_since`, a plain
-  window; `date_of_birth` now spans 1950 to 1992, so every customer is an
-  adult when they join), and each policy starts once its holder is a
-  customer (`parent_time: customer_since` on customers to policies). Before,
-  `customer_since` followed `date_of_birth` by 18 to 75 years and about 45%
-  of customers joined after 2024, up to 2075.
+  to five years (seed 42), the 2016 and 2024 counts were 288 and 688 and are
+  now 561 and 538, with every year between 515 and 590. Two keys reaching
+  the same `child_time_table` are refused (`eligibility_via_ambiguous`).
+  Affected: `suite/borough`, whose `orders` now draw cafe visits in progress
+  at each order; all 51 assertions hold.
 - A `formula` column with `null_if` is blank on the rows `null_if` names,
   also after formulas are recomputed following constraints.
 - The sentence report describes a date derived from another column by its
-  gap alone (`7 to 180 days after filed_at`); the window it also carried does
-  not bound it and is no longer claimed.
+  gap alone (`7 to 180 days after filed_at`); the window it also carried
+  does not bound it and is no longer claimed.
+- `python tools/output_diff.py --base origin/main`: 20 specs, 2 changed
+  (`golden/ddl_saas_seed7`, `suite/borough`).
 
 - Float columns are returned and written without negative zero: a `-0.0`
   produced by rounding or a formula becomes `0.0` in every batch Misata

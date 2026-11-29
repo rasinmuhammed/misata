@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +11,8 @@ import pytest
 
 import misata
 from misata.attestation import attest
+from misata.exceptions import ConformanceWarning
+from misata.feasibility import InfeasibleSchema
 
 INSURANCE_RULES = ["insurance.filed_within_policy", "insurance.paid_le_claimed",
                    "insurance.resolved_after_filed"]
@@ -253,3 +256,126 @@ def test_a_contained_follower_carries_its_base(kind):
     second = pd.to_datetime(joined.closed_at) - reported
     assert first.min() >= pd.Timedelta(days=1) and first.max() <= pd.Timedelta(days=10)
     assert second.min() >= pd.Timedelta(days=7) and second.max() <= pd.Timedelta(days=30)
+
+
+def _chain_spec(policy_start: tuple[str, str], span: tuple[int, int], filed: tuple[str, str],
+                seed: int = 3, **relationship) -> dict:
+    return {
+        "name": "chain", "seed": seed,
+        "tables": {
+            "policies": {"rows": 300, "columns": {
+                "policy_id": {"type": "int", "unique": True, "min": 1, "max": 300},
+                "start_date": {"type": "date", "start": policy_start[0], "end": policy_start[1]},
+                "end_date": {"type": "date", "after_column": "start_date",
+                             "min_delta_days": span[0], "max_delta_days": span[1]}}},
+            "claims": {"rows": 2000, "columns": {
+                "claim_id": {"type": "int", "unique": True, "min": 1, "max": 2000},
+                "policy_id": {"type": "int"},
+                "filed_at": {"type": "datetime", "start": filed[0], "end": filed[1]},
+                "reported_at": {"type": "datetime", "after_column": "filed_at",
+                                "min_delta_days": 1, "max_delta_days": 10}}}},
+        "relationships": [{"parent_table": "policies", "child_table": "claims",
+                           "parent_key": "policy_id", "child_key": "policy_id",
+                           "parent_time": "start_date", "parent_end": "end_date",
+                           "child_time": "reported_at", **relationship}],
+    }
+
+
+def _outside_span(tables: dict) -> int:
+    joined = tables["claims"].merge(tables["policies"], on="policy_id")
+    reported = pd.to_datetime(joined.reported_at)
+    return int(((reported < pd.to_datetime(joined.start_date))
+                | (reported.dt.normalize() > pd.to_datetime(joined.end_date))).sum())
+
+
+def _chain_holds(tables: dict, filed: tuple[str, str]) -> None:
+    c = tables["claims"]
+    head = pd.to_datetime(c.filed_at)
+    assert head.min() >= pd.Timestamp(filed[0])
+    assert head.max() < pd.Timestamp(filed[1]) + pd.Timedelta(days=1)
+    gap = pd.to_datetime(c.reported_at) - head
+    assert gap.min() >= pd.Timedelta(days=1) and gap.max() <= pd.Timedelta(days=10)
+
+
+def test_a_contained_chain_stays_inside_its_head_window_when_the_spans_cover_it(tmp_path):
+    filed = ("2020-01-01", "2020-12-31")
+    config = misata.from_dict_schema(_chain_spec(("2018-01-01", "2020-12-15"), (30, 120), filed))
+    tables = misata.generate_from_schema(config)
+    _chain_holds(tables, filed)
+    assert _outside_span(tables) == 0
+    assert attest(_write(tables, tmp_path), config, write=False).passed
+
+
+def test_rows_whose_span_misses_the_window_keep_the_window_and_are_reported(tmp_path):
+    filed = ("2020-01-01", "2020-12-31")
+    config = misata.from_dict_schema(_chain_spec(("2015-01-01", "2020-03-31"), (30, 60), filed))
+    with pytest.warns(ConformanceWarning, match=r"\d+ row\(s\) have a parent span that does not meet"):
+        tables = misata.generate_from_schema(config)
+    _chain_holds(tables, filed)
+    assert _outside_span(tables) > 0
+    result = attest(_write(tables, tmp_path), config, write=False)
+    assert not result.passed
+    failure = next(f for f in result.failures if f["kind"] == "temporal_containment")
+    assert int(failure["observed"]) == _outside_span(tables)
+
+
+def test_a_window_that_starts_after_every_span_ends_is_refused():
+    config = misata.from_dict_schema(
+        _chain_spec(("2015-01-01", "2016-12-31"), (30, 60), ("2020-01-01", "2020-12-31")))
+    with pytest.raises(InfeasibleSchema) as refused:
+        misata.generate_from_schema(config)
+    assert "containment_window_impossible" in [c.kind for c in refused.value.conflicts]
+
+
+@pytest.mark.parametrize("coverage", [{"min_children": 1},
+                                      {"min_children": 1, "min_children_when": {"tier": "gold"}}])
+def test_coverage_gives_rows_only_to_parents_in_force(coverage):
+    filed = ("2016-01-01", "2024-12-31")
+    spec = _chain_spec(("2015-01-01", "2024-12-31"), (60, 365), filed, seed=42, **coverage)
+    spec["tables"]["policies"]["columns"]["tier"] = {
+        "type": "categorical", "choices": ["gold", "basic"], "probabilities": [0.4, 0.6]}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = misata.generate_from_schema(misata.from_dict_schema(spec))
+    _chain_holds(tables, filed)
+    assert _outside_span(tables) == 0
+
+
+def test_a_time_reached_through_two_keys_is_refused():
+    spec = {
+        "name": "two", "seed": 1,
+        "tables": {
+            "users": {"rows": 10, "columns": {
+                "user_id": {"type": "int", "unique": True, "min": 1, "max": 10},
+                "created_at": {"type": "datetime", "start": "2023-01-01", "end": "2023-06-30"}}},
+            "orders": {"rows": 20, "columns": {
+                "order_id": {"type": "int", "unique": True, "min": 1, "max": 20},
+                "ordered_at": {"type": "datetime", "start": "2023-07-01", "end": "2023-12-31"}}},
+            "lines": {"rows": 40, "columns": {
+                "line_id": {"type": "int", "unique": True, "min": 1, "max": 40},
+                "user_id": {"type": "int"}, "order_id": {"type": "int"},
+                "return_id": {"type": "int"}}}},
+        "relationships": [
+            {"parent_table": "orders", "child_table": "lines",
+             "parent_key": "order_id", "child_key": "order_id"},
+            {"parent_table": "orders", "child_table": "lines",
+             "parent_key": "order_id", "child_key": "return_id"},
+            {"parent_table": "users", "child_table": "lines",
+             "parent_key": "user_id", "child_key": "user_id",
+             "parent_time": "created_at", "child_time": "ordered_at",
+             "child_time_table": "orders"}],
+    }
+    with pytest.raises(InfeasibleSchema) as refused:
+        misata.generate_from_schema(misata.from_dict_schema(spec))
+    conflict = next(c for c in refused.value.conflicts if c.kind == "eligibility_via_ambiguous")
+    assert "order_id" in conflict.arithmetic and "return_id" in conflict.arithmetic
+
+
+def test_a_plain_contained_time_keeps_its_own_window(tmp_path):
+    filed = ("2020-01-01", "2020-12-31")
+    config = misata.from_dict_schema(_chain_spec(("2015-01-01", "2020-03-31"), (30, 60), filed,
+                                                 child_time="filed_at"))
+    with pytest.warns(ConformanceWarning, match="does not meet the declared window of filed_at"):
+        tables = misata.generate_from_schema(config)
+    _chain_holds(tables, filed)
+    assert not attest(_write(tables, tmp_path), config, write=False).passed

@@ -628,16 +628,23 @@ def _check_curve_point_shape(config: Any) -> List[Conflict]:
     return out
 
 
-def _date_window(config: Any, table: str, column: str) -> Optional[tuple]:
-    """(start, end) a declared date column can occupy, or None if unbounded."""
+def _date_window(config: Any, table: str, column: str) -> tuple[int, int] | None:
+    """The first and last instant, in ns, a declared time column can occupy, or None.
+
+    A time drawn from its window spans it; one declared ``after_column``
+    spans its base's span shifted by the declared gap; one derived from its
+    parent is unbounded here.
+    """
     col = _columns_of(config, table).get(column)
     if col is None or col.type not in ("date", "datetime"):
         return None
-    p = col.distribution_params or {}
-    start, end = p.get("start"), p.get("end")
-    if not start or not end or p.get("relative_to"):
-        return None
-    return str(start), str(end)
+    from misata.intervals import time_hull
+    return time_hull(config, table, column)
+
+
+def _day(ns: int) -> str:
+    import pandas as pd
+    return str(pd.Timestamp(ns).date())
 
 
 def _check_temporal_eligibility(config: Any) -> List[Conflict]:
@@ -668,12 +675,72 @@ def _check_temporal_eligibility(config: Any) -> List[Conflict]:
                               f"{rel.parent_table}.{ptime} range",
                               f"{owner}.{ctime} range"],
                 arithmetic=(f"the earliest {rel.parent_table}.{ptime} is "
-                            f"{pwin[0]}, after the latest {owner}.{ctime} "
-                            f"{cwin[1]}; no {rel.child_table} row can reference "
+                            f"{_day(pwin[0])}, after the latest {owner}.{ctime} "
+                            f"{_day(cwin[1])}; no {rel.child_table} row can reference "
                             f"a parent that already existed"),
                 remedy=(f"start {rel.parent_table}.{ptime} on or before "
-                        f"{cwin[0]}, or move {owner}.{ctime} later"),
+                        f"{_day(cwin[0])}, or move {owner}.{ctime} later"),
             ))
+    return out
+
+
+def _check_containment_windows(config: Any) -> list[Conflict]:
+    """A child time whose declared window starts after every parent span ends can never be contained.
+
+    Containment keeps a time inside its own declared window (and the window
+    of the time it follows by a fixed gap) as well as its parent's span; when
+    the two never overlap no row can satisfy both. The opposite side, a
+    window that ends before any parent starts, is temporal eligibility's
+    refusal.
+    """
+    out: list[Conflict] = []
+    for rel in (getattr(config, "relationships", None) or []):
+        if not (rel.parent_time and rel.parent_end and rel.child_time) or rel.child_time_table:
+            continue
+        child = _date_window(config, rel.child_table, rel.child_time)
+        ends = _date_window(config, rel.parent_table, rel.parent_end)
+        if child is None or ends is None or child[0] <= ends[1]:
+            continue
+        out.append(Conflict(
+            kind="containment_window_impossible",
+            where=f"{rel.child_table}.{rel.child_time}",
+            declarations=[(f"containment of {rel.child_table}.{rel.child_time} in "
+                           f"{rel.parent_table}.{rel.parent_time}..{rel.parent_end}"),
+                          f"{rel.child_table}.{rel.child_time} range",
+                          f"{rel.parent_table}.{rel.parent_end} range"],
+            arithmetic=(f"the earliest {rel.child_table}.{rel.child_time} is "
+                        f"{_day(child[0])}, after the latest {rel.parent_table}."
+                        f"{rel.parent_end} {_day(ends[1])}; no row can be inside both "
+                        f"its declared window and its parent's span"),
+            remedy=(f"end {rel.parent_table}.{rel.parent_end} on or after "
+                    f"{_day(child[0])}, or start {rel.child_table}.{rel.child_time} earlier"),
+        ))
+    return out
+
+
+def _check_eligibility_via(config: Any) -> list[Conflict]:
+    """A time read through another table needs exactly one key that reaches it."""
+    rels = getattr(config, "relationships", None) or []
+    out: list[Conflict] = []
+    for rel in rels:
+        if not (rel.parent_time and rel.child_time and rel.child_time_table):
+            continue
+        via = [r.child_key for r in rels
+               if r.child_table == rel.child_table and r.parent_table == rel.child_time_table]
+        if len(via) < 2:
+            continue
+        out.append(Conflict(
+            kind="eligibility_via_ambiguous",
+            where=f"{rel.child_table}.{rel.child_key}",
+            declarations=[(f"temporal eligibility on {rel.parent_table}→{rel.child_table} "
+                           f"through {rel.child_time_table}.{rel.child_time}"),
+                          *(f"{rel.child_table}.{key} → {rel.child_time_table}" for key in via)],
+            arithmetic=(f"{rel.child_table} reaches {rel.child_time_table} through "
+                        f"{' and '.join(via)}, so the moment of a {rel.child_table} row "
+                        f"is ambiguous"),
+            remedy=(f"keep one key from {rel.child_table} to {rel.child_time_table}, or "
+                    f"put the moment on {rel.child_table} itself"),
+        ))
     return out
 
 
@@ -894,6 +961,8 @@ _CHECKS: Tuple[Callable[[Any], List[Conflict]], ...] = (
     _check_min_children,
     _check_unique_fk_capacity,
     _check_temporal_eligibility,
+    _check_containment_windows,
+    _check_eligibility_via,
     _check_event_log_capacity,
     _check_graph_motifs,
     _check_lexicon_capacity,

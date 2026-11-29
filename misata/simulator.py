@@ -139,6 +139,29 @@ def _draw_right_skewed(rng, lo: float, hi: float, size: int) -> "np.ndarray":
     return lo + (hi - lo) * z
 
 
+# Temporal eligibility for coverage: (parent birth in ns, child time in ns per
+# row, last covered instant in ns of each parent that ends).
+_Eligibility = Tuple[Dict[Any, int], np.ndarray, Dict[Any, int]]
+_UNDATED = np.iinfo(np.int64).max
+
+
+def _end_map(ids: np.ndarray, ends: Optional[np.ndarray]) -> Dict[Any, int]:
+    """Each parent's last covered instant, for the parents that end."""
+    if ends is None:
+        return {}
+    return {pid: int(e) for pid, e in zip(ids, ends, strict=True) if e != _UNDATED}
+
+
+def _in_force(eligibility: _Eligibility, parent: Any, row: int) -> bool:
+    """Whether ``parent`` had started, and not yet ended, at ``row``'s moment."""
+    born, child_ns, ended = eligibility
+    moment = child_ns[row]
+    start, end = born.get(parent), ended.get(parent)
+    if start is not None and moment < start:
+        return False
+    return end is None or moment == _UNDATED or moment <= end
+
+
 def _datetime_range_ns(start: "pd.Timestamp", end: "pd.Timestamp") -> "tuple[int, int]":
     """Sampling bounds for a declared date range, tolerating degenerate input.
 
@@ -1150,7 +1173,7 @@ class DataSimulator:
         table_data: Optional[pd.DataFrame],
         parent_ids: np.ndarray,
         size: int,
-    ) -> Optional[Tuple[np.ndarray, Tuple[Dict[Any, int], np.ndarray]]]:
+    ) -> Optional[Tuple[np.ndarray, "_Eligibility"]]:
         """Draw each foreign key only from parents that already existed.
 
         A row cannot reference something that did not exist when it happened.
@@ -1228,7 +1251,22 @@ class DataSimulator:
             draw = self._draw_in_force(draw, alive, end_sorted, child_ns, undated)
         values = ids_sorted[draw]
         birth_map = {pid: int(b) for pid, b in zip(ids_sorted, birth_sorted, strict=True)}
-        return values, (birth_map, child_ns)
+        return values, (birth_map, child_ns, _end_map(ids_sorted, end_sorted))
+
+    def _draw_in_partition(self, ids: np.ndarray, births: np.ndarray | None,
+                           ends: np.ndarray | None, child_ns: np.ndarray | None,
+                           size: int) -> np.ndarray:
+        """Parents for ``size`` rows of one partition, alive at each row's moment when dated."""
+        if births is None or child_ns is None:
+            draw = np.minimum((self.rng.random(size) * ids.size).astype("int64"), ids.size - 1)
+            return ids[draw]
+        order = np.argsort(births, kind="stable")
+        alive = np.maximum(np.searchsorted(births[order], child_ns, side="right"), 1)
+        draw = np.minimum((self.rng.random(size) * alive).astype("int64"), alive - 1)
+        if ends is not None:
+            draw = self._draw_in_force(draw, alive, ends[order], child_ns,
+                                       child_ns == _UNDATED)
+        return ids[order][draw]
 
     def _parent_end_ns(self, relationship: Any, parent_ctx: pd.DataFrame,
                        ids: np.ndarray) -> np.ndarray | None:
@@ -1248,7 +1286,7 @@ class DataSimulator:
         end_ns = np.where(open_ended, 0, ends.values.astype("datetime64[ns]").astype("int64"))
         if end_is_whole_day(self.config, relationship):
             end_ns = end_ns + (NS_PER_DAY - 1)
-        return np.where(open_ended, np.iinfo(np.int64).max, end_ns)
+        return np.where(open_ended, _UNDATED, end_ns)
 
     def _draw_in_force(self, draw: np.ndarray, alive: np.ndarray, end_sorted: np.ndarray,
                        child_ns: np.ndarray, undated: np.ndarray) -> np.ndarray:
@@ -1282,8 +1320,7 @@ class DataSimulator:
         table_data: Optional[pd.DataFrame],
         parent_ids: np.ndarray,
         size: int,
-    ) -> Optional[Tuple[np.ndarray,
-                        Optional[Tuple[Dict[Any, int], np.ndarray]],
+    ) -> Optional[Tuple[np.ndarray, Optional[_Eligibility],
                         Tuple[Dict[Any, Any], np.ndarray]]]:
         """Draw each key from parents inside the child's own partition.
 
@@ -1331,6 +1368,7 @@ class DataSimulator:
         # within the partition rather than instead of it.
         births = None
         child_ns = None
+        ends = self._parent_end_ns(relationship, pdf, p_pids)
         ptime = getattr(relationship, "parent_time", None)
         if ptime and getattr(relationship, "child_time", None):
             if ptime in pdf.columns:
@@ -1341,7 +1379,7 @@ class DataSimulator:
                     ).to_numpy(dtype="datetime64[ns]").astype("int64")
                     child_ns = ct.to_numpy(dtype="datetime64[ns]").astype("int64")
                     undated = ct.isna().to_numpy()
-                    child_ns = np.where(undated, np.iinfo("int64").max, child_ns)
+                    child_ns = np.where(undated, _UNDATED, child_ns)
 
         values = np.empty(size, dtype=p_pids.dtype)
         stranded = 0
@@ -1356,19 +1394,10 @@ class DataSimulator:
                 stranded += rows.size
                 values[rows] = p_pids[0]
                 continue
-            ids = p_pids[in_part]
-            if births is not None:
-                b = births[in_part]
-                order = np.argsort(b, kind="stable")
-                ids, b = ids[order], b[order]
-                alive = np.searchsorted(b, child_ns[rows], side="right")
-                alive = np.maximum(alive, 1)
-                draw = (self.rng.random(rows.size) * alive).astype("int64")
-                draw = np.minimum(draw, alive - 1)
-            else:
-                draw = (self.rng.random(rows.size) * ids.size).astype("int64")
-                draw = np.minimum(draw, ids.size - 1)
-            values[rows] = ids[draw]
+            values[rows] = self._draw_in_partition(
+                p_pids[in_part], None if births is None else births[in_part],
+                None if ends is None else ends[in_part],
+                None if child_ns is None else child_ns[rows], rows.size)
 
         if stranded:
             warn(
@@ -1385,7 +1414,7 @@ class DataSimulator:
         eligibility = None
         if births is not None:
             eligibility = ({pid: int(b) for pid, b in zip(p_pids, births, strict=True)},
-                           child_ns)
+                           child_ns, _end_map(p_pids, ends))
         partition = ({pid: int(code) for pid, code in zip(p_pids, p_codes, strict=True)},
                      c_codes)
         return values, eligibility, partition
@@ -1441,7 +1470,7 @@ class DataSimulator:
         values: np.ndarray,
         parent_ids: np.ndarray,
         relationship: Any,
-        eligibility: Optional[Tuple[Dict[Any, int], np.ndarray]] = None,
+        eligibility: Optional["_Eligibility"] = None,
         partition: Optional[Tuple[Dict[Any, Any], np.ndarray]] = None,
     ) -> np.ndarray:
         """Guarantee every eligible parent at least ``min_children`` child rows.
@@ -1460,8 +1489,8 @@ class DataSimulator:
         that drew the keys still shapes the children those parents keep.
 
         ``eligibility`` carries temporal eligibility as (parent birth in ns,
-        child time in ns). When present, a row is only donated to a parent that
-        already existed at that row's moment, so coverage can never manufacture
+        child time in ns, parent end in ns for parents that end). When present,
+        a row is only donated to a parent in force at that row's moment, so coverage can never manufacture
         the very violation :meth:`_temporal_eligible_fk` just removed. A parent
         born after every child row is genuinely uncoverable, and that is a fact
         about the declarations rather than a failure of the search.
@@ -1615,13 +1644,13 @@ class DataSimulator:
 
     def _reassign_rows(self, values: np.ndarray, needed: list, batch: Any,
                        count: Callable[[Any], int], floor: Callable[[Any], int],
-                       eligibility: tuple[dict[Any, int], np.ndarray] | None,
+                       eligibility: _Eligibility | None,
                        partition: tuple[dict[Any, Any], np.ndarray] | None) -> int:
         """Point rows of ``values`` at the ``needed`` parents, in place; return how many were placed.
 
         A row is taken only from a parent holding more than ``floor`` of it,
         so no parent drops under what it is owed, and given only to a parent
-        that existed at the row's moment (``eligibility``) and shares its
+        in force at the row's moment (``eligibility``) and shares its
         partition (``partition``). Rows are visited in a seeded random order.
         """
         positions = self.rng.permutation(len(values))
@@ -1632,11 +1661,8 @@ class DataSimulator:
             donor = values[pos]
             if count(donor) <= floor(donor):
                 continue
-            if eligibility is not None:
-                born, child_ns = eligibility
-                b = born.get(needed[ni])
-                if b is not None and child_ns[pos] < b:
-                    continue      # that parent did not exist yet at this row
+            if eligibility is not None and not _in_force(eligibility, needed[ni], pos):
+                continue          # that parent did not exist yet, or had ended, at this row
             if partition is not None:
                 parent_part, child_part = partition
                 want = parent_part.get(needed[ni], _MISSING)
@@ -1793,7 +1819,7 @@ class DataSimulator:
             # Both are looked up through the context, so both must survive
             # trimming or the declaration silently degrades to plain sampling.
             if rel.parent_time and rel.parent_table == table_name:
-                needed_cols.add(rel.parent_time)
+                needed_cols.update(filter(None, (rel.parent_time, rel.parent_end)))
             if rel.child_time and rel.child_time_table == table_name:
                 needed_cols.add(rel.child_time)
                 needed_cols.add(rel.parent_key)

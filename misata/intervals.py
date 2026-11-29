@@ -110,8 +110,7 @@ def gap_followers(config: Any, table: str, df: pd.DataFrame, moved: list[str]) -
     pass that moves the base moves the follower by the same amount; a
     follower of a follower moves too.
     """
-    params = {c.name: c.distribution_params or {}
-              for c in (getattr(config, "columns", None) or {}).get(table, [])}
+    params = _params(config, table)
     moving = set(moved)
     followers: list[str] = []
     grew = True
@@ -127,10 +126,84 @@ def gap_followers(config: Any, table: str, df: pd.DataFrame, moved: list[str]) -
     return followers
 
 
+_FAR = 2 ** 62
+_DERIVED_FROM_PARENT = ("relative_to", "inherits_curve_from")
+
+
+def _params(config: Any, table: str) -> dict[str, dict]:
+    return {c.name: c.distribution_params or {}
+            for c in (getattr(config, "columns", None) or {}).get(table, [])}
+
+
+def declared_window(config: Any, table: str, column: str) -> tuple[int, int] | None:
+    """The ``[first, last]`` instants, in ns, a time drawn from its own window can take.
+
+    Only a time drawn from its declared ``start``/``end`` has one: a time
+    derived from another (``after_column``) or from its parent (``relative_to``,
+    ``inherits_curve_from``) is not bounded by a window it also carries. An
+    end at midnight covers the whole of that day.
+    """
+    p = _params(config, table).get(column, {})
+    if not p.get("start") or not p.get("end") or "after_column" in p \
+            or any(k in p for k in _DERIVED_FROM_PARENT):
+        return None
+    try:
+        first, last = pd.Timestamp(p["start"]), pd.Timestamp(p["end"])
+    except (TypeError, ValueError):
+        return None
+    if last.normalize() == last:
+        last = last + pd.Timedelta(days=1) - pd.Timedelta(1, unit="ns")
+    return first.value, last.value
+
+
+def time_hull(config: Any, table: str, column: str) -> tuple[int, int] | None:
+    """The ``[first, last]`` instants, in ns, ``column`` can take as declared, or None.
+
+    A time drawn from its window spans that window; one declared
+    ``after_column`` spans its base's hull shifted by the declared gap.
+    """
+    params = _params(config, table)
+    gap_lo = gap_hi = 0
+    seen = set()
+    while column not in seen:
+        seen.add(column)
+        base = params.get(column, {}).get("after_column")
+        if not base:
+            window = declared_window(config, table, column)
+            if window is None:
+                return None
+            return window[0] + gap_lo, window[1] + gap_hi
+        gap_lo += int(params[column].get("min_delta_days", 1)) * NS_PER_DAY
+        gap_hi += int(params[column].get("max_delta_days", 30)) * NS_PER_DAY
+        column = base
+    return None
+
+
+def _row_window(df: pd.DataFrame, config: Any, table: str, column: str,
+                t: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
+    """Per row, the instants ``column`` may move to and keep its chain's head in its window.
+
+    A time that follows a head by a fixed gap moves with the head, so the
+    head's declared window, shifted by the row's gap to the head, bounds it.
+    A row whose head is unknown is not bounded.
+    """
+    head = _chain_root(config, table, df, column)
+    window = declared_window(config, table, head)
+    if window is None:
+        return None
+    offset = np.zeros(len(t), dtype=np.int64)
+    known = np.ones(len(t), dtype=bool)
+    if head != column:
+        head_ns, known = _ns(df, head)
+        offset = t - head_ns
+    lo = np.where(known, window[0] + offset, -_FAR)
+    hi = np.where(known, window[1] + offset, _FAR)
+    return lo, hi
+
+
 def _chain_root(config: Any, table: str, df: pd.DataFrame, column: str) -> str:
     """The column at the head of ``column``'s ``after_column`` chain on ``table``."""
-    params = {c.name: c.distribution_params or {}
-              for c in (getattr(config, "columns", None) or {}).get(table, [])}
+    params = _params(config, table)
     seen = {column}
     while True:
         base = params.get(column, {}).get("after_column")
@@ -437,6 +510,35 @@ def posted_contained_relationships(config: Any) -> list[Any]:
             if (rel.child_table, rel.child_time) in posted]
 
 
+def _step_for(config: Any, rel: Any, types: dict[str, str]) -> int:
+    """The slot a contained time is placed on: a day, its time grid, or a second."""
+    grid = _grid_for(config, rel.child_table, rel.child_time)
+    if types.get(rel.child_time) == "date":
+        return NS_PER_DAY
+    if grid is not None:
+        return int(grid.minute_grid) * NS_PER_MINUTE
+    return 10 ** 9
+
+
+def _warn_unplaced(rel: Any, outside_window: int, outside_period: int) -> None:
+    """Warn once per relationship about rows that keep a time outside their parent's span."""
+    if outside_window:
+        warn(
+            f"{rel.parent_table}->{rel.child_table}: {outside_window} row(s) have a "
+            f"parent span that does not meet the declared window of {rel.child_time} "
+            f"(or of the time it follows); they keep their time, outside the span, and "
+            f"the certificate's containment check reports them. Widen the window or "
+            f"the parents' spans so they overlap.",
+            ConformanceWarning,)
+    if outside_period:
+        warn(
+            f"{rel.parent_table}->{rel.child_table}: {outside_period} row(s) cannot be "
+            f"placed inside their parent's span without leaving the declared period "
+            f"or grid of {rel.child_time}; they keep their time. The story audit "
+            f"will report them.",
+            ConformanceWarning,)
+
+
 def apply_containment(tables: Dict[str, pd.DataFrame], config: Any,
                       rng: np.random.Generator, *, posted: bool = False) -> None:
     """Keep every child's moment inside its parent's declared span.
@@ -483,23 +585,15 @@ def apply_containment(tables: Dict[str, pd.DataFrame], config: Any,
             continue
 
         types = _column_types(config, rel.child_table)
-        grid = _grid_for(config, rel.child_table, rel.child_time)
-        if types.get(rel.child_time) == "date":
-            step = NS_PER_DAY
-        elif grid is not None:
-            step = int(grid.minute_grid) * NS_PER_MINUTE
-        else:
-            step = 10 ** 9
-        new, ok = _contained_times(lower[rows], None if upper is None else upper[rows], step, rng)
-        ok &= _same_period(config, rel.child_table, rel.child_time, t[rows], new)
-        unresolved = int((~ok).sum())
-        if unresolved:
-            warn(
-                f"{rel.parent_table}->{rel.child_table}: {unresolved} row(s) cannot be "
-                f"placed inside their parent's span without leaving the declared period "
-                f"or grid of {rel.child_time}; they keep their time. The story audit "
-                f"will report them.",
-                ConformanceWarning,)
+        lo, hi = lower[rows], None if upper is None else upper[rows]
+        window = _row_window(child, config, rel.child_table, rel.child_time, t)
+        if window is not None:
+            lo = np.maximum(lo, window[0][rows])
+            hi = None if hi is None else np.minimum(hi, window[1][rows])
+        new, ok = _contained_times(lo, hi, _step_for(config, rel, types), rng)
+        fits = ok & (new <= (window[1][rows] if window is not None else _FAR))
+        ok = fits & _same_period(config, rel.child_table, rel.child_time, t[rows], new)
+        _warn_unplaced(rel, int((~fits).sum()), int((fits & ~ok).sum()))
         rows, new = rows[ok], new[ok]
         if not rows.size:
             continue

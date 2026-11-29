@@ -130,6 +130,13 @@ bug worth reporting.
   the child column's minute grid but not the grid's hours window, and
   `parent_end` needs `child_time` on the child itself (the `child_time_table`
   form is only a lower bound).
+- **A contained time stays inside its declared window, not always inside its
+  parent's span.** A row whose parent span does not meet the window of its
+  time (or of the time it follows by a fixed gap) keeps its time, with a
+  warning that counts the rows, and the certificate's containment check fails
+  on them. Windows that can never meet a parent span are refused before
+  generation; overlapping ones are only partly covered when some parents'
+  spans fall outside the window.
 - **A bound keeps outcome curves and group shares on its column, nothing
   else.** The amount `lte_parent` or `sum_lte_parent` removes moves within the
   curve period and share group. A waterfall, joint distribution or roll-up
