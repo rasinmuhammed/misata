@@ -633,8 +633,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `payroll`, `cdm`, `internal` and `own_account`. Each customer is paid
   their `monthly_salary_aed` through `payroll` into one account (a salary
   account if they hold one, else a current account), at most once a month;
-  other amounts lean to the bottom of their capsule band, and one transfer
-  or cash deposit in a hundred is large, above it. Each transaction is drawn
+  other amounts lean to the bottom of their capsule band, and transfer and
+  cash-deposit amounts thin out smoothly past it (about one in a hundred
+  lands above the band). Each transaction is drawn
   on an account open at its time, and every account open during the period
   transacts at least once: before, 12,689 of the 90,000 transactions at
   seed 42 fell on closed or dormant accounts. New tables `fees` (AED 100,
@@ -648,8 +649,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   lacks once rings dilute it fall on its own rows). Rings run through card
   accounts open for the whole period, and reactivation rings wake one of
   them that was quiet all period, so no ring row falls outside its
-  account's window. Ring rows take their merchant, category and statement
-  text from the capsule and the bank's own formatter; a card purchase whose
+  account's window, and each ring row keeps its day but takes its time of
+  day from the bank's own hour profile. Ring rows take their merchant,
+  category and statement text from the capsule and the bank's own
+  formatter; a card purchase whose
   amount its category does not sell at moves to one that does. The shipped
   tables of `bank_evalpack.py` and `build_demo_bundle.py` come from it and
   attest `PASSED`.
@@ -663,8 +666,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `completed`, `is_recurring` false, `signed_amount_aed` and
   `overdraft_eligible`), so a null check no longer finds the rings; cash
   deposits arrive by `cdm` in whole notes; `plant_fraud_typologies` takes
-  the ring and reactivation account pools and the span planted rows stay
-  inside. `recompute_account_rollups` is removed: `plant_rings` posts the
+  the ring and reactivation account pools, the span planted rows stay
+  inside and a `clock` that sets their time of day. `recompute_account_rollups` is removed: `plant_rings` posts the
   roll-ups with the rest of the books.
 - `examples/build_demo_bundle.py` writes `fraud-lab.json` in the current
   directory unless given a path, and reconciles `total_spend_aed` against

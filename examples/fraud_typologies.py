@@ -74,7 +74,8 @@ class _Ctx:
     """Shared helpers + id/row bookkeeping for typology planters."""
 
     def __init__(self, rng: np.random.Generator, ring_ids: np.ndarray, dormant_ids: np.ndarray,
-                 next_txn_id: int, span: Tuple[pd.Timestamp, pd.Timestamp]):
+                 next_txn_id: int, span: Tuple[pd.Timestamp, pd.Timestamp],
+                 clock: Callable[[pd.Timestamp], pd.Timestamp] | None = None):
         self.rng = rng
         self.acct_ids = ring_ids
         # Dormant accounts are the natural home for reactivation typology.
@@ -83,6 +84,7 @@ class _Ctx:
         self._next = next_txn_id
         self.rows: List[dict] = []
         self.span = span
+        self.clock = clock
         self.window_start = pd.Timestamp("2025-01-05")
         self.window_end = pd.Timestamp("2025-06-25")
 
@@ -99,6 +101,11 @@ class _Ctx:
         span = (self.window_end - self.window_start).days
         return self.window_start + pd.Timedelta(days=float(self.rng.uniform(min_day, span)))
 
+    def moment(self, ts: pd.Timestamp) -> pd.Timestamp:
+        """``ts`` inside the span, its time of day from ``clock`` when one is given."""
+        ts = min(max(ts, self.span[0]), self.span[1])
+        return ts if self.clock is None else self.clock(ts)
+
     def ts_around(self, anchor: pd.Timestamp, spread_hours: float) -> pd.Timestamp:
         return anchor + pd.Timedelta(hours=float(self.rng.normal(0, spread_hours)))
 
@@ -112,7 +119,7 @@ class _Ctx:
         self.rows.append({
             "txn_id": tid,
             "account_id": int(account_id),
-            "txn_ts": min(max(ts, self.span[0]), self.span[1]),
+            "txn_ts": self.moment(ts),
             "channel": channel,
             "merchant_category": category,
             "merchant_name": merchant,
@@ -364,6 +371,7 @@ def plant_fraud_typologies(
     dormant_accounts: np.ndarray | None = None,
     span: Tuple[pd.Timestamp, pd.Timestamp] = (pd.Timestamp("2025-01-01"),
                                                pd.Timestamp("2025-06-30 23:59:59")),
+    clock: Callable[[pd.Timestamp], pd.Timestamp] | None = None,
 ) -> FraudPlant:
     """Overlay FATF-grade organized-fraud typologies onto a generated bank.
 
@@ -383,6 +391,9 @@ def plant_fraud_typologies(
                       by default those with status ``dormant``. Pass quiet
                       accounts still open to keep the ring inside their window.
         span:         the first and last moment a planted row may carry.
+        clock:        a planted row's final moment from its drawn one, keeping
+                      the day: the bank's own hour profile, so rings keep the
+                      bank's daily rhythm. Without it the drawn moment stands.
 
     Returns:
         FraudPlant with augmented transactions, an answer-key DataFrame, and the
@@ -401,7 +412,7 @@ def plant_fraud_typologies(
         dormant_accounts = (accounts.loc[accounts["status"] == "dormant", "account_id"].to_numpy()
                             if "status" in accounts.columns else np.array([], dtype=int))
     ctx = _Ctx(rng, np.asarray(ring_accounts), np.asarray(dormant_accounts),
-               next_txn_id=int(tx["txn_id"].max()) + 1, span=span)
+               next_txn_id=int(tx["txn_id"].max()) + 1, span=span, clock=clock)
     counts = counts or {}
     meta_by_case: Dict[str, Dict] = {}
 

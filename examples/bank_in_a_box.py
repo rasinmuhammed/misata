@@ -191,13 +191,13 @@ schema_dict = {
         # What the account held when the data begins, by account type; an
         # account opened since starts from its first deposit.
         "opening_balance_aed": {
-            "type": "float", "decimals": 2, **_aed(10.2, 0.9, 600_000.0),
+            "type": "float", "decimals": 2, **_aed(10.4, 0.9, 600_000.0),
             "profiles": [
                 {"when": f"({_NEW_ACCOUNT}) & (account_type == 'savings')", **_aed(9.0, 0.7, 200_000.0)},
                 {"when": f"({_NEW_ACCOUNT}) & (account_type == 'call_deposit')",
                  **_aed(10.6, 0.7, 1_000_000.0)},
                 {"when": _NEW_ACCOUNT, **_aed(8.0, 0.8, 50_000.0)},
-                {"when": "account_type == 'salary'", **_aed(9.6, 0.9, 400_000.0)},
+                {"when": "account_type == 'salary'", **_aed(9.8, 0.9, 400_000.0)},
                 {"when": "account_type == 'savings'", **_aed(10.5, 0.9, 3_000_000.0)},
                 {"when": "account_type == 'call_deposit'", **_aed(11.6, 0.9, 5_000_000.0)},
             ],
@@ -487,10 +487,11 @@ class _Channel:
         return out
 
 
-#: Share of transfers and cash deposits that are large, drawn above the
-#: category's retail band up to ``LARGE_FACTOR`` times its top: a car paid
-#: in cash, a house deposit sent abroad.
-LARGE_SHARE = 0.01
+#: Spread of a transfer's or cash deposit's position in its band's log
+#: range: half-normal, so amounts thin out smoothly past the band's top
+#: (about one in a hundred lands above it: a car paid in cash, a house
+#: deposit sent abroad) up to ``LARGE_FACTOR`` times the top.
+LARGE_SPREAD = 0.4
 LARGE_FACTOR = 15.0
 
 
@@ -498,8 +499,9 @@ def _amount_aed(ctx):
     """Per-category amount inside the capsule band, cheap-heavy, cash in notes.
 
     Reads the capsule's own bands so there is one source of truth. A salary
-    is the customer's monthly salary. A transfer or cash deposit is now and
-    then large, above its category's retail band. Cash rows (ATM
+    is the customer's monthly salary. A transfer's or cash deposit's
+    amount thins out smoothly past its category's retail band, so a few
+    run above it. Cash rows (ATM
     withdrawals and cash-machine deposits) snap to the nearest AED 100 (real
     machines hold 100 and 500 notes); everything else keeps 2-decimal retail
     precision.
@@ -523,11 +525,14 @@ def _amount_aed(ctx):
         if channel[i] == "payroll":
             out[i] = float(salary[i])
             continue
-        if channel[i] in ("transfer", "cdm") and rng.random() < LARGE_SHARE:
-            lo, hi = hi, hi * LARGE_FACTOR
         # Position in log space leans to the bottom of the band: most card
         # spend is small, and big tickets are rare.
-        val = float(lo * (hi / lo) ** rng.beta(1.0, 2.0))
+        if channel[i] in ("transfer", "cdm"):
+            reach = 1.0 + np.log(LARGE_FACTOR) / np.log(hi / lo)
+            position = min(abs(rng.normal(0.0, LARGE_SPREAD)), reach)
+        else:
+            position = rng.beta(1.0, 2.0)
+        val = float(lo * (hi / lo) ** position)
         if channel[i] == "atm" or cats[i] == "Cash":
             out[i] = max(100.0, round(val / 100.0) * 100.0)
         else:
@@ -568,7 +573,18 @@ def _txn_timestamps(ctx):
     w = w / w.sum()
 
     chosen = rng.choice(len(days), size=n, p=w)
-    picked = days[chosen]
+    return _clock_times(days[chosen], rng)
+
+
+def _clock_times(picked: pd.DatetimeIndex, rng):
+    """A time of day for each of the ``picked`` days, by the bank's hour profile.
+
+    Ramadan evenings peak after Iftar; the rest of the year peaks late
+    afternoon and early evening.
+    """
+    import numpy as np
+
+    n = len(picked)
     ram = np.asarray(picked.month == 3)  # March 2025 ≈ Ramadan
 
     # Hour: Ramadan evenings post-Iftar (19-25 → wraps past midnight),
@@ -779,7 +795,8 @@ def plant_rings(config: misata.SchemaConfig, tables: dict[str, pd.DataFrame]):
         tables["transactions"], accounts, seed=int(config.seed or 0),
         ring_accounts=accounts.loc[open_throughout, "account_id"].to_numpy(),
         dormant_accounts=accounts.loc[quiet, "account_id"].to_numpy(),
-        span=(pd.Timestamp(DATA_START), pd.Timestamp(DATA_END) + pd.Timedelta(days=1, seconds=-1)))
+        span=(pd.Timestamp(DATA_START), pd.Timestamp(DATA_END) + pd.Timedelta(days=1, seconds=-1)),
+        clock=lambda moment: pd.Timestamp(_clock_times(pd.DatetimeIndex([moment.normalize()]), rng)[0]))
     tx = plant.transactions
     planted = tx["fraud_case_id"].notna()
     tx.loc[planted] = _retexture(tx.loc[planted], rng).to_numpy()

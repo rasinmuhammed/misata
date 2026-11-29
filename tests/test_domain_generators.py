@@ -694,6 +694,9 @@ def test_planted_fraud_rows_look_like_organic_rows(planted):
     outside = (tx.amount_aed < low) | (tx.amount_aed > high)
     assert set(tx.loc[ring & outside, "merchant_category"]) <= \
         set(tx.loc[~ring & outside, "merchant_category"])
+    hours = pd.to_datetime(tx.txn_ts).dt.hour
+    night = hours.lt(6)
+    assert abs(night[ring].mean() - night[~ring].mean()) < 0.03
     rows = tx[ring].merge(tables["accounts"], on="account_id", suffixes=("", "_account"))
     when = pd.to_datetime(rows.txn_ts)
     assert (when < pd.to_datetime(rows.opened_date)).sum() == 0
