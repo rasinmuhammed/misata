@@ -372,9 +372,9 @@ the column's own draw so the first child alone holds them.
 **Refuses.** `first_child_invalid`: a time that is not a declared column, a
 `date` child time under a `datetime` parent time, a unique or
 self-referencing key, a set column that is missing, a formula, unique,
-rewritten by a later pass, or unable to hold the value, and a child table
-whose whole rows a later declaration rewrites (`duplicates` without a
-`subset`, `retention`). `misata lint` and `misata explain` warn when the
+rewritten by a later pass, or unable to hold the value, and a parent or
+child table whose whole rows a later declaration rewrites (`duplicates`
+without a `subset`, `retention`). `misata lint` and `misata explain` warn when the
 column's own draw also gives the value weight. A roll-up inferred from
 column names onto the child time or a set column is dropped with a
 `ConformanceWarning`.

@@ -1311,6 +1311,13 @@ def test_a_first_child_whose_rows_are_rewritten_is_refused(tmp_path):
     assert "duplicates rewrite(s) whole rows of postings" in refusal
 
 
+def test_a_first_child_whose_parent_rows_are_rewritten_is_refused(tmp_path):
+    spec = _opening_spec(first_child={"kind": "opening_deposit"})
+    spec["duplicates"] = [{"table": "accounts", "count": 20, "keys": ["account_id"]}]
+    refusal = _first_child_refusal(tmp_path, spec)
+    assert "duplicates rewrite(s) whole rows of accounts" in refusal
+
+
 def test_a_first_child_on_a_unique_key_is_refused(tmp_path):
     spec = _opening_spec(first_child={"kind": "opening_deposit"})
     spec["tables"]["postings"]["rows"] = 120

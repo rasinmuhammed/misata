@@ -256,8 +256,8 @@ datetime `parent_time` (its midnight would precede the parent; make the
 child time a datetime or the parent time a date), a unique or
 self-referencing key, a set column that is missing, a formula, unique,
 rewritten by a later pass, or cannot hold the value (its type, its choices
-or its `min` and `max`), and a child table whose whole rows a later
-declaration rewrites (`duplicates` without a `subset`, `retention`). A
+or its `min` and `max`), and a parent or child table whose whole rows a
+later declaration rewrites (`duplicates` without a `subset`, `retention`). A
 roll-up inferred from column names onto the child time or a set column is
 dropped with a `ConformanceWarning`.
 

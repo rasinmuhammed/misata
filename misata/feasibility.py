@@ -2402,10 +2402,11 @@ def _first_child_problems(config: Any, rel: Any) -> list[str]:
                        f"one child and its key is not drawn by temporal eligibility")
     if rel.parent_table == rel.child_table:
         reasons.append("a self-referencing key is not drawn by temporal eligibility")
-    rewriters = row_rewriters(config, rel.child_table)
-    if rewriters:
-        reasons.append(f"{', '.join(rewriters)} rewrite(s) whole rows of {rel.child_table} "
-                       f"after the first child is placed")
+    for table in dict.fromkeys((rel.child_table, rel.parent_table)):
+        rewriters = row_rewriters(config, table)
+        if rewriters:
+            reasons.append(f"{', '.join(rewriters)} rewrite(s) whole rows of {table} "
+                           f"after the first child is placed")
     for column, value in rel.first_child.items():
         reason = first_child_value_problem(config, rel.child_table, column, value)
         if reason:
@@ -2421,6 +2422,8 @@ def _check_first_child(config: Any) -> List[Conflict]:
     key must be a plain foreign key; each value must be one
     its column can hold (its type, choices and range), on a column that is
     drawn rather than computed, is not unique, and that no later pass rewrites.
+    Neither table's rows may be rewritten whole afterwards: a parent row
+    rewritten from another moves the time its first child was placed at.
     """
     out: List[Conflict] = []
     for rel in (getattr(config, "relationships", None) or []):

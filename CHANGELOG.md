@@ -223,7 +223,7 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   time that is not a declared column, a date child time under a datetime
   parent time, a unique or self-referencing key, a set column that is
   missing, a formula, unique, rewritten later or unable to hold the value,
-  and a child table whose whole rows a later declaration rewrites:
+  and a parent or child table whose whole rows a later declaration rewrites:
   `duplicates` without a `subset`, or `retention`); `misata lint` and
   `misata explain` warn when the column's own draw also gives the value
   weight. A roll-up inferred from column names onto a pinned column is
