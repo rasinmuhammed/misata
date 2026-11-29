@@ -354,6 +354,25 @@ def test_capacity_counts_only_parents_that_can_be_in_force():
     assert "min_children_exceeds_capacity" not in kinds
 
 
+def test_capacity_is_refused_when_every_parent_is_in_force():
+    spec = _spanned_accounts(1_000, 100)
+    spec["accounts"]["closed"] = {"type": "date", "min": "2025-01-01", "max": "2030-12-31"}
+    schema = misata.from_dict_schema(spec)
+    assert "min_children_exceeds_capacity" in {c.kind for c in find_conflicts(schema)}
+    for strict in (True, False):
+        with pytest.raises(InfeasibleSchema):
+            misata.generate_from_schema(schema, strict=strict)
+
+
+def test_coverage_the_in_force_parents_cannot_have_is_refused_in_generation():
+    # some accounts close before 2024, so only generation can count the parents owed
+    schema = misata.from_dict_schema(_spanned_accounts(1_000, 100))
+    assert "min_children_exceeds_capacity" not in {c.kind for c in find_conflicts(schema)}
+    for strict in (True, False):
+        with pytest.raises(InfeasibleSchema, match="in force"):
+            misata.generate_from_schema(schema, strict=strict)
+
+
 def test_a_row_drawn_inside_its_parents_span_keeps_its_time():
     launch = pd.Timestamp("2024-03-01")
     schema = misata.from_dict_schema({

@@ -366,16 +366,18 @@ def _check_min_children(config: Any) -> List[Conflict]:
     the parent table exists and refuses the schema there. So is a
     relationship under containment: only the parents in force over the
     child time's window owe children, and which they are is known only once
-    the parents' spans are drawn.
+    the parents' spans are drawn, unless the declared spans put every parent
+    in force.
     """
-    from misata.intervals import owed_window
+    from misata.intervals import every_parent_in_force, owed_window
 
     out: List[Conflict] = []
     for rel in (getattr(config, "relationships", None) or []):
         n = int(getattr(rel, "min_children", 0) or 0)
         problems = _min_children_when_problems(config, rel, n) if rel.min_children_when else []
         out.extend(problems)
-        if n <= 0 or problems or owed_window(config, rel) is not None:
+        if n <= 0 or problems or (owed_window(config, rel) is not None
+                                  and not every_parent_in_force(config, rel)):
             continue
         parents = _row_count(config, rel.parent_table)
         children = _row_count(config, rel.child_table)

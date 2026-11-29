@@ -322,7 +322,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `min_children` invariant counts only those parents (an additive condition
   in its SQL), and `explain` reports `min_children` and `owed_by` on the
   relationship. Before, every parent was owed children, so generation
-  warned and the certificate failed on the parents out of force.
+  warned and the certificate failed on the parents out of force. Coverage
+  the child table cannot give is still refused as
+  `min_children_exceeds_capacity`: by feasibility when the declared spans
+  put every parent in force, otherwise by generation once the parents in
+  force are counted, strict or not.
 - A custom generator reads every ancestor's columns through `ctx.tables`,
   not only its parents': a credit can pay its account's customer's salary.
 - The parent-causality pass leaves a row drawn by temporal eligibility at

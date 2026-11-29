@@ -518,6 +518,28 @@ def owed_window(config: Any, rel: Any) -> tuple[pd.Timestamp, pd.Timestamp] | No
     return start, end
 
 
+def every_parent_in_force(config: Any, rel: Any) -> bool:
+    """Whether the declarations put every parent in force over :func:`owed_window`.
+
+    True when the parents all start by the window's end (``parent_time``
+    declared to end by then) and none ends before it starts (``parent_end``
+    declared to start no earlier); then every parent owes children and
+    their number is known before generation.
+    """
+    window = owed_window(config, rel)
+    if window is None:
+        return False
+    columns = {c.name: c for c in (getattr(config, "columns", None) or {}).get(rel.parent_table, [])}
+    born = (columns[rel.parent_time].distribution_params or {}) if rel.parent_time in columns else {}
+    ends = (columns[rel.parent_end].distribution_params or {}) if rel.parent_end in columns else {}
+    try:
+        born_by = pd.Timestamp(born["end"])
+        ends_from = pd.Timestamp(ends["start"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return bool(born_by <= window[1] and ends_from >= window[0].normalize())
+
+
 def owed_parents(config: Any, rel: Any, parents: pd.DataFrame) -> pd.Series | None:
     """Which of ``parents`` owe ``rel``'s children (see :func:`owed_window`), or None for all.
 
