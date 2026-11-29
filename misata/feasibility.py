@@ -2464,6 +2464,95 @@ def first_child_shared(config: Any, rel: Any) -> list[str]:
     return out
 
 
+def _stamps_left_empty(spec: Any) -> Iterator[tuple[str, str, str]]:
+    """Timestamps a lifecycle leaves NULL on some rows: those of states some route skips.
+
+    A row ends in any state its weights give rows to (every reachable state
+    without weights) and carries the stamps of the route it took; with
+    ``overrun: stop`` a route may halt before any later state.
+    """
+    initial = spec.initial or spec.states[0].name
+    weights = spec.weights or {}
+    finals = [name for name in spec.state_names()
+              if (weights.get(name, 0) > 0 if weights else spec.path_to(name) is not None)]
+    routes = [route for final in finals for route, _ in spec.routes_to(final)]
+    for state in spec.states:
+        if not state.timestamp or state.name == initial:
+            continue
+        skipped = spec.overrun == "stop" or any(state.name not in route for route in routes)
+        if skipped:
+            yield (spec.table, state.timestamp,
+                   f"lifecycle '{spec.name}', whose rows not reaching '{state.name}' "
+                   f"leave it NULL")
+
+
+def _column_nulls(config: Any) -> Iterator[tuple[str, str, str]]:
+    """Columns whose own parameters or a when_then rule declare NULLs on some rows."""
+    for table, columns in (getattr(config, "columns", None) or {}).items():
+        for column in columns or []:
+            params = column.distribution_params or {}
+            if params.get("null_if"):
+                yield table, column.name, "null_if"
+            if params.get("null_rate"):
+                yield table, column.name, f"null_rate {params['null_rate']}"
+            if None in (params.get("choices") or []):
+                yield table, column.name, "a null among its choices"
+    for table in getattr(config, "tables", None) or []:
+        for rule in getattr(table, "constraints", None) or []:
+            if rule.type == "when_then" and rule.then == "null" and rule.then_column:
+                yield table.name, rule.then_column, f"when_then '{rule.name}' setting NULL"
+
+
+def emptied_columns(config: Any) -> dict[tuple[str, str], str]:
+    """Each ``(table, column)`` a declaration leaves NULL on some rows, with that declaration.
+
+    A time declared ``relative_to`` or ``after_column`` an emptied time is
+    NULL wherever its base is, so it is emptied too.
+    """
+    out: dict[tuple[str, str], str] = {}
+    for spec in getattr(config, "lifecycles", None) or []:
+        for table, column, why in _stamps_left_empty(spec):
+            out.setdefault((table, column), why)
+    for table, column, why in _column_nulls(config):
+        out.setdefault((table, column), why)
+    grew = True
+    while grew:
+        grew = False
+        for table, columns in (getattr(config, "columns", None) or {}).items():
+            for column in columns or []:
+                params = column.distribution_params or {}
+                base = params.get("relative_to") or (
+                    f"{table}.{params['after_column']}" if params.get("after_column") else None)
+                key = tuple(base.split(".", 1)) if base and "." in base else None
+                if key in out and (table, column.name) not in out:
+                    out[(table, column.name)] = f"its base {base}, which {out[key]} empties"
+                    grew = True
+    return out
+
+
+def _check_declared_not_null(config: Any) -> List[Conflict]:
+    """A column declared ``nullable: false`` that another declaration leaves NULL.
+
+    The certificate holds a declared NOT NULL, so the data such a schema
+    produces would fail its own certificate.
+    """
+    emptied = emptied_columns(config)
+    out: List[Conflict] = []
+    for table, columns in (getattr(config, "columns", None) or {}).items():
+        for column in columns or []:
+            why = emptied.get((table, column.name))
+            if why is None or column.nullable or "nullable" not in column.model_fields_set:
+                continue
+            out.append(Conflict(
+                kind="not_null_column_emptied", where=f"{table}.{column.name}",
+                declarations=[f"{table}.{column.name} nullable: false", why],
+                arithmetic=(f"{table}.{column.name} is declared never NULL, and {why} "
+                            f"leaves it NULL on some rows"),
+                remedy=(f"drop nullable: false on {table}.{column.name}, or the declaration "
+                        f"that empties it")))
+    return out
+
+
 _CHECKS = _CHECKS + (
     _check_first_child,
     _check_intervals,
@@ -2482,6 +2571,7 @@ _CHECKS = _CHECKS + (
     _check_wear_envelope,
     _check_window_labels,
     _check_rule_bindings,
+    _check_declared_not_null,
 )
 
 

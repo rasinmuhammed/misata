@@ -310,3 +310,85 @@ class TestRefusalQuality:
             shares={"smb": 0.5, "mid": 0.3, "ent": 0.2})])
         t = misata.generate_from_schema(s)
         assert len(t["orders"]) == 200
+
+
+# --------------------------------------------------------------------------- #
+# A declared NOT NULL on a column another declaration empties
+# --------------------------------------------------------------------------- #
+
+def _emptied_spec(changes: dict | None = None) -> dict:
+    spec = {
+        "name": "emptied", "seed": 3,
+        "tables": {
+            "customers": {"rows": 50, "columns": {
+                "customer_id": {"type": "int", "unique": True, "min": 1, "max": 50},
+                "joined_at": {"type": "datetime", "start": "2024-01-01", "end": "2024-06-30"}}},
+            "orders": {"rows": 200, "columns": {
+                "order_id": {"type": "int", "unique": True, "min": 1, "max": 200},
+                "customer_id": {"type": "foreign_key"},
+                "status": {"type": "categorical", "choices": ["placed", "shipped", "cancelled"]},
+                "placed_at": {"type": "datetime", "start": "2024-01-01", "end": "2024-06-30"},
+                "shipped_at": {"type": "datetime"},
+                "amount": {"type": "float", "min": 1, "max": 100},
+                "refund": {"type": "float", "formula": "amount * 0.1",
+                           "null_if": {"column": "status", "values": ["placed"]}},
+                "followed_up_at": {"type": "datetime", "relative_to": "customers.joined_at",
+                                   "min_delta_days": 1, "max_delta_days": 30}}}},
+        "relationships": ["customers.customer_id -> orders.customer_id"],
+        "lifecycles": [{
+            "name": "order", "table": "orders", "state_column": "status",
+            "start_column": "placed_at", "initial": "placed",
+            "states": [{"name": "placed", "timestamp": "placed_at"},
+                       {"name": "shipped", "timestamp": "shipped_at", "terminal": True},
+                       {"name": "cancelled", "terminal": True}],
+            "transitions": [["placed", "shipped"], ["placed", "cancelled"]]}],
+    }
+    for (table, column), params in (changes or {}).items():
+        spec["tables"][table]["columns"][column].update(params)
+    return spec
+
+
+def _emptied_kinds(spec: dict | SchemaConfig) -> list[tuple[str, str]]:
+    from misata.feasibility import find_conflicts
+    config = spec if isinstance(spec, SchemaConfig) else misata.from_dict_schema(spec)
+    return [(c.kind, c.where) for c in find_conflicts(config)
+            if c.kind == "not_null_column_emptied"]
+
+
+@pytest.mark.parametrize(("column", "extra"), [
+    (("orders", "refund"), {}),
+    (("orders", "shipped_at"), {}),
+    (("orders", "amount"), {"null_rate": 0.1}),
+])
+def test_a_not_null_column_a_declaration_empties_is_refused(column, extra):
+    spec = _emptied_spec({column: {"nullable": False, **extra}})
+    assert _emptied_kinds(spec) == [("not_null_column_emptied", ".".join(column))]
+
+
+def test_a_not_null_column_a_when_then_empties_is_refused():
+    config = misata.from_dict_schema(_emptied_spec({("orders", "amount"): {"nullable": False}}))
+    config.get_table("orders").constraints.append(Constraint(
+        name="no_amount_when_cancelled", type="when_then", when_column="status",
+        when_op="==", when_value="cancelled", then_column="amount", then="null"))
+    assert _emptied_kinds(config) == [("not_null_column_emptied", "orders.amount")]
+
+
+def test_a_not_null_column_with_a_null_choice_is_refused():
+    config = misata.from_dict_schema(_emptied_spec(
+        {("orders", "amount"): {"nullable": False}}))
+    channel = Column(name="channel", type="categorical", nullable=False,
+                     distribution_params={"choices": ["web", "store", None]})
+    config.columns["orders"].append(channel)
+    assert _emptied_kinds(config) == [("not_null_column_emptied", "orders.channel")]
+
+
+def test_a_not_null_time_after_an_emptied_time_is_refused():
+    spec = _emptied_spec({("customers", "joined_at"): {"null_rate": 0.2},
+                            ("orders", "followed_up_at"): {"nullable": False}})
+    assert _emptied_kinds(spec) == [("not_null_column_emptied", "orders.followed_up_at")]
+
+
+@pytest.mark.parametrize("column", [("orders", "placed_at"), ("orders", "amount"),
+                                    ("orders", "followed_up_at")])
+def test_a_not_null_column_nothing_empties_is_accepted(column):
+    assert _emptied_kinds(_emptied_spec({column: {"nullable": False}})) == []

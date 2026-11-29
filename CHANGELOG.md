@@ -344,6 +344,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   instead of leaving a ledger, a first child or a span its certificate then
   fails. `missingness`, `outliers` and `typos` on a ledger entity's balance
   column are refused the same way.
+- A column declared `nullable: false` that another declaration leaves NULL on
+  some rows is refused as `not_null_column_emptied`, naming that
+  declaration: `null_if` (on a formula or a drawn column), `null_rate`, a
+  null among its choices, a lifecycle timestamp of a state some route skips
+  (any but the initial state's under `overrun: stop`), a `when_then` setting
+  NULL, or a time declared `relative_to` or `after_column` such a column.
+  The certificate holds a declared NOT NULL, so the data failed it.
 - A roll-up inferred from column names onto a column a ledger posts from or
   writes, or a `first_child` pins, is dropped with a `ConformanceWarning`, as
   one onto an outcome curve's column already was; `coherence_audit` and the
