@@ -162,6 +162,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `--attest` reads every outcome from the certificate, evaluating each rule
   once. The MCP `check_rules` tool lists unexercised rules as
   `rules_not_exercised`, by that id, as `attest_dataset` does.
+- With `--require-exercised`, each bound rule that applies to no row adds a
+  `domain_rule_required` invariant that fails, so a reader that ignores the
+  `rules` section fails the certificate too; `verify.py` reports the rule as
+  `FAIL` and its closing line counts rule failures in its verdict.
 - `misata rules validate [PACK ...]` proves each pack on its fixtures and
   dry-runs its SQL on empty typed tables; `misata rules suggest <schema or
   folder>` proposes bindings from column names and types as YAML. A
@@ -304,7 +308,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   choices are text, as text where the reader would parse it (`yes`/`no` no
   longer become booleans, `10` no longer a number), recorded as
   `annotations.columnTypes` `VARCHAR` and read the same way by `verify.py`.
-  A reader that ignores the key reads the file as detected.
+  A reader that ignores the key reads the file as detected, and may report
+  that column's invariants as failed where the certificate passed.
 - Under containment (`parent_end` with temporal eligibility) `min_children`
   is owed only by the parents whose span meets the child time's declared
   window: an account closed before the transactions begin owes none.

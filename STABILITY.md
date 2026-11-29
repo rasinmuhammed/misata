@@ -110,10 +110,17 @@ A domain rule is named `<pack>.<name>` and carries a `version`:
   (`rule_version_mismatch` before generation, an error from `misata check`
   and `misata attest`), never checked under the newer meaning.
 - **New certificate fields are additive.** `rules`, `requireExercised`,
-  `skipped` and the `domain_rule` invariants were added within certificate
-  predicate v1. `rules` and `domain_rule` invariants appear only when a rule
-  is bound, `skipped` only when a claim is skipped, and `requireExercised`
-  only when it is asked for.
+  `skipped`, the `gt` comparator, a subject's `annotations.columnTypes` and
+  the `domain_rule`, `domain_rule_exercised` and `domain_rule_required`
+  invariant kinds were added within certificate predicate v1, with the other
+  invariant kinds listed in
+  [certificate-v1.md](docs/attestation/certificate-v1.md#kinds). `rules`,
+  `gt` and the `domain_rule` kinds appear only when a rule is bound
+  (`domain_rule_required` only when `requireExercised` is set), `skipped`
+  only when a claim is skipped, `requireExercised` only when it is asked for
+  and `columnTypes` only on a file whose reader would mistype a column. The
+  [Versioning](docs/attestation/certificate-v1.md#versioning) section says
+  what a reader that ignores each one sees.
 
 ## Deprecation
 
