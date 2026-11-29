@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import yaml
 from pydantic import ValidationError
 
-from misata.rules.model import Rule, RuleError, RulePack
+from misata.rules.model import ParamSpec, RoleSpec, Rule, RuleError, RulePack
 
 PACKS_DIR: Path = Path(__file__).resolve().parent / "packs"
 
@@ -83,3 +83,49 @@ def get_rule(rule_id: str, version: Optional[int] = None) -> Rule:
         raise RuleError(f"rule {rule_id} is at version {rule.version}; "
                         f"the binding asks for version {version}")
     return rule
+
+
+def _role_entry(spec: RoleSpec) -> Dict[str, Any]:
+    """What a binding gives a role: a table, a typed column of a table role, or a join."""
+    entry: Dict[str, Any] = {"kind": spec.kind}
+    if spec.kind == "column":
+        entry.update(table=spec.table, type=spec.type)
+        if spec.finite:
+            entry["finite"] = True
+    elif spec.kind == "join":
+        entry.update({"from": spec.from_, "to": spec.to})
+    if spec.description:
+        entry["description"] = spec.description
+    return entry
+
+
+def _param_entry(spec: ParamSpec) -> Dict[str, Any]:
+    """A param's kind and default, with its choices and description when it has them."""
+    entry: Dict[str, Any] = {"kind": spec.kind, "default": spec.default}
+    if spec.choices is not None:
+        entry["choices"] = list(spec.choices)
+    if spec.description:
+        entry["description"] = spec.description
+    return entry
+
+
+def rule_catalog(pack: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Every shipped rule, or those of ``pack``, as plain JSON values, in pack order.
+
+    Each entry gives the rule's ``id``, ``version``, ``pack`` and ``title``;
+    its ``roles``, each with its ``kind`` (a column role adds its ``table``
+    role and ``type``, a join role its ``from`` and ``to`` table roles); and
+    its ``params``, each with its ``kind`` and ``default``. That is what a
+    binding names and may set.
+
+    Raises:
+        RuleError: ``pack`` names no shipped pack; the message lists them.
+    """
+    packs = builtin_packs()
+    if pack is not None and pack not in packs:
+        raise RuleError(f"no shipped pack {pack!r}; shipped packs: {', '.join(packs) or 'none'}")
+    chosen = [packs[pack]] if pack is not None else list(packs.values())
+    return [{"id": rule.id, "version": rule.version, "pack": shipped.pack, "title": rule.title,
+             "roles": {role: _role_entry(spec) for role, spec in rule.roles.items()},
+             "params": {name: _param_entry(spec) for name, spec in rule.params.items()}}
+            for shipped in chosen for rule in shipped.rules]

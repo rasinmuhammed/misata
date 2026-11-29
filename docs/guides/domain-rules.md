@@ -216,6 +216,13 @@ Python, `misata.check(folder, rules)` returns the report; the MCP tool is
 `check_rules`. Exit codes and the JSON envelope are in the
 [CLI reference](../cli.md#misata-check).
 
+## Listing the rules: `misata rules list`
+
+`misata rules list` prints every shipped rule with the roles a binding fills
+and the params it may set, with their defaults; `--pack insurance` narrows
+it to one pack and `--json` gives the same list as data. In Python it is
+`misata.rules.rule_catalog()`; the MCP tool is `list_rules`.
+
 ## Proposing bindings: `misata rules suggest`
 
 ```bash

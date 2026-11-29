@@ -170,6 +170,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   dry-runs its SQL on empty typed tables; `misata rules suggest <schema or
   folder>` proposes bindings from column names and types as YAML. A
   suggestion certifies nothing until it is bound.
+- `misata rules list [--pack PACK] [--json]` and the read-only MCP tool
+  `list_rules` list every shipped rule's id, version, title, roles (kind,
+  and a column's type and table role or a join's tables) and params with
+  their defaults.
 - A degradation's run-to-failure structure is certified: each unit's
   cycles run 1 to n (`cycle_sequence`), the failure label and failure mode
   mark the last cycle only (`failure_label`, `failure_mode`), remaining life

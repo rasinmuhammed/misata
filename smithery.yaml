@@ -50,6 +50,8 @@ description: >
     attest_dataset        Prove a folder of files holds every invariant its
                           schema declared, pinned by SHA-256 in an in-toto
                           Statement with a standalone verify.py.
+    list_rules            The shipped domain rules, with the roles a binding
+                          fills and the params it may set.
     check_rules           Run named domain rules (a claim is never paid above
                           the amount claimed, debits equal credits) over any
                           folder of files and report violations.
@@ -86,7 +88,7 @@ startCommand:
       Every field is optional. The three tools that read plain English
       (generate_dataset, preview_story, inspect_schema) need one provider key.
       generate_from_schema, explain_schema, solve_outcome, audit_dataset, attest_dataset,
-      check_rules, check_realism, validate_domain, seed_database, list_domains and
+      list_rules, check_rules, check_realism, validate_domain, seed_database, list_domains and
       validate_yaml never call a model and work with nothing
       configured at all.
     properties:

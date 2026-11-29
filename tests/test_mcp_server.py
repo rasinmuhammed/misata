@@ -849,6 +849,7 @@ def test_mcp_check_rules_refuses_bindings_naming_absent_data(allow_roots):
     result = check_rules(str(allow_roots), [_PAID_LE_CLAIMED])
     assert result["ok"] is False
     assert "column claims.amount_paid not found" in result["message"]
+    assert "list_rules" in result["suggestion"]
 
 
 def test_mcp_check_rules_bounds_examples(allow_roots):

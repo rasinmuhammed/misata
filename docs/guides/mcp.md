@@ -94,7 +94,7 @@ The command is always `misata-mcp`. Refer to your editor's MCP documentation for
 
 ## What the agent can do
 
-The server exposes sixteen tools:
+The server exposes seventeen tools:
 
 | Tool | Purpose |
 |:--|:--|
@@ -109,6 +109,7 @@ The server exposes sixteen tools:
 | `explain_schema` | What `generate_from_schema` would do with a schema, without generating: planned rows, which declaration writes which column, curve plans, and every conflict with its remedy |
 | `solve_outcome` | Find outcome-curve values that make SQL metrics over the generated tables hit per-period targets (net revenue after refunds, revenue after a fee) |
 | `attest_dataset` | Prove a folder of CSV or Parquet files holds every invariant its schema declared, as an in-toto Statement with a standalone `verify.py` |
+| `list_rules` | List the shipped domain rules with the roles a binding fills and the params it may set, so a binding for `check_rules` or `__rules__` names real roles |
 | `check_rules` | Run named domain rules (`insurance.paid_le_claimed`, `banking.overdraft_fee_only_when_overdrawn`, ...) over any folder of CSV, JSON Lines or Parquet files, with each rule's violation count and a few violating rows |
 | `check_realism` | Find the statistical shapes that make a dataset look generated (money spread evenly, flat weekday or hour rhythms, balanced categories), with no real data to compare against |
 | `validate_domain` | Flag physiologically or financially impossible values in a folder of CSVs (`clinical`, `financial`) |
@@ -197,7 +198,7 @@ rather than accepting the first pass.
 | one sentence, common domain | `generate_dataset` |
 | specific tables, columns, or declared outcomes | `generate_from_schema` |
 | "will this schema even work?" before a big run | `validate_yaml` |
-| checking data that already exists | `audit_dataset`, `attest_dataset`, `check_rules`, `validate_domain` |
+| checking data that already exists | `audit_dataset`, `attest_dataset`, `list_rules` then `check_rules`, `validate_domain` |
 | loading a real dev database | `seed_database` (plan first) |
 
 **Set a seed if you want the run to be repeatable.** The same schema and seed
@@ -594,6 +595,31 @@ See [Domain rules](domain-rules.md).
 
 ---
 
+### `list_rules`
+
+Lists the shipped domain rules, optionally one `pack`'s: each rule's `id`,
+`version`, `pack` and `title`, its `roles` (each with `kind`; a `column`
+role adds its `type` and `table` role, a `join` role its `from` and `to`
+table roles) and its `params` (each with `kind` and `default`). Writes
+nothing. Call it before writing bindings for `check_rules` or a schema's
+`__rules__`. The same list is `misata rules list --json`.
+
+```json
+{
+  "ok": true,
+  "rules": [
+    {"id": "insurance.paid_le_claimed", "version": 1, "pack": "insurance",
+     "title": "A claim is never paid above the amount claimed",
+     "roles": {"claims": {"kind": "table"},
+               "paid": {"kind": "column", "table": "claims", "type": "numeric", "finite": true},
+               "claimed": {"kind": "column", "table": "claims", "type": "numeric", "finite": true}},
+     "params": {}}
+  ]
+}
+```
+
+---
+
 ### `check_rules`
 
 Runs named domain rules over a folder whoever wrote it, reading CSV, JSON
@@ -788,6 +814,7 @@ audit_dataset          →  misata.coherence_audit()
 explain_schema         →  misata.explain()
 solve_outcome          →  misata.solve() with SQLRunner
 attest_dataset         →  misata.attest()
+list_rules             →  misata.rules.rule_catalog()
 check_rules            →  misata.check()
 validate_domain        →  misata.validate_domain()
 validate_yaml          →  json_schema() + validate_schema() + check_feasibility()

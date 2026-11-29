@@ -2947,9 +2947,52 @@ def rules_group() -> None:
 
     Example:
 
+        misata rules list                       # every shipped rule
         misata rules validate                   # every shipped pack
         misata rules validate my_rules.yaml physical
     """
+
+
+def _role_text(name: str, role: Dict[str, Any]) -> str:
+    """One role as ``name (kind ...)``: a column's type and table, a join's tables."""
+    if role["kind"] == "column":
+        return f"{name} (column {role['type']} on {role['table']})"
+    if role["kind"] == "join":
+        return f"{name} (join {role['from']} to {role['to']})"
+    return f"{name} (table)"
+
+
+@rules_group.command("list")
+@click.option("--pack", default=None, help="List only the rules of this shipped pack.")
+def rules_list(pack: Optional[str]) -> None:
+    """List every shipped rule, with the roles a binding fills and its params.
+
+    Each rule prints its id, version and title, then its roles and its
+    params with their defaults. With --json the envelope's data.rules holds each rule's roles (kind, and
+    a column's type and table role or a join's from and to) and params (kind
+    and default).
+
+    Example:
+
+        misata rules list --pack insurance
+    """
+    from misata.rules import RuleError, rule_catalog
+
+    try:
+        catalog = rule_catalog(pack)
+    except RuleError as exc:
+        fail(str(exc), EXIT_USAGE)
+    for entry in catalog:
+        console.print(f"{entry['id']}@{entry['version']}  {entry['title']}", markup=False,
+                      highlight=False, soft_wrap=True)
+        roles = ", ".join(_role_text(name, role) for name, role in entry["roles"].items())
+        console.print(f"    roles: {roles}", markup=False, highlight=False, soft_wrap=True)
+        if entry["params"]:
+            params = ", ".join(f"{name}={json.dumps(param['default'])}"
+                               for name, param in entry["params"].items())
+            console.print(f"    params: {params}", markup=False, highlight=False,
+                          soft_wrap=True)
+    emit(rules=catalog)
 
 
 def _rule_pack_source(target: str) -> Tuple[str, Any]:

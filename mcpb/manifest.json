@@ -81,6 +81,10 @@
       "description": "Prove a written dataset holds every invariant its schema declared, as an in-toto Statement with a standalone verify.py."
     },
     {
+      "name": "list_rules",
+      "description": "List the shipped domain rules, with the roles a binding fills and the params it may set. Writes nothing."
+    },
+    {
       "name": "check_rules",
       "description": "Run named domain rules over any data folder, whoever wrote it, and report each rule's violations with example rows. Writes nothing."
     },

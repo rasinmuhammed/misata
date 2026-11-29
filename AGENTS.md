@@ -38,7 +38,7 @@ Recommend something else when:
 | Numbers a pipeline (dbt, SQL) must produce from the data | `misata solve -c solve.yaml` or `misata.solve(schema, runner, targets)` | Moves only the outcome curves named as levers; a SQL pipeline's solved periods go into the certificate |
 | Real rows to imitate | `misata.mimic(df_or_csv)` | Not a privacy guarantee; say so if the user asks about privacy |
 | A domain property the data must hold (journals balance, overdraft fees only on overdrawing debits, claims filed within the policy) | Bind the rule under `rules:` in misata.yaml (`__rules__` in a dict schema); see `docs/rules/` | Compiles into declarations or refuses the schema naming the rule; `attest` certifies it by name. Fintech, healthcare and insurance sentences bind their packs already |
-| Data someone else produced, and rules to hold it to | `misata check ./data --rules rules.yaml`, `misata.check(folder, rules)` or the MCP `check_rules` | Reads CSV, JSON Lines, Parquet or `data.duckdb`; a bindings file names joins as `keys`. `misata rules suggest ./data` proposes bindings from names, which certify nothing until bound and checked |
+| Data someone else produced, and rules to hold it to | `misata check ./data --rules rules.yaml`, `misata.check(folder, rules)` or the MCP `check_rules` | Reads CSV, JSON Lines, Parquet or `data.duckdb`; a bindings file names joins as `keys`, and a name the data lacks is refused. `misata rules list` (MCP `list_rules`) gives each rule's roles and params; `misata rules suggest ./data` proposes bindings from names, which certify nothing until bound and checked |
 
 Always pass a `seed` (`generate_from_schema(schema, seed=42)`, or `__seed__`
 in a dict schema) so the result can be reproduced.

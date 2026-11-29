@@ -1711,6 +1711,43 @@ def attest_dataset(
     }
 
 
+# Reads the shipped rule packs. Writes nothing.
+@mcp.tool(
+    title="List the shipped domain rules",
+    annotations=ToolAnnotations(
+        title="List the shipped domain rules",
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=False,
+    ),
+)
+def list_rules(pack: Optional[str] = None) -> Dict[str, Any]:
+    """List the domain rules ``check_rules`` and ``__rules__`` can bind.
+
+    Call it before writing a binding: it gives each rule's id, the roles a
+    binding must fill and the params it may set.
+
+    Args:
+        pack: Only the rules of this shipped pack (``accounting``,
+              ``banking``, ``insurance``, ...); all of them when omitted.
+
+    Returns:
+        ``{"ok", "rules"}``: one entry per rule with ``id``, ``version``,
+        ``pack``, ``title``, ``roles`` (each with ``kind``: a ``column`` role
+        adds ``type`` and its ``table`` role, a ``join`` role ``from`` and
+        ``to``) and ``params`` (each with ``kind`` and ``default``). Bind a
+        table role to a table name, a column role to a column name and a
+        join role to ``{"keys": [[from_column, to_column]]}``.
+    """
+    from misata.rules import RuleError, rule_catalog
+
+    try:
+        return {"ok": True, "rules": rule_catalog(pack)}
+    except RuleError as exc:
+        return _tool_error(exc, "Omit pack to list every shipped rule.")
+
+
 # Reads a dataset and runs rules over it. Writes nothing.
 @mcp.tool(
     title="Check domain rules on a dataset",
@@ -1770,9 +1807,9 @@ def check_rules(
         return _tool_error(exc, f"Pass a dataset_dir inside the allowed roots, or set "
                                 f"{ROOTS_ENV_VAR}.")
     except (RuleError, AttestationError, OSError, ValueError, duckdb.Error) as exc:
-        return _tool_error(exc, "Check that each binding names a shipped rule (see "
-                                "`misata rules validate`), binds every join role with keys, "
-                                "and names tables and columns the folder holds.")
+        return _tool_error(exc, "Call list_rules for each shipped rule's id, roles and "
+                                "params; bind every join role with keys, and name tables "
+                                "and columns the folder holds.")
     return {
         "ok": True,
         "passed": report.passed,

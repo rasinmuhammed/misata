@@ -247,6 +247,31 @@ also puts the Statement in `data.statement`. The same report is
 
 ---
 
+## `misata rules list`
+
+List the shipped rules with what a binding gives each: its roles (a table,
+a typed column of a table role, or a join between two table roles) and its
+params with their defaults. Write bindings for `misata check` or a schema's
+`rules` from it.
+
+```bash
+misata rules list
+misata rules list --pack insurance --json
+```
+
+```text
+insurance.paid_le_claimed@1  A claim is never paid above the amount claimed
+    roles: claims (table), paid (column numeric on claims), claimed (column numeric on claims)
+```
+
+Exits 0, and 2 when `--pack` names no shipped pack. With `--json`,
+`data.rules` holds one entry per rule: `id`, `version`, `pack`, `title`,
+`roles` (each with `kind`; a column adds `type` and its `table` role, a
+join its `from` and `to`) and `params` (each with `kind` and `default`).
+The MCP tool is `list_rules`.
+
+---
+
 ## `misata rules validate`
 
 Prove each rule pack: every rule is checked against the rule-pack model,
