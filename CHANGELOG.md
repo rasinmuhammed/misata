@@ -401,6 +401,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   their parent. A gap declared without an end may run past the template's
   last year: 2,597 edtech completions, 5,377 travel dates and 133 streaming
   `last_active_at` values fall in 2025 or later.
+- A `date` declared `after_column` or `relative_to` a time with a time of day
+  keeps its whole minimum gap: a row whose gap would end inside a day takes
+  the next day, where it took the day the gap ended in and fell short of the
+  minimum by that day's hours. Travel `bookings.travel_date`, declared at
+  least a day after `booked_at`, was less than a day after it on 86 of
+  25,000 rows at seed 42 and now holds.
 - A `formula` column with `null_if` is blank on the rows `null_if` names,
   also after formulas are recomputed following constraints.
 - Float columns are written without negative zero: a `-0.0` from rounding or

@@ -162,6 +162,20 @@ def _ns_of(ids: np.ndarray, index: pd.Index, ns: np.ndarray) -> np.ndarray:
     return np.where(pos >= 0, ns[pos], _NAT)
 
 
+def _whole_days_after(shifted: pd.DatetimeIndex,
+                      earliest: pd.DatetimeIndex) -> Tuple[pd.DatetimeIndex, pd.DatetimeIndex]:
+    """Calendar days for a date that follows a moment, none before ``earliest``.
+
+    A base with a time of day puts its earliest allowed moment inside a day,
+    and that day's midnight precedes it, so the earliest day a date may take
+    is the next one: the date keeps its whole minimum gap from the base.
+    Returns the days and that earliest day per row.
+    """
+    first = earliest.ceil("D")
+    days = shifted.normalize()
+    return days.where(~(days < first), first), first
+
+
 def _end_map(ids: np.ndarray, ends: Optional[np.ndarray]) -> Dict[Any, int]:
     """Each parent's last covered instant, for the parents that end."""
     if ends is None:
@@ -5902,7 +5916,8 @@ class DataSimulator:
         earliest = base + pd.Timedelta(days=min_delta)
         where = f"{table_name}.{column.name}"
         if date_only:
-            return self._no_later_than(shifted.normalize(), earliest.normalize(), base,
+            shifted, earliest = _whole_days_after(shifted, earliest)
+            return self._no_later_than(shifted, earliest, base,
                                        params.get("latest"), date_only=True,
                                        where=where, parent=params["relative_to"]).values
         latest = base + pd.Timedelta(days=max(max_delta - 1, min_delta))
@@ -5993,7 +6008,8 @@ class DataSimulator:
         earliest = base + pd.Timedelta(days=min_delta)
         latest = base + pd.Timedelta(days=max_delta)
         if date_only:
-            shifted, earliest, latest = shifted.normalize(), earliest.normalize(), latest.normalize()
+            shifted, earliest = _whole_days_after(shifted, earliest)
+            latest = latest.normalize()
         if earliest.notna().any():
             shaped = self._shape_activity_times(
                 shifted, table_name, column, earliest.min(), latest.max(), date_only=date_only)
