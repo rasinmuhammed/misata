@@ -33,7 +33,8 @@ import math
 import numbers
 import operator
 import re
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from misata.attestation_verify import typed_source
@@ -51,8 +52,8 @@ from misata.rules.model import (
 from misata.schema import JoinBinding, RuleBinding
 from misata.sqlutil import quote_ident, quote_literal
 
-__all__ = ["CAST_TYPES", "PLACEHOLDER", "TABLE_SCHEMA", "Conversion", "RenderedRule", "param_value",
-           "placeholder_problems", "render", "table_ref"]
+__all__ = ["CAST_TYPES", "PLACEHOLDER", "TABLE_SCHEMA", "Conversion", "RenderedRule", "certified",
+           "param_value", "placeholder_problems", "render", "table_ref"]
 
 #: The DuckDB type a column of each declared role type is read as; ``any`` is read as stored.
 CAST_TYPES: dict[ColumnType, str] = {
@@ -458,3 +459,24 @@ def render(rule: Rule, binding: RuleBinding) -> RenderedRule:
         invariant_id=f"rule.{rule.key}[{tables[subject]}]",
         conversions=conversions,
     )
+
+
+def certified(rendered: Sequence[RenderedRule], taken: Iterable[str] = ()) -> list[RenderedRule]:
+    """``rendered`` under the ids they are certified by: each repeat of an id numbered.
+
+    The first rule bound under an id keeps it; a later one takes ``<id>#<n>``
+    for the lowest ``n`` from 2 that neither an earlier rule nor ``taken``
+    (the ids already in the certificate) holds. ``attest`` and ``check``
+    both name rules this way, so a report and its certificate agree.
+    """
+    claimed = set(taken)
+    out = []
+    for item in rendered:
+        candidate, count = item.invariant_id, 1
+        while candidate in claimed:
+            count += 1
+            candidate = f"{item.invariant_id}#{count}"
+        claimed.add(candidate)
+        out.append(item if candidate == item.invariant_id
+                   else replace(item, invariant_id=candidate))
+    return out

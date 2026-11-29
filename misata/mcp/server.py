@@ -1674,7 +1674,9 @@ def attest_dataset(
         "rules_not_exercised"}``. Each entry of ``rules`` has ``id``, ``rule``,
         ``version``, ``title``, ``status`` (``passed``, ``failed`` or
         ``not_exercised``) and ``reason``; ``rules_not_exercised`` lists the
-        ids of the rules that applied to no row.
+        ids of the rules that applied to no row
+        (``rule.<rule>@<version>[<table>]``, ``#<n>`` on a repeat), as
+        ``check_rules`` names them.
     """
     from misata.attestation import AttestationError, attest
 
@@ -1747,10 +1749,12 @@ def check_rules(
         max_examples:      Violating rows to return for each failing rule.
 
     Returns:
-        ``{"ok", "passed", "rules", "not_exercised"}``: ``rules`` holds one
-        outcome per binding (``key``, ``rule``, ``version``, ``title``,
-        ``status``, ``violations``, ``exercised``, ``reason``, ``examples``,
-        ``sql``) and ``not_exercised`` the keys of the unexercised ones.
+        ``{"ok", "passed", "rules", "rules_not_exercised"}``: ``rules`` holds
+        one outcome per binding (``id``, ``key``, ``rule``, ``version``,
+        ``title``, ``status``, ``violations``, ``exercised``, ``reason``,
+        ``examples``, ``sql``) and ``rules_not_exercised`` the ids of the
+        unexercised ones, as ``attest_dataset`` names them
+        (``rule.<rule>@<version>[<table>]``, ``#<n>`` on a repeat).
     """
     import duckdb
 
@@ -1773,7 +1777,7 @@ def check_rules(
         "ok": True,
         "passed": report.passed,
         "rules": [outcome.to_dict() for outcome in report.outcomes],
-        "not_exercised": [outcome.key for outcome in report.not_exercised],
+        "rules_not_exercised": [outcome.id for outcome in report.not_exercised],
     }
 
 

@@ -84,7 +84,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from itertools import pairwise
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Set, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 from pydantic import BaseModel
 
@@ -138,6 +138,12 @@ PAYLOAD_TYPE = "application/vnd.in-toto+json"
 TABLE_SUFFIXES = (".parquet", ".csv", ".jsonl")
 RULE_KIND = "domain_rule"
 RULE_EXERCISED_KIND = "domain_rule_exercised"
+
+#: One certified rule: rendered under its certificate id, its ``rules`` entry,
+#: and its violation invariant as checked, or ``None`` when not exercised.
+CertifiedRule = Tuple["RenderedRule", Dict[str, Any], Optional[Dict[str, Any]]]
+#: Called by ``_certify`` with the open connection and every certified rule.
+RuleObserver = Callable[[Any, List[CertifiedRule]], None]
 
 PathLike = Union[str, Path]
 
@@ -1464,23 +1470,22 @@ def exercised_invariant(rendered: "RenderedRule") -> Invariant:
                      table=rendered.table, comparator="gt")
 
 
-def _claim_id(base: str, taken: Set[str]) -> str:
-    """``base``, or ``base#<n>`` for the lowest ``n`` from 2 not yet in ``taken``; claimed."""
-    candidate, count = base, 1
-    while candidate in taken:
-        count += 1
-        candidate = f"{base}#{count}"
-    taken.add(candidate)
-    return candidate
-
-
 def _checked(con: Any, invariant: Invariant) -> Dict[str, Any]:
     """``invariant`` run on ``con``, as the predicate entry the verifier re-checks."""
     observed, held = attestation_verify.evaluate(con, invariant.to_predicate("", False))
     return invariant.to_predicate(observed, held)
 
 
-def _rule_entry(con: Any, binding: "RuleBinding", taken: Set[str]
+def _certified_rules(bindings: Sequence["RuleBinding"], taken: Set[str]) -> List["RenderedRule"]:
+    """Each binding rendered against its rule, under the id it is certified by."""
+    from misata.rules.loader import get_rule
+    from misata.rules.render import certified, render
+
+    return certified([render(get_rule(binding.rule, binding.version), binding)
+                      for binding in bindings], taken)
+
+
+def _rule_entry(con: Any, rendered: "RenderedRule"
                 ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
     """Check one bound rule; return its ``rules`` entry and its violation invariant.
 
@@ -1497,17 +1502,12 @@ def _rule_entry(con: Any, binding: "RuleBinding", taken: Set[str]
         missing_bindings,
         missing_reason,
     )
-    from misata.rules.loader import get_rule
-    from misata.rules.render import render
 
-    rule = get_rule(binding.rule, binding.version)
-    rendered = render(rule, binding)
-    certified_id = _claim_id(rendered.invariant_id, taken)
-    rendered = dataclasses.replace(rendered, invariant_id=certified_id)
+    rule, certified_id = rendered.rule, rendered.invariant_id
     entry: Dict[str, Any] = {
         "id": certified_id, "rule": rule.id, "version": rule.version, "title": rule.title,
         "statement": rule.statement.strip(), "citation": rule.citation,
-        "source": binding.source, "table": rendered.table,
+        "source": rendered.binding.source, "table": rendered.table,
         "status": "not_exercised", "reason": None, "invariant": None, "exercised": None,
     }
     missing = missing_bindings(con, rendered)
@@ -1831,6 +1831,7 @@ def _certify(
     script_name: str,
     column_types: dict[str, dict[str, str]] | None = None,
     skipped: Sequence[dict[str, str]] = (),
+    observe: Optional[RuleObserver] = None,
 ) -> Attestation:
     """Pin the tables' files, check every invariant and bound rule on them, and record it.
 
@@ -1841,7 +1842,10 @@ def _certify(
     file whose reader would type a column otherwise records them for both
     readers to apply. ``skipped`` names the declared guarantees left out of
     the certificate, each with its reason; the predicate lists them under
-    ``skipped`` when there are any.
+    ``skipped`` when there are any. ``observe``, when given, receives the
+    open connection and each certified rule with its entry and violation
+    invariant once every rule is checked, before anything is written; an
+    exception it raises leaves nothing written.
     """
     import duckdb
 
@@ -1860,15 +1864,14 @@ def _certify(
         raise AttestationError(f"cannot read the data in {directory}: {exc}") from exc
     try:
         checked = [_checked(con, invariant) for invariant in invariants]
-        taken = {invariant["id"] for invariant in checked}
-        entries = []
-        for binding in bindings:
-            entry, violations = _rule_entry(con, binding, taken)
-            entries.append(entry)
-            if violations is not None:
-                checked.append(violations)
+        rendered = _certified_rules(bindings, {invariant["id"] for invariant in checked})
+        results = [(item, *_rule_entry(con, item)) for item in rendered]
+        if observe is not None:
+            observe(con, results)
     finally:
         con.close()
+    entries = [entry for _, entry, _ in results]
+    checked += [violations for _, _, violations in results if violations is not None]
 
     passed = all(c["passed"] for c in checked) and not any(
         e["status"] == "failed" or (require_exercised and e["status"] == "not_exercised")

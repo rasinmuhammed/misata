@@ -150,12 +150,13 @@ def _spec(source: BindingsSource, bindings: Sequence[RuleBinding]) -> dict[str, 
 # Evaluation
 # --------------------------------------------------------------------------- #
 
-def _rendered(binding: RuleBinding) -> RenderedRule:
-    """``binding`` rendered against the rule and version it names."""
+def _certified(bindings: Sequence[RuleBinding]) -> list[RenderedRule]:
+    """Each binding rendered against the rule and version it names, under its certificate id."""
     from misata.rules.loader import get_rule
-    from misata.rules.render import render
+    from misata.rules.render import certified, render
 
-    return render(get_rule(binding.rule, binding.version), binding)
+    return certified([render(get_rule(binding.rule, binding.version), binding)
+                      for binding in bindings])
 
 
 def _sources(directory: Path, rendered: Sequence[RenderedRule]) -> list[tuple[Path, list[str]]]:
@@ -176,10 +177,10 @@ def _evaluate(con: Any, rendered: RenderedRule, examples: int) -> RuleOutcome:
     """One bound rule's outcome on ``con``; a query DuckDB cannot run is a ``RuleError``."""
     import duckdb
 
-    from misata.rules.evaluate import evaluate_rule
+    from misata.rules.evaluate import evaluate_rendered
 
     try:
-        return evaluate_rule(con, rendered.rule, rendered.binding, examples=examples)
+        return evaluate_rendered(con, rendered, examples=examples)
     except duckdb.Error as exc:
         raise RuleError(f"rule {rendered.rule.key} on {rendered.table} cannot run on the "
                         f"data: {exc}") from exc
@@ -248,6 +249,57 @@ def _outcomes(directory: Path, sources: Sequence[tuple[Path, list[str]]],
         return [_evaluate(con, item, examples) for item in rendered]
     finally:
         con.close()
+
+
+def _count(rendered: RenderedRule, label: str, invariant: Mapping[str, Any]) -> int:
+    """The count a certified query observed; one DuckDB could not run is a ``RuleError``."""
+    observed = str(invariant["observed"])
+    if observed == "null":
+        return 0
+    try:
+        return int(observed)
+    except ValueError:
+        raise RuleError(f"rule {rendered.rule.key} on {rendered.table} cannot run on the "
+                        f"data: its {label} query observed {observed}") from None
+
+
+def _certified_outcome(con: Any, rendered: RenderedRule, entry: Mapping[str, Any],
+                       violations: Mapping[str, Any] | None, examples: int) -> RuleOutcome:
+    """The outcome a certificate's rule entry records, with a failing rule's example rows."""
+    from misata.rules.evaluate import violating_rows
+
+    rule = rendered.rule
+    exercised = entry["exercised"]
+    outcome = RuleOutcome(
+        rule_id=rule.id, version=rule.version, title=rule.title,
+        statement=rule.statement.strip(), citation=rule.citation, table=rendered.table,
+        source=rendered.binding.source, status=entry["status"], reason=entry["reason"],
+        exercised=None if exercised is None else _count(rendered, "exercised", exercised),
+        violations=None if violations is None else _count(rendered, "violations", violations),
+        rendered=rendered)
+    if outcome.status == "failed":
+        outcome.examples = violating_rows(con, rendered, examples)
+    return outcome
+
+
+@dataclass
+class _CertifiedOutcomes:
+    """Builds the report's outcomes from the rules a certificate checks, on its connection.
+
+    The certificate evaluates every rule once; this reads the outcome of each
+    from its entry, refusing first any binding that names data the folder
+    lacks, so that nothing is written for it.
+    """
+
+    directory: Path
+    examples: int
+    outcomes: list[RuleOutcome] | None = None
+
+    def __call__(self, con: Any, results: Sequence[tuple[RenderedRule, Mapping[str, Any],
+                                                         Mapping[str, Any] | None]]) -> None:
+        _refuse_absent_names(con, self.directory, [rendered for rendered, _, _ in results])
+        self.outcomes = [_certified_outcome(con, rendered, entry, violations, self.examples)
+                         for rendered, entry, violations in results]
 
 
 # --------------------------------------------------------------------------- #
@@ -380,23 +432,35 @@ def check(data_dir: str | Path, rules: BindingsSource, *,
         OSError: the bindings file cannot be read.
         ValueError: a data file cannot be read; the message names it.
     """
-    from misata.attestation import _certify
-
     directory = Path(data_dir)
     if not directory.is_dir():
         raise NotADirectoryError(f"{directory} is not a folder")
     bindings = load_bindings(rules)
     if not bindings:
         raise RuleError("the bindings given bind no rule; list at least one")
-    rendered = [_rendered(binding) for binding in bindings]
+    rendered = _certified(bindings)
     sources = _sources(directory, rendered)
+    if not attest:
+        return CheckReport(directory=directory, require_exercised=require_exercised,
+                           outcomes=_outcomes(directory, sources, rendered, examples))
+    return _attested(directory, sources, bindings, _spec(rules, bindings),
+                     require_exercised=require_exercised, examples=examples)
+
+
+def _attested(directory: Path, sources: Sequence[tuple[Path, list[str]]],
+              bindings: Sequence[RuleBinding], spec: dict[str, Any], *,
+              require_exercised: bool, examples: int) -> CheckReport:
+    """The report read from the certificate written into ``directory``: one evaluation per rule."""
+    from misata.attestation import AttestationError, _certify
+
     tables = list(dict.fromkeys(name for _, held in sources for name in held))
-    report = CheckReport(directory=directory, require_exercised=require_exercised,
-                         outcomes=_outcomes(directory, sources, rendered, examples))
-    if attest:
-        report.attestation = _certify(directory, tables, [], bindings,
-                                      spec=_spec(rules, bindings), seed=None,
-                                      require_exercised=require_exercised, write=True,
-                                      script_name="verify.py")
-    return report
+    collect = _CertifiedOutcomes(directory, examples)
+    try:
+        attestation = _certify(directory, tables, [], bindings, spec=spec, seed=None,
+                               require_exercised=require_exercised, write=True,
+                               script_name="verify.py", observe=collect)
+    except AttestationError as exc:
+        raise ValueError(str(exc)) from exc
+    return CheckReport(directory=directory, outcomes=collect.outcomes or [],
+                       require_exercised=require_exercised, attestation=attestation)
 

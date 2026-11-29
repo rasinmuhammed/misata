@@ -34,10 +34,12 @@ __all__ = [
     "connect_frames",
     "conversion_reason",
     "data_columns",
+    "evaluate_rendered",
     "evaluate_rule",
     "missing_bindings",
     "missing_reason",
     "run_fixture",
+    "violating_rows",
     "validate_pack",
 ]
 
@@ -63,6 +65,8 @@ class RuleOutcome:
     both when the data lacks a bound table or column, ``violations`` alone
     when the rule applies to no rows. ``examples`` holds a few violating rows
     of a failed rule, as column-to-value mappings.
+    ``rendered.invariant_id`` is the id the rule is certified by, numbered
+    when the same id is bound again.
     """
 
     rule_id: str
@@ -84,9 +88,19 @@ class RuleOutcome:
         """``id@version[table]``: the rule and the table it was checked on."""
         return f"{self.rule_id}@{self.version}[{self.table}]"
 
+    @property
+    def id(self) -> str:
+        """The certificate id, ``rule.<id>@<version>[<table>]``, with ``#<n>`` on a repeat."""
+        return self.rendered.invariant_id if self.rendered else f"rule.{self.key}"
+
     def to_dict(self) -> Dict[str, Any]:
-        """The outcome as plain JSON values, with the rule's certificate id and SQL."""
+        """The outcome as plain JSON values, with the rule's certificate id and SQL.
+
+        ``invariant`` names the certificate's violation invariant, as the
+        certificate's rule entry does: ``None`` for a rule not exercised.
+        """
         return {
+            "id": self.id,
             "key": self.key,
             "rule": self.rule_id,
             "version": self.version,
@@ -101,7 +115,7 @@ class RuleOutcome:
             "reason": self.reason,
             "examples": [{name: _plain(value) for name, value in row.items()}
                          for row in self.examples],
-            "invariant": self.rendered.invariant_id if self.rendered else None,
+            "invariant": self.id if self.status != "not_exercised" else None,
             "sql": self.rendered.violations_sql if self.rendered else None,
         }
 
@@ -201,7 +215,7 @@ def _rows(con: Any, sql: str, limit: int) -> list[dict[str, Any]]:
     return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
 
 
-def _examples(con: Any, rendered: RenderedRule, limit: int) -> list[dict[str, Any]]:
+def violating_rows(con: Any, rendered: RenderedRule, limit: int) -> list[dict[str, Any]]:
     """Up to ``limit`` violating rows: the rule's own, then rows holding unconverted values."""
     rows: list[dict[str, Any]] = []
     sources = [rendered.examples_sql] if rendered.examples_sql is not None else []
@@ -238,7 +252,12 @@ def evaluate_rule(con: Any, rule: Rule, binding: RuleBinding, *, examples: int =
     Raises ``RuleError`` when the binding does not fit the rule, or when the
     rule's count queries do not each return one integer.
     """
-    rendered = render(rule, binding)
+    return evaluate_rendered(con, render(rule, binding), examples=examples)
+
+
+def evaluate_rendered(con: Any, rendered: RenderedRule, *, examples: int = 5) -> RuleOutcome:
+    """Check an already rendered rule against the tables ``con`` holds; see ``evaluate_rule``."""
+    rule = rendered.rule
     missing = missing_bindings(con, rendered)
     if missing:
         return _outcome(rule, rendered, "not_exercised", reason=missing_reason(missing))
@@ -253,7 +272,7 @@ def evaluate_rule(con: Any, rule: Rule, binding: RuleBinding, *, examples: int =
         return _outcome(rule, rendered, "passed", violations=0, exercised=exercised)
     return _outcome(rule, rendered, "failed", violations=violations, exercised=exercised,
                     reason=conversion_reason(con, rendered),
-                    examples=_examples(con, rendered, examples))
+                    examples=violating_rows(con, rendered, examples))
 
 
 _CASTS: Dict[ColumnType, Callable[[pd.Series], pd.Series]] = {

@@ -823,7 +823,7 @@ def test_mcp_check_rules(allow_roots):
     assert result["ok"] is True and result["passed"] is False
     (outcome,) = result["rules"]
     assert outcome["violations"] == 1 and outcome["status"] == "failed"
-    assert result["not_exercised"] == []
+    assert result["rules_not_exercised"] == []
     assert not (allow_roots / "attestation.intoto.json").exists()
     import json
     json.dumps(result)
@@ -835,7 +835,8 @@ def test_mcp_check_rules_lists_unexercised_rules(allow_roots):
     settled = {**_PAID_LE_CLAIMED, "roles": {**_PAID_LE_CLAIMED["roles"], "claims": "settled"}}
     result = check_rules(str(allow_roots), [_PAID_LE_CLAIMED, settled])
     assert result["passed"] is True
-    assert result["not_exercised"] == [result["rules"][0]["key"]]
+    assert result["rules_not_exercised"] == [result["rules"][0]["id"]]
+    assert result["rules_not_exercised"] == ["rule.insurance.paid_le_claimed@1[claims]"]
     required = check_rules(str(allow_roots), [_PAID_LE_CLAIMED, settled],
                            require_exercised=True)
     assert required["passed"] is False

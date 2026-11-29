@@ -238,7 +238,8 @@ which writes the certificate `misata attest` writes, with `verify.py`; its
 | 2 | the folder or bindings file is missing or unreadable, a binding names an unknown rule, leaves a join without `keys`, does not fit its rule or names a table or column the folder lacks, or a rule cannot run on the columns found |
 
 With `--json`, `data.check` holds `passed`, `require_exercised`, `counts`
-and `rules` (one outcome per binding: `key`, `rule`, `version`, `title`,
+and `rules` (one outcome per binding: `id`, the certificate id with `#<n>`
+on a repeated binding, then `key`, `rule`, `version`, `title`,
 `status`, `violations`, `exercised`, `reason`, `examples`, `sql`, ...), and
 `data.check.attestation` the certificate's result and files; `--attest`
 also puts the Statement in `data.statement`. The same report is

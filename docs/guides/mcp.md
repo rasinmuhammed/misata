@@ -615,7 +615,8 @@ folder carries no relationships, so each join role names its column pairs.
   "ok": true,
   "passed": true,
   "rules": [
-    {"key": "accounting.journal_balanced@1[journal_lines]",
+    {"id": "rule.accounting.journal_balanced@1[journal_lines]",
+     "key": "accounting.journal_balanced@1[journal_lines]",
      "rule": "accounting.journal_balanced", "version": 1,
      "title": "Every journal entry balances",
      "statement": "Under double-entry bookkeeping every journal entry records equal debits and credits: ...",
@@ -625,7 +626,7 @@ folder carries no relationships, so each join role names its column pairs.
      "invariant": "rule.accounting.journal_balanced@1[journal_lines]",
      "sql": "SELECT ..."}
   ],
-  "not_exercised": []
+  "rules_not_exercised": []
 }
 ```
 

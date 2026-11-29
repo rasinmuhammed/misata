@@ -488,3 +488,51 @@ def test_nan_money_fails_the_certificate_rule_not_the_run(tmp_path):
                    attest=True)
     (entry,) = report.attestation.rules
     assert entry["status"] == "failed" and "not finite" in entry["reason"]
+
+
+# --------------------------------------------------------------------------- #
+# Certificate ids and one evaluation per rule
+# --------------------------------------------------------------------------- #
+
+def test_a_binding_repeated_gets_the_certificate_id_with_its_number(tmp_path):
+    _claims(tmp_path)
+    plain = check(tmp_path, [BINDING_DICT, BINDING_DICT])
+    ids = ["rule.insurance.paid_le_claimed@1[claims]",
+           "rule.insurance.paid_le_claimed@1[claims]#2"]
+    assert [o.id for o in plain.outcomes] == ids
+    assert [rule["id"] for rule in plain.to_dict()["rules"]] == ids
+    attested = check(tmp_path, [BINDING_DICT, BINDING_DICT], attest=True)
+    assert [entry["id"] for entry in attested.attestation.rules] == ids
+    assert [o.id for o in attested.outcomes] == ids
+    assert [o.to_dict()["invariant"] for o in attested.outcomes] == ids
+
+
+def test_an_unexercised_outcome_names_no_invariant(tmp_path):
+    _unexercised_and_exercised(tmp_path)
+    settled = {"rule": "insurance.paid_le_claimed", "roles": {**ROLES, "claims": "settled"}}
+    (first, second) = check(tmp_path, [BINDING_DICT, settled]).to_dict()["rules"]
+    assert first["id"] == "rule.insurance.paid_le_claimed@1[claims]"
+    assert first["invariant"] is None
+    assert second["invariant"] == "rule.insurance.paid_le_claimed@1[settled]"
+
+
+def test_attesting_reports_what_checking_reports_from_one_evaluation(tmp_path, monkeypatch):
+    import misata.rules.evaluate as evaluate
+
+    _unexercised_and_exercised(tmp_path)
+    pd.DataFrame({"amount_paid": [10, 300], "amount_claimed": [20, 200]}).to_csv(
+        tmp_path / "disputed.csv", index=False)
+    settled = {"rule": "insurance.paid_le_claimed", "roles": {**ROLES, "claims": "settled"}}
+    disputed = {"rule": "insurance.paid_le_claimed", "roles": {**ROLES, "claims": "disputed"}}
+    bindings = [BINDING_DICT, settled, disputed]
+    expected = [o.to_dict() for o in check(tmp_path, bindings).outcomes]
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a rule was evaluated outside the certificate")
+
+    monkeypatch.setattr(evaluate, "evaluate_rule", refuse)
+    monkeypatch.setattr(evaluate, "evaluate_rendered", refuse, raising=False)
+    report = check(tmp_path, bindings, attest=True)
+    assert [o.to_dict() for o in report.outcomes] == expected
+    assert [o.status for o in report.outcomes] == ["not_exercised", "passed", "failed"]
+    assert report.outcomes[2].examples == [{"amount_paid": 300, "amount_claimed": 200}]
