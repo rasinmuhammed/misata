@@ -23,7 +23,8 @@ def declared_fields(model: BaseModel) -> dict[str, Any]:
     schema is read back: an unset ``nullable`` stays unset rather than
     becoming an explicit ``nullable: false`` the certificate would hold.
     """
-    return _declared(model, model.model_dump(mode="json"))
+    declared: dict[str, Any] = _declared(model, model.model_dump(mode="json"))
+    return declared
 
 
 def _declared(value: Any, dumped: Any) -> Any:

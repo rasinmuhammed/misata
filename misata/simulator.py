@@ -6002,7 +6002,7 @@ class DataSimulator:
         Returns None when the column declares no base or the base is not
         generated yet, so the column falls back to its declared range.
         """
-        base_col = params.get("after_column")
+        base_col = str(params.get("after_column") or "")
         if not base_col or table_data is None or base_col not in table_data.columns:
             return None
         min_delta = params.get("min_delta_days", 1)
@@ -7025,7 +7025,7 @@ class DataSimulator:
         """
         params = next((c.distribution_params or {} for c in self.config.get_columns(table_name)
                        if c.name == column), {})
-        base_col = params.get("after_column")
+        base_col = str(params.get("after_column") or "")
         if params.get("latest") is None or base_col not in df.columns:
             return moved
         base = pd.DatetimeIndex(pd.to_datetime(df[base_col], errors="coerce"))
