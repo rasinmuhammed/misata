@@ -2436,7 +2436,9 @@ class SchemaConfig(BaseModel):
 
         Implied bindings are computed from declarations on demand and never
         stored, so one built through the Python API is refused as it is in a
-        schema document.
+        schema document. One placed past validation, through
+        ``model_copy(update=...)`` or by appending to ``rules``, is refused
+        when the rules compile, before any row is generated.
         """
         return [authored_rule_binding(binding) for binding in v]
 

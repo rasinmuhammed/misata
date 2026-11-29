@@ -109,9 +109,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   Before generation each binding compiles into the declarations that make
   its rule hold, or the schema is refused with the rule named:
   `rule_unknown`, `rule_version_mismatch`, `rule_role_unbound`,
-  `rule_param_invalid`, `rule_unenforceable` and
-  `rule_enforcement_conflict`. Declarations imply rules without a binding: a
-  stock flow implies `accounting.opening_equals_prior_closing` when its
+  `rule_param_invalid`, `rule_unenforceable`,
+  `rule_enforcement_conflict` and `rule_source_implied` (a binding marked
+  `implied` placed in `rules` past validation). Declarations imply rules
+  without a binding: a stock flow implies `accounting.opening_equals_prior_closing` when its
   period labels sort in declared order, a sensor floor of zero or above
   implies `physical.non_negative`, and a window label whose events are
   selected by one column implies `event_labels.window_label_agrees`.

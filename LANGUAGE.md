@@ -942,8 +942,10 @@ stock flow whose period labels sort in declared order implies
 installed pack does not define), `rule_role_unbound` (a role unbound or
 bound to something the schema lacks, a join no single relationship
 completes, or a checked value with no formula), `rule_param_invalid`,
-`rule_unenforceable` (a rule no declaration can make hold) and
-`rule_enforcement_conflict` (an entry the schema contradicts).
+`rule_unenforceable` (a rule no declaration can make hold),
+`rule_enforcement_conflict` (an entry the schema contradicts) and
+`rule_source_implied` (a binding marked `implied` placed in `rules` past
+validation, as by `model_copy` or appending).
 
 **Certified as.** `domain_rule`, by id and version
 (`rule.<id>@<version>[<table>]`), with each rule's title, statement, source

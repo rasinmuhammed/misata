@@ -155,6 +155,7 @@ exits 3), with one conflict per problem:
 | `rule_param_invalid` | A param has a value of the wrong kind or outside its `choices`, or the rule declares no such param. |
 | `rule_unenforceable` | The rule has no `enforce` entry (`physical.running_draws_power`, `physical.no_negative_zero`), or an entry cannot be expressed in the schema. Check such a rule with `misata check` or `attest(rules=...)` instead. |
 | `rule_enforcement_conflict` | The schema already declares something the entry contradicts, such as a lower floor on the bound sensor response. |
+| `rule_source_implied` | A binding marked `implied` was placed in `rules` past validation (`model_copy(update=...)`, or appending to the list). Implied bindings are computed, never stored. |
 
 ```text
 1 declaration cannot be satisfied together:

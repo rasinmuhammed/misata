@@ -282,6 +282,23 @@ def test_an_implied_binding_cannot_be_built_into_a_schema():
     assert declared.rules[0].source == "declared"
 
 
+@pytest.mark.parametrize("smuggle", ["model_copy", "append"])
+def test_an_implied_binding_added_after_validation_is_refused(smuggle):
+    from misata.rules.enforce import compile_rules
+
+    config = misata.from_dict_schema(SPEC)
+    implied = RuleBinding(rule="insurance.paid_le_claimed", roles=ROLES, source="implied")
+    if smuggle == "model_copy":
+        config = config.model_copy(update={"rules": [implied]})
+    else:
+        config.rules.append(implied)
+    conflicts = compile_rules(config).conflicts
+    assert [c.kind for c in conflicts] == ["rule_source_implied"]
+    assert "computed, not declared" in conflicts[0].arithmetic
+    with pytest.raises(InfeasibleSchema, match="rule_source_implied|computed, not declared"):
+        misata.generate_from_schema(config, seed=1)
+
+
 SIGN_ROLES = {"transactions": "transactions", "amount": "amount", "signed": "signed_amount",
               "direction": "direction", "category": "category", "accounts": "accounts",
               "side": "account_side"}

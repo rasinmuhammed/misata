@@ -54,6 +54,7 @@ __all__ = [
 
 ADDED, SATISFIED = "added", "satisfied"
 UNENFORCEABLE, ENFORCEMENT_CONFLICT = "rule_unenforceable", "rule_enforcement_conflict"
+IMPLIED_SOURCE = "rule_source_implied"
 
 
 class EnforcementConflict(Exception):
@@ -818,8 +819,10 @@ def compile_rules(schema: SchemaConfig) -> Compilation:
     Pure: the result holds a deep copy and ``schema`` is left as it was.
     Bindings compile in schema order and each rule's entries in pack order,
     so the same schema always compiles to the same declarations in the same
-    order. Implied bindings are skipped, as are bindings that do not fit the
-    schema (feasibility names those). A schema with nothing to compile comes
+    order. A binding marked ``implied`` is refused: implied bindings are
+    computed from declarations and never stored, so one in ``schema.rules``
+    was placed there past validation. Bindings that do not fit the schema are
+    skipped (feasibility names those). A schema with nothing to compile comes
     back as an equal copy.
     """
     compiled = schema.model_copy(deep=True)
@@ -827,6 +830,7 @@ def compile_rules(schema: SchemaConfig) -> Compilation:
     conflicts: list[Conflict] = []
     for binding in schema.rules:
         if binding.source == "implied":
+            conflicts.append(_implied_binding_conflict(schema, binding))
             continue
         rule, completed, problems = checked_binding(schema, binding)
         if rule is None or problems:
@@ -837,6 +841,19 @@ def compile_rules(schema: SchemaConfig) -> Compilation:
     for result in results:
         conflicts += _finished_schema_conflicts(compiled, result)
     return Compilation(compiled, tuple(results), tuple(conflicts))
+
+
+def _implied_binding_conflict(schema: SchemaConfig, binding: RuleBinding) -> Conflict:
+    """The refusal of a binding in ``schema.rules`` that claims to be implied."""
+    tables = {t.name for t in schema.tables}
+    where = next((v for v in binding.roles.values() if isinstance(v, str) and v in tables),
+                 "rules")
+    return Conflict(
+        IMPLIED_SOURCE, where, [f"rules: {binding.rule}"],
+        f"the binding of {binding.rule} has source 'implied': implied bindings are "
+        f"computed, not declared",
+        "write source 'declared' or 'template', or leave source out; the rules a "
+        "schema's declarations imply are bound without a binding")
 
 
 def _finished_schema_conflicts(schema: SchemaConfig, result: CompiledRule) -> list[Conflict]:
