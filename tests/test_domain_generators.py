@@ -65,7 +65,8 @@ def test_after_column_keeps_its_gap_when_the_row_moves_after_its_parent(kind):
 
 
 @pytest.mark.parametrize("follow", ["after_column", "relative_to"])
-def test_a_date_after_a_moment_keeps_its_whole_minimum_gap(follow):
+@pytest.mark.parametrize(("low", "high"), [(1, 1), (1, 2), (0, 3)])
+def test_a_date_after_a_moment_is_its_base_s_day_plus_the_declared_gap(follow, low, high):
     schema = {
         "__seed__": 3,
         "p": {"__rows__": 300, "id": {"type": "int", "unique": True},
@@ -73,32 +74,52 @@ def test_a_date_after_a_moment_keeps_its_whole_minimum_gap(follow):
         "t": {"__rows__": 3000, "id": {"type": "int", "unique": True},
               "p_id": {"type": "foreign_key", "references": "p.id"},
               "at": {"type": "datetime", "start": "2024-01-01", "end": "2024-06-30"},
-              "on": {"type": "date", "min_delta_days": 1, "max_delta_days": 3}},
+              "on": {"type": "date", "min_delta_days": low}},
     }
     if follow == "after_column":
-        schema["t"]["on"]["after_column"] = "at"
+        schema["t"]["on"].update(after_column="at", max_delta_days=high)
     else:
-        schema["t"]["on"]["relative_to"] = "p.at"
+        # relative_to excludes its max_delta_days.
+        schema["t"]["on"].update(relative_to="p.at", max_delta_days=high + 1)
     tables = misata.generate_from_schema(misata.from_dict_schema(schema))
     t = tables["t"]
     base = (pd.to_datetime(t["at"]) if follow == "after_column"
             else pd.to_datetime(t.p_id.map(tables["p"].set_index("id")["at"])))
     on = pd.to_datetime(t["on"])
     assert (on == on.dt.normalize()).all()
-    gap = on - base
-    assert gap.min() >= pd.Timedelta(days=1)
-    assert gap.max() <= pd.Timedelta(days=4)
+    assert set((on - base.dt.normalize()).dt.days) == set(range(low, high + 1))
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_a_date_keeps_its_calendar_gap_when_containment_moves_its_base(seed):
+    spec = {"name": "c", "seed": seed, "tables": {
+        "p": {"rows": 200, "columns": {
+            "pid": {"type": "int", "unique": True, "min": 1, "max": 200},
+            "start_at": {"type": "datetime", "start": "2024-01-01", "end": "2024-06-30"},
+            "end_at": {"type": "datetime", "after_column": "start_at",
+                       "min_delta_days": 2, "max_delta_days": 5}}},
+        "c": {"rows": 2000, "columns": {
+            "cid": {"type": "int", "unique": True, "min": 1, "max": 2000},
+            "pid": {"type": "foreign_key"},
+            "at": {"type": "datetime", "start": "2024-01-01", "end": "2024-07-10"},
+            "on": {"type": "date", "after_column": "at",
+                   "min_delta_days": 1, "max_delta_days": 1}}}},
+        "relationships": [{"parent_table": "p", "child_table": "c", "parent_key": "pid",
+                           "child_key": "pid", "parent_time": "start_at",
+                           "parent_end": "end_at", "child_time": "at"}]}
+    child = misata.generate_from_schema(misata.from_dict_schema(spec))["c"]
+    gap = pd.to_datetime(child["on"]) - pd.to_datetime(child["at"]).dt.normalize()
+    assert (gap == pd.Timedelta(days=1)).all()
 
 
 def test_travel_dates_follow_their_booking_by_at_least_a_day():
     tables = misata.generate("a travel company", seed=42)
     booked, travel = (pd.to_datetime(tables["bookings"][c]) for c in ("booked_at", "travel_date"))
-    gap = travel - booked
-    # A booking within a day of the template's end travels on its last day.
-    settled = booked < pd.Timestamp("2024-12-30")
+    gap = travel - booked.dt.normalize()
+    # A booking on the template's last day travels on that day.
+    settled = booked < pd.Timestamp("2024-12-31")
     assert gap[settled].min() >= pd.Timedelta(days=1)
-    assert (travel >= booked.dt.normalize()).all()
-    assert (travel >= booked)[booked < pd.Timestamp("2024-12-31")].all()
+    assert (gap >= pd.Timedelta(0)).all()
 
 
 @pytest.mark.parametrize("kind", ["date", "datetime"])

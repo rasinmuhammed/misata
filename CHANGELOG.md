@@ -446,11 +446,14 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   and 647 `churned_at` values fell in 2025 or later and now land before the
   end of 2024 (a booking on the last day travels that day).
 - A `date` declared `after_column` or `relative_to` a time with a time of day
-  keeps its whole minimum gap: a row whose gap would end inside a day takes
-  the next day, where it took the day the gap ended in and fell short of the
-  minimum by that day's hours. Travel `bookings.travel_date`, declared at
-  least a day after `booked_at`, was less than a day after it on 86 of
-  25,000 rows at seed 42 and now holds.
+  is its base's calendar day plus the declared gap in days:
+  `min_delta_days: 1, max_delta_days: 1` is the next calendar day, and every
+  whole-day gap in the range occurs. A date carried along when a pass moves
+  its base (parent causality, containment) moves by the calendar days its
+  base's day moved, so the gap in days survives the move. Travel
+  `bookings.travel_date`, declared 1 to 365 days after `booked_at`, changes
+  on 8,329 of 25,000 rows at seed 42: 257 bookings now travel the next day
+  (24 did), and none travels before its booking's day.
 - A `formula` column with `null_if` is blank on the rows `null_if` names,
   also after formulas are recomputed following constraints.
 - Float columns are written without negative zero: a `-0.0` from rounding or

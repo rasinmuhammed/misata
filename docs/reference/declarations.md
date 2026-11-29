@@ -662,12 +662,11 @@ submitted_at:
   including `max_delta_days` for `relative_to` (defaults 0 and 365). It is
   uniform, or with `delta_shape: skewed` mostly short with a few long, as
   the wait for a decision or a delivery is.
-- A `date` lands on the calendar day; a `datetime` keeps a time of day of
-  its own, drawn from its column's daily and weekly rhythm where that keeps
-  it within the gap. A `date` that follows a moment with a time of day takes
-  as its earliest day the first midnight at or after its earliest allowed
-  moment (that moment's day rounded up), so the whole declared minimum gap
-  holds.
+- A `date` holds a calendar day, and its gap is counted in calendar days
+  from its base's day: it is the base's date plus the gap, whatever time of
+  day the base carries, so `min_delta_days: 1, max_delta_days: 1` is the
+  next calendar day. A `datetime` keeps a time of day of its own, drawn from
+  its column's daily and weekly rhythm where that keeps it within the gap.
 - `latest`, with `relative_to` or `after_column`, bounds the result at a
   date or timestamp, the end of the data. A time the gap would carry past
   it lands at a uniform point between the row's earliest time (its base
@@ -681,7 +680,7 @@ submitted_at:
   column with neither `relative_to` nor `after_column`, is refused when the
   schema loads.
 - When another pass moves the base time, the derived time moves with it and
-  keeps its gap.
+  keeps its gap; a `date` moves by the calendar days its base's day moved.
 
 ### `event_logs`, a log that agrees with the status column
 

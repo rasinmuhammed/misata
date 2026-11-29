@@ -162,20 +162,6 @@ def _ns_of(ids: np.ndarray, index: pd.Index, ns: np.ndarray) -> np.ndarray:
     return np.where(pos >= 0, ns[pos], _NAT)
 
 
-def _whole_days_after(shifted: pd.DatetimeIndex,
-                      earliest: pd.DatetimeIndex) -> Tuple[pd.DatetimeIndex, pd.DatetimeIndex]:
-    """Calendar days for a date that follows a moment, none before ``earliest``.
-
-    A base with a time of day puts its earliest allowed moment inside a day,
-    and that day's midnight precedes it, so the earliest day a date may take
-    is the next one: the date keeps its whole minimum gap from the base.
-    Returns the days and that earliest day per row.
-    """
-    first = earliest.ceil("D")
-    days = shifted.normalize()
-    return days.where(~(days < first), first), first
-
-
 def _end_map(ids: np.ndarray, ends: Optional[np.ndarray]) -> Dict[Any, int]:
     """Each parent's last covered instant, for the parents that end."""
     if ends is None:
@@ -5881,9 +5867,9 @@ class DataSimulator:
         reached through the relationship from ``table_name`` to that parent,
         and ``min_delta_days`` up to, not including, ``max_delta_days`` bound
         the gap; ``delta_shape: "skewed"`` makes most gaps short. A ``date`` is
-        the calendar day; a ``datetime`` takes the daily and weekly rhythm of
-        its own mechanism within its gap, so it does not repeat its parent's
-        time of day. ``latest`` bounds the result: a time the gap would carry
+        its parent's calendar day plus the gap in days; a ``datetime`` takes
+        the daily and weekly rhythm of its own mechanism within its gap, so it
+        does not repeat its parent's time of day. ``latest`` bounds the result: a time the gap would carry
         past it lands at a uniform point before ``latest`` instead (see
         :meth:`_no_later_than`), so the data does not reach beyond its end and
         gathers no pile of rows there. Returns None when the column declares
@@ -5905,6 +5891,8 @@ class DataSimulator:
             parent_times = parent_df.set_index(relationship.parent_key)[rel_col]
             base = pd.DatetimeIndex(pd.to_datetime(
                 parent_times.reindex(table_data[relationship.child_key].values).values))
+            if date_only:
+                base = base.normalize()
             min_delta = params.get("min_delta_days", 0)
             max_delta = params.get("max_delta_days", 365)
             shifted = base + pd.to_timedelta(self._gap_days(params, min_delta, max_delta, size),
@@ -5916,7 +5904,6 @@ class DataSimulator:
         earliest = base + pd.Timedelta(days=min_delta)
         where = f"{table_name}.{column.name}"
         if date_only:
-            shifted, earliest = _whole_days_after(shifted, earliest)
             return self._no_later_than(shifted, earliest, base,
                                        params.get("latest"), date_only=True,
                                        where=where, parent=params["relative_to"]).values
@@ -5941,9 +5928,8 @@ class DataSimulator:
         between its base and ``latest``, so only those rows have their gap
         shortened. A row whose base is past ``latest`` keeps its time, since
         no time after its base can hold, and a ``ConformanceWarning`` counts
-        those rows. Whole seconds, or whole days for a ``date``, which
-        compares its base's day with the bound's and lands on the first day
-        not before its base, or on its base's day when that is the bound's.
+        those rows. Whole seconds, or whole days for a ``date``, which counts
+        from its base's calendar day and compares that day with the bound's.
         """
         if latest is None:
             return times
@@ -5952,8 +5938,7 @@ class DataSimulator:
         bound = bound.normalize() if date_only else bound
         times, earliest, base = times.as_unit("ns"), earliest.as_unit("ns"), base.as_unit("ns")
         if date_only:
-            day, next_day = base.normalize(), base.ceil("D")
-            base = next_day.where(next_day <= bound, day)
+            base = base.normalize()
         past = np.asarray((times > bound) & (base > bound), dtype=bool)
         if past.any():
             warn(f"{where}: {int(past.sum())} row(s) follow a time in {parent} already past "
@@ -5995,8 +5980,9 @@ class DataSimulator:
         ``delta_shape: "skewed"`` makes most gaps short and a few long. The
         derived moment takes the weekly and daily rhythm of its own mechanism
         wherever that keeps it within the gap; a row the rhythm would carry
-        outside keeps the plain shifted moment. A ``date`` is a calendar day
-        whatever the base carried; a ``datetime`` keeps a time of day.
+        outside keeps the plain shifted moment. A ``date`` is its base's
+        calendar day plus the gap in days, whatever time of day the base
+        carried; a ``datetime`` keeps a time of day.
         ``latest`` bounds the result as it does a time ``relative_to`` its
         parent's (see :meth:`_no_later_than`).
         Returns None when the column declares no base or the base is not
@@ -6009,12 +5995,11 @@ class DataSimulator:
         max_delta = params.get("max_delta_days", 30)
         deltas = self._gap_days(params, min_delta, max_delta + 1, size)
         base = pd.DatetimeIndex(pd.to_datetime(table_data[base_col], errors="coerce"))
+        if date_only:
+            base = base.normalize()
         shifted = base + pd.to_timedelta(deltas, unit="D")
         earliest = base + pd.Timedelta(days=min_delta)
         latest = base + pd.Timedelta(days=max_delta)
-        if date_only:
-            shifted, earliest = _whole_days_after(shifted, earliest)
-            latest = latest.normalize()
         if earliest.notna().any():
             shaped = self._shape_activity_times(
                 shifted, table_name, column, earliest.min(), latest.max(), date_only=date_only)
@@ -7000,20 +6985,37 @@ class DataSimulator:
                     f"window to avoid this.",
                     ConformanceWarning,
                 )
-            col_types = {c.name: c.type for c in self.config.columns.get(table_name, [])}
-            for c in child_dt + gap_followers(self.config, table_name, df, child_dt):
-                shifted = df[c] + final_shift
-                if col_types.get(c) == "date":
-                    # A "date" is a calendar day: a shift of a few hours must
-                    # not hand it a time of day. Round forward to the next
-                    # day (still after the parent), or back to the same day
-                    # where rounding forward would cross a curve bucket.
-                    ceiled = shifted.dt.ceil("D")
-                    over = (final_shift + (ceiled - shifted)) > cap_hard_nonneg
-                    shifted = ceiled.where(~over, shifted.dt.floor("D"))
-                df[c] = self._moved_follower_by_latest(df, table_name, c, shifted,
-                                                       col_types.get(c) == "date")
+            self._shift_times(df, table_name, child_dt, final_shift, cap_hard_nonneg)
         return df
+
+    def _shift_times(self, df: pd.DataFrame, table_name: str, columns: list[str],
+                     shift: pd.Series, cap: pd.Series) -> None:
+        """Move ``columns`` of ``df``, and the times that follow them, by each row's ``shift``.
+
+        A ``date`` is a calendar day, so a shift of a few hours must not hand
+        it a time of day: one counted from a moved base moves by the calendar
+        days its base's day moved, keeping its declared gap in days; any other
+        rounds forward to the next day (still after the parent), or back to
+        the same day where rounding forward would cross a curve bucket
+        (``cap`` is each row's room before its bucket ends).
+        """
+        params = {c.name: c.distribution_params or {}
+                  for c in self.config.columns.get(table_name, [])}
+        types = {c.name: c.type for c in self.config.columns.get(table_name, [])}
+        before: dict[str, pd.Series] = {}
+        for c in columns + gap_followers(self.config, table_name, df, columns):
+            before[c] = df[c]
+            shifted = df[c] + shift
+            base = params.get(c, {}).get("after_column")
+            if types.get(c) == "date" and base in before:
+                shifted = df[c] + (pd.to_datetime(df[base]).dt.floor("D")
+                                   - pd.to_datetime(before[base]).dt.floor("D"))
+            elif types.get(c) == "date":
+                ceiled = shifted.dt.ceil("D")
+                over = (shift + (ceiled - shifted)) > cap
+                shifted = ceiled.where(~over, shifted.dt.floor("D"))
+            df[c] = self._moved_follower_by_latest(df, table_name, c, shifted,
+                                                   types.get(c) == "date")
 
     def _moved_follower_by_latest(self, df: pd.DataFrame, table_name: str, column: str,
                                   moved: pd.Series, date_only: bool) -> pd.Series:
@@ -7029,9 +7031,9 @@ class DataSimulator:
         if params.get("latest") is None or base_col not in df.columns:
             return moved
         base = pd.DatetimeIndex(pd.to_datetime(df[base_col], errors="coerce"))
-        earliest = base + pd.Timedelta(days=params.get("min_delta_days", 1))
         if date_only:
-            earliest = earliest.ceil("D")
+            base = base.normalize()
+        earliest = base + pd.Timedelta(days=params.get("min_delta_days", 1))
         bounded = self._no_later_than(pd.DatetimeIndex(moved), earliest, base, params["latest"],
                                       date_only=date_only, where=f"{table_name}.{column}",
                                       parent=base_col)

@@ -220,19 +220,33 @@ def _carry_followers(df: pd.DataFrame, config: Any, table: str, moved_column: st
 
     Every time declared a fixed gap after another keeps that gap whichever way
     the contained time moved: its followers move with it, and so do the
-    times it follows, up to the head of the chain. Returns the columns moved,
-    so later carrying skips them.
+    times it follows, up to the head of the chain. A ``date`` counts its gap
+    in calendar days from its base's day, so it moves by the days that day
+    moved. Returns the columns moved, so later carrying skips them.
     """
-    types = _column_types(config, table)
+    types, params = _column_types(config, table), _params(config, table)
     root = _chain_root(config, table, df, moved_column)
     chain = ([root] if root != moved_column else []) + gap_followers(config, table, df, [root])
     carried = [name for name in chain if name != moved_column]
+    start = _ns(df, moved_column)[0][rows]
+    moves = {moved_column: (start, start + delta)}
     for name in carried:
         values, known = _ns(df, name)
+        base = params.get(name, {}).get("after_column")
+        step = delta
+        if types.get(name) == "date" and base in moves:
+            old, new = moves[base]
+            step = _day_of(new) - _day_of(old)
+        moves[name] = (values[rows], values[rows] + step)
         sel = rows[known[rows]]
-        values[sel] = values[sel] + delta[known[rows]]
+        values[sel] = values[sel] + step[known[rows]]
         _write_ns(df, name, values, sel, types.get(name))
     return set(carried)
+
+
+def _day_of(ns: np.ndarray) -> np.ndarray:
+    """The midnight, in ns, that starts each instant's calendar day."""
+    return ns - np.mod(ns, NS_PER_DAY)
 
 
 def _carry_later(df: pd.DataFrame, moved_column: str, rows: np.ndarray,

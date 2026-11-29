@@ -780,10 +780,9 @@ Column(name="submitted_at", type="datetime", distribution_params={
 `max_delta_days` inclusive, defaults 1 and 30), `relative_to` a parent's
 column reached through the relationship (up to but not including
 `max_delta_days`, defaults 0 and 365). The gap is uniform, or mostly short
-with a few long under `delta_shape="skewed"`. A `date` lands on its day,
-and one that follows a moment with a time of day rounds its earliest day
-up, so the whole minimum gap holds; a `datetime` keeps a time of day of its
-own. With `latest` (on either form), a time the gap would carry past it
+with a few long under `delta_shape="skewed"`. A `date` is its base's
+calendar day plus the gap in days, whatever time of day the base carries;
+a `datetime` keeps a time of day of its own. With `latest` (on either form), a time the gap would carry past it
 lands at a uniform point between the row's earliest time and `latest` (or
 between its base time and `latest` when the earliest is past it too); a
 `date` compares its base's day with `latest`. A row whose base time is
