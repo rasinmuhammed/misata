@@ -368,9 +368,25 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   pass moves its base (`golden/ddl_saas_seed7`: `invoices.due_on`, declared
   7 to 60 days after `issued_on`, had gaps from 2 days and now holds 7 to
   60), and a `datetime` declared `after_column` follows its base instead of
-  being drawn from its window. Sentence templates affected: logistics and
-  food delivery (`delivered_at`), edtech (`completed_at`), streaming
-  (`last_active_at`, `churned_at`) and insurance (`resolved_at`).
+  being drawn from its window. Sentence templates affected, at seed 42: food
+  delivery (`orders.placed_at` outside its 2022 to 2024 window on 3,658 of
+  10,000 rows, `delivered_at` up to 1,816 days after it against a declared
+  0 to 1), logistics (`shipments.shipped_at` outside its window on 2,815 of
+  10,000, `delivered_at` up to 1,814 days after it against 1 to 21), edtech
+  (`enrollments.completed_at` before enrollment on 7,762 of 10,454), travel
+  (`bookings.travel_date` before booking on 2,927 of 25,000), streaming
+  (`subscribers.last_active_at` before signup on 340 of 1,000, `churned_at`
+  outside 30 to 1,825 days on 76 of 160) and insurance
+  (`claims.resolved_at`); none remains. A parent's earliest time is
+  then its own start rather than a follower drawn before it, so the child
+  rows shifted after that time move too: edtech
+  `quiz_attempts.attempted_at` (18,201 of 75,000 before their enrollment),
+  travel `reviews.posted_at` (958 of 11,250 before their booking) and
+  streaming `ratings.rated_at` and `watch_history.started_at` (8,525 of
+  40,000 and 31,562 of 150,000 before the subscriber signed up) now follow
+  their parent. A gap declared without an end may run past the template's
+  last year: 2,597 edtech completions, 5,377 travel dates and 133 streaming
+  `last_active_at` values fall in 2025 or later.
 - A `formula` column with `null_if` is blank on the rows `null_if` names,
   also after formulas are recomputed following constraints.
 - Float columns are written without negative zero: a `-0.0` from rounding or
@@ -459,7 +475,16 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - `python tools/output_diff.py --base origin/main`: 21 specs checked, 3
   changed (`golden/ddl_saas_seed7`, `suite/gauntlet` and `suite/borough`,
   each described above), 17 unchanged, and the new
-  `examples/accounting_statements.yaml`, which the base cannot read.
+  `examples/accounting_statements.yaml`, which the base cannot read. The
+  tool does not cover sentences or Python examples; generated against
+  `origin/main` at seed 42, one sentence per template changes for food
+  delivery, logistics, edtech, travel, streaming, fintech, healthcare and
+  insurance, as described above, and the other ten templates and the four
+  `misata.templates` schemas fingerprint the same. Of the Python examples,
+  `fintech_fraud_detection.py` and `healthcare_multi_table.py` change
+  through their fintech and healthcare sentences, the six scripts named
+  above change as described, and every other script fingerprints the same
+  (`provider_bakeoff.py`, which calls a language model, was not run).
 - Flat rates are exact over the whole table. A rate curve whose only anchor is
   `period: all`, and an `exact_incidence` column with `mode: exact`, now yield
   exactly `round_half_up(rows * rate)` true rows (per group for `rates`),
