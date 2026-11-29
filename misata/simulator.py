@@ -5900,20 +5900,23 @@ class DataSimulator:
                  ConformanceWarning)
             return None
         earliest = base + pd.Timedelta(days=min_delta)
+        where = f"{table_name}.{column.name}"
         if date_only:
             return self._no_later_than(shifted.normalize(), earliest.normalize(), base,
-                                       params.get("latest"), date_only=True).values
+                                       params.get("latest"), date_only=True,
+                                       where=where, parent=params["relative_to"]).values
         latest = base + pd.Timedelta(days=max(max_delta - 1, min_delta))
         if earliest.notna().any():
             shaped = self._shape_activity_times(
                 shifted, table_name, column, earliest.min(), latest.max(), date_only=False)
             shifted = shaped.where((shaped >= earliest) & (shaped <= latest), shifted)
         return self._no_later_than(shifted, earliest, base, params.get("latest"),
-                                   date_only=False).values
+                                   date_only=False, where=where,
+                                   parent=params["relative_to"]).values
 
     def _no_later_than(self, times: pd.DatetimeIndex, earliest: pd.DatetimeIndex,
-                       base: pd.DatetimeIndex, latest: Any, *,
-                       date_only: bool) -> pd.DatetimeIndex:
+                       base: pd.DatetimeIndex, latest: Any, *, date_only: bool,
+                       where: str, parent: str) -> pd.DatetimeIndex:
         """``times`` with each one past ``latest`` moved to a uniform point before it.
 
         A row lands between its earliest time and ``latest``; one whose
@@ -5921,7 +5924,9 @@ class DataSimulator:
         minimum gap of it) lands between its parent time ``base`` and
         ``latest``, so only those rows have their gap shortened. A row whose
         parent time is past ``latest`` keeps its time, since no time after
-        its parent can hold. Whole seconds, or whole days for a ``date``.
+        its parent can hold, and a ``ConformanceWarning`` counts those rows.
+        Whole seconds, or whole days for a ``date``, which compares its
+        parent's day with the bound's.
         """
         if latest is None:
             return times
@@ -5929,6 +5934,14 @@ class DataSimulator:
         bound = pd.Timestamp(latest).as_unit("ns")
         bound = bound.normalize() if date_only else bound
         times, earliest, base = times.as_unit("ns"), earliest.as_unit("ns"), base.as_unit("ns")
+        if date_only:
+            base = base.normalize()
+        past = np.asarray((times > bound) & (base > bound), dtype=bool)
+        if past.any():
+            warn(f"{where}: {int(past.sum())} row(s) follow a {parent} already past latest "
+                 f"({bound if not date_only else bound.date()}); they keep a time after it, "
+                 f"since no time after their parent can hold. Bound {parent} by latest too, "
+                 f"or move latest later.", ConformanceWarning)
         over = np.asarray((times > bound) & (base <= bound), dtype=bool)
         if not over.any():
             return times

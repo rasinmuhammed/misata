@@ -2245,7 +2245,7 @@
         },
         "latest": {
           "type": "string",
-          "description": "With relative_to: the latest date or timestamp the derived time may take. A time the gap would carry past it lands at a uniform point between the row's earliest time (or, when that is past latest too, its parent time) and latest."
+          "description": "With relative_to: the latest date or timestamp the derived time may take. A time the gap would carry past it lands at a uniform point between the row's earliest time (or, when that is past latest too, its parent time) and latest. A row whose parent time is already past latest keeps its time after it, counted in a ConformanceWarning. A date compares its parent's day with latest's."
         },
         "depends_on": {
           "type": "string",

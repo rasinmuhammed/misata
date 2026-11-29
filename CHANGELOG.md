@@ -239,7 +239,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   of its own. Both take `delta_shape: skewed` (most gaps short), and
   `relative_to` takes `latest`: a time the gap would carry past it lands at a
   uniform point before it, so the data stops at its end without a pile of
-  rows there. `latest` is refused unless it is a date or timestamp on a
+  rows there. A row whose parent time is already past `latest` keeps its
+  time after it, and a `ConformanceWarning` counts those rows; a `date`
+  compares its parent's day with `latest`'s, so a parent on the last day
+  lands on it. `latest` is refused unless it is a date or timestamp on a
   column declaring `relative_to`.
 - `examples/accounting_statements.yaml`: deposit accounts that open with an
   opening deposit, postings only while open, a two-line general-ledger entry

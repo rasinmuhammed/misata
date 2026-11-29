@@ -781,6 +781,27 @@ def test_a_time_bounded_by_latest_never_passes_it_and_never_precedes_its_parent(
     assert billed[close].nunique() == close.sum()
 
 
+def test_rows_whose_parent_is_already_past_latest_are_counted_in_a_warning():
+    spec = _latest_spec(latest="2024-12-25T00:00:00")
+    with pytest.warns(misata.ConformanceWarning,
+                      match=r"bills\.billed_at: \d+ row\(s\) follow a stays\.ended_at "
+                            r"already past latest"):
+        tables = misata.generate_from_schema(misata.from_dict_schema(spec))
+    j = tables["bills"].merge(tables["stays"], on="stay_id")
+    late = pd.to_datetime(j.ended_at) > pd.Timestamp("2024-12-25")
+    assert late.any()
+    assert (pd.to_datetime(j.billed_at[~late]) <= pd.Timestamp("2024-12-25")).all()
+
+
+def test_a_date_bounded_by_latest_holds_for_a_parent_on_the_last_day():
+    spec = _latest_spec(latest="2024-12-31")
+    spec["tables"]["bills"]["columns"]["billed_at"]["type"] = "date"
+    spec["tables"]["stays"]["columns"]["ended_at"]["start"] = "2024-12-31"
+    tables = misata.generate_from_schema(misata.from_dict_schema(spec))
+    billed = pd.to_datetime(tables["bills"].billed_at)
+    assert (billed == pd.Timestamp("2024-12-31")).all()
+
+
 @pytest.mark.parametrize("bad, message", [
     ({"latest": "end of year"}, "not a date or timestamp"),
 ])
