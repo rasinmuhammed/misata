@@ -307,8 +307,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   the unfiltered one and reported a `rollup_mismatch` on every parent with a
   filtered-out child. With the schema, a ledger's flat fee amount is not
   reported as `near_constant`, and a roll-up over a relationship with
-  `parent_end` is not reported as `empty_rollup`, since a parent out of
-  force over its children's time rightly has none.
+  `parent_end` judges `empty_rollup` only on the parents in force at some
+  moment of their children's time, since one closed before it rightly has
+  none.
+- `min_children` with temporal eligibility covers every parent a row can
+  reach. A parent in force at no row's moment of a batch used to hold the
+  head of the coverage queue for that batch, so every parent behind it was
+  left uncovered and reported as "cannot cover without starving others".
 
 ### Output changes
 
@@ -601,15 +606,33 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `account_type`, `account_side`, `transaction_type` (by account type:
   savings and call deposits never buy by card), `direction`, `is_recurring`,
   `signed_amount_aed`, `overdraft_eligible` and `status`, with new channels
-  `payroll`, `cdm`, `internal` and `own_account`; amounts lean to the bottom
-  of their capsule band. Each transaction is drawn on an account open at its
-  time: before, 12,689 of the 90,000 transactions at seed 42 fell on
-  closed or dormant accounts. New tables `fees` (AED 100 when an eligible debit takes
-  a current or salary account below zero, at most three a day),
-  `daily_balances` and `statements`. At seed 42 it attests `PASSED` with
-  all seven `banking` rules and `accounting.opening_equals_prior_closing`
-  on both ledgers. `bank_evalpack.py` and `build_demo_bundle.py` build the
-  same bank through `bank_in_a_box.build()`.
+  `payroll`, `cdm`, `internal` and `own_account`. A salary is paid through
+  `payroll` at most once per account per month, at the account's own monthly
+  figure; other amounts lean to the bottom of their capsule band. Each
+  transaction is drawn on an account open at its time, and every account
+  still active transacts at least once: before, 12,689 of the
+  90,000 transactions at seed 42 fell on closed or dormant accounts. New
+  tables `fees` (AED 100, `charged_at` the debit's moment, when an eligible
+  debit takes a current or salary account below zero, at most three a day),
+  `daily_balances` and `statements`. At seed 42 it attests `PASSED` with all
+  seven `banking` rules and `accounting.opening_equals_prior_closing` on both
+  ledgers. `bank_evalpack.py` and `build_demo_bundle.py` build the same bank
+  through `bank_in_a_box.build()`.
+- `examples/gcc_banking.capsule.json` adds the categories `Salary` (WPS
+  employers, AED 3,500 to 60,000), `Interest` (AED 0.50 to 750) and
+  `Own Account` (AED 100 to 8,000), reached from the channels `payroll`,
+  `internal` and `own_account`; `cdm` maps to `Cash`.
+- `examples/fraud_typologies.py` plants rings only on account types that
+  transact by card, and fills every column the organic transactions carry
+  (`direction`, the account's `account_type` and `account_side`, a
+  `transaction_type` from direction and channel, `status` `completed`,
+  `is_recurring` false, `signed_amount_aed` and `overdraft_eligible`), so a
+  null check no longer finds them; cash deposits arrive by `cdm` in whole
+  notes. `recompute_account_rollups` sums debits only into
+  `total_spend_aed`.
+- `examples/build_demo_bundle.py` writes `fraud-lab.json` in the current
+  directory unless given a path, and reconciles `total_spend_aed` against
+  debits: `rollups_reconciled` is 11,000 of 11,000.
 
 ## [0.9.8.1] - 2026-11-01
 

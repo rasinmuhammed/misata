@@ -1,5 +1,5 @@
 """
-Build the compact data bundle the misata.studio fraud-lab route ships.
+Build a compact fraud-lab data bundle: the bank, its rings and the answer key.
 
 Generates the GCC bank + fraud rings once, then writes a columnar JSON bundle
 (small enough to load and score entirely in the browser — no backend at request
@@ -8,8 +8,8 @@ time). Scoring on the client keeps the route static and free to host on Vercel.
 Run:
     python examples/build_demo_bundle.py [OUTPUT_PATH]
 
-Default OUTPUT_PATH:
-    ../misata-studio/apps/web/public/demo/fraud-lab.json
+OUTPUT_PATH defaults to fraud-lab.json in the current directory; pass the
+path a web app serves its static files from to ship it there.
 """
 
 from __future__ import annotations
@@ -24,10 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bank_in_a_box as bank
 from fraud_typologies import plant_fraud_typologies, recompute_account_rollups
 
-DEFAULT_OUT = (
-    Path(__file__).resolve().parent.parent.parent
-    / "misata-studio/apps/web/public/demo/fraud-lab.json"
-)
+DEFAULT_OUT = Path("fraud-lab.json")
 
 
 def build() -> dict:
@@ -99,7 +96,7 @@ def build() -> dict:
         for _, r in cust.head(6).iterrows()
     ]
 
-    spend = tx.groupby("account_id")["amount_aed"].sum().round(2)
+    spend = tx[tx["direction"] == "debit"].groupby("account_id")["amount_aed"].sum().round(2)
     joined = acc.set_index("account_id")["total_spend_aed"].round(2)
     reconciled = int((joined.subtract(spend, fill_value=0.0).abs() < 0.005).sum())
 

@@ -284,3 +284,29 @@ def test_plain_date_range_has_no_time_of_day():
     dt = pd.to_datetime(tables["loans"]["originated_on"])
     assert bool((dt.dt.normalize() == dt).all())
 
+
+
+def test_min_children_covers_every_parent_in_force_when_others_cannot_be_covered():
+    # half the accounts closed before the transactions begin: owed a child they can never
+    # have, they must not stop the accounts after them in the queue from being covered
+    schema = misata.from_dict_schema({
+        "__seed__": 11,
+        "accounts": {"__rows__": 400, "account_id": {"type": "integer", "primary_key": True},
+                     "opened": {"type": "date", "min": "2015-01-01", "max": "2016-12-31"},
+                     "closed": {"type": "date", "min": "2018-01-01", "max": "2030-12-31"}},
+        "txns": {"__rows__": 30_000, "txn_id": {"type": "integer", "primary_key": True},
+                 "at": {"type": "date", "min": "2024-01-01", "max": "2024-12-31"},
+                 "account_id": {"type": "foreign_key",
+                                "foreign_key": {"table": "accounts", "column": "account_id"}}},
+        "__relationships__": [{"parent_table": "accounts", "parent_key": "account_id",
+                               "child_table": "txns", "child_key": "account_id",
+                               "parent_time": "opened", "parent_end": "closed",
+                               "child_time": "at", "min_children": 1}],
+    })
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = misata.generate_from_schema(schema)
+    accounts, txns = tables["accounts"], tables["txns"]
+    in_force = accounts[pd.to_datetime(accounts.closed) >= pd.Timestamp("2024-01-01")]
+    assert 0 < len(in_force) < len(accounts)
+    assert in_force.account_id.isin(txns.account_id).all()

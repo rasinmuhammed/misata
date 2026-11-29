@@ -143,3 +143,24 @@ def test_a_rollup_over_a_span_is_not_empty_for_parents_out_of_force():
     assert t["accounts"]["account_id"].isin(t["txns"]["account_id"]).mean() < 0.95
     kinds = {f.kind for f in coherence_audit(t, schema=cfg).findings}
     assert "empty_rollup" not in kinds
+
+
+def test_a_rollup_over_a_span_still_reports_parents_left_empty_while_in_force():
+    # every account is open all year, so a child table too small to reach them is a generation gap
+    schema = {"accounts": {"__rows__": 300, "account_id": {"type": "integer", "primary_key": True},
+                           "opened": {"type": "date", "min": "2015-01-01", "max": "2016-12-31"},
+                           "closed": {"type": "date", "nullable": True, "min": "2030-01-01",
+                                      "max": "2030-12-31"},
+                           "txn_count": {"type": "integer", "rollup": {
+                               "from_table": "txns", "fk": "account_id", "agg": "count"}}},
+              "txns": {"__rows__": 120, "txn_id": {"type": "integer", "primary_key": True},
+                       "at": {"type": "date", "min": "2024-01-01", "max": "2024-12-31"},
+                       "account_id": {"type": "foreign_key",
+                                      "foreign_key": {"table": "accounts", "column": "account_id"}}},
+              "__relationships__": [{"parent_table": "accounts", "parent_key": "account_id",
+                                     "child_table": "txns", "child_key": "account_id",
+                                     "parent_time": "opened", "parent_end": "closed",
+                                     "child_time": "at"}]}
+    cfg, t = _build(schema)
+    kinds = {f.kind for f in coherence_audit(t, schema=cfg).findings}
+    assert "empty_rollup" in kinds

@@ -13,6 +13,12 @@ the fils. The fraud rate follows a declared per-month curve exactly.
 The schema binds every banking rule it satisfies, so the attestation
 certificate re-checks each one by name on the written files.
 
+Salaries arrive through the WPS payroll at most once a month per account,
+at the account's own monthly figure. The ledger posts every completed
+transaction and cannot decline one, so a savings account may rarely end
+below zero (a handful of the 2,400 that transact): its amounts and opening
+balance keep that rare, not impossible.
+
 Run:
     python examples/bank_in_a_box.py
 """
@@ -74,6 +80,24 @@ def _channel_mix(**shares: float) -> list:
     return _over(CHANNELS, **shares)
 
 
+#: Channel mix of each transaction type, on a card account and on any other.
+#: Purchases run on the card or pay bills by standing order; cash comes from
+#: ATMs; a card account's deposit is a cash-machine deposit or an inward
+#: transfer unless it is the month's salary (see ``_channel``); savings and
+#: call deposits move money to and from the customer's own accounts; interest
+#: is credited internally.
+_CHANNEL_MIX = {
+    "purchase": (_channel_mix(card_pos=0.45, card_online=0.27, wallet=0.18, standing_order=0.10),) * 2,
+    "withdrawal": (_channel_mix(atm=1.0),) * 2,
+    "transfer": (_channel_mix(transfer=0.75, standing_order=0.25), _channel_mix(own_account=1.0)),
+    "deposit": (_channel_mix(cdm=0.55, transfer=0.45), _channel_mix(own_account=1.0)),
+    "refund": (_channel_mix(card_pos=0.45, card_online=0.55),) * 2,
+    "interest": (_channel_mix(internal=1.0),) * 2,
+}
+#: Chance that a card account is paid its salary in a month it receives a deposit.
+PAYROLL_SHARE = {"salary": 0.95, "current": 0.45}
+
+
 def _aed(mu: float, sigma: float, high: float) -> dict:
     return {"distribution": "lognormal", "mu": mu, "sigma": sigma, "min": 0.0, "max": high}
 
@@ -93,13 +117,13 @@ _NEW_ACCOUNT = f"opened_date >= '{DATA_START}'"
 _LEDGER_SOURCES = [
     {"table": "transactions", "key": "account_id", "time_column": "txn_ts",
      "amount_column": "signed_amount_aed", "direction": "signed", "where": {"status": "completed"}},
-    {"table": "fees", "key": "account_id", "time_column": "fee_date", "amount_column": "amount_aed",
+    {"table": "fees", "key": "account_id", "time_column": "charged_at", "amount_column": "amount_aed",
      "direction": "out"},
 ]
 
 _POSTINGS = {"postings": "transactions", "posting_entity": "account_id", "posting_time": "txn_ts",
              "posting_amount": "signed_amount_aed", "posting_status": "status"}
-_FEES = {"fees": "fees", "fee_entity": "account_id", "fee_time": "fee_date", "fee_amount": "amount_aed"}
+_FEES = {"fees": "fees", "fee_entity": "account_id", "fee_time": "charged_at", "fee_amount": "amount_aed"}
 _ACCOUNTS = {"accounts": "accounts", "account_key": "account_id", "opening": "opening_balance_aed"}
 
 #: Every banking rule this bank satisfies, bound to its columns.
@@ -166,13 +190,13 @@ schema_dict = {
         # What the account held when the data begins, by account type; an
         # account opened since starts from its first deposit.
         "opening_balance_aed": {
-            "type": "float", "decimals": 2, **_aed(9.4, 0.9, 600_000.0),
+            "type": "float", "decimals": 2, **_aed(9.9, 0.9, 600_000.0),
             "profiles": [
                 {"when": f"({_NEW_ACCOUNT}) & (account_type == 'savings')", **_aed(9.0, 0.7, 200_000.0)},
                 {"when": f"({_NEW_ACCOUNT}) & (account_type == 'call_deposit')",
                  **_aed(10.6, 0.7, 1_000_000.0)},
                 {"when": _NEW_ACCOUNT, **_aed(8.0, 0.8, 50_000.0)},
-                {"when": "account_type == 'salary'", **_aed(9.1, 0.9, 400_000.0)},
+                {"when": "account_type == 'salary'", **_aed(9.3, 0.9, 400_000.0)},
                 {"when": "account_type == 'savings'", **_aed(10.5, 0.9, 3_000_000.0)},
                 {"when": "account_type == 'call_deposit'", **_aed(11.6, 0.9, 5_000_000.0)},
             ],
@@ -227,30 +251,9 @@ schema_dict = {
                  "probabilities": _type_mix(transfer=0.45, deposit=0.45, interest=0.10)},
             ],
         },
-        # Purchases run on the card or pay bills by standing order; cash comes
-        # from ATMs; salaries arrive through the WPS payroll; interest is
-        # credited internally; savings and call deposits move money to and
-        # from the customer's own accounts.
-        "channel": {
-            "type": "string", "enum": CHANNELS,
-            "probabilities": _channel_mix(card_pos=0.45, card_online=0.27, wallet=0.18,
-                                          standing_order=0.10),
-            "profiles": [
-                {"when": "transaction_type == 'withdrawal'", "probabilities": _channel_mix(atm=1.0)},
-                {"when": f"(transaction_type == 'transfer') & ~({_CARD_ACCOUNT})",
-                 "probabilities": _channel_mix(own_account=1.0)},
-                {"when": "transaction_type == 'transfer'",
-                 "probabilities": _channel_mix(transfer=0.75, standing_order=0.25)},
-                {"when": "(transaction_type == 'deposit') & (account_type == 'salary')",
-                 "probabilities": _channel_mix(payroll=0.75, cdm=0.15, transfer=0.10)},
-                {"when": "(transaction_type == 'deposit') & (account_type == 'current')",
-                 "probabilities": _channel_mix(payroll=0.45, cdm=0.30, transfer=0.25)},
-                {"when": "transaction_type == 'deposit'", "probabilities": _channel_mix(own_account=1.0)},
-                {"when": "transaction_type == 'refund'",
-                 "probabilities": _channel_mix(card_pos=0.45, card_online=0.55)},
-                {"when": "transaction_type == 'interest'", "probabilities": _channel_mix(internal=1.0)},
-            ],
-        },
+        # Drawn by a custom generator (below) from the mixes in _CHANNEL_MIX,
+        # with one payroll credit at most per account per month.
+        "channel": {"type": "string", "enum": CHANNELS},
         # No enum and no declared distribution below — the gcc-banking capsule
         # drives both: category is conditioned on channel (an ATM row is Cash,
         # a standing order is Utilities/Telecom, a payroll credit is Salary),
@@ -298,13 +301,13 @@ schema_dict = {
     },
     # The ledgers write these three tables: one fee row per overdraft fee
     # charged, one balance row per account per day with activity, and one
-    # statement per account per month.
+    # statement per account per month from its first posting month to its last.
     "fees": {
         "__rows__": 1,
         "fee_id": {"type": "integer", "unique": True},
         "account_id": {"type": "integer"},
         "txn_id": {"type": "integer"},
-        "fee_date": {"type": "date", "min_date": DATA_START, "max_date": DATA_END},
+        "charged_at": {"type": "datetime", "min_date": DATA_START, "max_date": DATA_END},
         "fee_type": {"type": "string", "enum": ["overdraft"]},
         "amount_aed": {"type": "float"},
     },
@@ -347,10 +350,11 @@ schema_dict = {
         # A customer opens accounts once onboarded.
         {"parent_table": "customers", "parent_key": "customer_id", "child_table": "accounts",
          "child_key": "customer_id", "parent_time": "onboarded_date", "child_time": "opened_date"},
-        # An account transacts only from its opening until it goes quiet.
+        # An account transacts only from its opening until it goes quiet, and
+        # every account still active transacts at least once.
         {"parent_table": "accounts", "parent_key": "account_id", "child_table": "transactions",
          "child_key": "account_id", "parent_time": "opened_date", "parent_end": "inactive_since",
-         "child_time": "txn_ts"},
+         "child_time": "txn_ts", "min_children": 1, "min_children_when": {"status": "active"}},
         {"parent_table": "accounts", "parent_key": "account_id", "child_table": "fees",
          "child_key": "account_id"},
         {"parent_table": "transactions", "parent_key": "txn_id", "child_table": "fees",
@@ -375,8 +379,9 @@ schema_dict = {
     ],
     # Each completed transaction posts its signed amount on its own day. A
     # debit eligible for a fee that leaves the account below zero is charged
-    # one, the fee posting the same day. The daily ledger writes each
-    # account's final balance; statements run monthly, quiet months included.
+    # one, the fee posting at the debit's moment. The daily ledger writes each
+    # account's final balance; statements run monthly from the account's first
+    # posting month to its last, quiet months between included.
     "__stock_flows__": [
         {"table": "daily_balances", "sku_column": "account_id", "period_column": "balance_date",
          "open_column": "opening_balance_aed", "received_column": "credits_aed",
@@ -430,13 +435,60 @@ def _load_bands():
     return _capsule()["price_bands"]["amount_aed"]["bands"]
 
 
+class _Channel:
+    """Each transaction's channel, drawn from its type's mix on its kind of account.
+
+    A salary is paid once a month: the first deposit of an account-month on a
+    card account becomes the WPS payroll credit with the account type's
+    ``PAYROLL_SHARE``, and the month is then settled, so a busy account is
+    not paid twenty salaries. Settled months carry across batches, so the
+    whole table holds at most one payroll credit per account per month.
+    """
+
+    def __init__(self) -> None:
+        self.settled: set = set()
+
+    def __call__(self, ctx):
+        import numpy as np
+
+        rows = ctx.rows
+        rng = ctx.rng
+        kinds = rows["transaction_type"].astype(str).values
+        card = rows["account_type"].isin(CARD_ACCOUNTS).values
+        out = np.empty(ctx.size, dtype=object)
+        for kind in np.unique(kinds):
+            for on_card, mix in zip((True, False), _CHANNEL_MIX[kind]):
+                pick = np.flatnonzero((kinds == kind) & (card == on_card))
+                if pick.size:
+                    out[pick] = rng.choice(CHANNELS, size=pick.size, p=mix)
+        deposits = rows[(kinds == "deposit") & card].assign(
+            month=pd.to_datetime(rows["txn_ts"]).dt.strftime("%Y-%m")).sort_values("txn_ts")
+        for index, account, account_type, month in zip(
+                deposits.index, deposits["account_id"], deposits["account_type"], deposits["month"]):
+            if (account, month) in self.settled:
+                continue
+            self.settled.add((account, month))
+            if rng.random() < PAYROLL_SHARE[account_type]:
+                out[rows.index.get_loc(index)] = "payroll"
+        return out
+
+
+def _monthly_salary(account_id: int, low: float, high: float) -> float:
+    """An account's salary: the same each month, drawn once per account inside the band."""
+    import numpy as np
+
+    position = np.random.default_rng([SEED, int(account_id)]).beta(1.0, 2.0)
+    return round(float(low * (high / low) ** position), 2)
+
+
 def _amount_aed(ctx):
     """Per-category amount inside the capsule band, cheap-heavy, cash in notes.
 
     Reads the capsule's own bands so there is one source of truth. Cash
     rows (ATM withdrawals and cash-machine deposits) snap to the nearest
-    AED 100 (real machines hold 100 and 500 notes); everything else keeps
-    2-decimal retail precision.
+    AED 100 (real machines hold 100 and 500 notes); a salary is the
+    account's own monthly figure; everything else keeps 2-decimal retail
+    precision.
     """
     import numpy as np
 
@@ -445,12 +497,16 @@ def _amount_aed(ctx):
     n = ctx.size
     cats = ctx.rows["merchant_category"].astype(str).values
     channel = ctx.rows["channel"].astype(str).values
+    accounts = ctx.rows["account_id"].values
     lo_all = min(b[0] for b in bands.values())
     hi_all = max(b[1] for b in bands.values())
 
     out = np.empty(n, dtype=float)
     for i in range(n):
         lo, hi = bands.get(cats[i], (lo_all, hi_all))
+        if channel[i] == "payroll":
+            out[i] = _monthly_salary(accounts[i], lo, hi)
+            continue
         # Position in log space leans to the bottom of the band: most card
         # spend is small, and big tickets are rare.
         val = float(lo * (hi / lo) ** rng.beta(1.0, 2.0))
@@ -574,21 +630,23 @@ def _statement_description(ctx):
     return out
 
 
-#: The columns drawn by the custom generators above.
-CUSTOM_GENERATORS = {
-    "transactions": {
-        "txn_ts": _txn_timestamps,
-        "amount_aed": _amount_aed,
-        "description": _statement_description,
+def custom_generators() -> dict:
+    """The columns drawn by the custom generators above, fresh for one generation."""
+    return {
+        "transactions": {
+            "txn_ts": _txn_timestamps,
+            "channel": _Channel(),
+            "amount_aed": _amount_aed,
+            "description": _statement_description,
+        }
     }
-}
 
 
 def build(seed: int = SEED) -> tuple[misata.SchemaConfig, dict[str, pd.DataFrame]]:
     """The bank's schema and the tables generated from it with ``seed``."""
     schema = misata.from_dict_schema(schema_dict, seed=seed)
     tables = misata.generate_from_schema(schema, capsule=CAPSULE_PATH,
-                                         custom_generators=CUSTOM_GENERATORS)
+                                         custom_generators=custom_generators())
     return schema, tables
 
 

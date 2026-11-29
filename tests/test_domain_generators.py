@@ -559,6 +559,7 @@ def _load_example(name: str):
     try:
         module_spec = importlib.util.spec_from_file_location(name, path)
         module = importlib.util.module_from_spec(module_spec)
+        sys.modules[name] = module
         module_spec.loader.exec_module(module)
     finally:
         sys.path.remove(str(path.parent))
@@ -575,7 +576,8 @@ def test_bank_in_a_box_certifies_banking(bank, tmp_path):
     result = attest(_write(tables, tmp_path), config, write=False)
     assert result.passed, result.summary()
     assert result.rules and all(r["status"] == "passed" for r in result.rules)
-    assert {r["rule"] for r in result.rules} == set(BANKING_RULES)
+    assert sorted(r["rule"] for r in result.rules) == BANKING_RULES
+    assert result.statement["predicate"]["result"] == "PASSED"
 
 
 def test_bank_accounts_transact_only_while_open(bank):
@@ -618,3 +620,47 @@ def test_bank_transaction_types_follow_the_account_type(bank):
     assert not t.loc[~t.account_type.isin(["current", "salary"]), "overdraft_eligible"].any()
     credits = t.transaction_type.isin(["deposit", "refund", "interest"])
     assert t.direction.eq(np.where(credits, "credit", "debit")).all()
+
+
+def test_bank_fees_are_charged_at_the_debit_that_overdrew(bank):
+    _, tables = bank
+    fees, t = tables["fees"], tables["transactions"]
+    assert "charged_at" in fees.columns and "fee_date" not in fees.columns
+    trigger = fees.merge(t, on="txn_id", suffixes=("", "_txn"))
+    assert (pd.to_datetime(trigger.charged_at).dt.normalize()
+            == pd.to_datetime(trigger.txn_ts).dt.normalize()).all()
+
+
+def test_bank_salaries_arrive_about_monthly(bank):
+    _, tables = bank
+    t = tables["transactions"]
+    payroll = t[t.channel == "payroll"].assign(m=pd.to_datetime(t.txn_ts).dt.to_period("M"))
+    per_month = payroll.groupby(["account_id", "m"]).size()
+    assert per_month.quantile(0.99) <= 2 and per_month.max() <= 3
+    assert payroll.is_recurring.all()
+    assert set(payroll.account_type) <= {"current", "salary"}
+
+
+def test_planted_fraud_rows_look_like_organic_rows(bank):
+    _, tables = bank
+    fraud = _load_example("fraud_typologies")
+    plant = fraud.plant_fraud_typologies(tables["transactions"], tables["accounts"], seed=42)
+    tx = plant.transactions
+    ring = tx.fraud_case_id.notna()
+    labels = {"fraud_typology", "fraud_case_id"}
+    nulls = pd.DataFrame({"ring": tx[ring].isna().mean(), "organic": tx[~ring].isna().mean()})
+    assert nulls.drop(index=list(labels)).eq(0).all().all(), nulls
+    rows = tx[ring].merge(tables["accounts"], on="account_id", suffixes=("", "_account"))
+    assert rows.account_type.eq(rows.account_type_account).all()
+    assert rows.status.eq("completed").all()
+    signed = np.where(rows.direction == "credit", rows.amount_aed, -rows.amount_aed)
+    assert np.allclose(rows.signed_amount_aed, signed)
+    credits = rows.transaction_type.isin(["deposit", "refund", "interest"])
+    assert rows.direction.eq(np.where(credits, "credit", "debit")).all()
+    for column in ("transaction_type", "channel", "direction", "account_side"):
+        assert set(tx.loc[ring, column]) <= set(tx.loc[~ring, column]), column
+
+
+def test_the_demo_bundle_reconciles_every_rollup():
+    bundle = _load_example("build_demo_bundle").build()
+    assert bundle["meta"]["rollups_reconciled"] == bundle["meta"]["rollups_total"]

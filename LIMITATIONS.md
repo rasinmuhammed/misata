@@ -153,6 +153,12 @@ bug worth reporting.
   ledger's declared row count and the fee table's are not used; `misata
   explain` reports them as posted from sources and `misata lint` notes a
   declared count.
+- **A posted ledger never declines a debit.** Postings are drawn before the
+  ledger runs, so a debit that takes an account below its floor still posts;
+  without `allow_negative` the ledger warns of such rows rather than declining
+  them, and the attestation fails them. An
+  account that may not overdraw (a savings account) can end below zero, and
+  is kept rare only by its amounts and opening balance.
 
 ## Sentences
 

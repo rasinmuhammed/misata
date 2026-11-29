@@ -162,6 +162,28 @@ def _in_force(eligibility: _Eligibility, parent: Any, row: int) -> bool:
     return end is None or moment == _UNDATED or moment <= end
 
 
+def _reachable_first(needed: list, eligibility: _Eligibility) -> list:
+    """``needed`` with the parents some row of the batch can reach first, order kept otherwise.
+
+    Rows are handed out in queue order, so a parent in force at no row's
+    moment would hold the head of the queue for the whole batch and leave
+    every parent behind it uncovered; it waits at the back for a later batch.
+    """
+    born, child_ns, ended = eligibility
+    moments = np.sort(child_ns)
+    if moments.size and moments[-1] == _UNDATED:
+        return needed     # an undated row may go to any parent
+
+    def reachable(parent: Any) -> bool:
+        start = born.get(parent, np.iinfo(np.int64).min)
+        end = ended.get(parent, _UNDATED)
+        first = np.searchsorted(moments, start, side="left")
+        return bool(first < moments.size and moments[first] <= end)
+
+    reach = {parent: reachable(parent) for parent in dict.fromkeys(needed)}
+    return [p for p in needed if reach[p]] + [p for p in needed if not reach[p]]
+
+
 def _prefix_draw(u: np.ndarray, alive: np.ndarray,
                  cumulative: Optional[np.ndarray] = None) -> np.ndarray:
     """An index below each ``alive`` count, from the uniform draws ``u``.
@@ -1597,6 +1619,8 @@ class DataSimulator:
             seen.update(values.tolist())
             state[rel_key] = (seen, rows_so_far + len(values), warned, [])
             return values
+        if eligibility is not None:
+            needed = _reachable_first(needed, eligibility)
         owed_all = needed
         needed = needed[: len(values)]
 

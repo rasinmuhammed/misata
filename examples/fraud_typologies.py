@@ -45,6 +45,8 @@ import pandas as pd
 
 # UAE cash-transaction reporting threshold (AED). Structuring hugs just below.
 REPORTING_THRESHOLD_AED = 55_000.0
+#: Channels of ATM and one-time card transactions.
+CARD_CHANNELS = ["atm", "card_pos", "card_online", "wallet"]
 
 
 @dataclass
@@ -73,6 +75,7 @@ class _Ctx:
     def __init__(self, rng: np.random.Generator, accounts: pd.DataFrame, next_txn_id: int):
         self.rng = rng
         self.acct_ids = accounts["account_id"].to_numpy()
+        self.city = np.array(["DUBAI", "ABU DHABI", "SHARJAH"])
         # Dormant accounts are the natural home for reactivation typology.
         self.dormant_ids = (
             accounts.loc[accounts.get("status", pd.Series(dtype=str)) == "dormant", "account_id"].to_numpy()
@@ -122,6 +125,13 @@ class _Ctx:
         })
         return tid
 
+    def cash_deposit(self, account_id, ts, amount, case_id, typology) -> None:
+        """Cash paid in at a cash-deposit machine, in whole notes."""
+        terminal = int(self.rng.integers(1000, 9999))
+        self.emit(account_id, ts, "cdm", "Cash", "CASH", round(amount / 100.0) * 100.0,
+                  f"CDM CASH DEPOSIT {terminal} {self.rng.choice(self.city)} AE", case_id, typology,
+                  direction="credit")
+
     def transfer(self, src, dst, ts, amount, case_id, typology) -> None:
         """A transfer books on both ledgers, so both accounts appear in the case."""
         r = self.ref()
@@ -146,8 +156,7 @@ def _smurfing(ctx: _Ctx, case_id: str) -> Dict:
         amt = float(ctx.rng.uniform(0.75, 0.97)) * REPORTING_THRESHOLD_AED
         total += amt
         ts = ctx.ts_around(anchor, 40)
-        ctx.emit(s, ts, "transfer", "Cash", "CASH DEPOSIT CDM", amt,
-                 f"CASH DEP CDM REF{ctx.ref()}", case_id, "smurfing", direction="credit")
+        ctx.cash_deposit(s, ts, amt, case_id, "smurfing")
         ctx.transfer(s, beneficiary, ctx.ts_around(anchor, 40), amt * 0.99, case_id, "smurfing")
     return {"rationale": "Multiple parties depositing sub-threshold cash then funnelling to one beneficiary (FATF smurfing).",
             "note": f"{n_smurfs} smurfs funnel AED {total:,.0f} to one beneficiary, each deposit < {REPORTING_THRESHOLD_AED:,.0f}"}
@@ -162,8 +171,7 @@ def _structuring(ctx: _Ctx, case_id: str) -> Dict:
         amt = float(ctx.rng.uniform(0.87, 0.995)) * REPORTING_THRESHOLD_AED
         total += amt
         ts = anchor + pd.Timedelta(days=float(d) + float(ctx.rng.uniform(-0.3, 0.3)))
-        ctx.emit(acct, ts, "transfer", "Cash", "CASH DEPOSIT CDM", amt,
-                 f"CASH DEP CDM REF{ctx.ref()}", case_id, "structuring", direction="credit")
+        ctx.cash_deposit(acct, ts, amt, case_id, "structuring")
     return {"rationale": "One account splitting a large sum into deposits each just under the reporting threshold.",
             "note": f"{n_dep} deposits totalling AED {total:,.0f}, each < {REPORTING_THRESHOLD_AED:,.0f}"}
 
@@ -294,6 +302,58 @@ TYPOLOGIES: List[Tuple[str, Planter, str, int]] = [
 ]
 
 
+def _ring_accounts(accounts: pd.DataFrame, transactions: pd.DataFrame) -> pd.DataFrame:
+    """The accounts a ring can run through: those of a type that transacts by card.
+
+    Rings move money by card and transfer, so they live on accounts that do;
+    a savings account suddenly buying by card would give the ring away.
+    """
+    needed = {"account_type", "channel"}
+    if "account_type" not in accounts.columns or not needed <= set(transactions.columns):
+        return accounts
+    by_card = transactions.loc[transactions["channel"].isin(CARD_CHANNELS), "account_type"]
+    return accounts[accounts["account_type"].isin(set(by_card))]
+
+
+def _complete_rows(planted: pd.DataFrame, transactions: pd.DataFrame,
+                   accounts: pd.DataFrame) -> pd.DataFrame:
+    """Fill every column the organic transactions carry, as the bank fills them.
+
+    A planted row with a column left empty would be found by a null check
+    rather than by detection, so each one is completed: the account's type and
+    side, a type from the direction and channel, completed status, a one-off
+    payment, the signed amount the row posts and its overdraft eligibility.
+    """
+    if planted.empty:
+        return planted
+    account = accounts.drop_duplicates("account_id").set_index("account_id")
+    credit = planted["direction"] == "credit"
+    on_card = planted["channel"].isin(CARD_CHANNELS)
+    derived = {
+        "transaction_type": lambda: np.where(credit, "deposit", np.where(on_card, "purchase", "transfer")),
+        "status": lambda: "completed",
+        "is_recurring": lambda: False,
+    }
+    for column in ("account_type", "account_side", "overdraft_opt_in"):
+        if column in account.columns:
+            planted[column] = planted["account_id"].map(account[column]).to_numpy()
+    for column, value in derived.items():
+        if column in transactions.columns:
+            planted[column] = value()
+    if "signed_amount_aed" in transactions.columns:
+        adds = credit == planted.get("account_side", pd.Series("deposit", index=planted.index)).eq("deposit")
+        planted["signed_amount_aed"] = np.where(adds, planted["amount_aed"], -planted["amount_aed"])
+    if "overdraft_eligible" in transactions.columns:
+        carded = transactions.loc[transactions["channel"].isin(CARD_CHANNELS), "account_type"]
+        planted["overdraft_eligible"] = (planted["account_type"].isin(set(carded))
+                                         & (~on_card | planted["overdraft_opt_in"].astype(bool)))
+    planted = planted.drop(columns=[c for c in ("overdraft_opt_in",) if c not in transactions.columns])
+    missing = [c for c in transactions.columns if c not in planted.columns]
+    if missing:
+        raise ValueError(f"planted rows cannot fill transactions columns {missing}")
+    return planted[[*transactions.columns, *[c for c in planted.columns if c not in transactions.columns]]]
+
+
 def plant_fraud_typologies(
     transactions: pd.DataFrame,
     accounts: pd.DataFrame,
@@ -323,7 +383,7 @@ def plant_fraud_typologies(
     tx["fraud_typology"] = pd.array([pd.NA] * len(tx), dtype="string")
     tx["fraud_case_id"] = pd.array([pd.NA] * len(tx), dtype="string")
 
-    ctx = _Ctx(rng, accounts, next_txn_id=int(tx["txn_id"].max()) + 1)
+    ctx = _Ctx(rng, _ring_accounts(accounts, tx), next_txn_id=int(tx["txn_id"].max()) + 1)
     counts = counts or {}
     meta_by_case: Dict[str, Dict] = {}
 
@@ -334,7 +394,7 @@ def plant_fraud_typologies(
             meta = planter(ctx, case_id)
             meta_by_case[case_id] = {"case_id": case_id, "typology": name, **meta}
 
-    planted = pd.DataFrame(ctx.rows)
+    planted = _complete_rows(pd.DataFrame(ctx.rows), tx, accounts)
     if not planted.empty:
         planted["fraud_typology"] = planted["fraud_typology"].astype("string")
         planted["fraud_case_id"] = planted["fraud_case_id"].astype("string")

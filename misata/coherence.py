@@ -1907,16 +1907,34 @@ def _detect_declared_window_violation(tables, schema) -> List[CoherenceFinding]:
     return out
 
 
-def _spans_children(schema: Any, parent: str, child: str, fk: Any) -> bool:
-    """Whether the parent is in force only over a span (``parent_end``) for these children."""
-    return any(rel.parent_table == parent and rel.child_table == child and rel.child_key == fk
-               and rel.parent_end for rel in getattr(schema, "relationships", None) or ())
+def _in_force(schema: Any, parent: str, parent_df: pd.DataFrame, child: Any, fk: Any,
+              child_df: pd.DataFrame) -> pd.Series:
+    """Which parents were in force at some moment of their children's time.
+
+    A relationship with ``parent_end`` contains each child inside its parent's
+    span, so a parent whose ``[parent_time, parent_end]`` misses the children's
+    time range rightly has none; every other parent is expected to have some.
+    """
+    everyone = pd.Series(True, index=parent_df.index)
+    rel = next((r for r in getattr(schema, "relationships", None) or ()
+                if r.parent_table == parent and r.child_table == child and r.child_key == fk
+                and r.parent_end and r.parent_time), None)
+    if rel is None or not {rel.parent_time, rel.parent_end} <= set(parent_df.columns) \
+            or rel.child_time not in child_df.columns:
+        return everyone
+    times = pd.to_datetime(child_df[rel.child_time], errors="coerce").dropna()
+    if times.empty:
+        return everyone
+    start = pd.to_datetime(parent_df[rel.parent_time], errors="coerce")
+    end = pd.to_datetime(parent_df[rel.parent_end], errors="coerce")
+    first, last = times.min().normalize(), times.max()
+    return (start.isna() | (start <= last)) & (end.isna() | (end >= first))
 
 
 def _detect_empty_rollups(tables, schema) -> List[CoherenceFinding]:
     """A parent whose rollup reads no child rows: an order with no lines, its total 0. Real orders have lines; past a
-    few percent it is a generation gap, not a business (declare min_children, or size the child table). A parent in
-    force only over a span is not judged: one closed before its children's time rightly has none."""
+    few percent it is a generation gap, not a business (declare min_children, or size the child table). Only parents
+    in force over their children's time are judged: an account closed before its transactions begin has none."""
     out: List[CoherenceFinding] = []
     for table, cols in (getattr(schema, "columns", None) or {}).items():
         df = tables.get(table)
@@ -1926,20 +1944,21 @@ def _detect_empty_rollups(tables, schema) -> List[CoherenceFinding]:
             r = (col.distribution_params or {}).get("rollup")
             if not isinstance(r, dict) or str(r.get("agg", "sum")) not in ("sum", "count") or r.get("where"):
                 continue
-            if _spans_children(schema, table, r.get("from_table"), r.get("fk")):
-                continue
             child = tables.get(r.get("from_table"))
             fk = r.get("fk")
             pk = next((c.name for c in cols if (c.distribution_params or {}).get("primary_key") or getattr(c, "primary_key", False) or c.name == fk), None)
             if child is None or fk not in getattr(child, "columns", []) or pk not in df.columns:
                 continue
-            empty = float((~df[pk].isin(child[fk])).mean())
+            judged = df[_in_force(schema, table, df, r.get("from_table"), fk, child)]
+            if judged.empty:
+                continue
+            empty = float((~judged[pk].isin(child[fk])).mean())
             if empty > 0.05:
                 out.append(CoherenceFinding(
                     kind="empty_rollup", severity="high", table=table, column=col.name,
                     message=(f"{empty:.0%} of {table} have no {r.get('from_table')} rows, so their {col.name} is 0; "
                              f"declare min_children on {r.get('from_table')}.{fk}, or give it more rows"),
-                    rows_affected=int(round(empty * len(df)))))
+                    rows_affected=int(round(empty * len(judged)))))
     return out
 
 
