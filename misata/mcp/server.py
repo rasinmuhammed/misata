@@ -1731,9 +1731,11 @@ def check_rules(
     Reads CSV, JSON Lines or Parquet files (or ``data.duckdb``) in
     ``dataset_dir`` with DuckDB and reports, for each bound rule, how many
     rows break it out of the rows it applies to, with a few violating rows.
-    Writes nothing. A rule whose table or column the folder lacks, or that
-    applies to no row, is ``not_exercised``: listed, not failed, unless
-    ``require_exercised``.
+    Writes nothing. A binding naming a table or column the folder lacks is
+    refused as an error naming what the folder holds. A rule that applies to
+    no row is ``not_exercised``: listed, not failed, unless
+    ``require_exercised``; ``passed`` is false when no rule applies to any
+    row, as nothing was then checked.
 
     Args:
         dataset_dir:       Folder holding one file per table.

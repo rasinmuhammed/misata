@@ -33,6 +33,7 @@ __all__ = [
     "connect",
     "connect_frames",
     "conversion_reason",
+    "data_columns",
     "evaluate_rule",
     "missing_bindings",
     "missing_reason",
@@ -144,20 +145,34 @@ def connect_frames(tables: Mapping[str, pd.DataFrame]) -> Any:
     return con
 
 
-def missing_bindings(con: Any, rendered: RenderedRule) -> List[str]:
+def data_columns(con: Any) -> Dict[str, List[str]]:
+    """Each table or view the connection holds, keyed by its lower-cased name, with its columns.
+
+    Columns keep their stored spelling and order.
+    """
+    present: Dict[str, List[str]] = {}
+    rows = con.execute("SELECT table_name, column_name FROM information_schema.columns "
+                       "ORDER BY table_name, ordinal_position").fetchall()
+    for table, column in rows:
+        present.setdefault(str(table).lower(), []).append(str(column))
+    return present
+
+
+def missing_bindings(con: Any, rendered: RenderedRule,
+                     present: Optional[Mapping[str, Sequence[str]]] = None) -> List[str]:
     """Every bound table the connection lacks, then every bound column its tables lack.
 
     Items read ``table t`` or ``column t.c``; the columns of a missing table
     are not listed again. Names match without regard to case, as DuckDB
-    resolves identifiers.
+    resolves identifiers. ``present`` is ``data_columns(con)`` when the
+    caller already holds it.
     """
-    present: Dict[str, Set[str]] = {}
-    rows = con.execute("SELECT table_name, column_name FROM information_schema.columns").fetchall()
-    for table, column in rows:
-        present.setdefault(str(table).lower(), set()).add(str(column).lower())
-    missing = [f"table {table}" for table in rendered.tables if table.lower() not in present]
+    held = data_columns(con) if present is None else present
+    lowered: Dict[str, Set[str]] = {table: {column.lower() for column in columns}
+                                    for table, columns in held.items()}
+    missing = [f"table {table}" for table in rendered.tables if table.lower() not in lowered]
     missing += [f"column {table}.{column}" for table, column in rendered.columns
-                if table.lower() in present and column.lower() not in present[table.lower()]]
+                if table.lower() in lowered and column.lower() not in lowered[table.lower()]]
     return missing
 
 

@@ -629,9 +629,11 @@ folder carries no relationships, so each join role names its column pairs.
 }
 ```
 
-A rule whose table or column the folder lacks, or that applies to no row, is
-`not_exercised`: listed, not failed, unless `require_exercised`. The same
-check is `misata check` on the command line.
+A binding that names a table or column the folder lacks is returned as an
+error naming the binding and what the folder holds. A rule that applies to
+no row is `not_exercised`: listed, not failed, unless `require_exercised`;
+`passed` is false when no rule applies to any row. The same check is
+`misata check` on the command line.
 
 ---
 

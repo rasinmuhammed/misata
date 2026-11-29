@@ -187,11 +187,15 @@ the rows it applied to. The fields are specified in
 
 ### Not exercised
 
-A rule that applies to no row is `not_exercised`: the data lacks a table or
-column the binding names, or nothing in it falls under the rule (a dataset
-with nothing paid does not exercise `insurance.paid_le_claimed`). Passing on
-no rows proves nothing, so the rule is listed with its reason and left out of
-the verdict, and `misata attest` and `misata check` print it as a warning.
+A rule that applies to no row is `not_exercised`: nothing in the data falls
+under the rule (a dataset with nothing paid does not exercise
+`insurance.paid_le_claimed`) or, under `misata attest`, the data lacks a
+table or column the binding names. Passing on no rows proves nothing, so the
+rule is listed with its reason and left out of the verdict, and
+`misata attest` and `misata check` print it as a warning. `misata check`
+refuses a binding naming a table or column the folder lacks, as it reads
+the bindings beside the data, and does not pass when no rule applies to any
+row.
 `--require-exercised` (`require_exercised=True`) fails it instead and records
 `requireExercised` in the certificate. `verify.py` re-runs each exercised
 rule's companion query, which must still count at least one row.

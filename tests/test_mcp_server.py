@@ -831,11 +831,23 @@ def test_mcp_check_rules(allow_roots):
 
 def test_mcp_check_rules_lists_unexercised_rules(allow_roots):
     _claims_csv(allow_roots, paid=("", ""), claimed=("20", "200"))
-    result = check_rules(str(allow_roots), [_PAID_LE_CLAIMED])
+    (allow_roots / "settled.csv").write_text("amount_paid,amount_claimed\n1,2\n")
+    settled = {**_PAID_LE_CLAIMED, "roles": {**_PAID_LE_CLAIMED["roles"], "claims": "settled"}}
+    result = check_rules(str(allow_roots), [_PAID_LE_CLAIMED, settled])
     assert result["passed"] is True
     assert result["not_exercised"] == [result["rules"][0]["key"]]
-    required = check_rules(str(allow_roots), [_PAID_LE_CLAIMED], require_exercised=True)
+    required = check_rules(str(allow_roots), [_PAID_LE_CLAIMED, settled],
+                           require_exercised=True)
     assert required["passed"] is False
+    alone = check_rules(str(allow_roots), [_PAID_LE_CLAIMED])
+    assert alone["ok"] is True and alone["passed"] is False
+
+
+def test_mcp_check_rules_refuses_bindings_naming_absent_data(allow_roots):
+    (allow_roots / "claims.csv").write_text("claim_id,amount_claimed\n1,20\n")
+    result = check_rules(str(allow_roots), [_PAID_LE_CLAIMED])
+    assert result["ok"] is False
+    assert "column claims.amount_paid not found" in result["message"]
 
 
 def test_mcp_check_rules_bounds_examples(allow_roots):

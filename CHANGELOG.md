@@ -151,6 +151,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   certificate `misata attest` writes. The bindings come from a bindings file
   that names every join as explicit `keys`, or a `misata.yaml`. The MCP tool
   is `check_rules`.
+- `misata check` refuses a binding that names a table or column the folder
+  lacks (exit 2), naming the binding, the missing name and what the folder
+  holds, and does not pass when no rule applies to any row.
 - `misata rules validate [PACK ...]` proves each pack on its fixtures and
   dry-runs its SQL on empty typed tables; `misata rules suggest <schema or
   folder>` proposes bindings from column names and types as YAML. A

@@ -218,21 +218,24 @@ rows in a fixed order:
 ```text
 FAIL  A claim is never paid above the amount claimed  [insurance.paid_le_claimed@1 on claims]  violations 1 of 3
       claim_id=2, policy_id=1, filed_at="2024-02-01", amount_paid=300.0, amount_claimed=200.0
-WARN  A claim is filed within its policy's coverage window  [insurance.filed_within_policy@1 on claims]  not exercised: table policies not found
+WARN  A claim is filed within its policy's coverage window  [insurance.filed_within_policy@1 on claims]  not exercised: applies to no rows
 2 rule(s) on exports: 0 passed, 1 failed, 1 not exercised
 ```
 
-A rule is `WARN` (not exercised) when the folder lacks a bound table or
-column, or nothing in it falls under the rule; `--require-exercised` makes
-it `FAIL`. Nothing is written into the folder unless `--attest` is given,
+A binding that names a table or column the folder lacks is refused with
+exit 2 before any rule runs; the message names the binding, the missing
+name and the tables or columns the folder holds. A rule is `WARN` (not
+exercised) when nothing in the folder falls under it; `--require-exercised`
+makes it `FAIL`, and a check in which no rule applies to any row fails
+whatever the flag, since it checked nothing. Nothing is written into the folder unless `--attest` is given,
 which writes the certificate `misata attest` writes, with `verify.py`; its
 `spec` is the bindings file's digest and its `seed` is null.
 
 | Exit | Meaning |
 |---|---|
-| 0 | every rule holds (unexercised rules only warn, without `--require-exercised`) |
-| 1 | a rule fails, an unexercised rule is required, or the certificate fails |
-| 2 | the folder or bindings file is missing or unreadable, a binding names an unknown rule, leaves a join without `keys` or does not fit its rule, or a rule cannot run on the columns found |
+| 0 | every rule holds and at least one applies to some row (unexercised rules only warn, without `--require-exercised`) |
+| 1 | a rule fails, no rule applies to any row, an unexercised rule is required, or the certificate fails |
+| 2 | the folder or bindings file is missing or unreadable, a binding names an unknown rule, leaves a join without `keys`, does not fit its rule or names a table or column the folder lacks, or a rule cannot run on the columns found |
 
 With `--json`, `data.check` holds `passed`, `require_exercised`, `counts`
 and `rules` (one outcome per binding: `key`, `rule`, `version`, `title`,

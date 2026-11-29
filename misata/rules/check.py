@@ -6,11 +6,13 @@
 (every rule it binds) or from bindings in memory. Because the folder carries
 no schema, a bindings file names every join as explicit column pairs.
 
-Each rule is ``passed``, ``failed`` with a few violating rows in a fixed
-order, or ``not_exercised`` when the folder lacks a bound table or column or
-nothing in it falls under the rule. An unexercised rule is a warning unless
-``require_exercised`` makes it fail. Nothing is written into the folder
-unless ``attest`` asks for the certificate ``misata attest`` writes.
+A binding that names a table or column the folder lacks is refused before
+any rule runs, as a misspelt name would otherwise check nothing. Each rule
+is then ``passed``, ``failed`` with a few violating rows in a fixed order, or
+``not_exercised`` when nothing in the folder falls under it. An unexercised
+rule is a warning unless ``require_exercised`` makes it fail, and a check in
+which no rule applies to any row does not pass. Nothing is written into the
+folder unless ``attest`` asks for the certificate ``misata attest`` writes.
 
     report = misata.check("exports/", "rules.yaml")
     print(report.summary())
@@ -183,12 +185,53 @@ def _evaluate(con: Any, rendered: RenderedRule, examples: int) -> RuleOutcome:
                         f"data: {exc}") from exc
 
 
+def _listed(names: Sequence[str]) -> str:
+    return ", ".join(names)
+
+
+def _absence(item: str, directory: Path, present: Mapping[str, Sequence[str]]) -> str:
+    """``item`` (``table t`` or ``column t.c``) as not found, with what the data holds instead."""
+    from misata.attestation import available_tables
+
+    kind, _, name = item.partition(" ")
+    if kind == "table":
+        tables = available_tables(directory)
+        held = f"the data holds tables {_listed(tables)}" if tables else "the data holds no table"
+        return f"{item} not found; {held}"
+    table = name.rsplit(".", 1)[0]
+    return f"{item} not found; {table} has columns {_listed(present.get(table.lower(), []))}"
+
+
+def _refuse_absent_names(con: Any, directory: Path, rendered: Sequence[RenderedRule]) -> None:
+    """Refuse bindings naming a table or column the data lacks, each named with what exists.
+
+    A rule bound to a name the data does not hold would check nothing, so a
+    misspelt binding reads as a binding error rather than an unexercised rule.
+
+    Raises:
+        RuleError: listing every such binding by position and rule.
+    """
+    from misata.rules.evaluate import data_columns, missing_bindings
+
+    present = data_columns(con)
+    problems = []
+    for index, item in enumerate(rendered, start=1):
+        missing = missing_bindings(con, item, present)
+        if missing:
+            found = "; ".join(_absence(name, directory, present) for name in missing)
+            problems.append(f"binding {index} (rule {item.rule.key} on {item.table}): {found}")
+    if problems:
+        raise RuleError("the bindings name data the folder does not hold: "
+                        + " | ".join(problems))
+
+
 def _outcomes(directory: Path, sources: Sequence[tuple[Path, list[str]]],
               rendered: Sequence[RenderedRule], examples: int) -> list[RuleOutcome]:
     """Every rule's outcome on one connection that reads the files as ``verify.py`` does.
 
     Raises:
         ValueError: DuckDB cannot read a data file; its message names the file.
+        RuleError: a binding names a table or column the data lacks.
     """
     import duckdb
 
@@ -201,6 +244,7 @@ def _outcomes(directory: Path, sources: Sequence[tuple[Path, list[str]]],
     except duckdb.Error as exc:
         raise ValueError(f"cannot read the data in {directory}: {exc}") from exc
     try:
+        _refuse_absent_names(con, directory, rendered)
         return [_evaluate(con, item, examples) for item in rendered]
     finally:
         con.close()
@@ -234,13 +278,24 @@ class CheckReport:
 
     @property
     def not_exercised(self) -> list[RuleOutcome]:
-        """The rules the folder lacks a table or column for, or that apply to no row."""
+        """The rules that apply to no row of the data."""
         return [outcome for outcome in self.outcomes if outcome.status == "not_exercised"]
 
     @property
+    def exercised_any(self) -> bool:
+        """Whether some rule applies to at least one row, so the check tested something."""
+        return any(outcome.status != "not_exercised" for outcome in self.outcomes)
+
+    @property
     def passed(self) -> bool:
-        """No rule fails, none is unexercised when ``require_exercised``, and any certificate passes."""
-        if self.failed or (self.require_exercised and self.not_exercised):
+        """Whether the check holds: some rule is exercised and no rule fails.
+
+        Under ``require_exercised`` an unexercised rule also fails it, and a
+        certificate written alongside must pass.
+        """
+        if not self.exercised_any or self.failed:
+            return False
+        if self.require_exercised and self.not_exercised:
             return False
         return self.attestation is None or self.attestation.passed
 
@@ -272,6 +327,8 @@ class CheckReport:
         lines.append(f"{len(self.outcomes)} rule(s) on {self.directory}: {counts['passed']} "
                      f"passed, {counts['failed']} failed, {counts['not_exercised']} not "
                      f"exercised")
+        if not self.exercised_any:
+            lines.append("FAIL  no rule applies to any row of the data, so nothing was checked")
         if self.attestation is not None:
             files = self.attestation.files
             where = f" ({files['statement']})" if "statement" in files else ""
@@ -316,8 +373,10 @@ def check(data_dir: str | Path, rules: BindingsSource, *,
 
     Raises:
         NotADirectoryError: ``data_dir`` is not a folder.
-        RuleError: the bindings cannot be read or bind no rule, or a rule's
-            query cannot run on the data or does not return one count.
+        RuleError: the bindings cannot be read, bind no rule or name a table
+            or column the folder lacks (the message names the binding and
+            what the folder holds), or a rule's query cannot run on the data
+            or does not return one count.
         OSError: the bindings file cannot be read.
         ValueError: a data file cannot be read; the message names it.
     """

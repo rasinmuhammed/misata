@@ -76,27 +76,56 @@ def test_a_rule_that_holds_passes(tmp_path):
     assert report.passed and isinstance(report, CheckReport)
 
 
-def test_missing_column_is_not_exercised_with_reason(tmp_path):
-    pd.DataFrame({"amount_claimed": [1]}).to_csv(tmp_path / "claims.csv", index=False)
-    (o,) = misata.check(tmp_path, [BINDING_DICT]).outcomes
-    assert o.status == "not_exercised" and o.reason == "column claims.amount_paid not found"
-    assert misata.check(tmp_path, [BINDING_DICT]).passed
-    assert not misata.check(tmp_path, [BINDING_DICT], require_exercised=True).passed
+def _unexercised_and_exercised(directory):
+    """``claims`` with no paid amount, so the rule applies to no row, and ``settled``, where it holds."""
+    directory.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"amount_paid": [None, None], "amount_claimed": [1.0, 2.0]}).to_csv(
+        directory / "claims.csv", index=False)
+    pd.DataFrame({"amount_paid": [1.0], "amount_claimed": [2.0]}).to_csv(
+        directory / "settled.csv", index=False)
+    return directory
 
 
-def test_missing_table_is_not_exercised_with_reason(tmp_path):
-    (o,) = check(tmp_path, [BINDING_DICT]).outcomes
-    assert (o.status, o.reason, o.violations, o.exercised) == (
-        "not_exercised", "table claims not found", None, None)
+def test_a_bound_column_the_data_lacks_is_refused_by_name(tmp_path):
+    pd.DataFrame({"amount_claimed": [1], "status": ["open"]}).to_csv(
+        tmp_path / "claims.csv", index=False)
+    with pytest.raises(RuleError) as caught:
+        check(tmp_path, [BINDING_DICT])
+    message = str(caught.value)
+    assert "insurance.paid_le_claimed" in message and "binding 1" in message
+    assert "column claims.amount_paid not found" in message
+    assert "claims has columns amount_claimed, status" in message
+
+
+def test_a_bound_table_the_data_lacks_is_refused_by_name(tmp_path):
+    pd.DataFrame({"amount_paid": [1], "amount_claimed": [2]}).to_csv(
+        tmp_path / "payments.csv", index=False)
+    with pytest.raises(RuleError) as caught:
+        check(tmp_path, [BINDING_DICT], require_exercised=True)
+    message = str(caught.value)
+    assert "insurance.paid_le_claimed" in message and "table claims not found" in message
+    assert "the data holds tables payments" in message
+    with pytest.raises(RuleError, match="the data holds no table"):
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        check(empty, [BINDING_DICT])
 
 
 def test_a_rule_applying_to_no_row_warns_unless_required(tmp_path):
-    pd.DataFrame({"amount_paid": [None, None], "amount_claimed": [1.0, 2.0]}).to_csv(
-        tmp_path / "claims.csv", index=False)
-    report = check(tmp_path, [BINDING_DICT])
+    settled = {"rule": "insurance.paid_le_claimed", "roles": {**ROLES, "claims": "settled"}}
+    _unexercised_and_exercised(tmp_path)
+    report = check(tmp_path, [BINDING_DICT, settled])
     (o,) = report.not_exercised
     assert o.reason == "applies to no rows" and report.passed
-    assert not check(tmp_path, [BINDING_DICT], require_exercised=True).passed
+    assert not check(tmp_path, [BINDING_DICT, settled], require_exercised=True).passed
+
+
+def test_a_check_where_no_rule_applies_to_any_row_does_not_pass(tmp_path):
+    _unexercised_and_exercised(tmp_path)
+    report = check(tmp_path, [BINDING_DICT])
+    assert [o.status for o in report.outcomes] == ["not_exercised"]
+    assert not report.passed and not report.to_dict()["passed"]
+    assert report.summary().splitlines()[-1].startswith("FAIL  no rule applies to any row")
 
 
 def test_examples_are_deterministic_and_bounded(tmp_path):
@@ -153,7 +182,7 @@ def test_attest_in_memory_bindings_digests_their_canonical_json(tmp_path):
 
 
 def test_attest_requiring_exercised_fails_an_unexercised_rule(tmp_path):
-    pd.DataFrame({"amount_claimed": [1]}).to_csv(tmp_path / "claims.csv", index=False)
+    _unexercised_and_exercised(tmp_path)
     report = check(tmp_path, [BINDING_DICT], attest=True, require_exercised=True)
     assert not report.passed and not report.attestation.passed
     assert report.attestation.statement["predicate"]["requireExercised"] is True
@@ -269,11 +298,12 @@ def test_summary_lists_each_rule_and_its_examples(tmp_path):
 
 
 def test_summary_warns_on_unexercised_and_fails_them_when_required(tmp_path):
-    pd.DataFrame({"amount_claimed": [1]}).to_csv(tmp_path / "claims.csv", index=False)
-    warn = check(tmp_path, [BINDING_DICT]).summary().splitlines()[0]
+    _unexercised_and_exercised(tmp_path)
+    settled = {"rule": "insurance.paid_le_claimed", "roles": {**ROLES, "claims": "settled"}}
+    warn = check(tmp_path, [BINDING_DICT, settled]).summary().splitlines()[0]
     assert warn == (f"WARN  {TITLE}  [insurance.paid_le_claimed@1 on claims]  "
-                    f"not exercised: column claims.amount_paid not found")
-    strict = check(tmp_path, [BINDING_DICT], require_exercised=True).summary()
+                    f"not exercised: applies to no rows")
+    strict = check(tmp_path, [BINDING_DICT, settled], require_exercised=True).summary()
     assert strict.startswith("FAIL  ")
 
 
@@ -313,6 +343,19 @@ def test_cli_check_prints_rules_and_writes_nothing(tmp_path):
     assert _listing(bad) == before
 
 
+def test_cli_check_refuses_bindings_naming_absent_data(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    pd.DataFrame({"amount_claimed": [1]}).to_csv(data / "claims.csv", index=False)
+    bindings = _bindings_file(tmp_path / "rules.yaml")
+    env = json.loads(CliRunner().invoke(main, ["check", str(data), "-r", str(bindings),
+                                               "--json"]).output)
+    jsonschema.validate(env, ENVELOPE)
+    assert (env["exit_code"], env["code"]) == (2, "usage")
+    assert "column claims.amount_paid not found" in env["message"]
+    assert not (data / "verify.py").exists()
+
+
 def test_cli_check_usage_errors_are_enveloped(tmp_path):
     good = _claims(tmp_path / "good")
     unknown = tmp_path / "unknown.yaml"
@@ -327,10 +370,9 @@ def test_cli_check_usage_errors_are_enveloped(tmp_path):
 
 
 def test_cli_check_require_exercised_and_attest(tmp_path):
-    data = tmp_path / "data"
-    data.mkdir()
-    pd.DataFrame({"amount_claimed": [1]}).to_csv(data / "claims.csv", index=False)
-    bindings = _bindings_file(tmp_path / "rules.yaml")
+    data = _unexercised_and_exercised(tmp_path / "data")
+    settled = {"rule": "insurance.paid_le_claimed", "roles": {**ROLES, "claims": "settled"}}
+    bindings = _bindings_file(tmp_path / "rules.yaml", BINDING_DICT, settled)
     runner = CliRunner()
     assert runner.invoke(main, ["check", str(data), "-r", str(bindings)]).exit_code == 0
     assert not (data / "verify.py").exists()

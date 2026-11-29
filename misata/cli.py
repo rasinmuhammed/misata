@@ -3285,12 +3285,14 @@ def check_cmd(data_dir: str, rules_path: str, require_exercised: bool, attest: b
     Reads CSV, JSON Lines or Parquet files (or data.duckdb) in DATA_DIR with
     DuckDB and runs every rule the bindings file binds. Prints each rule's
     title, its violations out of the rows it applies to, and a few violating
-    rows. A rule the folder lacks a table or column for, or that applies to
-    no row, is a warning unless --require-exercised. Nothing is written into
+    rows. A binding naming a table or column the folder lacks is refused. A
+    rule that applies to no row is a warning unless --require-exercised, and
+    a check where no rule applies to any row fails. Nothing is written into
     DATA_DIR unless --attest is given.
 
-    Exit status is 0 when every rule holds, 1 when one fails, and 2 when the
-    bindings or the data cannot be read. With --json the envelope's data
+    Exit status is 0 when every rule holds, 1 when one fails or none applies
+    to any row, and 2 when the bindings or the data cannot be read or a
+    binding names data the folder lacks. With --json the envelope's data
     carries every rule's outcome (and the Statement, with --attest).
 
     Examples:
