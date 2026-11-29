@@ -228,6 +228,22 @@ def _tables(schema: SchemaConfig, planned: dict[str, int]) -> list[dict[str, Any
     return out
 
 
+def _relationship(schema: SchemaConfig, rel: Any) -> dict[str, Any]:
+    """One relationship, with the children each parent is owed and which parents owe them."""
+    from misata.intervals import owed_window
+
+    out: dict[str, Any] = {"parent": rel.parent_table, "child": rel.child_table,
+                           "parent_key": rel.parent_key, "child_key": rel.child_key}
+    if rel.min_children > 0:
+        out["min_children"] = rel.min_children
+        window = owed_window(schema, rel)
+        if window is not None:
+            first, last = (t.date().isoformat() for t in window)
+            out["owed_by"] = (f"{rel.parent_table} in force at some moment of "
+                              f"{rel.child_table}.{rel.child_time} {first} to {last}")
+    return out
+
+
 def explain(schema: SchemaConfig) -> Explanation:
     """Everything Misata will do with ``schema``, without generating a row.
 
@@ -259,9 +275,7 @@ def explain(schema: SchemaConfig) -> Explanation:
         name=schema.name,
         seed=schema.seed,
         tables=_tables(schema, planned),
-        relationships=[{"parent": r.parent_table, "child": r.child_table,
-                        "parent_key": r.parent_key, "child_key": r.child_key}
-                       for r in schema.relationships or []],
+        relationships=[_relationship(schema, r) for r in schema.relationships or []],
         declarations=_declarations(schema),
         writers=_writers(schema),
         overlaps=[{"table": o.table, "column": o.column, "earlier": o.earlier,

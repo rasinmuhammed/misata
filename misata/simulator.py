@@ -1698,13 +1698,23 @@ class DataSimulator:
         Every candidate parent, unless the relationship declares
         ``min_children_when`` with a positive ``min_children``: then only the
         parents matching both it and ``filters``, recorded whole as the parent
-        table was generated.
+        table was generated. Under containment only the parents in force at
+        some moment of the child time's declared window are owed children
+        (see :func:`misata.intervals.owed_parents`).
         """
-        if not getattr(relationship, "min_children_when", None) or \
-                int(getattr(relationship, "min_children", 0) or 0) <= 0:
-            return parent_ids
-        return self._coverage_store.get(self._relationship_key(relationship),
-                                        np.array([], dtype=object))
+        covered = parent_ids
+        if getattr(relationship, "min_children_when", None) and \
+                int(getattr(relationship, "min_children", 0) or 0) > 0:
+            covered = self._coverage_store.get(self._relationship_key(relationship),
+                                               np.array([], dtype=object))
+        parents = self.context.get(relationship.parent_table)
+        if parents is None or relationship.parent_key not in parents.columns:
+            return covered
+        from misata.intervals import owed_parents
+        owed = owed_parents(self.config, relationship, parents)
+        if owed is None or owed.all():
+            return covered
+        return covered[np.isin(covered, parents.loc[owed, relationship.parent_key].to_numpy())]
 
     def _reassign_rows(self, values: np.ndarray, needed: list, batch: Any,
                        count: Callable[[Any], int], floor: Callable[[Any], int],
@@ -1847,15 +1857,26 @@ class DataSimulator:
         return values
 
     def _feeds_custom_generator(self, table_name: str) -> bool:
-        """True when a child of this table has a custom generator, which may
-        read any parent row and column through ``ctx.parent()``."""
-        for rel in self.config.relationships:
-            if rel.parent_table != table_name:
-                continue
-            if self.custom_generators.get(rel.child_table) or any(
-                    (c.distribution_params or {}).get("generator")
-                    for c in self.config.columns.get(rel.child_table, [])):
-                return True
+        """True when a descendant of this table has a custom generator.
+
+        A custom generator may read any parent row through ``ctx.parent()``
+        and any ancestor's rows through ``ctx.tables``, following its keys up
+        (a credit's account's customer's salary).
+        """
+        seen = {table_name}
+        frontier = [table_name]
+        while frontier:
+            parent = frontier.pop()
+            for rel in self.config.relationships:
+                child = rel.child_table
+                if rel.parent_table != parent or child in seen:
+                    continue
+                if self.custom_generators.get(child) or any(
+                        (c.distribution_params or {}).get("generator")
+                        for c in self.config.columns.get(child, [])):
+                    return True
+                seen.add(child)
+                frontier.append(child)
         return False
 
     def _collect_context_columns(self, table_name: str, df: pd.DataFrame) -> List[str]:
@@ -1871,8 +1892,9 @@ class DataSimulator:
 
         needed_cols = {"id"}
 
-        # A child with a custom generator may read any parent attribute
-        # through ctx.parent(), so its parents keep every column.
+        # A descendant with a custom generator may read any ancestor
+        # attribute through ctx.parent() and ctx.tables, so its ancestors
+        # keep every column.
         if self._feeds_custom_generator(table_name):
             return list(df.columns)
 
@@ -6568,10 +6590,14 @@ class DataSimulator:
             mapped = parent_birth.reindex(df[rel.child_key].values)
             mapped.index = df.index
             start = _causal_start(df, rel, child_min)
-            required = mapped + epsilon                      # earliest allowed child start
-            deficit = (required - (start + total_shift))
-            deficit = deficit.where(deficit > pd.Timedelta(0), pd.Timedelta(0))
-            total_shift = total_shift + deficit.fillna(pd.Timedelta(0))
+            # A key drawn by temporal eligibility already names a parent alive
+            # at the row's moment, so the row keeps its time: only the hard
+            # floor below applies, never the comfortable margin.
+            if not (rel.parent_time and rel.child_time):
+                required = mapped + epsilon                  # earliest allowed child start
+                deficit = (required - (start + total_shift))
+                deficit = deficit.where(deficit > pd.Timedelta(0), pd.Timedelta(0))
+                total_shift = total_shift + deficit.fillna(pd.Timedelta(0))
             # The hard causality floor: one second after the parent's birth.
             strict = (mapped + one_sec) - (start + strict_shift)
             strict = strict.where(strict > pd.Timedelta(0), pd.Timedelta(0))

@@ -314,6 +314,21 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   reach. A parent in force at no row's moment of a batch used to hold the
   head of the coverage queue for that batch, so every parent behind it was
   left uncovered and reported as "cannot cover without starving others".
+- Under containment (`parent_end` with temporal eligibility) `min_children`
+  is owed only by the parents whose span meets the child time's declared
+  window: an account closed before the transactions begin owes none.
+  Generation covers just those parents, feasibility leaves the capacity
+  check to generation for such a relationship, the certificate's
+  `min_children` invariant counts only those parents (an additive condition
+  in its SQL), and `explain` reports `min_children` and `owed_by` on the
+  relationship. Before, every parent was owed children, so generation
+  warned and the certificate failed on the parents out of force.
+- A custom generator reads every ancestor's columns through `ctx.tables`,
+  not only its parents': a credit can pay its account's customer's salary.
+- The parent-causality pass leaves a row drawn by temporal eligibility at
+  its drawn time, applying only the one-second floor after the parent's
+  birth. Before, a row within a few hours of its parent's birth was pushed
+  forward by whole days although it was already valid.
 
 ### Output changes
 
@@ -596,6 +611,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   conformance suites or the YAML specs under `examples/` declare either
   case (`python tools/output_diff.py --base origin/main`: 20 specs, 0
   changed).
+- Rows drawn by temporal eligibility keep their drawn time (see Changed):
+  in `suite/borough` 504 of 600 `orders.ordered_at` values stay where they
+  were drawn instead of moving forward by whole days; every Borough
+  assertion still holds (51/51). The golden cases, the other suites and
+  the YAML examples are unchanged.
 - `examples/bank_in_a_box.py` builds a bank whose books reconcile and
   attests it. Accounts gain `account_side`, `opening_balance_aed` (by
   account type; a first deposit for an account opened in 2025),

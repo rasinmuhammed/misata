@@ -505,6 +505,25 @@ def _min_children_invariant(rel: Relationship, owed: str) -> Invariant:
     )
 
 
+def _in_force_clause(schema: SchemaConfig, rel: Relationship) -> str:
+    """The SQL condition on parent ``p`` that it owes children: its span meets the owed window.
+
+    Empty unless :func:`misata.intervals.owed_window` restricts the parents.
+    """
+    from misata.intervals import end_is_whole_day, owed_window
+
+    window = owed_window(schema, rel)
+    if window is None:
+        return ""
+    first, last = (quote_literal(t.floor("us").isoformat(sep=" ")) for t in window)
+    born = f"CAST(p.{quote_ident(str(rel.parent_time))} AS TIMESTAMP)"
+    end = f"CAST(p.{quote_ident(str(rel.parent_end))} AS TIMESTAMP)"
+    reaches = (f"{end} + INTERVAL 1 DAY > CAST({first} AS TIMESTAMP)" if end_is_whole_day(schema, rel)
+               else f"{end} >= CAST({first} AS TIMESTAMP)")
+    return (f" AND ({born} IS NULL OR {born} <= CAST({last} AS TIMESTAMP))"
+            f" AND ({end} IS NULL OR {reaches})")
+
+
 def _min_children_claims(schema: SchemaConfig) -> tuple[list[Invariant], list[dict[str, str]]]:
     """Every parent a relationship owes children has at least its declared minimum.
 
@@ -513,19 +532,21 @@ def _min_children_claims(schema: SchemaConfig) -> tuple[list[Invariant], list[di
     whose condition columns a dirt declaration disturbs is skipped and named
     with the reason. ``filters`` without ``min_children_when`` leave every
     unmatched parent childless by design, so that relationship is not
-    certified.
+    certified. Under containment only the parents in force over the child
+    time's declared window are counted.
     """
     held: list[Invariant] = []
     skipped: list[dict[str, str]] = []
     for rel in schema.relationships:
         if rel.min_children < 1 or (rel.filters and not rel.min_children_when):
             continue
+        in_force = _in_force_clause(schema, rel)
         if not rel.min_children_when:
-            held.append(_min_children_invariant(rel, ""))
+            held.append(_min_children_invariant(rel, in_force))
             continue
         conditions = [*(rel.filters or {}).items(), *rel.min_children_when.items()]
         owed = " AND " + " AND ".join(_parent_condition(schema, rel.parent_table, column, value)
-                                      for column, value in conditions)
+                                      for column, value in conditions) + in_force
         invariant = _min_children_invariant(rel, owed)
         reason = _disturbed_conditions(schema, rel)
         if reason:

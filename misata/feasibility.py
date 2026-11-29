@@ -363,14 +363,19 @@ def _check_min_children(config: Any) -> List[Conflict]:
     are given), a boolean with a declared probability or a lifecycle state
     with declared weights. With any other column the share is unknown and
     the check is left to generation, which counts the matching parents once
-    the parent table exists and refuses the schema there.
+    the parent table exists and refuses the schema there. So is a
+    relationship under containment: only the parents in force over the
+    child time's window owe children, and which they are is known only once
+    the parents' spans are drawn.
     """
+    from misata.intervals import owed_window
+
     out: List[Conflict] = []
     for rel in (getattr(config, "relationships", None) or []):
         n = int(getattr(rel, "min_children", 0) or 0)
         problems = _min_children_when_problems(config, rel, n) if rel.min_children_when else []
         out.extend(problems)
-        if n <= 0 or problems:
+        if n <= 0 or problems or owed_window(config, rel) is not None:
             continue
         parents = _row_count(config, rel.parent_table)
         children = _row_count(config, rel.child_table)

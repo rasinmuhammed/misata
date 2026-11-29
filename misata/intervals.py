@@ -492,6 +492,50 @@ def contained_relationships(config: Any) -> List[Any]:
             if r.parent_time and r.child_time and not r.child_time_table]
 
 
+def owed_window(config: Any, rel: Any) -> tuple[pd.Timestamp, pd.Timestamp] | None:
+    """The declared window of ``rel``'s child time when its parents owe children only within it.
+
+    Under containment (``parent_end`` with temporal eligibility) a child
+    happens inside its parent's span, so ``min_children`` is owed only by the
+    parents whose span meets the child time's declared window: an account
+    closed before the transactions begin can have none. Returns the window's
+    first and last instants (a date end covers its whole day), or None when
+    every parent is owed children.
+    """
+    if not (rel.parent_end and rel.parent_time and rel.child_time) or rel.child_time_table:
+        return None
+    columns = {c.name: c for c in (getattr(config, "columns", None) or {}).get(rel.child_table, [])}
+    column = columns.get(rel.child_time)
+    params = (column.distribution_params or {}) if column is not None else {}
+    if params.get("start") is None or params.get("end") is None:
+        return None
+    try:
+        start, end = pd.Timestamp(params["start"]), pd.Timestamp(params["end"])
+    except (TypeError, ValueError):
+        return None
+    if end == end.normalize():
+        end = end + pd.Timedelta(days=1) - pd.Timedelta(1, unit="ns")
+    return start, end
+
+
+def owed_parents(config: Any, rel: Any, parents: pd.DataFrame) -> pd.Series | None:
+    """Which of ``parents`` owe ``rel``'s children (see :func:`owed_window`), or None for all.
+
+    A parent is owed children when its span ``[parent_time, parent_end]``
+    meets the window; a parent with no end is in force from its start on.
+    """
+    window = owed_window(config, rel)
+    if window is None or rel.parent_time not in parents.columns:
+        return None
+    first, last = window
+    born = pd.to_datetime(parents[rel.parent_time], errors="coerce")
+    ends = pd.to_datetime(parents[rel.parent_end], errors="coerce") \
+        if rel.parent_end in parents.columns else pd.Series(pd.NaT, index=parents.index)
+    if end_is_whole_day(config, rel):
+        ends = ends.dt.normalize() + pd.Timedelta(days=1) - pd.Timedelta(1, unit="ns")
+    return (born.isna() | (born <= last)) & (ends.isna() | (ends >= first))
+
+
 def posted_times(config: Any) -> set[tuple[str, str]]:
     """The ``(table, column)`` times a ledger posted from sources reads."""
     return {(source.table, source.time_column)

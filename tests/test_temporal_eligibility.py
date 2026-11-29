@@ -310,3 +310,79 @@ def test_min_children_covers_every_parent_in_force_when_others_cannot_be_covered
     in_force = accounts[pd.to_datetime(accounts.closed) >= pd.Timestamp("2024-01-01")]
     assert 0 < len(in_force) < len(accounts)
     assert in_force.account_id.isin(txns.account_id).all()
+
+
+def _spanned_accounts(rows: int, txns: int, min_children: int = 1) -> dict:
+    """Accounts that open by 2016 and close between 2018 and 2030; transactions in 2024."""
+    return {
+        "__seed__": 11,
+        "accounts": {"__rows__": rows, "account_id": {"type": "integer", "primary_key": True},
+                     "opened": {"type": "date", "min": "2015-01-01", "max": "2016-12-31"},
+                     "closed": {"type": "date", "min": "2018-01-01", "max": "2030-12-31"}},
+        "txns": {"__rows__": txns, "txn_id": {"type": "integer", "primary_key": True},
+                 "at": {"type": "date", "min": "2024-01-01", "max": "2024-12-31"},
+                 "account_id": {"type": "foreign_key",
+                                "foreign_key": {"table": "accounts", "column": "account_id"}}},
+        "__relationships__": [{"parent_table": "accounts", "parent_key": "account_id",
+                               "child_table": "txns", "child_key": "account_id",
+                               "parent_time": "opened", "parent_end": "closed",
+                               "child_time": "at", "min_children": min_children}],
+    }
+
+
+def test_min_children_is_owed_only_by_parents_in_force_over_the_declared_window(tmp_path):
+    from misata.attestation import attest
+    from misata.exceptions import ConformanceWarning
+
+    schema = misata.from_dict_schema(_spanned_accounts(400, 30_000))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ConformanceWarning)
+        tables = misata.generate_from_schema(schema)
+    for name, frame in tables.items():
+        frame.to_parquet(tmp_path / f"{name}.parquet", index=False)
+    result = attest(tmp_path, schema, write=False)
+    assert result.passed, result.summary()
+    invariant = next(i for i in result.invariants if i["kind"] == "min_children")
+    accounts = tables["accounts"]
+    closed_before = (pd.to_datetime(accounts.closed) < pd.Timestamp("2024-01-01")).sum()
+    assert closed_before > 0 and invariant["passed"]
+
+
+def test_capacity_counts_only_parents_that_can_be_in_force():
+    schema = misata.from_dict_schema(_spanned_accounts(400, 300))
+    kinds = {c.kind for c in find_conflicts(schema)}
+    assert "min_children_exceeds_capacity" not in kinds
+
+
+def test_a_row_drawn_inside_its_parents_span_keeps_its_time():
+    launch = pd.Timestamp("2024-03-01")
+    schema = misata.from_dict_schema({
+        "__seed__": 5,
+        "products": {"__rows__": 50, "product_id": {"type": "integer", "primary_key": True},
+                     "launched": {"type": "date", "min": "2024-03-01", "max": "2024-03-01"}},
+        "orders": {"__rows__": 500, "order_id": {"type": "integer", "primary_key": True},
+                   "placed_at": {"type": "datetime", "min": "2024-03-01", "max": "2024-03-31"},
+                   "product_id": {"type": "foreign_key",
+                                  "foreign_key": {"table": "products", "column": "product_id"}}},
+        "__relationships__": [{"parent_table": "products", "parent_key": "product_id",
+                               "child_table": "orders", "child_key": "product_id",
+                               "parent_time": "launched", "child_time": "placed_at"}],
+    })
+    hours = launch + pd.to_timedelta(np.arange(500) % 12 + 1, unit="h")
+    tables = misata.generate_from_schema(
+        schema, custom_generators={"orders": {"placed_at": lambda ctx: hours[: ctx.size].values}})
+    placed = pd.to_datetime(tables["orders"].placed_at).to_numpy(dtype="datetime64[ns]")
+    assert (placed == hours.to_numpy(dtype="datetime64[ns]")).all()
+
+
+def test_explain_says_which_parents_owe_children():
+    explanation = misata.explain(misata.from_dict_schema(_spanned_accounts(400, 30_000)))
+    rel = next(r for r in explanation.relationships if r["child"] == "txns")
+    assert rel["min_children"] == 1
+    assert rel["owed_by"] == ("accounts in force at some moment of txns.at "
+                              "2024-01-01 to 2024-12-31")
+    plain = misata.explain(misata.from_dict_schema({
+        "a": {"__rows__": 5, "id": {"type": "integer", "primary_key": True}},
+        "b": {"__rows__": 9, "id": {"type": "integer", "primary_key": True},
+              "a_id": {"type": "foreign_key", "foreign_key": {"table": "a", "column": "id"}}}}))
+    assert set(plain.relationships[0]) == {"parent", "child", "parent_key", "child_key"}
