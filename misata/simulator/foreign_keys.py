@@ -2,8 +2,8 @@
 
 :class:`ForeignKeysMixin` draws child keys from the parents already
 generated: popularity weights, temporal eligibility (a child only points at
-a parent that exists at the child's time), partitions, ``min_children``
-coverage, ``first_child`` pins, unique keys and self-references. It reads
+a parent that exists at the child's time), partitions, ``max_children``
+bounds, ``min_children`` coverage, ``first_child`` pins, unique keys and self-references. It reads
 the key stores that :class:`~misata.simulator.DataSimulator` fills as it
 generates each parent table.
 """
@@ -579,6 +579,144 @@ class ForeignKeysMixin(SimulatorHost):
             rows=rows, values={relationship.child_time: when.to_numpy(),
                                **first_child_values(self.config, relationship)})
         return values
+
+    def _settle_children(
+        self,
+        values: np.ndarray,
+        parent_ids: np.ndarray,
+        relationship: Any,
+        popularity: Optional[np.ndarray] = None,
+        eligibility: Optional["_Eligibility"] = None,
+        partition: Optional[Tuple[Dict[Any, Any], np.ndarray]] = None,
+    ) -> np.ndarray:
+        """Hold the relationship's children-per-parent bounds on a batch of child keys.
+
+        ``max_children`` moves surplus rows first; ``min_children`` then
+        covers parents short of their minimum from parents above it, which
+        never lifts a parent past the maximum because the minimum is below
+        it. The final counts are recorded so later batches see them.
+        """
+        values = self._ensure_max_children(values, parent_ids, relationship, popularity,
+                                           eligibility, partition)
+        values = self._ensure_min_children(values, parent_ids, relationship,
+                                           eligibility=eligibility, partition=partition)
+        if getattr(relationship, "max_children", None) is not None:
+            from collections import Counter
+            state = self.__dict__.setdefault("_max_children_state", {})
+            state.setdefault(self._relationship_key(relationship), Counter()).update(
+                np.asarray(values).tolist())
+        return values
+
+    def _ensure_max_children(
+        self,
+        values: np.ndarray,
+        parent_ids: np.ndarray,
+        relationship: Any,
+        popularity: Optional[np.ndarray] = None,
+        eligibility: Optional["_Eligibility"] = None,
+        partition: Optional[Tuple[Dict[Any, Any], np.ndarray]] = None,
+    ) -> np.ndarray:
+        """Move every row past a parent's ``max_children`` to a parent with room.
+
+        A parent's count is its rows in earlier batches plus this one. Its
+        rows in batch order are kept up to the bound and the rest are
+        surplus. Each surplus row goes to a parent below the bound, drawn
+        with the relationship's popularity weights from the seeded stream, so
+        the skew of the draw survives under the cap. A receiving parent is
+        in force at the row's moment (``eligibility``) and shares its
+        partition (``partition``). Without a declared bound the keys are
+        returned untouched and nothing is drawn.
+        """
+        cap = getattr(relationship, "max_children", None)
+        if cap is None or len(values) == 0:
+            return values
+        values = np.asarray(values).copy()
+        seen = self.__dict__.get("_max_children_state", {}).get(
+            self._relationship_key(relationship), {})
+        codes, uniques = pd.factorize(values)
+        prior = np.array([seen.get(pid, 0) for pid in uniques], dtype=np.int64)
+        rank = pd.Series(codes).groupby(codes).cumcount().to_numpy()
+        surplus = np.flatnonzero(prior[codes] + rank >= cap)
+        if not len(surplus):
+            return values
+        ids = np.asarray(parent_ids)
+        kept = pd.Series(np.delete(values, surplus)).value_counts()
+        held = np.array([seen.get(pid, 0) for pid in ids], dtype=np.int64) + \
+            kept.reindex(ids, fill_value=0).to_numpy(dtype=np.int64)
+        room = np.maximum(cap - held, 0)
+        weights = (np.ones(len(ids)) if popularity is None
+                   else np.asarray(popularity, dtype=float))
+        unplaced = self._place_surplus(values, surplus, ids, room, weights,
+                                       eligibility, partition)
+        if len(unplaced):
+            raise MisataError(
+                f"max_children={cap} on {relationship.parent_table}->"
+                f"{relationship.child_table}: {len(unplaced)} row(s) of "
+                f"{relationship.child_table} have no parent below the bound that "
+                f"they may reference; raise max_children or lower "
+                f"{relationship.child_table}'s row count")
+        return values
+
+    def _place_surplus(self, values: np.ndarray, surplus: np.ndarray, ids: np.ndarray,
+                       room: np.ndarray, weights: np.ndarray,
+                       eligibility: Optional["_Eligibility"],
+                       partition: Optional[Tuple[Dict[Any, Any], np.ndarray]]) -> np.ndarray:
+        """Point the ``surplus`` rows of ``values`` at parents with ``room``, in place.
+
+        Each round draws one candidate per pending row, with probability in
+        proportion to its weight among the parents with room, and accepts a
+        candidate's first rows up to its room among the rows it may take. A
+        round that places nothing ends the draw, and the rows left are then
+        offered to every parent with room in turn. Returns the rows that no
+        parent could take.
+        """
+        pending = surplus
+        while len(pending):
+            open_ = np.flatnonzero(room > 0)
+            if not len(open_):
+                return pending
+            p = weights[open_] / weights[open_].sum()
+            picks = open_[self.rng.choice(len(open_), size=len(pending), p=p)]
+            allowed = np.array([self._may_take(ids[c], row, eligibility, partition)
+                                for c, row in zip(picks, pending, strict=True)], dtype=bool)
+            order = pd.Series(np.where(allowed, picks, -1))
+            rank = order.groupby(order.to_numpy()).cumcount().to_numpy()
+            taken = allowed & (rank < room[picks])
+            if not taken.any():
+                return self._place_exhaustively(values, pending, ids, room,
+                                                eligibility, partition)
+            values[pending[taken]] = ids[picks[taken]]
+            np.subtract.at(room, picks[taken], 1)
+            pending = pending[~taken]
+        return pending
+
+    def _place_exhaustively(self, values: np.ndarray, pending: np.ndarray, ids: np.ndarray,
+                            room: np.ndarray, eligibility: Optional["_Eligibility"],
+                            partition: Optional[Tuple[Dict[Any, Any], np.ndarray]]) -> np.ndarray:
+        """Give each pending row the first parent with room that may take it; return the rest."""
+        left = []
+        for row in pending:
+            target = next((c for c in np.flatnonzero(room > 0)
+                           if self._may_take(ids[c], row, eligibility, partition)), None)
+            if target is None:
+                left.append(row)
+                continue
+            values[row] = ids[target]
+            room[target] -= 1
+        return np.asarray(left, dtype=np.int64)
+
+    @staticmethod
+    def _may_take(parent: Any, row: int, eligibility: Optional["_Eligibility"],
+                  partition: Optional[Tuple[Dict[Any, Any], np.ndarray]]) -> bool:
+        """Whether ``parent`` is in force at ``row``'s moment and shares its partition."""
+        if eligibility is not None and not _in_force(eligibility, parent, row):
+            return False
+        if partition is not None:
+            parent_part, child_part = partition
+            want = parent_part.get(parent, _MISSING)
+            if want is not _MISSING and child_part[row] != want:
+                return False
+        return True
 
     def _ensure_min_children(
         self,

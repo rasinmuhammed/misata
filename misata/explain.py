@@ -245,6 +245,8 @@ def _relationship(schema: SchemaConfig, rel: Any) -> dict[str, Any]:
             first, last = (t.date().isoformat() for t in window)
             out["owed_by"] = (f"{rel.parent_table} in force at some moment of "
                               f"{rel.child_table}.{rel.child_time} {first} to {last}")
+    if rel.max_children is not None:
+        out["max_children"] = rel.max_children
     if rel.first_child:
         from misata.feasibility import first_child_shared
 

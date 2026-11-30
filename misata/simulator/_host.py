@@ -113,6 +113,15 @@ class SimulatorHost:
         def _enforce_unique_text(
             self, table_name: str, column: Column, values: np.ndarray
         ) -> np.ndarray: ...
+        def _settle_children(
+            self,
+            values: np.ndarray,
+            parent_ids: np.ndarray,
+            relationship: Any,
+            popularity: Optional[np.ndarray] = None,
+            eligibility: Optional["_Eligibility"] = None,
+            partition: Optional[Tuple[Dict[Any, Any], np.ndarray]] = None,
+        ) -> np.ndarray: ...
         def _ensure_min_children(
             self,
             values: np.ndarray,

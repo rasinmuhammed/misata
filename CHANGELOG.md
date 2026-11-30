@@ -306,6 +306,17 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - `misata.load_schema(source, *, seed=None, rows=None)` reads a schema file,
   a mapping or a `SchemaConfig` into a `SchemaConfig`, the same way the CLI
   does.
+- `Relationship.max_children` bounds how many children each parent holds,
+  and with `min_children` bounds them to a range ("each customer has 3 to 5
+  orders"). Rows past the bound move to parents below it, drawn with the
+  relationship's popularity weights, across every batch of a streamed child
+  table and with temporal eligibility kept. A child table larger than
+  `max_children` × parents is refused as `max_children_exceeds_capacity`, a
+  bound below `min_children` fails validation, and a bound combined with
+  `filters`, `partition_by`, `min_children_when` or a self-reference is
+  refused as `max_children_scope`. `misata attest` re-checks it as the
+  `max_children` invariant. A schema that does not declare it generates the
+  same rows and digests to the same spec hash.
 
 ### Changed
 

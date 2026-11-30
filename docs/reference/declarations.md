@@ -173,13 +173,14 @@ or on columns that are not times (`containment_wiring`). Attestation
 certifies each relationship as a `temporal_eligibility` invariant, or
 `temporal_containment` with `parent_end`.
 
-Three fields on a relationship shape which parents the children land on, and
+Four fields on a relationship shape which parents the children land on, and
 they answer different questions:
 
 | Field | Question | Parents it leaves out |
 |---|---|---|
 | `filters` | Which parents may a child point at? | Never receive a child. |
 | `min_children` | How many children is each parent owed? | None: every candidate parent is owed them. |
+| `max_children` | How many children may each parent hold at most? | None: every parent is bounded. |
 | `min_children_when` | Which parents is `min_children` owed to? | May receive children, or none. |
 
 `min_children_when` takes column values in the form of `filters`, a list
@@ -226,6 +227,29 @@ which counts only the matching parents, each condition compared as the
 column's declared type. When a dirt declaration or noise disturbs a
 condition column, the claim is listed under `skipped` with the reason
 instead.
+
+`max_children` bounds every parent's children from above, and with
+`min_children` to a range. Each customer has 3 to 5 orders:
+
+```yaml
+relationships:
+  - parent: customers.customer_id
+    child: orders.customer_id
+    min_children: 3
+    max_children: 5
+```
+
+Keys are drawn with the usual popularity weighting; the rows a parent holds
+past the maximum then move to parents below it, drawn with the same weights,
+and `min_children` coverage runs after, so the skew survives under the cap.
+The bound holds across the batches of a streamed child table, and temporal
+eligibility is kept while rows move. Refused before any row exists: a child
+table with more rows than `max_children` × parents
+(`max_children_exceeds_capacity`), a `max_children` below `min_children`, and
+a `max_children` combined with `filters`, `partition_by`,
+`min_children_when` or a self-reference (`max_children_scope`). Attestation
+certifies it as the relationship's `max_children` invariant: no child key
+appears more than `max_children` times.
 
 `first_child` names the values each parent's first child holds. It needs
 temporal eligibility, `parent_time` and `child_time` on the child itself:

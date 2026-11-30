@@ -115,6 +115,7 @@ Each invariant:
 | `waterfall_net`, `waterfall_component`, `waterfall_balance` | `waterfalls` | opening plus movements equals closing |
 | `fk_integrity` | relationships | no child row points at a missing parent |
 | `min_children` | a relationship's `min_children` | parents with fewer children than declared, which must be 0; only parents matching `filters` and `min_children_when` count, and under containment only those in force over the child time's declared window |
+| `max_children` | a relationship's `max_children` | child keys appearing more often than declared, which must be 0 |
 | `partition_by` | a relationship's `partition_by` | children whose partition columns differ from their parent's, which must be 0 |
 | `unique` | `unique` columns, primary keys | no value appears twice |
 | `inequality`, `col_range` | row constraints, a DDL `CHECK (a > b)` | rows breaking the rule, which must be 0 |
