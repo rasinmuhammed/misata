@@ -11,15 +11,16 @@ This module provides rule-based pattern matching to extract:
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
 from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relationship, RuleBinding, ScenarioEvent, SchemaConfig, Table
 from misata.exceptions import MisataInterpretationWarning, warn
-from misata.interpretation import Claim, ClaimStatus, Default, Interpretation
+from misata.interpretation import Claim, ClaimKind, ClaimStatus, Default, Interpretation
 from misata.story_attributes import (
-    SHARE_REASON, apply_bindings, bind_attributes, choice_labels, label_shares, normalise, split_columns,
+    SHARE_REASON, apply_bindings, bind_attributes, choice_labels, exclude_label, label_shares, normalise,
+    split_columns,
 )
 from misata.story_trends import (
     MULTIPLIER_RE, comparison, frequency, level_with_subject, multiplier_factor, subject_of,
@@ -31,6 +32,9 @@ from misata.story_curve_claims import (
 from misata.story_defaults import cascade_clause, collect_defaults
 from misata.story_lexicon import record_unread_words, schema_vocabulary
 from misata.story_numbers import Canonical, canonical_sentence
+from misata.story_negation import (
+    CONFLICT_REASON, NEGATED_TABLE_REASON, NegatedFact, NegationContext, find_negations, read_negation, word_forms,
+)
 from misata.story_relationships import PerParent, declare_per_parent, find_per_parent, resize_table, within
 from misata.story_claims import (
     NUMBER_TOKEN,
@@ -87,6 +91,8 @@ class _RateResolution:
     claims: list[Claim] = field(default_factory=list)
     # The words that declared each column, for statements refused in its favour.
     declared: dict[tuple[str, str], str] = field(default_factory=dict)
+    # Labels the sentence states never occur, each to be removed from its column.
+    exclusions: list[NegatedFact] = field(default_factory=list)
 
 
 @dataclass
@@ -1055,7 +1061,7 @@ class StoryParser:
             "columns": ["is_defaulted", "defaulted"], "true_value": True,
         },
         "cancelled": {
-            "forms": ["cancelled", "canceled", "cancellation", "cancelling", "canceling"],
+            "forms": ["cancelled", "canceled", "cancellation", "cancellations", "cancelling", "canceling"],
             "columns": ["is_cancelled", "cancelled", "status"], "true_value": True,
             # "status" is a categorical column (active/cancelled/paused/
             # trialing on the SaaS template), not a boolean one like the
@@ -1073,6 +1079,11 @@ class StoryParser:
             # "returned" as one of their status categories).
             "columns": ["is_returned", "returned", "status"], "true_value": True,
             "column_true_values": {"status": "returned"},
+        },
+        "refunded": {
+            "forms": ["refunded", "refund", "refunds"],
+            "columns": ["is_refunded", "refunded", "status"], "true_value": True,
+            "column_true_values": {"status": "refunded"},
         },
         "active": {
             "forms": ["active"],
@@ -1134,13 +1145,111 @@ class StoryParser:
         return self._resolve_story_rates(story, schema).curves
 
     def _resolve_story_rates(self, story: str, schema: SchemaConfig) -> _RateResolution:
-        """Every rate the story states, label shares included, resolved into declarations."""
+        """Every rate the story states, label shares and negations included, resolved into declarations.
+
+        A negated flag is a flat rate of 0 and is resolved with the stated
+        rates, so "5% churn and no churn" refuses both. A negated label that a
+        stated rate or share also counts is refused together with it.
+        """
         candidates = self._rate_curve_candidates(story, schema)
         shares, refused = self._label_share_candidates(story, schema, candidates)
         self._share_spans = {span for _, span in shares}
-        resolution = self._resolve_rates(story, schema, candidates + shares)
-        resolution.claims.extend(refused)
+        negated = self._negated_facts(story, schema)
+        stated, exclusions, conflicts = self._negation_conflicts(story, candidates + shares, negated)
+        zero = [(self._zero_rate_curve(schema, fact), fact.span) for fact in negated if fact.flag]
+        resolution = self._resolve_rates(story, schema, stated + zero)
+        resolution.claims.extend(refused + conflicts + self._negation_claims(story, schema, negated, exclusions))
+        resolution.exclusions = exclusions
         return resolution
+
+    def _negated_facts(self, story: str, schema: SchemaConfig) -> list[NegatedFact]:
+        """What each negation in the story states about ``schema``."""
+        by_name = {t.name.lower(): t for t in schema.tables}
+
+        def noun_table(noun: str) -> str | None:
+            table = self._noun_table(noun, by_name)
+            return table.name if table is not None else None
+
+        context = NegationContext(
+            sentence=story, noun_table=noun_table, rate_spec=self._rate_spec,
+            rate_target=lambda spec, prefer: self._rate_target(spec, schema, prefer),
+            derived_by=lambda table, column, value: self._derived_by(schema, table, column, value))
+        return [read_negation(n, schema, context) for n in find_negations(lowered(story))]
+
+    @classmethod
+    def _rate_spec(cls, word: str) -> Optional[Dict[str, Any]]:
+        """The rate concept ``word`` is a form of: "churns" and "churned" are forms of churn."""
+        forms = set(word_forms(word))
+        return next((spec for spec in cls.RATE_NOUN_MAP.values() if forms & set(spec["forms"])), None)
+
+    def _derived_by(self, schema: SchemaConfig, table: str, column: str, value: Any) -> str | None:
+        """What sets ``table.column`` to ``value``: a parent's flag or a lifecycle, if either does."""
+        event = self._cascade_event(schema, table, column, value)
+        if event is not None:
+            return f"{event.table}.{event.column}"
+        if any(lc.table == table and lc.state_column == column for lc in schema.lifecycles or []):
+            return f"the lifecycle of {table}.{column}"
+        return None
+
+    def _zero_rate_curve(self, schema: SchemaConfig, fact: NegatedFact) -> RateCurve:
+        """A flat rate of 0 for a negated flag, resolved like any stated rate."""
+        table, column = fact.target
+        return RateCurve(table=table, column=column, time_column=self._resolve_rate_time_column(schema, table),
+                         true_value=fact.value, interpolate=False,
+                         description=f"NL-extracted: no {column}", rate_points=[{"period": "all", "rate": 0.0}])
+
+    def _negation_conflicts(self, story: str, stated: list[tuple[RateCurve, Span]], negated: list[NegatedFact],
+                            ) -> tuple[list[tuple[RateCurve, Span]], list[NegatedFact], list[Claim]]:
+        """The stated rates and the label removals that hold together, and a claim for each that clashes.
+
+        A label the sentence both counts ("8% refunded orders") and negates
+        ("no refunds") cannot hold either way, so both are refused.
+        """
+        kept: list[NegatedFact] = []
+        conflicts: list[Claim] = []
+        for fact in (f for f in negated if f.reason is None and not f.flag):
+            clashing = [(c, s) for c, s in stated if (c.table, c.column, c.true_value) == (*fact.target, fact.value)]
+            if not clashing:
+                kept.append(fact)
+                continue
+            stated = [m for m in stated if m not in clashing]
+            words = story[fact.span[0]:fact.span[1]]
+            where = {"table": fact.table, "column": fact.column, "value": fact.value}
+            conflicts.append(Claim(text=words, span=fact.span, kind="attribute", status="not_honored",
+                                   table=fact.table, column=fact.column,
+                                   reason=CONFLICT_REASON.format(**where, other=story[clashing[0][1][0]:clashing[0][1][1]])))
+            conflicts.extend(self._rate_claim(story, span, curve, "not_honored",
+                                              reason=CONFLICT_REASON.format(**where, other=words))
+                             for curve, span in clashing)
+        return stated, kept, conflicts
+
+    @staticmethod
+    def _negation_claims(story: str, schema: SchemaConfig, negated: list[NegatedFact],
+                         exclusions: list[NegatedFact]) -> list[Claim]:
+        """A claim for each label removal, with the labels its column keeps, and for each refused negation."""
+        removed: dict[tuple[str, str], set[Any]] = {}
+        for fact in exclusions:
+            removed.setdefault(fact.target, set()).add(fact.value)
+        claims = []
+        for fact in exclusions:
+            column = next(c for c in schema.get_columns(fact.table or "") if c.name == fact.column)
+            remaining = tuple(c for c in column.distribution_params.get("choices") or [] if c not in removed[fact.target])
+            claims.append(Claim(
+                text=story[fact.span[0]:fact.span[1]], span=fact.span, kind="attribute", status="honored",
+                declaration=f"{fact.table}.{fact.column} in {{{', '.join(str(v) for v in remaining)}}}",
+                table=fact.table, column=fact.column, params={"labels": remaining}))
+        for fact in negated:
+            if fact.reason is not None:
+                kind: ClaimKind = "count" if fact.reason == NEGATED_TABLE_REASON else "rate"
+                claims.append(Claim(text=story[fact.span[0]:fact.span[1]], span=fact.span, kind=kind,
+                                    status="not_honored", reason=fact.reason))
+        return claims
+
+    @staticmethod
+    def _apply_exclusions(schema: SchemaConfig, exclusions: list[NegatedFact]) -> None:
+        """Remove each negated label from its column."""
+        for fact in exclusions:
+            exclude_label(schema, fact.target, fact.value)
 
     def _label_share_candidates(self, story: str, schema: SchemaConfig,
                                 candidates: list[tuple[RateCurve, Span]],
@@ -1234,8 +1343,11 @@ class StoryParser:
             candidates.extend(self._rate_curve_for_noun(noun, spec, story_lower, schema, explicit_year))
         return candidates
 
-    def _rate_target(self, spec: Dict[str, Any], schema: SchemaConfig) -> Optional[Tuple[str, str]]:
+    def _rate_target(self, spec: Mapping[str, Any], schema: SchemaConfig,
+                     prefer: Optional[str] = None) -> Optional[Tuple[str, str]]:
         """The first table and candidate column in the schema that can carry the rate.
+
+        The table named ``prefer`` is tried first.
 
         A candidate with a column_true_values override (a shared categorical
         column like "status") only matches a column whose declared choices
@@ -1245,7 +1357,7 @@ class StoryParser:
         never declared.
         """
         column_overrides = spec.get("column_true_values", {})
-        for table in schema.tables:
+        for table in sorted(schema.tables, key=lambda t: t.name != prefer):
             cols_by_name = {c.name: c for c in schema.get_columns(table.name)}
             for cand in spec["columns"]:
                 col = cols_by_name.get(cand)
@@ -1293,7 +1405,8 @@ class StoryParser:
         # Alternation of every form, for the proximity regexes below
         # that need to match whichever form actually appeared. It starts at
         # a word boundary, so "inactive" is not read as "active".
-        noun_alt = r"\b(?:" + "|".join(re.escape(f) for f in forms) + ")"
+        # Longest form first, so "refunds" is read whole rather than as "refund".
+        noun_alt = r"\b(?:" + "|".join(re.escape(f) for f in sorted(forms, key=len, reverse=True)) + ")"
 
         def period_str(month: int) -> str:
             if explicit_year is not None:
@@ -1401,7 +1514,7 @@ class StoryParser:
         The two phrasings can read the same figure; it is one statement.
         """
         patterns = (
-            rf"(\d+(?:\.\d+)?)%\s*(?:[\w]{{0,15}}\s*){{0,3}}{noun_alt}",
+            rf"(\d+(?:\.\d+)?)%\s*(?:[\w]{{0,15}}\s*){{0,3}}?{noun_alt}",
             rf"{noun_alt}\s+(?:rate\s+)?(?:of\s+)?(\d+(?:\.\d+)?)%",
         )
         by_figure: dict[int, tuple[bool, str, list[dict[str, Any]], Span]] = {}
@@ -1688,6 +1801,7 @@ class StoryParser:
         # column names against the produced table definitions.
         rates = self._resolve_story_rates(story, schema)
         self._apply_exact_rates(schema, rates.exact)
+        self._apply_exclusions(schema, rates.exclusions)
         detected_rate_curves = rates.curves
         if detected_rate_curves:
             existing = list(getattr(schema, "rate_curves", []) or [])
@@ -2103,7 +2217,7 @@ class StoryParser:
                      if (raw := NUMBER_TOKEN.match(story, span[0])) is not None]
         excluded += [m.span() for *_, m in (*self._scale_matches(story), *self._temporal_matches(story))]
         locked = {(c.table, c.column): c.text for c in rate_claims
-                  if c.table and c.column and c.status != "not_honored"}
+                  if c.kind == "rate" and c.table and c.column and c.status != "not_honored"}
         binding = bind_attributes(story, schema, noun_table, excluded, locked,
                                   domain_words=getattr(self, "_matched_keywords", ()))
         apply_bindings(schema, binding.restricted)
@@ -2356,6 +2470,8 @@ class StoryParser:
         built = ", ".join(t.name for t in schema.tables)
         for entity in self._missing_entities(story, schema):
             span = locate(story, entity) or (0, 0)
+            if span[1] > span[0] and self._ledger.covers(span):
+                continue
             self._ledger.record(Claim(
                 text=story[span[0]:span[1]] or entity, span=span, kind="unrecognized",
                 status="not_honored", reason=f"no table was built for it (built: {built})",

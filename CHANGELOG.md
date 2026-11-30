@@ -541,6 +541,22 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   3,000) and is reported as interpreted. A fraction ("one in ten users
   churned", "a third of orders are returned") declares the same rate as
   its percentage, where before it was ignored.
+- A sentence stating absence declares it. "without churn", "zero fraud",
+  "nobody churns" and "none of them churned" declare the flag at an exact
+  rate of 0, where before the template's rate stood. "no refunds" on a
+  marketplace, "no orders are cancelled", "no failed transactions" and "no
+  life policies" remove the label from its column, where before "no failed
+  transactions" restricted the column to `failed` alone and the other
+  phrasings had no effect. A negation nothing in the schema carries, a
+  label a lifecycle or a parent's flag sets, and a negated table are
+  refused with the whole phrase.
+- Refund rates ("a 4% refund rate" on a marketplace, "2% refunds" on
+  insurance payments), "11% cancellations", and single-label shares written
+  as "40% on the pro plan", "35% paid with PayPal", "20% pay via bank
+  transfer" or "40% of matches are ranked" each declare one flat rate, where
+  before they were ignored. Shares of several labels listed together ("60%
+  monthly and 40% annual subscriptions") are all refused; before, the last
+  share was declared and the others ignored.
 - A relationship `filters` or `min_children_when` value whose type differs
   from the parent column's now matches the parents holding it: `"1"` on an
   integer column, and `1` on a categorical column with `choices: [0, 1]`,

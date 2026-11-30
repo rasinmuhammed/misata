@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from itertools import islice
+from itertools import islice, pairwise
 from typing import Any
 
 from misata.interpretation import Claim
@@ -419,14 +419,9 @@ class LabelShare:
     reason: str | None = None
 
 
-def label_shares(story: str, schema: SchemaConfig, noun_table: Callable[[str], str | None],
-                 excluded: Sequence[Span]) -> list[LabelShare]:
-    """Every label stated as a share of its table's rows: a percentage, then the label, then the noun.
-
-    The figure must stand directly before the label and the label among the
-    words modifying a table's noun; a label after a percentage that modifies
-    no noun ("grows 50% monthly") is left to the attribute rules.
-    """
+def _modifier_shares(story: str, schema: SchemaConfig, noun_table: Callable[[str], str | None],
+                     excluded: Sequence[Span]) -> list[LabelShare]:
+    """Every label written directly after a percentage and modifying a table's noun: "30% premium players"."""
     labels = choice_labels(schema)
     text = lowered(story)
     occurrences = _occurrences(story, text, labels, excluded)
@@ -438,7 +433,7 @@ def label_shares(story: str, schema: SchemaConfig, noun_table: Callable[[str], s
         window = windows.get(occurrence.span)
         if figure is None or window is None or not figure.group(0).endswith("%"):
             continue
-        rate = float(figure.group(0).rstrip("%").strip().replace(",", "")) / 100.0
+        rate = _share_rate(figure.group(0))
         span = (figure.start(), occurrence.span[1])
         in_table = [c for c in labels[occurrence.label] if c.table == window[0]]
         if len(in_table) == 1 and 0.0 <= rate <= 1.0:
@@ -446,6 +441,118 @@ def label_shares(story: str, schema: SchemaConfig, noun_table: Callable[[str], s
         else:
             shares.append(LabelShare(span, rate, occurrence.label, None, SHARE_REASON))
     return shares
+
+
+def _share_rate(figure: str) -> float:
+    return float(figure.rstrip("%").strip().replace(",", "")) / 100.0
+
+
+#: What may stand between a percentage and the label it shares out: "of
+#: matches are", "paid with", "pay via", "on the", or a bare "by" or "with"
+#: inside a list of shares ("60% paid by card and 40% by PayPal").
+_SHARE_LINK = re.compile(
+    r"\s+(?:(?:of\s+(?:the\s+)?(?P<noun>[a-z][a-z_]*)\s+(?:are|is|were|was|on)"
+    r"|(?:paid|pay|pays|paying)\s+(?P<paid>by|with|via|using)"
+    r"|(?P<plan>on\s+the)"
+    r"|(?P<bare>by|with|via))\s+)?(?=[a-z])")
+_SHARE_OBJECT = re.compile(r"[a-z][a-z-]*")
+_PLAN_NOUN = re.compile(r"\s+plans?\b")
+_PAYMENT_COLUMN_WORDS = ("method", "payment")
+
+
+@dataclass(frozen=True)
+class _ShareItem:
+    """A percentage and the word or label it shares out, as the sentence links them."""
+
+    span: Span
+    rate: float
+    label: str | None
+    link: str
+    noun: str | None
+
+
+def _share_item(text: str, figure: re.Match[str], by_start: dict[int, _Occurrence]) -> _ShareItem | None:
+    """The share written from ``figure``: the link words and the label or word after them."""
+    link = _SHARE_LINK.match(text, figure.end())
+    if link is None:
+        return None
+    kind = next((k for k in ("noun", "paid", "plan", "bare") if link.group(k)), "modifier")
+    occurrence = by_start.get(link.end())
+    word = _SHARE_OBJECT.match(text, link.end())
+    end = occurrence.span[1] if occurrence is not None else (word.end() if word else link.end())
+    if kind == "plan":
+        plan = _PLAN_NOUN.match(text, end)
+        if occurrence is None or plan is None:
+            return None
+        end = plan.end()
+    return _ShareItem((figure.start(), end), _share_rate(figure.group(0)),
+                      occurrence.label if occurrence is not None else None, kind, link.group("noun"))
+
+
+def _share_items(story: str, labels: dict[str, list[Choice]], excluded: Sequence[Span]) -> list[_ShareItem]:
+    """Every percentage written before a label, or before a word it is paid with, outside ``excluded``."""
+    text = lowered(story)
+    by_start = {o.span[0]: o for o in _occurrences(story, text, labels, excluded)}
+    items = []
+    for figure in NUMBER_TOKEN.finditer(text):
+        if not figure.group(0).endswith("%") or any(s <= figure.start() < e for s, e in excluded):
+            continue
+        item = _share_item(text, figure, by_start)
+        if item is not None and (item.label is not None or item.link in ("paid", "bare")):
+            items.append(item)
+    return items
+
+
+def _split_spans(text: str, items: list[_ShareItem]) -> set[Span]:
+    """The spans of shares listed together ("60% monthly and 40% annual"), which split a column."""
+    spans: set[Span] = set()
+    for first, second in pairwise(items):
+        if _LIST_JOINER.fullmatch(text, first.span[1], second.span[0]):
+            spans |= {first.span, second.span}
+    return spans
+
+
+_LIST_JOINER = re.compile(_LIST_JOIN)
+
+
+def _phrased_choice(item: _ShareItem, labels: dict[str, list[Choice]],
+                    noun_table: Callable[[str], str | None]) -> Choice | None:
+    """The one column value a linked share names: in the noun's table, or on a payment or plan column."""
+    choices = labels.get(item.label or "", [])
+    if item.link == "noun":
+        table = noun_table(item.noun or "")
+        choices = [c for c in choices if c.table == table]
+    elif item.link in ("paid", "bare"):
+        choices = [c for c in choices if any(w in c.column for w in _PAYMENT_COLUMN_WORDS)]
+    elif item.link == "plan":
+        choices = [c for c in choices if "plan" in c.column]
+    return choices[0] if len(choices) == 1 else None
+
+
+def label_shares(story: str, schema: SchemaConfig, noun_table: Callable[[str], str | None],
+                 excluded: Sequence[Span]) -> list[LabelShare]:
+    """Every label stated as a share of its table's rows.
+
+    A share is a percentage, then the label modifying a table's noun ("30%
+    premium players"), or a percentage linked to its label: "40% of matches
+    are ranked", "35% paid with PayPal", "40% on the pro plan". Shares listed
+    together ("60% monthly and 40% annual subscriptions", "60% paid by card
+    and 40% by PayPal") split a column by category, so each is refused. A
+    label after a percentage that modifies no noun and has no link ("grows
+    50% monthly") is left to the attribute rules.
+    """
+    labels = choice_labels(schema)
+    items = _share_items(story, labels, excluded)
+    split = _split_spans(lowered(story), items)
+    shares = {share.span[0]: share for share in _modifier_shares(story, schema, noun_table, excluded)}
+    for item in items:
+        if item.span in split:
+            shares[item.span[0]] = LabelShare(item.span, item.rate, item.label or "", None, SHARE_REASON)
+        elif item.link != "modifier" and item.label is not None and item.span[0] not in shares:
+            choice = _phrased_choice(item, labels, noun_table)
+            if choice is not None and 0.0 <= item.rate <= 1.0:
+                shares[item.span[0]] = LabelShare(item.span, item.rate, item.label, choice)
+    return [shares[start] for start in sorted(shares)]
 
 
 def _split_word_claims(story: str, labels: dict[str, list[Choice]],
@@ -708,3 +815,13 @@ def apply_bindings(schema: SchemaConfig, restricted: dict[Target, list[Any]]) ->
             params["probabilities"] = ([float(weights[i]) / total for i in keep] if total > 0
                                        else [1.0 / len(keep)] * len(keep))
         col.distribution_params = params
+
+
+def exclude_label(schema: SchemaConfig, target: Target, label: Any) -> list[Any]:
+    """Remove ``label`` from the column's choices, renormalising the weights of the rest.
+
+    Returns the labels that remain, in template order.
+    """
+    choices = list(_column(schema, target).distribution_params.get("choices") or [])
+    apply_bindings(schema, {target: [c for c in choices if c != label]})
+    return list(_column(schema, target).distribution_params.get("choices") or [])
