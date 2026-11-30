@@ -972,10 +972,8 @@ def template(template_name: str, output_dir: str, scale: float, validate: bool) 
                 tables = {}
                 data_path = Path(output_dir)
                 for csv_file in data_path.glob("*.csv"):
-                    # Basic check if it's one of ours
+                    # Only the schema's own tables are validated; each is read whole.
                     if csv_file.stem in [t.name for t in schema_config.tables]:
-                         # Warning: reading potentially large files
-                         # TODO: implement scalable validation
                          tables[csv_file.stem] = pd.read_csv(csv_file)
 
                 report = validate_data(tables, schema_config)

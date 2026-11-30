@@ -39,7 +39,7 @@ from misata.cli._common import (
     main,
     print_banner,
 )
-from misata.cli.generate import (
+from misata.cli.generation import (
     _require_sentence_for_strict as _require_sentence_for_strict,
     _seed_generated as _seed_generated,
     _show_interpretation as _show_interpretation,
@@ -53,7 +53,7 @@ from misata.cli.generate import (
     template,
     templates_list,
 )
-from misata.cli.recipe import (
+from misata.cli.recipes import (
     _resolve_recipe_schema as _resolve_recipe_schema,
     recipe,
     recipe_init,
