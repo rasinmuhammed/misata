@@ -13,7 +13,6 @@ measures the actual result to prove it held.
 """
 
 import misata
-from misata.compat import from_dict_schema
 
 from healthcare_hospital import LAB_TESTS, DIAGNOSES, ICD_CODES, SPECIALTIES, INSURANCE_PROVIDERS, N_DIAGNOSES
 
@@ -67,7 +66,7 @@ def build_and_verify(n_patients: int = 500, n_doctors: int = 50, seed: int = 7):
     # on generation. See docs/03-ENGINE-API.md in misata-backlot for why
     # this check exists and what it caught the day it was built.
     from misata.conformance import conformance_preview
-    config = from_dict_schema(schema, seed=seed)
+    config = misata.load_schema(schema, seed=seed)
     preview = conformance_preview(config)
     if preview.warnings:
         print("REFUSED before generating -- feasibility warnings:")

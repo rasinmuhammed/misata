@@ -116,10 +116,9 @@ import warnings
 warnings.filterwarnings("ignore", message="SDV not installed")
 
 import misata
-from misata.compat import from_dict_schema
 from misata import spark as mspark
 
-schema = from_dict_schema(SCHEMA_SPEC, seed=42)
+schema = misata.load_schema(SCHEMA_SPEC, seed=42)
 
 result = mspark.generate_to_delta(
     schema,

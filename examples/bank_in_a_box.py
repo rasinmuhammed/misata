@@ -39,7 +39,6 @@ import pandas as pd
 
 import misata
 from misata.attestation import attest
-from misata.compat import from_dict_schema
 
 SEED = 42
 
@@ -682,7 +681,7 @@ def custom_generators() -> dict:
 
 def build(seed: int = SEED) -> tuple[misata.SchemaConfig, dict[str, pd.DataFrame]]:
     """The bank's schema and the tables generated from it with ``seed``."""
-    schema = from_dict_schema(schema_dict, seed=seed)
+    schema = misata.load_schema(schema_dict, seed=seed)
     tables = misata.generate_from_schema(schema, capsule=CAPSULE_PATH,
                                          custom_generators=custom_generators())
     return schema, tables

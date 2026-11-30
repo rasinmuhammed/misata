@@ -33,7 +33,6 @@ import numpy as np
 import pandas as pd
 
 import misata
-from misata.compat import from_dict_schema
 from healthcare_hospital import DIAGNOSES, ICD_CODES, N_DIAGNOSES, SPECIALTIES, INSURANCE_PROVIDERS
 
 RNG = np.random.default_rng(7)
@@ -92,7 +91,7 @@ def build(n_patients: int = 500, n_doctors: int = 50, seed: int = 7):
             "is_primary": {"type": "boolean"},
         },
     }
-    tables = misata.generate_from_schema(from_dict_schema(schema, seed=seed))
+    tables = misata.generate_from_schema(schema, seed=seed)
     return _reconcile(tables, seed)
 
 

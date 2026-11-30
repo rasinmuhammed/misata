@@ -52,7 +52,6 @@ import numpy as np
 import pandas as pd
 
 import misata
-from misata.compat import from_dict_schema
 
 RNG_SEED = 17
 INTERVAL_SECONDS = 1800  # 30-minute intervals, the standard WFM reporting grain
@@ -129,7 +128,7 @@ def build(n_business_days: int = 30, seed: int = RNG_SEED):
             "queue_id": {"type": "integer", "foreign_key": {"table": "queues", "column": "queue_id"}},
         },
     }
-    tables = misata.generate_from_schema(from_dict_schema(schema, seed=seed))
+    tables = misata.generate_from_schema(schema, seed=seed)
     return _reconcile(tables, n_business_days, seed)
 
 

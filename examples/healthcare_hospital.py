@@ -27,7 +27,6 @@ import pandas as pd
 
 import misata
 from misata.attestation import attest
-from misata.compat import from_dict_schema
 
 SEED = 7
 
@@ -217,7 +216,7 @@ def schema_dict(n_patients: int = 500, n_doctors: int = 50, seed: int = SEED) ->
 def build(n_patients: int = 500, n_doctors: int = 50,
           seed: int = SEED) -> tuple[misata.SchemaConfig, dict[str, pd.DataFrame]]:
     """The hospital's schema and the tables generated from it with ``seed``."""
-    config = from_dict_schema(schema_dict(n_patients, n_doctors, seed))
+    config = misata.load_schema(schema_dict(n_patients, n_doctors, seed))
     tables = misata.generate_from_schema(config)
     return config, _derive(tables)
 

@@ -157,11 +157,10 @@ SCHEMA_SPEC = {
 # COMMAND ----------
 
 import misata
-from misata.compat import from_dict_schema
 from misata import spark as mspark
 
 # Build the schema and generate once so we can both inspect it and write it.
-schema = from_dict_schema(SCHEMA_SPEC, row_count=1000, seed=11)
+schema = misata.load_schema(SCHEMA_SPEC, rows=1000, seed=11)
 
 result = mspark.generate_to_delta(
     schema,
