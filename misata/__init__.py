@@ -27,6 +27,7 @@ Quickstart::
 __version__ = "0.9.8.1"
 __author__ = "Muhammed Rasin"
 
+import datetime as _datetime
 import importlib
 import importlib.util
 import sys
@@ -40,7 +41,7 @@ from misata._tiers import EXPERIMENTAL, INTERNAL
 # Top-level convenience functions
 # ---------------------------------------------------------------------------
 
-def parse(story: str, rows: int = 10_000) -> "SchemaConfig":
+def parse(story: str, rows: int = 10_000, today: "_datetime.date | str | None" = None) -> "SchemaConfig":
     """Parse a plain-English story into a SchemaConfig.
 
     Uses the rule-based StoryParser — no API key required.
@@ -48,6 +49,10 @@ def parse(story: str, rows: int = 10_000) -> "SchemaConfig":
     Args:
         story: Plain-English description of the dataset.
         rows:  Default row count for the primary table.
+        today: The reference date that relative windows ("over the last 18
+               months", "since 2023") end on and every template date ends
+               by: a date or an ISO ``YYYY-MM-DD`` string, 2024-12-31 when
+               omitted.
 
     Returns:
         SchemaConfig ready for inspection or generation.
@@ -58,7 +63,7 @@ def parse(story: str, rows: int = 10_000) -> "SchemaConfig":
         print(schema.summary())
     """
     from misata.story_parser import StoryParser
-    return StoryParser().parse(story, default_rows=rows)
+    return StoryParser().parse(story, default_rows=rows, today=today)
 
 
 
@@ -211,6 +216,7 @@ def generate(
     capsule: "Optional[str]" = None,
     verify: bool = False,
     strict: bool = False,
+    today: "_datetime.date | str | None" = None,
 ) -> "interpretation.SentenceResult":
     """One-liner: story → dict of DataFrames, with a report on the story.
 
@@ -242,6 +248,12 @@ def generate(
                            sentence unhonoured: before generating when the
                            parse already shows it, after generating when the
                            rows contradict a claim.
+        today:             The reference date: a relative window ("over the
+                           last 18 months", "since 2023", "this year") ends on
+                           it, and with no window every date ends by it. A
+                           date or an ISO ``YYYY-MM-DD`` string; 2024-12-31
+                           when omitted, so the same seed gives the same rows
+                           on any calendar day.
 
     Returns:
         :class:`misata.interpretation.SentenceResult`, a ``dict`` of table
@@ -268,7 +280,7 @@ def generate(
     from misata.story_parser import StoryParser
 
     parser = StoryParser()
-    schema = parser.parse(story, default_rows=rows)
+    schema = parser.parse(story, default_rows=rows, today=today)
     if seed is not None:
         schema.seed = seed
     parsed = parser.interpretation()

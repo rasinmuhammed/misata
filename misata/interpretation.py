@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from misata.schema import OutcomeCurve, RateCurve, SchemaConfig
 
 ClaimKind = Literal["count", "rate", "target", "attribute", "qualitative", "period", "relationship",
-                    "unrecognized"]
+                    "window", "unrecognized"]
 ClaimStatus = Literal["honored", "interpreted", "not_honored"]
 
 
@@ -294,6 +294,8 @@ def measure(interpretation: Interpretation, tables: Tables,
 
 def _measured(claim: Claim, tables: Tables, schema: SchemaConfig | None,
               shaped: Mapping[tuple[str, str], frozenset[int]]) -> Claim:
+    if claim.kind == "window":
+        return _measure_window(claim, tables)
     measurer = _MEASURERS.get(claim.kind)
     if measurer is None or claim.table is None:
         return claim
@@ -715,6 +717,34 @@ def _measure_relationship(claim: Claim, children: pd.DataFrame, tables: Tables) 
         return _refuted(claim, observed, f"{parent} rows hold {low} to {high} {claim.table} rows "
                                          f"each, outside {params['min']} to {params['max']}")
     return _confirmed(claim, observed)
+
+
+def _measure_window(claim: Claim, tables: Tables) -> Claim:
+    """Every date a window bounds lies within it; ``actual`` is the earliest and latest found."""
+    if claim.status == "not_honored" or "columns" not in claim.params:
+        return claim
+    start = pd.Timestamp(claim.params["start"])
+    end = pd.Timestamp(claim.params["end"]) + pd.Timedelta(days=1) - pd.Timedelta(seconds=1)
+    low: pd.Timestamp | None = None
+    high: pd.Timestamp | None = None
+    outside = []
+    for name in claim.params["columns"]:
+        table, _, column = str(name).partition(".")
+        df = tables.get(table)
+        if df is None or column not in df.columns:
+            continue
+        values = pd.to_datetime(df[column], errors="coerce").dropna()
+        if values.empty:
+            continue
+        first, last = values.min(), values.max()
+        low, high = min(first, low or first), max(last, high or last)
+        if first < start or last > end:
+            outside.append(f"{name} runs {first} to {last}")
+    actual = f"{low}..{high}" if low is not None else None
+    if outside:
+        return _refuted(claim, actual, f"dates outside {claim.params['start']}..{claim.params['end']}: "
+                                       + "; ".join(outside))
+    return _confirmed(claim, actual)
 
 
 # A qualitative reading also needs the months the sentence's other readings

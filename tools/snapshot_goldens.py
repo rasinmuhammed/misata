@@ -31,9 +31,9 @@ CLI_GOLDEN = GOLDEN_DIR / "cli_surface.json"
 SEEDS = (42, 7)
 ROWS = 200
 
-# Some template columns are measured against today (tenure from a hire date,
-# dates capped at today), so the clock is held at one instant while recording
-# and checking; otherwise the goldens would drift with the calendar.
+# Sentence templates read no clock: their dates end by a fixed reference date.
+# The clock is still held at one instant while recording and checking, so a
+# template that read it would show up as a difference rather than as drift.
 CLOCK = "2026-06-15T12:00:00"
 
 #: One sentence per domain, each worded so the parser reads that domain.
@@ -62,21 +62,54 @@ SENTENCES = {
 # --- templates -------------------------------------------------------------
 
 @contextlib.contextmanager
-def fixed_clock() -> Iterator[None]:
-    """Hold ``pandas.Timestamp.now`` at ``CLOCK`` for the duration of the block."""
+def fixed_clock(instant: str = CLOCK) -> Iterator[None]:
+    """Hold the clock at ``instant`` for the duration of the block.
+
+    ``pandas.Timestamp.now`` and the ``datetime.now``, ``datetime.today`` and
+    ``date.today`` that every loaded ``misata`` module imported all answer
+    ``instant``.
+    """
+    import datetime as dt
+
     import pandas as pd
 
-    instant = pd.Timestamp(CLOCK)
+    frozen = pd.Timestamp(instant)
     original = pd.Timestamp.__dict__["now"]
 
     def now(cls: type, tz: Any = None) -> pd.Timestamp:
-        return instant if tz is None else instant.tz_localize(tz)
+        return frozen if tz is None else frozen.tz_localize(tz)
 
+    class FrozenDateTime(dt.datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> dt.datetime:  # type: ignore[override]
+            moment = frozen.to_pydatetime()
+            return moment if tz is None else moment.replace(tzinfo=tz)
+
+        @classmethod
+        def today(cls) -> dt.datetime:  # type: ignore[override]
+            return frozen.to_pydatetime()
+
+    class FrozenDate(dt.date):
+        @classmethod
+        def today(cls) -> dt.date:  # type: ignore[override]
+            return frozen.date()
+
+    swapped = []
+    for name, module in list(sys.modules.items()):
+        if not (name == "misata" or name.startswith("misata.")) or module is None:
+            continue
+        for attr, stand_in in (("datetime", FrozenDateTime), ("date", FrozenDate)):
+            original_attr = module.__dict__.get(attr)
+            if original_attr is getattr(dt, attr):
+                swapped.append((module, attr, original_attr))
+                setattr(module, attr, stand_in)
     pd.Timestamp.now = classmethod(now)
     try:
         yield
     finally:
         pd.Timestamp.now = original
+        for module, attr, original_attr in swapped:
+            setattr(module, attr, original_attr)
 
 
 def detected_domain(sentence: str) -> str | None:
@@ -90,11 +123,11 @@ def detected_domain(sentence: str) -> str | None:
     return parser.detected_domain
 
 
-def template_fingerprint(sentence: str, seed: int, rows: int = ROWS) -> str:
-    """``misata.fingerprint(...)["__all__"]`` of the tables ``sentence`` generates."""
+def template_fingerprint(sentence: str, seed: int, rows: int = ROWS, clock: str = CLOCK) -> str:
+    """``misata.fingerprint(...)["__all__"]`` of the tables ``sentence`` generates with the clock at ``clock``."""
     import misata
 
-    with fixed_clock(), warnings.catch_warnings():
+    with fixed_clock(clock), warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tables = misata.generate(sentence, rows=rows, seed=seed)
     return misata.fingerprint(tables)["__all__"]

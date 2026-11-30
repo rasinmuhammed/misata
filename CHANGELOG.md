@@ -20,7 +20,7 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - The report (`misata.interpretation.Interpretation`) has three parts. Its
   `claims` are each phrase the sentence made, with its character span, a
   `kind` (`count`, `rate`, `target`, `attribute`, `qualitative`, `period`,
-  `relationship`, `unrecognized`) and a status: `honored` (measured against the rows),
+  `relationship`, `window`, `unrecognized`) and a status: `honored` (measured against the rows),
   `interpreted` (a qualitative phrase, with the direction checked) or
   `not_honored` (with the reason). Any figure in the sentence that no
   extractor consumed is an `unrecognized` claim that was not honoured. Its
@@ -328,6 +328,21 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   reason when no direct relationship joins the two tables ("every doctor
   sees about 20 patients", where doctors reach patients only through
   appointments) and when a child total the sentence states contradicts it.
+- Sentences state a time window: "in 2022", "during Q3 2024", "in March
+  2024", "from Jan 2023 to June 2024", "between March and September 2023",
+  "since 2023", "over the last 18 months", "in the past two years", "last
+  year" and "this year". The window bounds every event date of every table
+  (birth, expiry, maturity and due dates and a term's end keep their
+  ranges) and is a `window` claim, measured on the rows. A relative window
+  ends on the reference date, 2024-12-31, and is interpreted, saying so;
+  `misata.generate(..., today=...)` and `misata.parse(..., today=...)` set
+  the reference date as a `date` or an ISO string, and the window is then
+  honoured. Two windows in one sentence are both refused, as is a window
+  that would leave a curve's or a dated rate's months outside it. A month
+  or quarter a curve or a rate reads ("$120k in December 2024", "20% churn
+  in Q3 2023") is not a window.
+- A float column declared `date_diff_to` takes an optional `as_of` ISO date
+  to measure to; without it, it measures to the generation date, as before.
 
 ### Changed
 
@@ -520,6 +535,30 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   former. Every import path now names the class in `misata.errors`.
 
 ### Output changes
+
+- Sentence-built tables no longer read the clock: every event date ends by
+  the reference date, 2024-12-31 (or `today=`), so a seed gives the same rows
+  on any day. HR `hire_date` ran up to the day of generation and `tenure_years`
+  was measured to it; both now stop at the reference date. CRM and
+  real-estate `close_date` and travel `departure_at` ran into 2025 and later
+  and now end by it, as do insurance `resolved_at`, logistics `delivered_at`
+  and pharma timesheets, which followed their base date past the end. A CRM
+  contact's `last_activity_at` now follows its `created_at`, and a deal's
+  `close_date` falls one week to six months after the deal was created;
+  before, both were drawn on their own and the row's causal shift carried
+  them as far as 2029. A parent's dates end a day before its children's, and
+  a base date ends early enough for the date that follows it to keep its
+  minimum gap, so no row is pushed past the end; this moves the last day of
+  many template ranges by a day or a week and so changes the rows of every
+  sentence-built schema. "in 2022", "during Q3 2024", "over the last 18
+  months" and the other window phrases now bound every event date, where
+  before the template's ranges stood and the year was refused. "from 2021 to
+  2023" is a window; before, a sentence with a revenue curve read it as a
+  curve from 2,021 to 2,023.
+- A `date` column shifted to follow its parent no longer rounds forward past
+  its declared end; it keeps its day instead, unless following the parent
+  already carries it past that end. Before, a row shifted onto the last day
+  of its range landed on the day after.
 
 - A sentence stating children per parent sizes the child table from its
   parents and, for a range or an exact figure, bounds every parent's

@@ -80,8 +80,17 @@ def test_a_year_is_a_period_claim():
     p = StoryParser()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        p.parse("A SaaS company with 500 users in 2024")
+        p.parse("A SaaS company with 500 users, founded 2024")
     assert any(c.kind == "period" and c.text == "2024" for c in p.interpretation().claims)
+
+
+def test_a_year_after_in_is_a_window():
+    p = StoryParser()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        p.parse("A SaaS company with 500 users in 2024")
+    [window] = [c for c in p.interpretation().claims if c.kind == "window"]
+    assert (window.text, window.status) == ("in 2024", "honored")
 
 
 # ── number tokens and the ledger ──────────────────────────────────────────
@@ -180,7 +189,7 @@ def test_a_year_used_by_a_curve_is_honoured():
 
 
 def test_a_year_nothing_uses_is_not_honoured():
-    p, _, _ = _parse("A SaaS company with 500 users in 2024")
+    p, _, _ = _parse("A SaaS company with 500 users, founded 2024")
     [year] = [c for c in p.interpretation().claims if c.text == "2024"]
     assert year.status == "not_honored" and year.reason
 
@@ -653,7 +662,7 @@ def test_defaults_render_the_template_choice():
     assert ("users", None) not in d
     assert d[("subscriptions", "billing_cycle")] == "monthly 35% / annual 65%"
     assert d[("users", "churned")] == "true 15%"
-    assert d[("users", "signup_date")] == "2022-01-01 to 2024-12-31"
+    assert d[("users", "signup_date")] == "2022-01-01 to 2024-12-30"
     assert d[("subscriptions", "mrr")].startswith("by plan:")
     for structural in [("users", "user_id"), ("users", "name"), ("subscriptions", "user_id"),
                        ("subscriptions", "subscription_id")]:

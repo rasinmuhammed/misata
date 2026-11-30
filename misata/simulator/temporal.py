@@ -558,7 +558,10 @@ class TemporalMixin(SimulatorHost):
                     f"window to avoid this.",
                     ConformanceWarning,
                 )
-            self._shift_times(df, table_name, child_dt, final_shift, cap_hard_nonneg)
+            # A date rounds forward only while that keeps it inside its
+            # declared end, unless causality already carried the row past it.
+            room = cap_hard_nonneg.where(final_shift > cap_soft, np.minimum(cap_hard_nonneg, cap_soft))
+            self._shift_times(df, table_name, child_dt, final_shift, room)
         return df
 
     def _shift_times(self, df: pd.DataFrame, table_name: str, columns: list[str],
@@ -569,8 +572,8 @@ class TemporalMixin(SimulatorHost):
         it a time of day: one counted from a moved base moves by the calendar
         days its base's day moved, keeping its declared gap in days; any other
         rounds forward to the next day (still after the parent), or back to
-        the same day where rounding forward would cross a curve bucket
-        (``cap`` is each row's room before its bucket ends).
+        the same day where rounding forward would cross a curve bucket or the
+        column's declared end (``cap`` is each row's room before either).
         """
         params = {c.name: c.distribution_params or {}
                   for c in self.config.columns.get(table_name, [])}

@@ -10,7 +10,7 @@ This module provides rule-based pattern matching to extract:
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
@@ -36,6 +36,17 @@ from misata.story_negation import (
     CONFLICT_REASON, NEGATED_TABLE_REASON, NegatedFact, NegationContext, find_negations, read_negation, word_forms,
 )
 from misata.story_relationships import PerParent, declare_per_parent, find_per_parent, resize_table, within
+from misata.story_windows import (
+    CURVE_OUTSIDE_WINDOW_REASON,
+    MANY_WINDOWS_REASON,
+    REFERENCE_DATE,
+    bound_dates,
+    curve_outside,
+    find_windows,
+    parse_today,
+    refused_window,
+    window_claim,
+)
 from misata.story_claims import (
     NUMBER_TOKEN,
     UNRECOGNISED_REASON,
@@ -395,6 +406,9 @@ class StoryParser:
         self._calendar_spans: set[Span] = set()
         self._last_schema: Optional[SchemaConfig] = None
         self.detected_locale: Optional[str] = None
+        # The reference date relative windows end on, and whether the caller named it.
+        self._today: date = REFERENCE_DATE
+        self._today_given = False
 
     def _parse_number(self, num_str: str) -> int:
         """A canonical count such as '2000' or '2,000' as an integer."""
@@ -566,6 +580,9 @@ class StoryParser:
             story,
             re.IGNORECASE,
         )
+        # "from 2021 to 2023" names a span of years, not two target values.
+        if range_match and _is_bare_year(range_match.group("start")) and _is_bare_year(range_match.group("end")):
+            range_match = None
         if range_match and len(anchors) < 2:
             start = CurveAnchor(self._parse_numeric_value(range_match.group("start")),
                                 (range_match.start(), range_match.end("start")), calendar=False)
@@ -776,12 +793,11 @@ class StoryParser:
     )
 
     def _explicit_year_match(self, story: str) -> Optional["re.Match[str]"]:
-        """The first plausible calendar year the story names, as a match."""
-        this_year = datetime.now().year
-        for m in re.finditer(r"\b(20\d{2})\b", story):
+        """The first calendar year in 1990..2099 the story names, as a match."""
+        for m in re.finditer(r"\b((?:19|20)\d{2})\b", story):
             if self._YEAR_COUNT_NOUN.match(story, m.end()) or self._rewritten_figure(story, m.span()):
                 continue
-            if 2000 <= int(m.group(1)) <= this_year + 1:
+            if 1990 <= int(m.group(1)) <= 2099:
                 return m
         return None
 
@@ -803,10 +819,6 @@ class StoryParser:
         start, end = self._canonical.written_span(span)
         written: str = self._story
         return written[start:end]
-
-    def _extract_reference_year(self, story: str) -> int:
-        """Concrete year for callers that need one; the current year when none is named."""
-        return self._extract_explicit_year(story) or datetime.now().year
 
     def _extract_intra_period_pattern(self, story: str) -> str:
         """Detect sub-bucket patterns like weekday_heavy or end_heavy."""
@@ -1702,13 +1714,18 @@ class StoryParser:
                        "gaming", "crm", "crypto", "insurance", "travel", "streaming")
     }
 
-    def parse(self, story: str, default_rows: int = 10000) -> SchemaConfig:
+    def parse(self, story: str, default_rows: int = 10000, today: "date | str | None" = None) -> SchemaConfig:
         """
         Parse a natural language story into a SchemaConfig.
 
         Args:
             story: Natural language description of the data to generate
             default_rows: Default number of rows if not specified in story
+            today: The reference date: relative windows ("over the last 18
+                months", "since 2023") end on it, and every template date
+                ends by it when the story states no window. A date or an ISO
+                ``YYYY-MM-DD`` string; 2024-12-31 when omitted, so the
+                schema never depends on the clock.
 
         Returns:
             SchemaConfig object ready for data generation
@@ -1723,6 +1740,8 @@ class StoryParser:
         # parsed deterministically, so "exactly 500 rows" means exactly 500.
         from misata.spec_prompt import looks_like_spec, parse_spec
         self._story = story
+        self._today = parse_today(today)
+        self._today_given = today is not None
         self._ledger = ClaimLedger()
         self._cascaded_rates = {}
         self._share_spans = set()
@@ -1816,10 +1835,11 @@ class StoryParser:
         self._relationship_claims, self._relationship_defaults = self._declare_per_parent(story, schema)
         self._timestamps_for_moments(schema)
         attributes = self._bind_attributes(story, schema, rates.claims)
+        windows = self._bound_to_window(story, schema, rates.claims)
 
         # Account for every claim, so a story whose counts, splits or rates
         # produced no declaration never looks like a complete success.
-        self._account_for_claims(story, schema, rates.claims + attributes)
+        self._account_for_claims(story, schema, rates.claims + attributes + windows)
         if story != written:
             self._ledger.relocate(written, origin)
         self._defaults = self._collect_defaults(schema) + tuple(self._relationship_defaults)
@@ -1828,6 +1848,29 @@ class StoryParser:
         # Cache the produced schema so detection_report() can preview tables
         self._last_schema = schema
         return schema
+
+    def _bound_to_window(self, story: str, schema: SchemaConfig, rate_claims: list[Claim]) -> list[Claim]:
+        """Hold every event date inside the one window the story states, or by the reference date.
+
+        A month or quarter a rate or curve already reads is not a window.
+        Two windows, or one that would leave a curve's months outside it,
+        are refused and the dates end by the reference date instead.
+        """
+        excluded = [c.span for c in rate_claims + self._curve_claims] + self._per_parent_spans
+        windows = find_windows(story, self._today, excluded)
+        if len(windows) == 1 and not curve_outside(schema, windows[0]):
+            [window] = windows
+            held = bound_dates(schema, window.end, window.start)
+            return [window_claim(self._text(story, window.span), window, held, self._today, self._today_given)]
+        bound_dates(schema, self._today)
+        if len(windows) > 1:
+            return [refused_window(self._text(story, w.span), w, MANY_WINDOWS_REASON) for w in windows]
+        return [refused_window(self._text(story, w.span), w, CURVE_OUTSIDE_WINDOW_REASON.format(
+            start=w.start.isoformat(), end=w.end.isoformat())) for w in windows]
+
+    @staticmethod
+    def _text(story: str, span: Span) -> str:
+        return story[span[0]:span[1]]
 
     def _build_domain_schema(self, story: str, default_rows: int) -> SchemaConfig:
         """The detected domain's template, or a schema composed from the story."""
@@ -3308,7 +3351,6 @@ class StoryParser:
                 }),
                 Column(name="hire_date", type="date", distribution_params={
                     "after_column": "date_of_birth", "min_delta_days": 6570, "max_delta_days": 18250,
-                    "max_date": "today",
                 }),
                 Column(name="tenure_years", type="float", distribution_params={
                     "date_diff_to": "hire_date", "decimals": 1, "max": 40.0,
@@ -3942,7 +3984,9 @@ class StoryParser:
                     "probabilities": [0.20, 0.22, 0.18, 0.14, 0.10, 0.12, 0.04],
                 }),
                 Column(name="created_at",   type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-31"}),
-                Column(name="last_activity_at", type="date", distribution_params={"start": "2023-01-01", "end": "2024-12-31"}),
+                Column(name="last_activity_at", type="date", distribution_params={
+                    "after_column": "created_at", "min_delta_days": 0, "max_delta_days": 731, "delta_shape": "skewed",
+                }),
             ],
             "deals": [
                 Column(name="deal_id",      type="int", unique=True, distribution_params={"min": 1, "max": num_deals + 1}),
@@ -3959,8 +4003,10 @@ class StoryParser:
                 Column(name="probability",  type="float", distribution_params={
                     "distribution": "beta", "a": 2.0, "b": 2.0, "min": 0.0, "max": 1.0, "decimals": 2,
                 }),
-                Column(name="close_date",   type="date", distribution_params={"start": "2023-01-01", "end": "2025-12-31"}),
                 Column(name="created_at",   type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
+                Column(name="close_date",   type="date", distribution_params={
+                    "after_column": "created_at", "min_delta_days": 7, "max_delta_days": 181, "delta_shape": "skewed",
+                }),
                 Column(name="owner",        type="text", distribution_params={"text_type": "name"}),
             ],
             "activities": [

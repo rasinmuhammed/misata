@@ -7,7 +7,7 @@ description: Generate realistic CRM synthetic datasets in Python, companies, con
 
 CRM data is the backbone of every B2B sales tool, but it's also sensitive, and real pipeline data is never available early in development. Misata generates a four-table CRM dataset: companies, contacts, deals, and activities. Deal values are lognormally distributed with a median around $25k (the shape of real B2B pipelines), stage distribution reflects real funnel drop-off, and activity types mirror actual sales rep behavior, 40% email, 30% call, 20% meeting, 10% demo.
 
-Every deal references a valid contact and company. Activities are tied to real deals and contacts. `probability` increases monotonically with stage advancement. `close_date` falls in the future for open-stage deals.
+Every deal references a valid contact and company. Activities are tied to real deals and contacts. `probability` increases monotonically with stage advancement. A contact's `last_activity_at` follows its `created_at`, and a deal's `close_date` falls one week to six months after the deal was created, never past the data's last day.
 
 ```python
 import misata
