@@ -4,23 +4,41 @@
     python tools/sentence_score.py --failures [CATEGORY]  # every failing entry and why
     python tools/sentence_score.py --check              # exit 1 on a regression or a stale baseline
     python tools/sentence_score.py --write              # record the passing ids in baseline.json
+    python tools/sentence_score.py --parse-only         # judge the parsed schemas alone, quickly
 
 Each file in ``tests/sentence_corpus/`` holds the entries of one category.
 An entry names a sentence and the facts its words state: the domain, the
 tables, row counts, rates, label sets, children per parent, the time window
-and the phrases that must be reported as not honoured. An entry passes only
-when every fact it states holds on the schema ``StoryParser`` builds and
-parsing raised nothing. ``baseline.json`` lists the passing ids and is a
-ratchet: ``--write`` refuses to drop an id that passed before.
+and the phrases that must be reported as not honoured. ``baseline.json``
+lists the passing ids and is a ratchet: ``--write`` refuses to drop an id
+that passed before.
+
+An entry passes when parsing raised nothing, every fact it states holds on
+the schema ``StoryParser`` builds, and the same facts hold on rows generated
+from that schema with each of ``SEEDS``. On the rows, every claim the parse
+reports as honoured must survive ``misata.interpretation.measure``; row
+counts and declared rates must be exact; labels must lie within the stated
+set; every parent must hold the stated number of children; and every date
+the window bounds must fall inside it.
+
+Two kinds of entry are judged on the parse alone, and the table counts them
+apart from the entries judged on rows: an entry whose schema holds more than
+``ROW_BUDGET`` rows across its tables (a sentence stating "1bn
+transactions"), and an entry that states nothing but refusals and whose
+sentence is read as no claim at all. ``--parse-only`` judges every entry on
+the parse alone; it cannot write the baseline.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing
+import os
 import sys
 import warnings
 from collections.abc import Iterator, Mapping
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -47,6 +65,13 @@ EXEMPT_DATE_WORDS: tuple[str, ...] = ("birth", "dob", "expir", "valid_until", "m
 
 DEFAULT_ROWS = 1000
 RATE_TOLERANCE = 1e-6
+#: The seeds every entry's rows are generated with.
+SEEDS: tuple[int, ...] = (42, 7)
+#: The most rows, summed over its tables, an entry's schema may hold for its rows to be generated.
+ROW_BUDGET = 1_000_000
+#: Facts an entry states that only rows can carry; an entry stating none of them, whose
+#: sentence is read as no claim, is judged on the parse alone.
+ROW_FACTS = ("counts", "rates", "labels", "relationships", "window")
 
 
 @dataclass(frozen=True)
@@ -58,6 +83,8 @@ class EntryResult:
     sentence: str
     passed: bool
     failures: tuple[str, ...]
+    #: ``"rows"`` when generated rows were measured, ``"parse"`` when only the schema was judged.
+    measured: str = "parse"
 
 
 # --- loading -----------------------------------------------------------------
@@ -234,7 +261,7 @@ def _check_window(entry: Mapping[str, Any], parser: Any, schema: Any) -> Iterato
         for column in columns:
             if column.type not in ("date", "datetime"):
                 continue
-            if any(word in column.name.lower() for word in EXEMPT_DATE_WORDS):
+            if _exempt(column.name):
                 continue
             if not _date_column_in_window(schema, table, column, start, end):
                 yield f"window: {table}.{column.name} is not bounded by {start}..{end}"
@@ -261,22 +288,203 @@ def _parse(entry: Mapping[str, Any]) -> tuple[Any, Any]:
     return parser, parser.parse(entry["sentence"], **options)
 
 
-def score_entry(entry: Mapping[str, Any]) -> EntryResult:
-    """Parse the entry's sentence and check every fact the entry states."""
+# --- the rows ----------------------------------------------------------------
+
+def _shown(stamp: Any) -> str:
+    return str(stamp.strftime("%Y-%m-%d") if stamp == stamp.normalize() else stamp.isoformat())
+
+
+def _rows_counts(entry: Mapping[str, Any], schema: Any, tables: Mapping[str, Any]) -> Iterator[str]:
+    for table, n in (entry.get("counts") or {}).items():
+        rows = len(tables[table]) if table in tables else None
+        if rows != n:
+            yield f"counts: {table} has {rows} rows, expected {n}"
+
+
+def _rows_rates(entry: Mapping[str, Any], schema: Any, tables: Mapping[str, Any]) -> Iterator[str]:
+    """A whole-table rate holds as whole rows: ``round_half_up(rate × rows)`` of them carry the value."""
+    from misata.simulator import round_half_up
+
+    for key, rate in (entry.get("rates") or {}).items():
+        target, _, value = key.partition("=")
+        table, _, column = target.partition(".")
+        df = tables.get(table)
+        if df is None or column not in df.columns:
+            yield f"rates: no column {target} in the rows"
+            continue
+        hits = int((df[column].astype(str) == value).sum() if value else df[column].eq(True).sum())
+        expected = round_half_up(float(rate) * len(df))
+        if hits != expected:
+            carried = repr(value) if value else "true"
+            yield f"rates: {target} is {carried} on {hits} of {len(df)} rows, expected {expected}"
+
+
+def _rows_labels(entry: Mapping[str, Any], schema: Any, tables: Mapping[str, Any]) -> Iterator[str]:
+    for key, labels in (entry.get("labels") or {}).items():
+        table, _, column = key.partition(".")
+        df = tables.get(table)
+        if df is None or column not in df.columns:
+            yield f"labels: no column {key} in the rows"
+            continue
+        named = {str(x) for x in labels}
+        stray = sorted({str(v) for v in df[column].dropna().unique()} - named)
+        if stray:
+            yield f"labels: {key} holds {', '.join(map(repr, stray))}, outside {sorted(named)}"
+
+
+def _children_failure(stated: Mapping[str, Any], rel: Any, tables: Mapping[str, Any]) -> str | None:
+    from misata.simulator import round_half_up
+
+    parent, child = stated["parent"], stated["child"]
+    parents, children = tables.get(parent), tables.get(child)
+    if (parents is None or children is None or rel.parent_key not in parents.columns
+            or rel.child_key not in children.columns):
+        return f"relationships: no {parent}.{rel.parent_key} and {child}.{rel.child_key} in the rows"
+    if "mean" in stated and len(children) != round_half_up(stated["mean"] * len(parents)):
+        return (f"relationships: {len(children)} {child} rows over {len(parents)} {parent} rows, "
+                f"expected {stated['mean']} per {parent}")
+    per_parent = children[rel.child_key].value_counts().reindex(parents[rel.parent_key], fill_value=0)
+    low, high = (int(per_parent.min()), int(per_parent.max())) if len(per_parent) else (0, 0)
+    floor, ceiling = stated.get("min", 0), stated.get("max", high)
+    if low < floor or high > ceiling:
+        return (f"relationships: {parent} -> {child}: {low} to {high} per parent, "
+                f"expected {floor} to {ceiling}")
+    return None
+
+
+def _rows_relationships(entry: Mapping[str, Any], schema: Any, tables: Mapping[str, Any]) -> Iterator[str]:
+    for stated in entry.get("relationships") or []:
+        rel = next((r for r in schema.relationships or []
+                    if r.parent_table == stated["parent"] and r.child_table == stated["child"]), None)
+        failure = _children_failure(stated, rel, tables) if rel is not None else None
+        if failure:
+            yield failure
+
+
+def _exempt(name: str) -> bool:
+    return any(word in name.lower() for word in EXEMPT_DATE_WORDS)
+
+
+def _from_exempt(column: Any) -> bool:
+    """Whether the column is a time derived from an exempt one: a hire date counted from a birth date."""
+    params = column.distribution_params or {}
+    anchor = params.get("after_column") or params.get("relative_to")
+    return isinstance(anchor, str) and _exempt(anchor)
+
+
+def _rows_window(entry: Mapping[str, Any], schema: Any, tables: Mapping[str, Any]) -> Iterator[str]:
+    """Every date and time a window bounds, read off the rows, lies within the window's days.
+
+    A time derived from an exempt date (a hire date counted from a birth date)
+    starts before the window as its anchor does, so only the window's end bounds it.
+    """
+    import pandas as pd
+
+    if "window" not in entry:
+        return
+    start, end = _iso(entry["window"]["start"]), _iso(entry["window"]["end"])
+    first, last = pd.Timestamp(start), pd.Timestamp(end) + pd.Timedelta(days=1)
+    for table, columns in (schema.columns or {}).items():
+        df = tables.get(table)
+        for column in columns:
+            if (df is None or column.name not in df.columns or column.type not in ("date", "datetime")
+                    or _exempt(column.name)):
+                continue
+            values = pd.to_datetime(df[column.name], errors="coerce").dropna()
+            early = values.min() < first and not _from_exempt(column)
+            if len(values) and (early or values.max() >= last):
+                yield (f"window: {table}.{column.name} runs {_shown(values.min())} to "
+                       f"{_shown(values.max())}, outside {start}..{end}")
+
+
+def _rows_claims(parsed: Any, schema: Any, tables: Mapping[str, Any]) -> Iterator[str]:
+    """Every claim the parse honours that the rows, measured, do not carry."""
+    from misata.interpretation import measure
+
+    measured = measure(parsed, tables, schema)
+    for before, after in zip(parsed.claims, measured.claims, strict=True):
+        if before.status == "honored" and after.status != "honored":
+            yield f"measured: {before.text!r} does not hold: {after.reason}"
+
+
+_ROW_CHECKS = (_rows_counts, _rows_rates, _rows_labels, _rows_relationships, _rows_window)
+
+
+def rows_failures(entry: Mapping[str, Any], parsed: Any, schema: Any,
+                  tables: Mapping[str, Any]) -> Iterator[str]:
+    """Each fact the entry states, and each claim the parse honours, that the rows contradict."""
+    yield from _rows_claims(parsed, schema, tables)
+    for check in _ROW_CHECKS:
+        yield from check(entry, schema, tables)
+
+
+def _generated(entry: Mapping[str, Any], seed: int) -> tuple[str, ...]:
+    import misata
+
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        parser, schema = _parse(entry)
+        schema.seed = seed
+        parsed = parser.interpretation()
+        tables = misata.generate_from_schema(schema)
+        failures = tuple(rows_failures(entry, parsed, schema, tables))
+    except Exception as error:  # noqa: BLE001 - a generation error fails the entry and is reported
+        failures = (f"{type(error).__name__}: {error}",)
+    return tuple(f"rows (seed {seed}): {f}" for f in failures)
+
+
+def _rows_measurable(entry: Mapping[str, Any], parser: Any, schema: Any) -> bool:
+    """Whether the entry's rows fit the budget and state, or are read as, anything rows can carry."""
+    if sum(t.row_count for t in schema.tables) > ROW_BUDGET:
+        return False
+    read = any(c.status != "not_honored" for c in parser.interpretation().claims)
+    return read or any(fact in entry for fact in ROW_FACTS)
+
+
+def score_entry(entry: Mapping[str, Any], rows: bool = True) -> EntryResult:
+    """Parse the entry's sentence and check every fact the entry states.
+
+    With ``rows``, the facts are also checked on rows generated with each of
+    ``SEEDS``, unless the entry is one the parse alone judges (see the module).
+    """
+    measured = "parse"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
             parser, schema = _parse(entry)
             failures = tuple(f for check in _CHECKS for f in check(entry, parser, schema))
-    except Exception as error:  # noqa: BLE001 - any error fails the entry and is reported with it
-        failures = (f"{type(error).__name__}: {error}",)
+            if rows and _rows_measurable(entry, parser, schema):
+                measured = "rows"
+                failures += tuple(f for seed in SEEDS for f in _generated(entry, seed))
+        except Exception as error:  # noqa: BLE001 - any error fails the entry and is reported with it
+            failures = (f"{type(error).__name__}: {error}",)
     return EntryResult(id=entry["id"], category=_category(entry["id"]), sentence=entry["sentence"],
-                       passed=not failures, failures=failures)
+                       passed=not failures, failures=failures, measured=measured)
 
 
-def score_corpus(corpus: Mapping[str, list[dict[str, Any]]]) -> dict[str, list[EntryResult]]:
-    """Every entry's result, by category."""
-    return {category: [score_entry(e) for e in entries] for category, entries in corpus.items()}
+def _score_rows(entry: Mapping[str, Any]) -> EntryResult:
+    return score_entry(entry, rows=True)
+
+
+def _score_parse(entry: Mapping[str, Any]) -> EntryResult:
+    return score_entry(entry, rows=False)
+
+
+def score_corpus(corpus: Mapping[str, list[dict[str, Any]]], rows: bool = True) -> dict[str, list[EntryResult]]:
+    """Every entry's result, by category.
+
+    Generating rows is spread over a freshly started process per CPU, each of
+    which imports this module by name; the results do not depend on how the
+    entries are spread.
+    """
+    entries = [e for es in corpus.values() for e in es]
+    workers = os.cpu_count() or 1
+    if rows and workers > 1:
+        with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+            scored = list(pool.map(_score_rows, entries))
+    else:
+        scored = [_score_rows(e) if rows else _score_parse(e) for e in entries]
+    by_id = {r.id: r for r in scored}
+    return {category: [by_id[e["id"]] for e in es] for category, es in corpus.items()}
 
 
 # --- the ratchet -------------------------------------------------------------
@@ -318,14 +526,19 @@ def stale(results: Mapping[str, list[EntryResult]], baseline: Mapping[str, Mappi
 # --- command line ------------------------------------------------------------
 
 def _print_table(results: Mapping[str, list[EntryResult]], baseline: Mapping[str, Mapping[str, Any]]) -> None:
-    print(f"{'category':<16}{'passed':>8}{'total':>8}{'baseline':>10}")
-    totals = [0, 0, 0]
+    """Each category's passing entries, its total, the baseline's count and how many were judged on rows."""
+    print(f"{'category':<16}{'passed':>8}{'total':>8}{'baseline':>10}{'on rows':>9}")
+    totals = [0, 0, 0, 0]
     for category, entries in results.items():
-        passed = sum(r.passed for r in entries)
-        recorded = len(baseline.get(category, {}).get("passing", ()))
-        print(f"{category:<16}{passed:>8}{len(entries):>8}{recorded:>10}")
-        totals = [totals[0] + passed, totals[1] + len(entries), totals[2] + recorded]
-    print(f"{'all':<16}{totals[0]:>8}{totals[1]:>8}{totals[2]:>10}")
+        row = [sum(r.passed for r in entries), len(entries),
+               len(baseline.get(category, {}).get("passing", ())),
+               sum(r.measured == "rows" for r in entries)]
+        print(f"{category:<16}{row[0]:>8}{row[1]:>8}{row[2]:>10}{row[3]:>9}")
+        totals = [a + b for a, b in zip(totals, row, strict=True)]
+    print(f"{'all':<16}{totals[0]:>8}{totals[1]:>8}{totals[2]:>10}{totals[3]:>9}")
+    parse_only = sorted(r.id for entries in results.values() for r in entries if r.measured == "parse")
+    if parse_only:
+        print(f"judged on the parse alone: {', '.join(parse_only)}")
 
 
 def _print_failures(results: Mapping[str, list[EntryResult]], category: str | None) -> None:
@@ -347,9 +560,16 @@ def main(argv: list[str] | None = None) -> int:
     action.add_argument("--check", action="store_true", help="fail on a regression or a stale baseline")
     action.add_argument("--failures", nargs="?", const="", metavar="CATEGORY",
                         help="print each failing entry, optionally of one category")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--rows", dest="rows", action="store_true", default=True,
+                      help="also check every entry on generated rows (the default)")
+    mode.add_argument("--parse-only", dest="rows", action="store_false",
+                      help="judge the parsed schemas alone, without generating rows")
     args = parser.parse_args(argv)
+    if args.write and not args.rows:
+        parser.error("--write records entries judged on rows; drop --parse-only")
 
-    results = score_corpus(load_corpus())
+    results = score_corpus(load_corpus(), rows=args.rows)
     baseline = read_baseline()
     lost = regressions(results, baseline)
     if args.failures is not None:

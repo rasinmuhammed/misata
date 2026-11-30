@@ -44,7 +44,10 @@ def _load_tool(name: str):
 
 
 snapshot = _load_tool("snapshot_goldens")
-scorer = _load_tool("sentence_score")
+if str(ROOT / "tools") not in sys.path:
+    sys.path.append(str(ROOT / "tools"))
+# Imported by name, as the corpus test and the scorer's worker processes import it.
+scorer = importlib.import_module("sentence_score")
 
 
 def _parse(sentence: str, **options) -> tuple[StoryParser, misata.SchemaConfig]:
