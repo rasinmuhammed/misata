@@ -711,7 +711,8 @@ def interval_tables(config: Any) -> Set[str]:
     rewritten = _rewritten_times(config)
     posted = posted_times(config)
     for rel in contained_relationships(config):
-        if (rel.parent_end or (rel.parent_table, rel.parent_time) in rewritten
+        if (rel.parent_end or rel.max_children is not None
+                or (rel.parent_table, rel.parent_time) in rewritten
                 or (rel.child_table, rel.child_time) in posted):
             out |= {rel.parent_table, rel.child_table}
     return out

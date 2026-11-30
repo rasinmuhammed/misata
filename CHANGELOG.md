@@ -310,13 +310,20 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   and with `min_children` bounds them to a range ("each customer has 3 to 5
   orders"). Rows past the bound move to parents below it, drawn with the
   relationship's popularity weights, across every batch of a streamed child
-  table and with temporal eligibility kept. A child table larger than
+  table. Under temporal eligibility the rows are settled in time order, so
+  the bound and the minimum hold whenever the rows' moments allow any
+  assignment; a row whose moment precedes every parent with room (or every
+  parent still owed a child) goes to the earliest such parent and its time
+  moves into that parent's span. A child table larger than
   `max_children` × parents is refused as `max_children_exceeds_capacity`, a
-  bound below `min_children` fails validation, and a bound combined with
-  `filters`, `partition_by`, `min_children_when` or a self-reference is
-  refused as `max_children_scope`. `misata attest` re-checks it as the
-  `max_children` invariant. A schema that does not declare it generates the
-  same rows and digests to the same spec hash.
+  bound below `min_children` fails validation, a bound combined with
+  `filters`, `partition_by`, `min_children_when`, a self-reference or
+  temporal eligibility read on another table (`child_time_table`) is
+  refused as `max_children_scope`, and one whose parents can start after
+  the child time's window ends is refused as `max_children_out_of_reach`.
+  `misata attest` re-checks it as the `max_children` invariant. A schema
+  that does not declare it generates the same rows and digests to the same
+  spec hash.
 - Sentences state children per parent: "each customer has 3-5 orders",
   "every player has 5 achievements", "300 companies, each with 2 to 6
   contacts", "an average of 4 orders per customer" and "roughly 2 accounts
@@ -340,7 +347,16 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   honoured. Two windows in one sentence are both refused, as is a window
   that would leave a curve's or a dated rate's months outside it. A month
   or quarter a curve or a rate reads ("$120k in December 2024", "20% churn
-  in Q3 2023") is not a window.
+  in Q3 2023") is not a window. The claim's declaration names the dates it
+  holds (`payroll.period_start in 2022-01-01..2022-12-31`), and a window that
+  holds none is not honoured. A date that follows a date which is not an
+  event (an HR `hire_date`, an age at hire after `date_of_birth`) is held
+  only by a window on its own event: `bound_dates(..., event="hired")`
+  draws it in the window and derives the birth date back from it by the
+  same ages, while "payroll in 2022" leaves staff hired before 2022 as they
+  are. A window whose event's own date it leaves to its base is
+  interpreted, naming that date. `Window.event` is the verb that dates the
+  window's rows ("hired", "signed up").
 - Sentences state a rate as its own clause: "Churn is 8%.", "Our churn rate
   is 6%.", "Fraud was 1.5%." and "Churn stands at 5%." read like "8% churn":
   a flat rate on a boolean column is exact on the rows. "Growth is 20%" is not

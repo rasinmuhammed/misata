@@ -392,7 +392,41 @@ def _max_children_scope(rel: Any) -> list[str]:
            for name in ("filters", "partition_by", "min_children_when") if getattr(rel, name)]
     if rel.parent_table == rel.child_table:
         out.append(f"a self-reference {rel.child_table}.{rel.child_key}")
+    if rel.parent_time and rel.child_time and rel.child_time_table:
+        out.append(f"temporal eligibility read on {rel.child_time_table}.{rel.child_time}")
     return out
+
+
+def _max_children_reach(config: Any, rel: Any) -> Conflict | None:
+    """A bounded relationship's parents must all start by the last moment a row can have.
+
+    Under temporal eligibility a row references only parents that started
+    by its moment, and a row the moments leave without a parent is moved
+    into one's span inside its own window. A parent that can start after
+    that window ends can take no row, so it can neither reach a minimum nor
+    lend its room to the bound.
+    """
+    if not (rel.parent_time and rel.child_time) or rel.child_time_table:
+        return None
+    parents = _date_window(config, rel.parent_table, rel.parent_time)
+    children = _date_window(config, rel.child_table, rel.child_time)
+    if parents is None or children is None or parents[1] <= children[1]:
+        return None
+    link = f"{rel.parent_table}→{rel.child_table}"
+    return Conflict(
+        kind="max_children_out_of_reach",
+        where=f"{rel.child_table}.{rel.child_key}",
+        declarations=[f"max_children={rel.max_children} on {link}",
+                      f"temporal eligibility on {link}",
+                      f"{rel.parent_table}.{rel.parent_time} range",
+                      f"{rel.child_table}.{rel.child_time} range"],
+        arithmetic=(f"{rel.parent_table}.{rel.parent_time} runs to {_day(parents[1])} but "
+                    f"{rel.child_table}.{rel.child_time} ends {_day(children[1])}; a "
+                    f"{rel.parent_table} row that starts after it can take no "
+                    f"{rel.child_table} row, so its share of the bound is out of reach"),
+        remedy=(f"end {rel.parent_table}.{rel.parent_time} by {_day(children[1])}, or "
+                f"extend {rel.child_table}.{rel.child_time}"),
+    )
 
 
 def _check_max_children(config: Any) -> List[Conflict]:
@@ -400,8 +434,11 @@ def _check_max_children(config: Any) -> List[Conflict]:
 
     The bound holds over every parent of the table, so it is refused with
     ``filters``, ``partition_by`` or ``min_children_when``, which narrow the
-    parents a row may reference or is owed by, and on a self-reference,
-    whose keys are drawn from the rows generated so far.
+    parents a row may reference or is owed by, on a self-reference, whose
+    keys are drawn from the rows generated so far, and with temporal
+    eligibility read on another table, whose moments the rows cannot move.
+    Under temporal eligibility every parent must start by the child time's
+    last moment (see :func:`_max_children_reach`).
     """
     out: List[Conflict] = []
     for rel in (getattr(config, "relationships", None) or []):
@@ -420,6 +457,10 @@ def _check_max_children(config: Any) -> List[Conflict]:
                             f"may reference"),
                 remedy="remove max_children, or the declarations that narrow the parents",
             ))
+            continue
+        reach = _max_children_reach(config, rel)
+        if reach is not None:
+            out.append(reach)
             continue
         parents = _row_count(config, rel.parent_table)
         children = _row_count(config, rel.child_table)

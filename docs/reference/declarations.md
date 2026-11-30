@@ -242,12 +242,20 @@ relationships:
 Keys are drawn with the usual popularity weighting; the rows a parent holds
 past the maximum then move to parents below it, drawn with the same weights,
 and `min_children` coverage runs after, so the skew survives under the cap.
-The bound holds across the batches of a streamed child table, and temporal
-eligibility is kept while rows move. Refused before any row exists: a child
-table with more rows than `max_children` × parents
-(`max_children_exceeds_capacity`), a `max_children` below `min_children`, and
-a `max_children` combined with `filters`, `partition_by`,
-`min_children_when` or a self-reference (`max_children_scope`). Attestation
+The bound holds across the batches of a streamed child table. Under
+temporal eligibility (`parent_time` and `child_time`) the rows are settled in
+time order: a row keeps its drawn parent while it has room, and otherwise
+draws among the parents that had started by its moment, so the bound and
+the minimum hold whenever the rows' moments allow it. When they do not (an
+order placed before any customer with room had signed up), the row goes to
+the earliest parent that can take it and containment moves its time into
+that parent's span. Refused before any row exists: a child table with more
+rows than `max_children` × parents (`max_children_exceeds_capacity`), a
+`max_children` below `min_children`, a `max_children` combined with
+`filters`, `partition_by`, `min_children_when`, a self-reference or temporal
+eligibility read on another table (`max_children_scope`), and parents whose
+time can run past the end of the child time's window, which no row could
+reference (`max_children_out_of_reach`). Attestation
 certifies it as the relationship's `max_children` invariant: no child key
 appears more than `max_children` times.
 

@@ -175,10 +175,71 @@ def test_relative_window_is_interpreted_and_today_overrides():
     parser, schema = _parse(sentence)
     [claim] = _window_claims(parser)
     assert claim.status == "interpreted"
-    assert claim.declaration == "every date in 2023-07-01..2024-12-31 (today taken as 2024-12-31)"
+    assert claim.declaration.endswith(" in 2023-07-01..2024-12-31 (today taken as 2024-12-31)")
+    assert claim.declaration.startswith(", ".join(claim.params["columns"]))
     parser, schema = _parse(sentence, today=date(2026, 6, 30))
     assert [c.status for c in _window_claims(parser)] == ["honored"]
     assert _bounds(schema, "orders", "order_date") == ("2025-01-01", "2026-06-30")
+
+
+HIRED = "An HR system with 300 employees hired over the last 18 months."
+
+
+def test_a_window_reads_the_event_it_dates():
+    [hired] = find_windows(HIRED, REFERENCE_DATE)
+    [payroll] = find_windows("An HR system with 400 employees and payroll in 2022", REFERENCE_DATE)
+    assert (hired.event, payroll.event) == ("hired", None)
+
+
+def test_window_declaration_names_the_columns_it_covers():
+    parser, _ = _parse("An HR system with 400 employees and payroll in 2022")
+    [claim] = _window_claims(parser)
+    assert claim.status == "honored" and "employees.hire_date" not in claim.params["columns"]
+    assert claim.declaration == f"{', '.join(claim.params['columns'])} in 2022-01-01..2022-12-31"
+
+
+def test_a_hire_window_bounds_the_hire_date():
+    _, schema = _parse(HIRED, today="2024-12-31")
+    held = bound_dates(schema, date(2024, 12, 31), date(2023, 7, 1), event="hired")
+    assert ("employees", "hire_date") in held and not held.left
+    born = _col(schema, "employees", "date_of_birth").distribution_params
+    assert born["after_column"] == "hire_date"
+    assert (born["min_delta_days"], born["max_delta_days"]) == (-18250, -6570)
+    schema.seed = 3
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        employees = misata.generate_from_schema(schema)["employees"]
+    hired = pd.to_datetime(employees["hire_date"])
+    assert hired.min() >= pd.Timestamp("2023-07-01") and hired.max() <= pd.Timestamp("2024-12-31")
+    age = (hired - pd.to_datetime(employees["date_of_birth"])).dt.days
+    assert age.between(6570, 18250).all()
+
+
+def test_a_window_on_another_event_leaves_the_hire_date_to_its_base():
+    _, schema = _parse("An HR system with 400 employees and payroll in 2022")
+    held = bound_dates(schema, date(2022, 12, 31), date(2022, 1, 1))
+    assert ("employees", "hire_date") not in held
+    assert held.left == (("employees", "hire_date"),)
+    assert _col(schema, "employees", "hire_date").distribution_params["after_column"] == \
+        "date_of_birth"
+
+
+def test_a_hire_window_never_claims_a_hire_date_it_does_not_hold():
+    result = misata.generate(HIRED, today="2024-12-31", seed=1, rows=300)
+    [claim] = [c for c in result.report.claims if c.kind == "window"]
+    hired = pd.to_datetime(result["employees"]["hire_date"])
+    if "employees.hire_date" in claim.params["columns"]:
+        assert claim.status == "honored" and hired.min() >= pd.Timestamp("2023-07-01")
+    else:
+        assert claim.status == "interpreted" and "employees.hire_date" in claim.reason
+
+
+def test_a_window_that_holds_no_date_is_not_honoured():
+    from misata.story_windows import window_claim
+
+    [window] = find_windows("A club with 40 members in 2022", REFERENCE_DATE)
+    claim = window_claim("in 2022", window, (), REFERENCE_DATE, True)
+    assert claim.status == "not_honored" and claim.reason
 
 
 def test_two_windows_are_refused():
