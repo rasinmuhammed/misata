@@ -318,3 +318,25 @@ entries:
     sentence: "An edtech platform with 3 thousand students and 4.5 thousand enrollments"
     domain: edtech
     counts: {students: 3000, enrollments: 4500}
+
+  - id: numbers-061
+    sentence: "A social network with a quarter million users"
+    domain: social
+    counts: {users: 250000}
+
+  - id: numbers-062
+    sentence: "A SaaS company with half a million users"
+    domain: saas
+    counts: {users: 500000}
+
+  - id: numbers-063
+    sentence: "A SaaS company with a couple hundred users"
+    domain: saas
+    counts: {users: 200}
+    note: "a vague quantity read as 200, reported as interpreted"
+
+  - id: numbers-064
+    sentence: "A SaaS company with a third of a million users"
+    domain: saas
+    refused: ["a third of a million"]
+    note: "a third of a million is not a whole number of rows"

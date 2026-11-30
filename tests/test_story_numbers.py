@@ -124,6 +124,47 @@ def test_canonical_sentence_applies_percent_words():
     assert c.written_span((0, 3)) == (0, 11)
 
 
+@pytest.mark.parametrize("phrase,value,canonical", [
+    ("half a million users", 500_000, "500000"),
+    ("a half million users", 500_000, "500000"),
+    ("a quarter million users", 250_000, "250000"),
+    ("a quarter of a million users", 250_000, "250000"),
+    ("three quarters of a million users", 750_000, "750000"),
+    ("half a thousand users", 500, "500"),
+])
+def test_fraction_of_a_scale_is_a_count(phrase, value, canonical):
+    [n] = find_numbers(phrase)
+    assert (n.kind, n.value, n.exact, n.canonical) == ("count", value, True, canonical)
+
+
+@pytest.mark.parametrize("phrase,value", [
+    ("a couple hundred users", 200), ("a couple of hundred users", 200), ("a couple thousand users", 2000),
+    ("a few million users", 3_000_000), ("several million users", 5_000_000),
+])
+def test_vague_multiple_of_a_scale_is_inexact(phrase, value):
+    [n] = find_numbers(phrase)
+    assert (n.kind, n.value, n.exact) == ("count", value, False)
+
+
+@pytest.mark.parametrize("sentence,rows,status", [
+    ("A SaaS company with a quarter million users", 250_000, "honored"),
+    ("A SaaS company with half a million users", 500_000, "honored"),
+    ("A SaaS company with a couple hundred users", 200, "interpreted"),
+])
+def test_parser_reads_a_scaled_count(sentence, rows, status):
+    p, s = _parse(sentence, default_rows=1000)
+    assert s.get_table("users").row_count == rows
+    assert [c.status for c in p.interpretation().claims if c.kind == "count"] == [status]
+    assert not p.interpretation().not_honored
+
+
+def test_scaled_count_that_is_not_whole_is_refused():
+    p, s = _parse("A SaaS company with a third of a million users", default_rows=1000)
+    assert s.get_table("users").row_count != 1_000_000
+    assert not [c for c in p.interpretation().claims if c.kind == "count" and c.status != "not_honored"]
+    assert "a third of a million" in [c.text for c in p.interpretation().not_honored]
+
+
 def test_parser_reads_words_and_reports_spans_as_written():
     p, s = _parse("A SaaS company with two thousand users", default_rows=1000)
     assert s.get_table("users").row_count == 2000

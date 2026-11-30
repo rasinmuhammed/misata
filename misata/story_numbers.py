@@ -10,6 +10,12 @@ amount, percentage and fraction is plain digits (``2000``, ``$50000``,
 back to the text as written, so readers that only understand digits can run
 on the canonical text and still report spans the writer recognises.
 
+A fraction or a couple of a scale word is read as a multiple of it: "half
+a million" is 500000, "a quarter million" 250000, and "a couple hundred"
+200, a vague quantity like "a few hundred". One that is not a whole number
+("a third of a million") is a ``partial`` expression, left as written and
+refused by the parser.
+
 Ranges, years and multipliers are read but left as written. Digits inside a
 word (``B2B``, ``Web3``, ``Q3``) and number words in idioms (``no one``,
 ``one of``, ``a hundred percent sure``) are not quantities.
@@ -24,7 +30,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 Span = tuple[int, int]
-NumberKind = Literal["count", "percent", "fraction", "range", "year", "money", "multiplier"]
+NumberKind = Literal["count", "percent", "fraction", "range", "year", "money", "multiplier", "partial"]
 
 
 @dataclass(frozen=True)
@@ -140,6 +146,16 @@ _VAGUE = (
     (re.compile(r"(?<![\w-])several(?![\w-])" + _NOT_THINGS, re.IGNORECASE), 5),
 )
 
+# A share of a scale word: "half a million", "a quarter of a million", "three quarters of a million".
+_SCALED_FRACTION = re.compile(
+    r"(?<![\w-])(?:(?P<half>half\s+an?|an?\s+half)"
+    r"|(?P<count>an?|one|two|three|four)\s+(?P<part>half|thirds?|quarters?|fifths?)(?:\s+of\s+an?)?)"
+    r"\s+(?P<scale>" + _SCALE + r")\b", re.IGNORECASE)
+# A couple, a few or several of a scale word, read as vague quantities.
+_SCALED_VAGUE = re.compile(r"(?<![\w-])(?P<many>a\s+couple(?:\s+of)?|a\s+few|several)\s+(?P<scale>"
+                           + _SCALE + r")\b(?!\s+of\b)", re.IGNORECASE)
+_VAGUE_MULTIPLES = {"couple": 2, "few": 3, "several": 5}
+
 # Number words that belong to an idiom rather than state a quantity.
 _IDIOM_BEFORE = re.compile(r"\b(?:no|any|every|each|some|the|which|this|that)\s+$", re.IGNORECASE)
 _IDIOM_AFTER = re.compile(r"\s+(?:of|another|or\s+(?:two|more|other)|by\s+one|on\s+one)\b",
@@ -149,6 +165,10 @@ _CERTAINTY = re.compile(r"\s*(?:(?:%|per\s?cent|pct)\s*)?"
                         r"(?:sure|certain|confident|positive|right|true|committed|honest)\b",
                         re.IGNORECASE)
 _PERCENT_WORD = re.compile(r"\s*(?:per\s?cent|pct)\b", re.IGNORECASE)
+
+
+#: Why a share of a scale word that is not a whole number is refused.
+PARTIAL_REASON = "{value:,.2f} is not a whole number of rows"
 
 
 # --- word numbers --------------------------------------------------------------
@@ -271,6 +291,27 @@ def _vague_counts(sentence: str) -> Iterator[NumberExpr]:
             yield _expr(sentence, m.span(), "count", float(value), str(value), exact=False)
 
 
+def _scaled_counts(sentence: str) -> Iterator[NumberExpr]:
+    for m in _SCALED_FRACTION.finditer(sentence):
+        if m.group("half"):
+            share = 0.5
+        else:
+            count = 1 if m.group("count").lower() in ("a", "an") else _UNITS[m.group("count").lower()]
+            part = m.group("part").lower()
+            if (count > 1) != (part.endswith("s") and part != "halves"):
+                continue
+            share = count / _DENOMINATORS[part]
+        value = share * _SCALES[m.group("scale").lower()]
+        if float(value).is_integer():
+            yield _expr(sentence, m.span(), "count", value, _digits(value))
+        else:
+            yield _expr(sentence, m.span(), "partial", value, exact=False)
+    for m in _SCALED_VAGUE.finditer(sentence):
+        many = next(_VAGUE_MULTIPLES[w] for w in m.group("many").lower().split() if w in _VAGUE_MULTIPLES)
+        value = float(many * _SCALES[m.group("scale").lower()])
+        yield _expr(sentence, m.span(), "count", value, _digits(value), exact=False)
+
+
 def _percents(sentence: str) -> Iterator[NumberExpr]:
     for m in _PERCENT.finditer(sentence):
         value = _figure(m.group(1))
@@ -342,8 +383,8 @@ def _multipliers(sentence: str) -> Iterator[NumberExpr]:
 # Forms in order of precedence: of two candidates with the same span, the
 # earlier form's reading is kept.
 _FORMS: tuple[Callable[[str], Iterator[NumberExpr]], ...] = (
-    _fractions, _ranges, _percents, _money, _multipliers, _years, _vague_counts, _digit_counts,
-    _word_counts,
+    _scaled_counts, _fractions, _ranges, _percents, _money, _multipliers, _years, _vague_counts,
+    _digit_counts, _word_counts,
 )
 
 

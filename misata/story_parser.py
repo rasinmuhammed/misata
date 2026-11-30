@@ -33,7 +33,7 @@ from misata.story_curve_claims import (
 )
 from misata.story_defaults import cascade_clause, collect_defaults
 from misata.story_lexicon import WEAK_KEYWORDS, record_unread_words, schema_vocabulary
-from misata.story_numbers import Canonical, canonical_sentence
+from misata.story_numbers import PARTIAL_REASON, Canonical, canonical_sentence
 from misata.story_negation import (
     CONFLICT_REASON, NEGATED_TABLE_REASON, NegatedFact, NegationContext, find_negations, read_negation, word_forms,
 )
@@ -2332,6 +2332,11 @@ class StoryParser:
         self._record_growth_percentages(story)
         self._record_unsupported_mentions(story, schema)
         self._record_missing_entities(story, schema)
+        for number in self._canonical.numbers:
+            if number.kind == "partial":
+                self._ledger.record(Claim(text=story[number.span[0]:number.span[1]], span=number.span,
+                                          kind="count", status="not_honored",
+                                          reason=PARTIAL_REASON.format(value=number.value)))
         record_unrecognised_numbers(story, self._ledger)
         self._record_unhandled_fragments(story, schema)
         record_unread_words(story, self._ledger,
