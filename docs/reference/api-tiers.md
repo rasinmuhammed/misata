@@ -96,7 +96,7 @@ mx.to_parquet(tables, "out/")
 |---|---|
 | `MisataError` | Base exception for all Misata errors. |
 | `MisataWarning` | Base category for every warning Misata emits. |
-| `SchemaValidationError` | A schema cannot be generated as written. |
+| `SchemaValidationError` | A schema fails Misata's checks and cannot be generated as written. |
 | `InfeasibleSchema` | Raised when declarations cannot all hold at once. |
 | `ConformanceWarning` | Part of what was declared will not hold exactly as written. |
 | `AttestationError` | The dataset cannot be attested: missing tables or nothing to check. |

@@ -130,7 +130,11 @@ class SchemaError(MisataError):
 
 
 class SchemaValidationError(SchemaError):
-    """A schema cannot be generated as written.
+    """A schema fails Misata's checks and cannot be generated as written.
+
+    A malformed field (a negative ``std``, ``min`` above ``max``) is rejected
+    earlier, by ``SchemaConfig``'s own model validation, as a pydantic
+    ``ValidationError``.
 
     Takes either one ``message`` (optionally located by ``field``, with the
     offending ``value`` and a ``suggestion``) or a list of ``issues`` found
