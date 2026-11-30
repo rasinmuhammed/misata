@@ -13,7 +13,7 @@ The data is built for immediate use, no orphaned order_items, no couriers assign
 import misata
 
 tables = misata.generate(
-    "A food delivery app with 500 restaurants and 1k couriers",
+    "A food delivery app with 500 restaurants, 2k customers, and 1k couriers",
     rows=2000,
     seed=42,
 )
@@ -83,8 +83,8 @@ print(delivered["delivery_minutes"].describe())
 # Indian food delivery: Indian cuisines, INR pricing, Indian cities
 tables = misata.generate("Food delivery app in India with 200 restaurants in Mumbai and Delhi", rows=1000)
 
-# British platform: "British" and "London" select the en_GB locale
-tables = misata.generate("British food delivery platform with 150 restaurants in London", rows=800)
+# UK platform: "UK" and "London" select the en_GB locale
+tables = misata.generate("UK food delivery platform with 150 restaurants in London", rows=800)
 ```
 
 ## Advanced: quality-guaranteed generation

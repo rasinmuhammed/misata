@@ -77,8 +77,8 @@ print(tables["payments"]["method"].value_counts(normalize=True))
 # American insurer: "American" selects the en_US locale
 tables = misata.generate("American personal lines insurance with auto and home policies", rows=2000)
 
-# British insurer: "British" selects the en_GB locale
-tables = misata.generate("British insurance company with 1k customers and auto and home policies", rows=1000)
+# UK insurer: "UK" selects the en_GB locale
+tables = misata.generate("UK insurance company with 1k customers and auto and home policies", rows=1000)
 ```
 
 ## Advanced: quality-guaranteed generation

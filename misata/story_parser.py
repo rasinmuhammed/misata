@@ -9,7 +9,9 @@ This module provides rule-based pattern matching to extract:
 """
 
 import re
+import warnings
 from dataclasses import dataclass, field
+from functools import lru_cache
 from datetime import date
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
@@ -30,7 +32,7 @@ from misata.story_curve_claims import (
     CurveAnchor, CurveMultiplier, CurveReading, CurveShape, aligned, curve_claims, month_name, months_period,
 )
 from misata.story_defaults import cascade_clause, collect_defaults
-from misata.story_lexicon import record_unread_words, schema_vocabulary
+from misata.story_lexicon import WEAK_KEYWORDS, record_unread_words, schema_vocabulary
 from misata.story_numbers import Canonical, canonical_sentence
 from misata.story_negation import (
     CONFLICT_REASON, NEGATED_TABLE_REASON, NegatedFact, NegationContext, find_negations, read_negation, word_forms,
@@ -244,6 +246,16 @@ def _is_bare_year(raw_value: str) -> bool:
     return cleaned.isdigit() and len(cleaned) == 4 and 1900 <= int(cleaned) <= 2100
 
 
+@lru_cache(maxsize=None)
+def _template_tables(domain: str) -> frozenset[str]:
+    """The table names the domain's template builds."""
+    parser = StoryParser()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        schema: SchemaConfig = getattr(parser, parser._DOMAIN_BUILDERS[domain])(domain, 100)
+    return frozenset(t.name.lower() for t in schema.tables)
+
+
 class StoryParser:
     """
     Parses natural language stories into SchemaConfig objects.
@@ -286,7 +298,8 @@ class StoryParser:
         "saas": ["saas", "subscription", "mrr", "arr", "churn"],
         # fooddelivery before ecommerce — "orders" and "courier" appear in both; food signals win
         "fooddelivery": ["food delivery", "ubereats", "doordash", "grubhub", "restaurant delivery", "meal delivery", "takeout", "takeaway", "food app", "restaurants", "menu items"],
-        "ecommerce": ["ecommerce", "e-commerce", "orders", "cart", "products", "shop", "store", "retail"],
+        "ecommerce": ["ecommerce", "e-commerce", "online shop", "online store", "webshop", "web shop",
+                      "retail store", "orders", "cart", "products", "shop", "store", "retail"],
         "pharma": ["pharma", "research", "timesheet", "clinical", "trials"],
         # crypto before fintech — both have "wallet"; crypto signals are more specific
         "crypto": ["crypto", "blockchain", "web3", "defi", "nft", "ethereum", "bitcoin", "solana", "smart contract", "dex", "dao", "crypto exchange", "token sale", "on-chain"],
@@ -297,7 +310,8 @@ class StoryParser:
         # realestate before marketplace — both have "listings" and "agents" as keywords
         "realestate": ["real estate", "realty", "housing", "mortgage", "homes for sale", "property listing"],
         "marketplace": ["marketplace", "gig", "freelance", "sellers", "buyers", "listings"],
-        "logistics": ["logistics", "shipping", "delivery", "fleet", "warehouse", "supply chain", "routes", "drivers"],
+        "logistics": ["logistics", "shipping", "parcel", "last-mile", "freight", "delivery", "fleet", "warehouse",
+                      "supply chain", "routes", "drivers"],
         "hr": ["hr", "human resources", "employees", "payroll", "workforce", "hiring", "headcount", "salaries", "onboarding"],
         "edtech": ["edtech", "e-learning", "lms", "courses", "students", "instructors", "lessons", "enrollments", "quizzes", "learning platform", "online learning"],
         "gaming": ["gaming", "game", "players", "leaderboard", "achievements", "quests", "guilds", "matches", "sessions", "levels", "esports", "rpg"],
@@ -451,6 +465,10 @@ class StoryParser:
                 keyword hit.
           • +1  per matched keyword.
 
+        A domain is a candidate only when its name appears or at least one
+        of its hits is outside ``WEAK_KEYWORDS``: a generic noun alone
+        ("sessions", "stores", "fleet") does not choose a template.
+
         Records every domain that matched into ``self._matched_keywords``
         (winning domain) and ``self._near_misses`` (every other domain
         with at least one keyword hit) for the DetectionReport.
@@ -463,33 +481,44 @@ class StoryParser:
             hits = [kw for kw in keywords if _mentions(story_lower, kw)]
             if not hits:
                 continue
-            score = len(hits)
-            # Literal domain name (e.g. "fintech") is the strongest signal —
-            # explicit user intent beats incidental keyword matches like
-            # "churn" appearing in a fintech-but-mentions-subscriptions story.
-            if _mentions(story_lower, domain):
-                score += 5
             all_matches[domain] = hits
-            scores[domain] = score
+            literal = _mentions(story_lower, domain)
+            if literal or not WEAK_KEYWORDS.issuperset(hits):
+                scores[domain] = len(hits) + (5 if literal else 0)
 
-        if not all_matches:
+        if not scores:
             self._matched_keywords = []
-            self._near_misses = {}
-            self._domain_score = 0
-            self._literal_domain_hit = False
+            self._near_misses = all_matches
             return None
 
         # Highest score wins; ties broken by DOMAIN_KEYWORDS order (precedence).
         domain_order = list(self.DOMAIN_KEYWORDS.keys())
-        winner = max(
-            all_matches,
-            key=lambda d: (scores[d], -domain_order.index(d)),
-        )
+        winner = max(scores, key=lambda d: (scores[d], -domain_order.index(d)))
         self._matched_keywords = all_matches[winner]
         self._near_misses = {d: kws for d, kws in all_matches.items() if d != winner}
-        self._domain_score = scores[winner]
-        self._literal_domain_hit = _mentions(story_lower, winner)
         return winner
+
+    def _compose_when_template_misses(self, story: str) -> None:
+        """Set the detected domain aside when its template misses what the story names.
+
+        A non-literal match of one or two keywords ("flights" in a drone
+        startup's story) loses to composition when three or more of the
+        story's entities are tables the template does not build, by name, head
+        noun or synonym. A template that builds what the story names keeps
+        it, however few its hits.
+        """
+        domain = self.detected_domain
+        if domain is None or len(self._matched_keywords) > 2 or _mentions(story.lower(), domain):
+            return
+        from misata.composer import extract_entities
+
+        built = {name: Table(name=name, row_count=1) for name in _template_tables(domain)}
+        missed = [e for e in extract_entities(story)
+                  if not any(self._noun_table(noun, built) for noun in (e.table_name, e.table_name.rsplit("_", 1)[-1]))]
+        if len(missed) >= 3:
+            self._near_misses = {domain: self._matched_keywords, **self._near_misses}
+            self.detected_domain = None
+            self._matched_keywords = []
 
     def _scale_matches(self, story: str) -> List[Tuple[str, int, "re.Match[str]"]]:
         """The first match of each scale pattern outside a per-parent figure: entity, count and the match."""
@@ -1774,25 +1803,7 @@ class StoryParser:
 
         # Extract information from story
         self.detected_domain = self._detect_domain(story)
-
-        # Confidence gate: one or two incidental keyword hits ("delivery" in a
-        # drone-fleet story matching the logistics template) are how
-        # confabulation happens — the template's tables replace what the user
-        # actually described. A weak, non-literal match loses to compositional
-        # synthesis when the story itself names three or more entities.
-        if (
-            self.detected_domain is not None
-            and getattr(self, "_domain_score", 99) <= 2
-            and not getattr(self, "_literal_domain_hit", True)
-        ):
-            from misata.composer import extract_entities
-            if len(extract_entities(story)) >= 3:
-                self._near_misses = {
-                    self.detected_domain: self._matched_keywords,
-                    **self._near_misses,
-                }
-                self.detected_domain = None
-                self._matched_keywords = []
+        self._compose_when_template_misses(story)
 
         self.scale_params = self._extract_scale(story)
         self.temporal_events = self._extract_temporal_events(story)
@@ -2005,6 +2016,10 @@ class StoryParser:
         "purchase": ("orders", "transactions"),
         "sale": ("orders", "transactions"),
         "client": ("customers", "users"),
+        "account": ("users", "customers"),
+        "staff": ("employees",),
+        "physician": ("doctors",),
+        "professor": ("instructors",),
         "buyer": ("customers", "users"),
         "shopper": ("customers", "users"),
         "member": ("users", "customers"),
@@ -2255,9 +2270,12 @@ class StoryParser:
             return table.name if table is not None else None
 
         excluded = [c.span for c in rate_claims + self._curve_claims] + self._per_parent_spans
-        # Only a count's figure: a label between it and the noun ("500 US users") is still read.
-        excluded += [(span[0], span[0] + len(raw.group(0))) for *_, span in self._explicit_count_matches(story, schema)
-                     if (raw := NUMBER_TOKEN.match(story, span[0])) is not None]
+        # A count's figure and the noun naming its table ("600 staff"); a label
+        # between them ("500 US users") is still read.
+        for *_, span in self._explicit_count_matches(story, schema):
+            if (raw := NUMBER_TOKEN.match(story, span[0])) is not None:
+                excluded += [(span[0], span[0] + len(raw.group(0))),
+                             (story.rfind(" ", span[0], span[1]) + 1, span[1])]
         excluded += [m.span() for *_, m in (*self._scale_matches(story), *self._temporal_matches(story))]
         locked = {(c.table, c.column): c.text for c in rate_claims
                   if c.kind == "rate" and c.table and c.column and c.status != "not_honored"}

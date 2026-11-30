@@ -88,8 +88,8 @@ print(monthly_revenue)
 # Brazilian ecommerce: BRL currency, Portuguese names, São Paulo/Rio cities
 tables = misata.generate("Brazilian ecommerce store with 5k customers", rows=5000)
 
-# British ecommerce: "British" selects the en_GB locale
-tables = misata.generate("British online shop with 3k customers", rows=3000)
+# UK ecommerce: "UK" selects the en_GB locale
+tables = misata.generate("UK online shop with 3k customers", rows=3000)
 ```
 
 ## Advanced: quality-guaranteed generation

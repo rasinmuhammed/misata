@@ -78,8 +78,8 @@ tables = misata.generate("Indian software services company with 500 employees", 
 # German company: "German" selects the de_DE locale
 tables = misata.generate("German manufacturing company with 800 employees", rows=800)
 
-# British workforce: "British" and "GBP" select the en_GB locale
-tables = misata.generate("British technology company with 300 employees, GBP payroll", rows=300)
+# UK workforce: "UK" and "GBP" select the en_GB locale
+tables = misata.generate("UK technology company with 300 employees, GBP payroll", rows=300)
 ```
 
 ## Advanced: quality-guaranteed generation

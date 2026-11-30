@@ -16,7 +16,7 @@ from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
-from misata.composer import singularize
+from misata.composer import BELONGING_VERBS, RELATING_VERBS, singularize
 from misata.interpretation import Claim
 from misata.story_claims import ClaimLedger, Span, lowered
 
@@ -78,10 +78,19 @@ annual annually start end beginning season seasons hour hours minute minutes
 #: Regions, and countries without a locale of their own. No reader acts on
 #: them, so they are reported even inside the phrase naming the business.
 REGION_WORDS: frozenset[str] = frozenset("""
-global international worldwide multinational us usa uk eu europe european asia asian southeast latin africa african nordic scandinavian
+global international worldwide multinational us usa eu europe european asia asian southeast latin africa african nordic scandinavian
 australia australian canada canadian mexico mexican singapore singaporean thailand thai
 vietnam vietnamese indonesia indonesian philippines filipino nigeria nigerian kenya kenyan
 argentina argentinian chile chilean
+""".split())
+
+#: Domain keywords that many businesses share. A domain whose only hits are
+#: among these is not chosen: "sessions" names a yoga class as readily as a
+#: game, and "stores" a coffee chain as readily as a web shop.
+WEAK_KEYWORDS: frozenset[str] = frozenset("""
+sessions delivery deliveries store stores shop platform app orders products game levels matches
+series feed policy claim premium coverage credit research routes drivers listings pipeline leads
+contacts fleet
 """.split())
 
 #: Words that end the request's framing and close the phrase naming the business.
@@ -181,9 +190,10 @@ def _names_business(word: str, written: str) -> bool:
     """Whether a word of the opening phrase may stand for the business it names.
 
     A region, a name written in capitals, and a keyword of a template or
-    locale the detectors did not choose each state a fact of their own.
+    locale the detectors did not choose each state a fact of their own; a
+    weak keyword ("fleet", "shop") chooses nothing and names the business.
     """
-    return not (_is_name(word, written) or {word, singularize(word)} & (REGION_WORDS | _detector_keywords()))
+    return not (_is_name(word, written) or {word, singularize(word)} & (REGION_WORDS | _strong_keywords()))
 
 
 def _unchosen_phrases(sentence: str, vocabulary: frozenset[str]) -> list[Span]:
@@ -263,6 +273,12 @@ def _detector_keywords() -> frozenset[str]:
 
 
 @lru_cache(maxsize=1)
+def _strong_keywords() -> frozenset[str]:
+    """The detector keywords that choose a template or a locale on their own."""
+    return _detector_keywords() - WEAK_KEYWORDS - {singularize(k) for k in WEAK_KEYWORDS}
+
+
+@lru_cache(maxsize=1)
 def _detector_phrases() -> frozenset[str]:
     """Every keyword of several words the domain and locale detectors weigh."""
     from misata.locales.detector import _LOCALE_SIGNALS
@@ -275,12 +291,12 @@ def _detector_phrases() -> frozenset[str]:
 
 @lru_cache(maxsize=1)
 def _reader_words() -> frozenset[str]:
-    """The nouns, periods and events the readers of a sentence match on, with their singulars."""
+    """The nouns, periods, events and linking verbs the readers of a sentence match on, with their singulars."""
     from misata.story_parser import StoryParser
 
     known = set(StoryParser._COUNT_SYNONYMS) | set(StoryParser.MONTHS) | set(StoryParser.QUARTER_MONTHS)
     known |= set(StoryParser.QUALITATIVE_MONTH_FACTORS) | set(StoryParser.NAMED_EVENT_MODIFIERS)
-    known |= READER_WORDS
+    known |= READER_WORDS | RELATING_VERBS | {w for phrase in BELONGING_VERBS for w in phrase.split()}
     return frozenset(known | {singularize(word) for word in known if word.isalpha()})
 
 

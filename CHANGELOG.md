@@ -589,6 +589,35 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   phrasings had no effect. A negation nothing in the schema carries, a
   label a lifecycle or a parent's flag sets, and a negated table are
   refused with the whole phrase.
+- Locale and domain keywords match whole words. "two thousand" no longer
+  selects en_US through "usa", "turbines" and "Arbitrum" no longer select
+  hi_IN through "rbi", "Indiana" no longer selects hi_IN, and "Latin
+  American" selects no locale; "UK" alone now selects en_GB. A generic word
+  alone ("sessions", "stores", "shop", "fleet", "drivers") no longer chooses
+  a template: "A yoga studio with 200 members and 1500 sessions" and "A
+  parking garage with 500 spots and 20000 parking sessions" built the gaming
+  template and now compose members and sessions, spots and parking
+  sessions; "A coffee shop chain with 12 stores and 50000 sales" built the
+  ecommerce template and now composes stores and sales; "A drone fleet with
+  30 drones making deliveries" and "A ride-hailing app with 300 drivers and
+  20000 rides" built the logistics template and now compose drones and
+  deliveries, drivers and rides. A template that builds what the sentence
+  names is kept however few keywords it matched: "A food delivery app with
+  120 restaurants, 40 couriers and 15,000 orders" and "A hospital with 300
+  patients, 40 physicians and 2000 visits" composed three bare tables and
+  now build the food delivery and healthcare templates, with physicians
+  read as doctors and visits as appointments; "A university with 5000
+  students, 300 professors and 800 courses" builds the edtech template,
+  with professors read as instructors. "webshop", "online shop" and
+  "online store" choose ecommerce ("A webshop with 1000 clients" built one
+  generic table), "parcel", "last-mile" and "freight" choose logistics, and
+  "staff", "accounts" and "physicians" size the employees, users and doctors
+  tables. Composed schemas link the entities the sentence relates: "pets
+  and their owners" gives each pet an `owner_id`, "members assigned to 20
+  trainers" each member a `trainer_id`, and the cases of "50 lawyers, 400
+  clients and 900 cases", now composed as events, reference the lawyers and
+  clients. Lawyers, professors, pupils, congregants and other people words
+  compose person tables with names and emails rather than reference codes.
 - Refund rates ("a 4% refund rate" on a marketplace, "2% refunds" on
   insurance payments), "11% cancellations", and single-label shares written
   as "40% on the pro plan", "35% paid with PayPal", "20% pay via bank

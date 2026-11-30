@@ -226,7 +226,7 @@ EXAMPLES: dict[str, Expect] = {
         Expect(counts={'customers': 10000}, directions=[('Nov', '>', 'Oct')]),
     'Brazilian ecommerce store with 5k customers':
         Expect(counts={'customers': 5000}),
-    'British online shop with 3k customers':
+    'UK online shop with 3k customers':
         Expect(counts={'customers': 3000}),
     'Ecommerce store with 10k customers':
         Expect(counts={'customers': 10000}),
@@ -254,13 +254,13 @@ EXAMPLES: dict[str, Expect] = {
         Expect(counts={'customers': 2000}),
     'Fintech with 5k customers and 2% fraud rate':
         Expect(counts={'customers': 5000}, rates={('transactions', 'is_fraud'): 0.02}),
-    'A food delivery app with 500 restaurants and 1k couriers':
-        Expect(counts={'restaurants': 500, 'couriers': 1000}),
+    'A food delivery app with 500 restaurants, 2k customers, and 1k couriers':
+        Expect(counts={'restaurants': 500, 'customers': 2000, 'couriers': 1000}),
     'Food delivery app with 300 restaurants and 1k orders':
         Expect(counts={'restaurants': 300, 'orders': 1000}),
     'Food delivery app in India with 200 restaurants in Mumbai and Delhi':
         Expect(counts={'restaurants': 200}),
-    'British food delivery platform with 150 restaurants in London':
+    'UK food delivery platform with 150 restaurants in London':
         Expect(counts={'restaurants': 150}),
     'Food delivery platform with 500 restaurants':
         Expect(counts={'restaurants': 500}),
@@ -284,7 +284,7 @@ EXAMPLES: dict[str, Expect] = {
         Expect(counts={'employees': 500}),
     'German manufacturing company with 800 employees':
         Expect(counts={'employees': 800}),
-    'British technology company with 300 employees, GBP payroll':
+    'UK technology company with 300 employees, GBP payroll':
         Expect(counts={'employees': 300}),
     'Tech company with 1000 employees':
         Expect(counts={'employees': 1000}),
@@ -294,7 +294,7 @@ EXAMPLES: dict[str, Expect] = {
         Expect(attributes={('policies', 'policy_type'): {'auto', 'home', 'life'}}),
     'American personal lines insurance with auto and home policies':
         Expect(attributes={('policies', 'policy_type'): {'auto', 'home'}}),
-    'British insurance company with 1k customers and auto and home policies':
+    'UK insurance company with 1k customers and auto and home policies':
         Expect(counts={'customers': 1000}, attributes={('policies', 'policy_type'): {'auto', 'home'}}),
     'Insurance company with 2k customers':
         Expect(counts={'customers': 2000}),
@@ -332,7 +332,7 @@ EXAMPLES: dict[str, Expect] = {
         Expect(counts={'properties': 500, 'agents': 50}),
     'Real estate market with sales strong in Q2, Q3 dip':
         Expect(directions=[('Q2', '>', 'Q1'), ('Q3', '<', 'Q1')]),
-    'British real estate agency with 300 properties in London and Manchester':
+    'UK real estate agency with 300 properties in London and Manchester':
         Expect(counts={'properties': 300}),
     'Australian real estate agency with 400 properties':
         Expect(counts={'properties': 400}, not_honored=('Australian',)),
@@ -502,7 +502,7 @@ EXAMPLES: dict[str, Expect] = {
         Expect(counts={'customers': 5000}),
     'A Brazilian HR system with 200 employees':
         Expect(counts={'employees': 200}),
-    'A British healthcare provider with 1k patients':
+    'A UK healthcare provider with 1k patients':
         Expect(counts={'patients': 1000}),
     'A marketplace with 10k sellers':
         Expect(counts={'sellers': 10000}),

@@ -74,9 +74,9 @@ tables = misata.generate(
 ## Advanced: locale-aware generation
 
 ```python
-# British agency: "British" and "London" select the en_GB locale for people's names;
+# UK agency: "UK" and "London" select the en_GB locale for people's names;
 # property cities and states come from the template's list, which is mostly US cities
-tables = misata.generate("British real estate agency with 300 properties in London and Manchester", rows=300)
+tables = misata.generate("UK real estate agency with 300 properties in London and Manchester", rows=300)
 
 # Australian agency: no locale covers Australia, so "Australian" is reported as not
 # understood and names and places follow the template's US defaults

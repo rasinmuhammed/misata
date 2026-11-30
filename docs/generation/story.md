@@ -94,6 +94,8 @@ Detection is scored, not first-match. For each domain:
 
 The highest-scoring domain wins. This means `"a fintech company with churn"` correctly detects as **fintech** even though `"churn"` is a SaaS keyword, `"fintech"` earns +5 and beats the single SaaS keyword hit.
 
+Keywords match whole words. A generic word that many businesses share (`"sessions"`, `"stores"`, `"shop"`, `"fleet"`, `"drivers"`) does not choose a domain on its own: `"A yoga studio with 200 members and 1500 sessions"` builds a members table and a sessions table rather than the gaming template. When a domain wins on one or two keywords but three or more of the tables the sentence names are not in its template, the sentence is composed from its own nouns instead.
+
 If two stories are ambiguous, the `near_misses` field tells you which other domains also matched.
 
 ```python

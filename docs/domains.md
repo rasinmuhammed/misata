@@ -273,7 +273,7 @@ tables = misata.generate("A pharma research company with 200 employees and clini
 
 ```python
 tables = misata.generate(
-    "A food delivery app with 500 restaurants and 1k couriers"
+    "A food delivery app with 500 restaurants, 2k customers, and 1k couriers"
 )
 ```
 
