@@ -194,6 +194,7 @@ nav:
     - Security Model: security.md
     - Data Provenance: data-provenance.md
     - Stability Policy: stability.md
+    - Maintainer Autopilot: autopilot.md
 
 extra:
   social:

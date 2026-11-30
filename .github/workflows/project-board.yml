@@ -1,0 +1,78 @@
+name: Project board
+
+# Mirrors issues and pull requests onto the Misata GitHub Project board.
+# The board's Status column follows the `status: ...` label of each item, so
+# people and maintainer agents move cards by changing one label.
+#
+# Setup: create a Project (v2) with a single-select Status field whose options
+# are Inbox, Ready, In progress, In review, Blocked and Done. Set the repository
+# variable PROJECT_URL to its URL and the secret PROJECT_TOKEN to a token with
+# the `project` and `repo` scopes. Without them the workflow does nothing.
+
+on:
+  issues:
+    types: [opened, reopened, closed, labeled, unlabeled]
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, closed, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: project-board-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: ${{ vars.PROJECT_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add the item to the board
+        id: add
+        uses: actions/add-to-project@v1.0.2
+        with:
+          project-url: ${{ vars.PROJECT_URL }}
+          github-token: ${{ secrets.PROJECT_TOKEN }}
+
+      - name: Set the Status column from the item's labels
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          PROJECT_URL: ${{ vars.PROJECT_URL }}
+          ITEM_ID: ${{ steps.add.outputs.itemId }}
+          STATE: ${{ github.event.issue.state || github.event.pull_request.state }}
+          IS_PR: ${{ github.event.pull_request != null }}
+          LABELS: ${{ toJSON(github.event.issue.labels || github.event.pull_request.labels) }}
+        run: |
+          set -euo pipefail
+          # A closed item is Done; otherwise the first status label wins, and an
+          # unlabelled pull request is In review.
+          status=$(python3 - <<'PY'
+          import json, os
+          order = ["blocked", "in review", "in progress", "ready", "inbox"]
+          names = {label["name"].lower() for label in json.loads(os.environ["LABELS"] or "[]")}
+          if os.environ["STATE"] == "closed":
+              print("Done")
+          else:
+              found = next((s for s in order if f"status: {s}" in names), None)
+              if found is None:
+                  found = "in review" if os.environ["IS_PR"] == "true" else "inbox"
+              print(found.capitalize())
+          PY
+          )
+          kind=$(echo "$PROJECT_URL" | cut -d/ -f4)
+          owner=$(echo "$PROJECT_URL" | cut -d/ -f5)
+          number=$(echo "$PROJECT_URL" | cut -d/ -f7)
+          [ "$kind" = "orgs" ] || [ "$kind" = "users" ] || { echo "PROJECT_URL must be a users/ or orgs/ project URL"; exit 1; }
+          project_id=$(gh project view "$number" --owner "$owner" --format json --jq .id)
+          read -r field_id option_id < <(
+            gh project field-list "$number" --owner "$owner" --format json |
+            STATUS="$status" python3 -c '
+          import json, os, sys
+          fields = json.load(sys.stdin)["fields"]
+          field = next(f for f in fields if f["name"] == "Status")
+          option = next(o for o in field["options"] if o["name"].lower() == os.environ["STATUS"].lower())
+          print(field["id"], option["id"])
+          ')
+          gh project item-edit --id "$ITEM_ID" --project-id "$project_id" \
+            --field-id "$field_id" --single-select-option-id "$option_id"
+          echo "Status set to $status"
