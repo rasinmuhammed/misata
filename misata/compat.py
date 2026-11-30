@@ -86,6 +86,8 @@ _ENVELOPE_KEYS: Tuple[Tuple[str, str], ...] = (
     ("joint_distributions", "__joint_distributions__"),
     ("closures", "__closures__"),
     ("processes", "__processes__"),
+    ("window_labels", "__window_labels__"),
+    ("rules", "__rules__"),
     ("preset", "__preset__"),
     ("noise", "__noise__"),
     ("realism", "__realism__"),
@@ -695,6 +697,11 @@ _TABLE_HOISTABLE_ENVELOPE_KEYS: Tuple[str, ...] = tuple(
     if dunder not in ("__realism__", "__vocabulary__")
 )
 
+# Hoisted directives whose entries name their tables some other way, so the
+# enclosing table is not written into them: a rule binding names every table it
+# touches through its roles.
+_ROLE_SCOPED_ENVELOPE_KEYS: Tuple[str, ...] = ("__rules__",)
+
 
 def _hoist_table_scoped_envelope_directives(schemas: Dict[str, Any]) -> Dict[str, Any]:
     """A directive nested inside the table it describes is accepted the same
@@ -714,7 +721,7 @@ def _hoist_table_scoped_envelope_directives(schemas: Dict[str, Any]) -> Dict[str
         for dunder in misplaced:
             entries = table_def.pop(dunder) or []
             for entry in entries:
-                if isinstance(entry, dict):
+                if isinstance(entry, dict) and dunder not in _ROLE_SCOPED_ENVELOPE_KEYS:
                     entry = {**entry}
                     entry.setdefault("table", key)
                 hoisted.setdefault(dunder, []).append(entry)
@@ -806,7 +813,8 @@ def _declared_directives(schemas: Dict[str, Any]) -> Dict[str, List[Any]]:
                                JointDistribution, LateArrival, Lifecycle,
                                Missingness, NoOverlap, Capacity, Outliers,
                                Process, ScenarioEvent, TimeGrid,
-                               TransitiveClosure, Typos)
+                               TransitiveClosure, Typos, WindowLabel,
+                               authored_rule_binding)
 
     builders: Tuple[Tuple[str, Callable[[Any], Any]], ...] = (
         ("outcome_curves", lambda raw: OutcomeCurve(**raw)),
@@ -835,6 +843,8 @@ def _declared_directives(schemas: Dict[str, Any]) -> Dict[str, List[Any]]:
         ("joint_distributions", lambda raw: JointDistribution(**raw)),
         ("closures", lambda raw: TransitiveClosure(**raw)),
         ("processes", lambda raw: Process(**raw)),
+        ("window_labels", WindowLabel.model_validate),
+        ("rules", authored_rule_binding),
     )
     return {key: _build_entries(key, schemas.get(f"__{key}__"), build)
             for key, build in builders}
@@ -880,6 +890,11 @@ def _table_row_count(table_def: Dict[str, Any], default: int) -> int:
         if isinstance(val, int) and not isinstance(val, bool) and val >= 0:
             return val
     return default
+
+
+def _declares_row_count(table_def: dict[str, Any]) -> bool:
+    """Whether ``table_def`` gives its own row count, valid or not."""
+    return any(key in table_def for key in ("__rows__", "__row_count__", "rows", "row_count"))
 
 
 def _table_constraints(table_name: str, table_def: Dict[str, Any]) -> List[Constraint]:
@@ -964,6 +979,8 @@ def _column_relationship(schemas: Dict[str, Any], table_name: str, col_name: str
             # Every parent gets at least this many children (an order with a
             # line), declared inline as well as in __relationships__.
             **({"min_children": int(fk_ref["min_children"])} if fk_ref.get("min_children") else {}),
+            **({"min_children_when": fk_ref["min_children_when"]}
+               if fk_ref.get("min_children_when") else {}),
         )
     if isinstance(fk_ref, str) and "." in fk_ref:
         p_table, p_key = fk_ref.rsplit(".", 1)
@@ -1063,6 +1080,10 @@ def _table_from_def(
         is_reference=bool(inline_rows),
         inline_data=inline_rows,
     )
+    if not inline_rows and not _declares_row_count(table_def):
+        # The count is the schema-wide default, not the table's own, so it is
+        # not recorded as declared (lint notes only counts a table declares).
+        table.model_fields_set.discard("row_count")
     return table, table_cols
 
 

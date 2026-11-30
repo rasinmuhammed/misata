@@ -10,7 +10,7 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 import click
 import numpy as np
@@ -2938,6 +2938,156 @@ def capsule_install(name: str) -> None:
     console.print(f"Use it with: [bold]misata generate --story ... --capsule {dest}[/bold]")
 
 
+@main.group("rules")
+def rules_group() -> None:
+    """Work with domain rule packs.
+
+    A rule pack is a YAML file of named, versioned domain rules, each with
+    the SQL that checks it and two fixtures that prove the SQL.
+
+    Example:
+
+        misata rules list                       # every shipped rule
+        misata rules validate                   # every shipped pack
+        misata rules validate my_rules.yaml physical
+    """
+
+
+def _role_text(name: str, role: Dict[str, Any]) -> str:
+    """One role as ``name (kind ...)``: a column's type and table, a join's tables."""
+    if role["kind"] == "column":
+        return f"{name} (column {role['type']} on {role['table']})"
+    if role["kind"] == "join":
+        return f"{name} (join {role['from']} to {role['to']})"
+    return f"{name} (table)"
+
+
+@rules_group.command("list")
+@click.option("--pack", default=None, help="List only the rules of this shipped pack.")
+def rules_list(pack: Optional[str]) -> None:
+    """List every shipped rule, with the roles a binding fills and its params.
+
+    Each rule prints its id, version and title, then its roles and its
+    params with their defaults. With --json the envelope's data.rules holds each rule's roles (kind, and
+    a column's type and table role or a join's from and to) and params (kind
+    and default).
+
+    Example:
+
+        misata rules list --pack insurance
+    """
+    from misata.rules import RuleError, rule_catalog
+
+    try:
+        catalog = rule_catalog(pack)
+    except RuleError as exc:
+        fail(str(exc), EXIT_USAGE)
+    for entry in catalog:
+        console.print(f"{entry['id']}@{entry['version']}  {entry['title']}", markup=False,
+                      highlight=False, soft_wrap=True)
+        roles = ", ".join(_role_text(name, role) for name, role in entry["roles"].items())
+        console.print(f"    roles: {roles}", markup=False, highlight=False, soft_wrap=True)
+        if entry["params"]:
+            params = ", ".join(f"{name}={json.dumps(param['default'])}"
+                               for name, param in entry["params"].items())
+            console.print(f"    params: {params}", markup=False, highlight=False,
+                          soft_wrap=True)
+    emit(rules=catalog)
+
+
+def _rule_pack_source(target: str) -> Tuple[str, Any]:
+    """The pack ``target`` names, as ``(name, RulePack or the reason it does not load)``.
+
+    A path to a file is read as a pack; any other argument names a shipped
+    pack. Input that is not a YAML mapping, or names nothing, stops the
+    command as unreadable.
+    """
+    from misata.rules import RuleError, builtin_packs, load_pack
+
+    path = Path(target)
+    if not path.is_file():
+        shipped = builtin_packs()
+        if target not in shipped:
+            fail(f"{target}: no such file and no shipped pack of that name; shipped packs: "
+                 f"{', '.join(shipped) or 'none'}", EXIT_USAGE)
+        return target, shipped[target]
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        fail(f"{path}: cannot read rule pack: {exc}", EXIT_USAGE)
+    if not isinstance(raw, dict):
+        fail(f"{path}: a rule pack is a mapping with 'pack', 'description' and 'rules'",
+             EXIT_USAGE)
+    name = raw["pack"] if isinstance(raw.get("pack"), str) else path.stem
+    try:
+        return name, load_pack(path)
+    except RuleError as exc:
+        return name, str(exc)
+
+
+@rules_group.command("validate")
+@click.argument("packs", nargs=-1)
+def rules_validate(packs: Tuple[str, ...]) -> None:
+    """Prove every rule in each PACK on its fixtures and dry-run its SQL.
+
+    PACK is a rule-pack file or the name of a shipped pack; with none, every
+    shipped pack is validated. Exits 1 when any pack has a problem.
+    """
+    from misata.rules import builtin_packs
+    from misata.rules.evaluate import validate_pack
+
+    sources = [_rule_pack_source(target) for target in packs] or list(builtin_packs().items())
+    report = []
+    for name, pack in sources:
+        problems = [pack] if isinstance(pack, str) else validate_pack(pack)
+        rules = 0 if isinstance(pack, str) else len(pack.rules)
+        report.append({"pack": name, "rules": rules, "problems": problems})
+        if problems:
+            console.print(f"[red]✗[/red] [bold]{name}[/bold]: {len(problems)} problem(s)")
+            for problem in problems:
+                console.print(f"    {problem}", markup=False, highlight=False)
+        else:
+            console.print(f"[green]✓[/green] [bold]{name}[/bold]: {rules} rule(s) valid")
+    emit(packs=report)
+    failing = sum(1 for entry in report if entry["problems"])
+    if failing:
+        fail(f"{failing} of {len(report)} rule pack(s) have problems")
+
+
+SUGGESTION_HEADER = ("# Suggested from column names and types. A suggestion certifies nothing "
+                     "until it is in misata.yaml or a bindings file.")
+
+
+@rules_group.command("suggest")
+@click.argument("path", type=click.Path(exists=True))
+def rules_suggest(path: str) -> None:
+    """Propose rule bindings for a schema file or a data folder, as YAML.
+
+    Each shipped rule is bound when every one of its roles matches exactly
+    one table or column by name and type; an ambiguous role is left out.
+    Paste the output under `rules:` in misata.yaml, or save it as a bindings
+    file for `misata check`. Nothing is written, and a suggestion certifies
+    nothing until it is bound. Exits 0 when there are no suggestions.
+
+    Example:
+
+        misata rules suggest ./exports > rules.yaml
+    """
+    from misata.rules import RuleError
+    from misata.rules.binding import bindings_document
+    from misata.rules.suggest import suggest_from_path
+
+    try:
+        suggestions = suggest_from_path(path)
+    except RuleError as exc:
+        fail(str(exc), EXIT_USAGE)
+    document = bindings_document(suggestions)
+    body = yaml.safe_dump(document, sort_keys=False, default_flow_style=False)
+    console.print(f"{SUGGESTION_HEADER}\n{body}", end="", markup=False, highlight=False,
+                  soft_wrap=True)
+    emit(suggestions=document["rules"])
+
+
 @main.command("evalpack")
 @click.option("--config", "-c", type=click.Path(exists=True), required=True,
               help="Schema file (misata.yaml format or serialised SchemaConfig JSON/YAML). "
@@ -3081,7 +3231,11 @@ def audit_cmd(data_dir: str, schema: Optional[str], strict: bool) -> None:
               help="Also write the invariants as an ODCS data contract "
                    "(datacontract.odcs.yaml, for `datacontract test`) or an OpenLineage "
                    "RunEvent (openlineage.json). Repeatable.")
-def attest_cmd(data_dir: str, schema_path: str, exports: tuple) -> None:
+@click.option("--require-exercised", is_flag=True, default=False,
+              help="Fail a bound rule that applies to no row of the data, instead of "
+                   "only warning about it.")
+def attest_cmd(data_dir: str, schema_path: str, exports: tuple,
+               require_exercised: bool) -> None:
     """Attest that a written dataset holds what its schema declared.
 
     Recomputes every declared invariant (curve totals, rates, shares, ledger
@@ -3091,8 +3245,9 @@ def attest_cmd(data_dir: str, schema_path: str, exports: tuple) -> None:
     verify.py (re-checks everything with only duckdb installed).
 
     Exit status is 0 when every invariant holds, 1 when one does not, and 2
-    when the dataset cannot be attested. With --json the envelope's data
-    carries the summary and the full Statement.
+    when the dataset cannot be attested. Bound domain rules that apply to no
+    row are listed as warnings; --require-exercised fails them. With --json
+    the envelope's data carries the summary and the full Statement.
 
     Examples:
 
@@ -3102,11 +3257,13 @@ def attest_cmd(data_dir: str, schema_path: str, exports: tuple) -> None:
             --bundle ./out/attestation.sigstore.json ./out/orders.parquet
     """
     from misata.attestation import AttestationError, attest, to_odcs, to_openlineage
+    from misata.rules.model import RuleError
 
     schema_config = _load_schema(schema_path)
     try:
-        result = attest(data_dir, schema_config, spec_path=schema_path)
-    except AttestationError as exc:
+        result = attest(data_dir, schema_config, spec_path=schema_path,
+                        require_exercised=require_exercised)
+    except (AttestationError, RuleError) as exc:
         fail(str(exc), EXIT_USAGE)
 
     directory = Path(data_dir)
@@ -3128,6 +3285,73 @@ def attest_cmd(data_dir: str, schema_path: str, exports: tuple) -> None:
     console.print(f"Re-verify with: [bold]python {directory / 'verify.py'}[/bold]")
     emit(attestation=_attestation_data(result), statement=result.statement)
     sys.exit(EXIT_OK if result.passed else EXIT_FAILED)
+
+
+def _run_check(data_dir: str, rules_path: str, *, require_exercised: bool, attest: bool,
+               examples: int) -> Any:
+    """``misata.check`` over the folder, stopping with exit 2 when its input cannot be read.
+
+    Unreadable input is a bindings file that cannot be read or does not bind
+    known rules (the message names the bindings file), a data file DuckDB
+    cannot read (the message names the data file), or a rule whose query
+    cannot run on the columns the folder holds.
+    """
+    import duckdb
+
+    from misata.attestation import AttestationError
+    from misata.rules.check import check
+    from misata.rules.model import RuleError
+
+    try:
+        return check(data_dir, rules_path, require_exercised=require_exercised,
+                     attest=attest, examples=examples)
+    except (RuleError, AttestationError, OSError, ValueError, duckdb.Error) as exc:
+        fail(str(exc), EXIT_USAGE)
+
+
+@main.command("check")
+@click.argument("data_dir", type=click.Path(exists=True, file_okay=False))
+@click.option("--rules", "-r", "rules_path", type=click.Path(exists=True, dir_okay=False),
+              required=True, help="The rule bindings: a file with 'rules' (each join named "
+                                  "by explicit keys) or a misata.yaml that binds rules.")
+@click.option("--require-exercised", is_flag=True, default=False,
+              help="Fail a rule the data gives no row to check, instead of warning.")
+@click.option("--attest", is_flag=True, default=False,
+              help="Also write the certificate `misata attest` writes, with verify.py, "
+                   "into DATA_DIR.")
+@click.option("--examples", type=click.IntRange(min=0), default=5, show_default=True,
+              help="Violating rows to show for each failing rule.")
+def check_cmd(data_dir: str, rules_path: str, require_exercised: bool, attest: bool,
+              examples: int) -> None:
+    """Check domain rules against any data folder, whoever wrote it.
+
+    Reads CSV, JSON Lines or Parquet files (or data.duckdb) in DATA_DIR with
+    DuckDB and runs every rule the bindings file binds. Prints each rule's
+    title, its violations out of the rows it applies to, and a few violating
+    rows. A binding naming a table or column the folder lacks is refused. A
+    rule that applies to no row is a warning unless --require-exercised, and
+    a check where no rule applies to any row fails. Nothing is written into
+    DATA_DIR unless --attest is given.
+
+    Exit status is 0 when every rule holds, 1 when one fails or none applies
+    to any row, and 2 when the bindings or the data cannot be read or a
+    binding names data the folder lacks. With --json the envelope's data
+    carries every rule's outcome (and the Statement, with --attest).
+
+    Examples:
+
+        misata check ./exports --rules rules.yaml
+
+        misata check ./exports -r misata.yaml --require-exercised --attest
+    """
+    report = _run_check(data_dir, rules_path, require_exercised=require_exercised,
+                        attest=attest, examples=examples)
+    console.print(report.summary(), markup=False, highlight=False, soft_wrap=True,
+                  style="green" if report.passed else "red")
+    emit(check=report.to_dict())
+    if report.attestation is not None:
+        emit(statement=report.attestation.statement)
+    sys.exit(EXIT_OK if report.passed else EXIT_FAILED)
 
 
 @main.command("realism")

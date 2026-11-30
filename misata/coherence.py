@@ -195,11 +195,13 @@ def _is_text_dtype(series: pd.Series) -> bool:
 # Detectors  (each returns findings; repair happens in the mutating helpers)
 # --------------------------------------------------------------------------- #
 
-def _detect_near_constant(table: str, df: pd.DataFrame) -> List[CoherenceFinding]:
+def _detect_near_constant(table: str, df: pd.DataFrame,
+                          declared: frozenset = frozenset()) -> List[CoherenceFinding]:
+    """Measures that barely vary; ``declared`` columns are constant by the schema's own word."""
     out: List[CoherenceFinding] = []
     for col in df.columns:
         low = col.lower()
-        if low == "id" or low.endswith("_id") or df[col].dtype == bool:
+        if low == "id" or low.endswith("_id") or df[col].dtype == bool or col in declared:
             continue
         # Datetime columns (and date/time-named columns) are the temporal
         # detector's job; a legitimately single-day sample must not read as a
@@ -356,6 +358,15 @@ def _declared_value_columns(schema: Any, table: str) -> frozenset:
     return frozenset(
         c.name for c in schema.get_columns(table)
         if any((c.distribution_params or {}).get(k) for k in ("choices", "values", "probabilities"))
+    )
+
+
+def _flat_fee_columns(schema: Any, table: str) -> frozenset:
+    """Amount columns of the fee tables a ledger charges one flat fee into."""
+    return frozenset(
+        flow.fee_source.amount_column
+        for flow in getattr(schema, "stock_flows", None) or ()
+        if flow.fee is not None and flow.fee.table == table and flow.fee_source is not None
     )
 
 
@@ -639,11 +650,15 @@ def _detect_rollup_mismatch(tables, schema) -> List[CoherenceFinding]:
     """A parent aggregate column must equal what its child rows sum to."""
     out: List[CoherenceFinding] = []
     try:
-        from misata.rollups import collect_declared_rollups, infer_rollups
+        from misata.rollups import (collect_declared_rollups, governed_columns, infer_rollups,
+                                    matching_rows)
         specs = collect_declared_rollups(schema) + infer_rollups(schema)
+        governed = governed_columns(schema)
     except Exception:  # noqa: BLE001 - roll-up inference is best-effort; the audit skips this check
         return out
     for s in specs:
+        if (s.parent_table, s.target_column) in governed:
+            continue  # the generator leaves this column to the declaration that owns it
         parent = tables.get(s.parent_table)
         child = tables.get(s.from_table)
         if parent is None or child is None:
@@ -658,6 +673,7 @@ def _detect_rollup_mismatch(tables, schema) -> List[CoherenceFinding]:
             if child is None:
                 continue
         needed = {s.fk} | ({s.column} if s.column else set())
+        child = matching_rows(child, s.where)
         if (s.target_column not in parent.columns
                 or s.parent_key not in parent.columns
                 or not needed.issubset(child.columns)):
@@ -1016,8 +1032,11 @@ def _detect_temporal_eligibility_violation(tables, schema) -> List[CoherenceFind
     Re-derived from the tables alone, by the same JOIN a human would write:
     resolve each child row's moment, look up the referenced parent's birth, and
     count the rows where the parent had not been born yet. The generator's
-    sampling logic is not consulted, which is the point.
+    sampling logic is not consulted, which is the point. A date end covers
+    its whole day.
     """
+    from misata.intervals import end_is_whole_day
+
     out: List[CoherenceFinding] = []
     for rel in (getattr(schema, "relationships", None) or []):
         ptime = getattr(rel, "parent_time", None)
@@ -1075,6 +1094,8 @@ def _detect_temporal_eligibility_violation(tables, schema) -> List[CoherenceFind
                              index=parent[rel.parent_key].values)
             ends = ends[~ends.index.duplicated(keep="first")]
             parent_until = pd.to_datetime(child[rel.child_key].map(ends), errors="coerce")
+            if end_is_whole_day(schema, rel):
+                parent_until = parent_until + pd.Timedelta(days=1) - pd.Timedelta(1, "ns")
             late = int((child_when > parent_until).sum())
             if late:
                 out.append(CoherenceFinding(
@@ -1676,6 +1697,72 @@ def _detect_wear_violation(tables, schema) -> List[CoherenceFinding]:
     return out
 
 
+def _window_times(values: pd.Series, temporal: bool) -> List[Any]:
+    """Times as values that order correctly: UTC instants, or numbers."""
+    if temporal:
+        return list(pd.to_datetime(values, utc=True, errors="coerce"))
+    return list(pd.to_numeric(values, errors="coerce"))
+
+
+def _expected_window_labels(rows: pd.DataFrame, events: pd.DataFrame, spec: Any,
+                            schema: Any) -> np.ndarray:
+    """Each row's label recomputed by binary search over its entity's sorted event times."""
+    from bisect import bisect_left
+
+    from misata.windowlabels import event_mask, where_columns, window_delta
+
+    delta = window_delta(spec.window)
+    temporal = isinstance(delta, pd.Timedelta)
+    chosen = events.loc[event_mask(events, spec.event.where,
+                                   where_columns(schema, spec.event.table))]
+    by_entity: Dict[Any, List[Any]] = {}
+    for key, moment in zip(chosen[spec.event.entity_key],
+                           _window_times(chosen[spec.event.time_column], temporal),
+                           strict=True):
+        if not (pd.isna(key) or pd.isna(moment)):
+            by_entity.setdefault(key, []).append(moment)
+    for moments in by_entity.values():
+        moments.sort()
+    expected = np.zeros(len(rows), dtype=np.int64)
+    pairs = zip(rows[spec.entity_key], _window_times(rows[spec.time_column], temporal),
+                strict=True)
+    for i, (key, moment) in enumerate(pairs):
+        if pd.isna(key) or pd.isna(moment):
+            continue
+        ahead = by_entity.get(key, [])
+        j = bisect_left(ahead, moment)
+        expected[i] = int(j < len(ahead) and ahead[j] <= moment + delta)
+    return expected
+
+
+def _detect_window_label_mismatch(tables, schema) -> List[CoherenceFinding]:
+    """A window label is 1 exactly when its entity has an event in ``[t, t + window]``.
+
+    window_labels declares the label from the event times. It is recomputed
+    here row by row, by searching each entity's sorted event times, and every
+    row whose emitted label differs, or is missing, is counted.
+    """
+    out: List[CoherenceFinding] = []
+    for spec in (getattr(schema, "window_labels", None) or []):
+        rows, events = tables.get(spec.table), tables.get(spec.event.table)
+        needed = {spec.time_column, spec.entity_key, spec.label_column}
+        if rows is None or events is None or not needed <= set(rows.columns):
+            continue
+        if not {spec.event.time_column, spec.event.entity_key} <= set(events.columns):
+            continue
+        labels = _numeric(rows[spec.label_column]).to_numpy(dtype=float)
+        wrong = int((labels != _expected_window_labels(rows, events, spec, schema)).sum())
+        if wrong:
+            out.append(CoherenceFinding(
+                kind="window_label_mismatch", severity="high",
+                table=spec.table, column=spec.label_column,
+                message=(f"{wrong:,} row(s) whose label disagrees with whether an event of "
+                         f"the entity falls within {spec.window} of the row's time"),
+                rows_affected=wrong,
+            ))
+    return out
+
+
 def _detect_vocabulary_leak(tables, schema) -> List[CoherenceFinding]:
     """A column given a vocabulary contains only that vocabulary.
 
@@ -1824,9 +1911,34 @@ def _detect_declared_window_violation(tables, schema) -> List[CoherenceFinding]:
     return out
 
 
+def _in_force(schema: Any, parent: str, parent_df: pd.DataFrame, child: Any, fk: Any,
+              child_df: pd.DataFrame) -> pd.Series:
+    """Which parents were in force at some moment of their children's time.
+
+    A relationship with ``parent_end`` contains each child inside its parent's
+    span, so a parent whose ``[parent_time, parent_end]`` misses the children's
+    time range rightly has none; every other parent is expected to have some.
+    """
+    everyone = pd.Series(True, index=parent_df.index)
+    rel = next((r for r in getattr(schema, "relationships", None) or ()
+                if r.parent_table == parent and r.child_table == child and r.child_key == fk
+                and r.parent_end and r.parent_time), None)
+    if rel is None or not {rel.parent_time, rel.parent_end} <= set(parent_df.columns) \
+            or rel.child_time not in child_df.columns:
+        return everyone
+    times = pd.to_datetime(child_df[rel.child_time], errors="coerce").dropna()
+    if times.empty:
+        return everyone
+    start = pd.to_datetime(parent_df[rel.parent_time], errors="coerce")
+    end = pd.to_datetime(parent_df[rel.parent_end], errors="coerce")
+    first, last = times.min().normalize(), times.max()
+    return (start.isna() | (start <= last)) & (end.isna() | (end >= first))
+
+
 def _detect_empty_rollups(tables, schema) -> List[CoherenceFinding]:
     """A parent whose rollup reads no child rows: an order with no lines, its total 0. Real orders have lines; past a
-    few percent it is a generation gap, not a business (declare min_children, or size the child table)."""
+    few percent it is a generation gap, not a business (declare min_children, or size the child table). Only parents
+    in force over their children's time are judged: an account closed before its transactions begin has none."""
     out: List[CoherenceFinding] = []
     for table, cols in (getattr(schema, "columns", None) or {}).items():
         df = tables.get(table)
@@ -1841,13 +1953,16 @@ def _detect_empty_rollups(tables, schema) -> List[CoherenceFinding]:
             pk = next((c.name for c in cols if (c.distribution_params or {}).get("primary_key") or getattr(c, "primary_key", False) or c.name == fk), None)
             if child is None or fk not in getattr(child, "columns", []) or pk not in df.columns:
                 continue
-            empty = float((~df[pk].isin(child[fk])).mean())
+            judged = df[_in_force(schema, table, df, r.get("from_table"), fk, child)]
+            if judged.empty:
+                continue
+            empty = float((~judged[pk].isin(child[fk])).mean())
             if empty > 0.05:
                 out.append(CoherenceFinding(
                     kind="empty_rollup", severity="high", table=table, column=col.name,
                     message=(f"{empty:.0%} of {table} have no {r.get('from_table')} rows, so their {col.name} is 0; "
                              f"declare min_children on {r.get('from_table')}.{fk}, or give it more rows"),
-                    rows_affected=int(round(empty * len(df)))))
+                    rows_affected=int(round(empty * len(judged)))))
     return out
 
 
@@ -2211,10 +2326,27 @@ def _detect_scd2_violations(tables, schema) -> List[CoherenceFinding]:
     return out
 
 
+def _stock_flow_order(df: pd.DataFrame, spec: Any) -> pd.DataFrame:
+    """``df`` sorted by SKU and period: declared order, else the period's text.
+
+    A ledger posted from sources labels its periods ``YYYY-MM`` or
+    ``YYYY-MM-DD``, whose text order is time order. Rows outside declared
+    periods are dropped.
+    """
+    work = df.copy()
+    labels = work[spec.period_column].astype(str)
+    if spec.periods:
+        work["__ord"] = labels.map({str(p): i for i, p in enumerate(spec.periods)})
+        work = work.dropna(subset=["__ord"])
+    else:
+        work["__ord"] = labels
+    return work.sort_values([spec.sku_column, "__ord"], kind="stable")
+
+
 def _detect_stock_flow_mismatch(tables, schema) -> List[CoherenceFinding]:
     """Inventory ledger identities recomputed from the rows: closing equals
     opening + received - shipped on every row, each period opens where the
-    previous closed, and no level is negative."""
+    previous closed, and no level is negative unless the ledger allows it."""
     out: List[CoherenceFinding] = []
     for spec in getattr(schema, "stock_flows", None) or []:
         df = tables.get(spec.table)
@@ -2222,11 +2354,7 @@ def _detect_stock_flow_mismatch(tables, schema) -> List[CoherenceFinding]:
                   spec.received_column, spec.shipped_column, spec.close_column}
         if df is None or df.empty or not needed.issubset(df.columns):
             continue
-        order = {str(p): i for i, p in enumerate(spec.periods or [])}
-        work = df.copy()
-        work["__ord"] = work[spec.period_column].astype(str).map(order)
-        work = work.dropna(subset=["__ord"]).sort_values(
-            [spec.sku_column, "__ord"])
+        work = _stock_flow_order(df, spec)
         o = pd.to_numeric(work[spec.open_column], errors="coerce")
         r = pd.to_numeric(work[spec.received_column], errors="coerce")
         s = pd.to_numeric(work[spec.shipped_column], errors="coerce")
@@ -2234,7 +2362,8 @@ def _detect_stock_flow_mismatch(tables, schema) -> List[CoherenceFinding]:
         bad_row = int((abs(o + r - s - c) > 0.001).sum())
         same_sku = work[spec.sku_column].eq(work[spec.sku_column].shift(-1))
         chain_break = int(((c - o.shift(-1)).abs() > 0.001)[same_sku].sum())
-        negative = int(((o < 0) | (c < 0) | (r < 0) | (s < 0)).sum())
+        negative = 0 if getattr(spec, "allow_negative", False) else int(
+            ((o < 0) | (c < 0) | (r < 0) | (s < 0)).sum())
         if bad_row:
             out.append(CoherenceFinding(
                 kind="stock_flow_arithmetic", severity="high",
@@ -2503,6 +2632,53 @@ def story_audit(
     return coherence_audit(tables, repair=repair, seed=seed, schema=schema)
 
 
+def _detect_domain_rule_violation(tables, schema) -> List[CoherenceFinding]:
+    """Each bound domain rule, run on the rows, counts no violation.
+
+    The rules are the schema's own bindings, joins completed from its
+    relationships, and the bindings its declarations imply. A rule that
+    cannot run here (DuckDB not installed, a binding feasibility refuses, a
+    bound table or column the rows lack, or SQL the column types do not
+    support) is left to feasibility and attestation, which report it; a rule
+    that applies to no rows has nothing to report.
+    """
+    if schema is None:
+        return []
+    from misata.rules.binding import bound_rules
+
+    bindings = bound_rules(schema, strict=False)
+    if not bindings:
+        return []
+    try:
+        import duckdb
+    except ImportError:
+        return []
+    from misata.rules.evaluate import connect_frames, evaluate_rule
+    from misata.rules.loader import get_rule
+    from misata.rules.model import RuleError
+
+    con = connect_frames({name: df for name, df in tables.items()
+                          if isinstance(df, pd.DataFrame)})
+    out: List[CoherenceFinding] = []
+    try:
+        for binding in bindings:
+            try:
+                outcome = evaluate_rule(con, get_rule(binding.rule, binding.version), binding,
+                                        examples=0)
+            except (RuleError, duckdb.Error):
+                continue
+            if outcome.status == "failed":
+                out.append(CoherenceFinding(
+                    kind="domain_rule_violation", severity="high", table=outcome.table,
+                    column=None, rows_affected=int(outcome.violations or 0),
+                    message=(f"{outcome.violations} row(s) break {outcome.key}: "
+                             f"{outcome.title}"),
+                ))
+    finally:
+        con.close()
+    return out
+
+
 def coherence_audit(
     tables: Dict[str, pd.DataFrame],
     *,
@@ -2557,6 +2733,7 @@ def coherence_audit(
         report.findings.extend(_detect_declared_window_violation(tables, schema))
         report.findings.extend(_detect_empty_rollups(tables, schema))
         report.findings.extend(_detect_wear_violation(tables, schema))
+        report.findings.extend(_detect_window_label_mismatch(tables, schema))
         report.findings.extend(_detect_vocabulary_leak(tables, schema))
         report.findings.extend(_detect_noise_rate_mismatch(tables, schema))
         report.findings.extend(_detect_group_share_mismatch(tables, schema))
@@ -2564,11 +2741,12 @@ def coherence_audit(
         report.findings.extend(_detect_scd2_violations(tables, schema))
         report.findings.extend(_detect_stock_flow_mismatch(tables, schema))
         report.findings.extend(_detect_price_band_violation(tables, schema))
+        report.findings.extend(_detect_domain_rule_violation(tables, schema))
     for name, df in tables.items():
         if not isinstance(df, pd.DataFrame) or df.empty:
             continue
         report.findings.extend(_detect_pattern_leak(name, df))
-        report.findings.extend(_detect_near_constant(name, df))
+        report.findings.extend(_detect_near_constant(name, df, _flat_fee_columns(schema, name)))
         report.findings.extend(_detect_label_filler(name, df))
         report.findings.extend(_detect_and_repair_temporal(name, df, repair))
         report.findings.extend(_detect_scale(name, df))

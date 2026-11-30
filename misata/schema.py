@@ -5,11 +5,13 @@ These models define the blueprint for synthetic data generation,
 including tables, columns, relationships, and scenario events.
 """
 
+import math
 import re
 from collections import deque
+from datetime import datetime
 from typing import Any, Dict, Iterable, List, Literal, Optional, Tuple, Union
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from misata.exceptions import warn
 
@@ -34,6 +36,20 @@ def _check_nested_types(name: str, col_type: str, params: Dict[str, Any]) -> Non
 
 #: Column names that hold a date of birth.
 _BIRTH_DATE = re.compile(r"(^|_)(dob|birth_?date|birthday|date_of_birth|born_on)($|_)", re.I)
+
+
+def _check_latest(params: dict[str, Any], column_name: str | None) -> None:
+    """``latest`` bounds a time derived by a gap, so it needs ``relative_to`` or ``after_column`` and an instant."""
+    where = f"column {column_name!r}" if column_name else "a column"
+    if "relative_to" not in params and "after_column" not in params:
+        raise ValueError(f"{where}: 'latest' bounds a time declared relative_to its parent's "
+                         f"time or after_column, and the column declares no relative_to "
+                         f"or after_column")
+    try:
+        datetime.fromisoformat(str(params["latest"]))
+    except ValueError as exc:
+        raise ValueError(f"{where}: latest {params['latest']!r} is not a date or "
+                         f"timestamp") from exc
 
 
 class Column(BaseModel):
@@ -80,6 +96,9 @@ class Column(BaseModel):
                 )
                 normalized["choices"] = ["Unknown"]
                 normalized.setdefault("probabilities", [1.0])
+
+        if "latest" in normalized:
+            _check_latest(normalized, column_name)
 
         if col_type == "date" and "relative_to" not in normalized:
             # Fixed defaults guarantee reproducible generation regardless of run
@@ -236,6 +255,38 @@ class Relationship(BaseModel):
     # min_children=1 on orders→order_items guarantees coverage. Only honoured
     # when the child row_count can actually cover the parents; the shortfall
     # warns rather than silently inventing extra rows.
+    min_children_when: dict[str, Any] | None = None
+    # Narrows `min_children` to the parents whose columns match these values,
+    # in the same form as `filters` (a list means membership): with
+    # {"encounter_type": "inpatient"} every inpatient encounter has a claim and
+    # the others may have none. `filters` answers a different question, which
+    # parents a child may point at at all; the two compose, so a parent must
+    # match both to be owed children. The columns are read as the parent is
+    # generated, so a column a later pass rewrites is refused.
+    first_child: dict[str, Any] | None = None
+    # The values each parent's first child holds: {"kind": "opening_deposit"}
+    # makes an account's first posting its opening deposit. That child is
+    # placed at the parent's own time (`parent_time`, a date child taking its
+    # day), so with temporal eligibility no other child precedes it, and the
+    # columns drawn after the key read its values, so an amount drawn by kind
+    # is an opening deposit's amount. Give the values no weight in the
+    # columns' own draw so the first child alone holds them.
+
+    @model_validator(mode="after")
+    def _check_first_child(self) -> "Relationship":
+        if self.first_child is None:
+            return self
+        if not self.first_child:
+            raise ValueError(f"first_child on {self.parent_table} -> {self.child_table} "
+                             f"names no column")
+        if not (self.parent_time and self.child_time) or self.child_time_table:
+            raise ValueError(f"first_child places {self.child_table}'s first child at "
+                             f"{self.parent_table}'s time: declare parent_time, and "
+                             f"child_time on {self.child_table} itself")
+        if self.child_key in self.first_child or self.child_time in self.first_child:
+            raise ValueError(f"first_child sets columns other than the key and the time "
+                             f"it places, {self.child_key} and {self.child_time}")
+        return self
 
 
 class Constraint(BaseModel):
@@ -640,6 +691,10 @@ class GroupShares(BaseModel):
     description: Optional[str] = None
 
 
+#: Units a lifecycle state's ``duration`` may be declared in, as seconds each.
+DURATION_UNITS = {"seconds": 1, "minutes": 60, "hours": 3_600, "days": 86_400}
+
+
 class LifecycleState(BaseModel):
     """One state an entity can occupy, and the column that records entering it.
 
@@ -650,11 +705,38 @@ class LifecycleState(BaseModel):
                    path reached this state and NULL for every entity that did
                    not. Omit for states you do not timestamp.
         terminal:  True when no transition leaves this state.
+        duration:  Optional distribution of the time an entity stays in this
+                   state before its next transition, declared as a numeric
+                   column's parameters (``distribution``, its shape, ``min``,
+                   ``max`` and ``profiles`` keyed on the row's columns) plus a
+                   ``unit``: seconds, minutes, hours or days (the default).
+                   A hospital stay lasts hours for an outpatient visit and
+                   days for an inpatient one. Without it, each step's gap is
+                   drawn uniformly up to the lifecycle's ``max_days_per_step``.
     """
 
     name: str
     timestamp: Optional[str] = None
     terminal: bool = False
+    duration: dict[str, Any] | None = None
+
+    @field_validator("duration")
+    @classmethod
+    def _duration_is_a_numeric_draw(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        """A known unit, and parameters a float column accepts, checked when the schema loads."""
+        if v is None:
+            return v
+        if v.get("unit", "days") not in DURATION_UNITS:
+            raise ValueError(f"duration unit {v.get('unit')!r} is not one of "
+                             f"{', '.join(DURATION_UNITS)}")
+        params = {k: value for k, value in v.items() if k != "unit"}
+        Column(name="lifecycle_gap", type="float", distribution_params=params)
+        for profile in params.get("profiles") or []:
+            overrides = {k: value for k, value in profile.items() if k != "when"}
+            Column(name="lifecycle_gap", type="float",
+                   distribution_params={**{k: value for k, value in params.items()
+                                           if k != "profiles"}, **overrides})
+        return v
 
 
 class Lifecycle(BaseModel):
@@ -718,6 +800,18 @@ class Lifecycle(BaseModel):
                       (an order's ``order_date``, a customer's ``signup_date``).
         max_days_per_step: Upper bound on the gap between consecutive state
                       timestamps, so a shipped-to-completed hop stays plausible.
+        end:          Optional latest instant a state is entered (the end of
+                      the data). A route whose gaps would run past it is
+                      compressed to end by it, keeping its order; a route
+                      starting after it stays at its start.
+        overrun:      What a route that would run past ``end`` does:
+                      ``compress`` (the default) scales its gaps to finish by
+                      ``end``; ``stop`` leaves the entity in the last state it
+                      entered by ``end``, its later timestamps NULL. With
+                      ``stop`` the weights are the shares of the states routes
+                      head for, and only routes still under way when the data
+                      ends stay short of them: a patient admitted the day
+                      before the end is still admitted, not discharged early.
     """
 
     name: str
@@ -729,7 +823,47 @@ class Lifecycle(BaseModel):
     weights: Optional[Dict[str, float]] = None
     start_column: Optional[str] = None
     max_days_per_step: int = 30
+    end: Optional[str] = None
+    overrun: Literal["compress", "stop"] = "compress"
     description: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _durations_hold_as_declared(self) -> "Lifecycle":
+        """Refuse declarations under which a state's duration could not hold.
+
+        Routes stop at ``end`` only with ``overrun: "stop"``, so it needs an
+        end. A terminal state is never left, so a duration on it says
+        nothing. And compressing routes into ``end`` would shorten declared
+        durations, so a lifecycle declaring both has its routes stop there.
+        """
+        if self.overrun == "stop" and self.end is None:
+            raise ValueError(f"Lifecycle '{self.name}': overrun 'stop' needs an end, the "
+                             f"instant at which unfinished routes stop")
+        leaving = {a for a, _ in self.transitions}
+        timed = [s.name for s in self.states if s.duration]
+        endless = [name for name in timed
+                   if name not in leaving or any(s.terminal for s in self.states
+                                                 if s.name == name)]
+        if endless:
+            raise ValueError(f"Lifecycle '{self.name}': state(s) {endless} declare a duration "
+                             f"but no transition leaves them; a duration is the time spent "
+                             f"in a state before leaving it")
+        if timed and self.end is not None and self.overrun == "compress":
+            raise ValueError(f"Lifecycle '{self.name}': state(s) {timed} declare a duration "
+                             f"and routes are compressed to finish by end {self.end}, which "
+                             f"would shorten them; set overrun: \"stop\" so a route still "
+                             f"under way at the end stops there")
+        return self
+
+    @field_validator("end")
+    @classmethod
+    def _end_is_a_time(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            try:
+                datetime.fromisoformat(v)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Lifecycle end {v!r} is not a date or timestamp") from exc
+        return v
 
     @field_validator("states")
     @classmethod
@@ -905,6 +1039,13 @@ class SensorResponse(BaseModel):
         noise: Standard deviation of the measurement noise on top.
         decimals: Rounding, so a column reads like an instrument rather than
             like a float.
+        floor / ceiling: Physical bounds on the reading, unset by default. A
+            reading the noise carries past a bound is reflected back inside
+            it before rounding (clipped for a monotonic response), so the
+            bound holds in every row. Set one only
+            for a quantity that cannot cross it (a wear depth or an energy
+            cannot be negative); a signed sensor such as a temperature delta
+            is left unbounded.
     """
 
     column: str
@@ -918,6 +1059,56 @@ class SensorResponse(BaseModel):
     # wear decrease on a third of consecutive readings, which is the exact
     # criticism levelled at AI4I, so a cumulative quantity has to say it is one.
     monotonic: bool = False
+    floor: float | None = Field(None, allow_inf_nan=False)
+    ceiling: float | None = Field(None, allow_inf_nan=False)
+
+    def rounded_bounds(self) -> tuple[float | None, float | None]:
+        """The floor and ceiling moved inward onto the ``decimals`` grid.
+
+        A reading is rounded to ``decimals`` places, so the bounds it is held
+        to are the nearest rounded values on the inside of each bound: a
+        floor of 0.001 at 0 decimals holds readings at 1, since 0 would
+        cross it. Either is ``None`` when that bound is unset.
+        """
+        step = 10.0 ** -self.decimals
+        low = high = None
+        if self.floor is not None:
+            low = round(self.floor, self.decimals)
+            if low < self.floor:
+                low = round(low + step, self.decimals)
+        if self.ceiling is not None:
+            high = round(self.ceiling, self.decimals)
+            if high > self.ceiling:
+                high = round(high - step, self.decimals)
+        return low, high
+
+    def readings_outside_bounds(self) -> list[str]:
+        """The declared readings, ``baseline`` and ``at_failure``, that the bounds exclude.
+
+        Each is described with the bound it crosses; the list is empty when
+        both lie within the floor and ceiling or no bound is set.
+        """
+        out: list[str] = []
+        for name in ("baseline", "at_failure"):
+            value = float(getattr(self, name))
+            if self.floor is not None and value < self.floor:
+                out.append(f"{name} {value:g} lies below the floor {self.floor:g}")
+            if self.ceiling is not None and value > self.ceiling:
+                out.append(f"{name} {value:g} lies above the ceiling {self.ceiling:g}")
+        return out
+
+    @model_validator(mode="after")
+    def _bounds_admit_a_reading(self) -> "SensorResponse":
+        if self.floor is None or self.ceiling is None:
+            return self
+        if self.floor > self.ceiling:
+            raise ValueError(f"{self.column}: floor {self.floor:g} is above ceiling "
+                             f"{self.ceiling:g}, so no reading is admissible")
+        low, high = self.rounded_bounds()
+        if low is not None and high is not None and low > high:
+            raise ValueError(f"{self.column}: no reading rounded to {self.decimals} decimals "
+                             f"lies between floor {self.floor:g} and ceiling {self.ceiling:g}")
+        return self
 
 
 class FailureMode(BaseModel):
@@ -1063,6 +1254,120 @@ class Degradation(BaseModel):
     # exists so realism does not depend on a caller knowing to set it.
     maintenance_min_cooldown_cycles: Optional[int] = None
 
+    def written_columns(self) -> set[str]:
+        """The columns this degradation writes on its table under names it declares.
+
+        Its labels and sensor responses. The bearing and sideband frequency
+        columns are named by the engine rather than declared, so they are
+        not listed.
+        """
+        named = {self.unit_column, self.cycle_column, self.rul_column, self.failure_column,
+                 self.damage_column, self.failure_mode_column}
+        return {name for name in named if name} | {r.column for r in self.responses}
+
+
+class StockFlowSource(BaseModel):
+    """A table whose rows post into a stock-flow ledger.
+
+    Each row matching ``where`` posts its ``amount_column`` to the entity
+    named by ``key``, in the period holding its ``time_column``. ``in`` posts
+    to the ledger's received column, ``out`` to its shipped column, and
+    ``signed`` posts a positive amount as received and the absolute value of
+    a negative one as shipped.
+
+    Attributes:
+        table: The posting table.
+        key: Column holding the entity the row posts to.
+        time_column: Date or timestamp placing the row in a period.
+        amount_column: The posted amount.
+        direction: ``in``, ``out`` or ``signed``.
+        where: Only rows holding these values post; a list means any of them.
+    """
+
+    table: str
+    key: str
+    time_column: str
+    amount_column: str
+    direction: Literal["in", "out", "signed"]
+    where: dict[str, Any] | None = None
+
+
+class StockFlowEntity(BaseModel):
+    """The table of entities a sourced ledger tracks, one row per entity.
+
+    Attributes:
+        table: The entity table (``accounts``).
+        key: Its column the sources' ``key`` refers to.
+        opening_column: The entity's balance before any posting; the first
+            ledger row opens at it. Absent, every entity opens at zero.
+        balance_column: Written with the entity's final balance: its last
+            closing, or its opening when nothing posted to it.
+    """
+
+    table: str
+    key: str
+    opening_column: str | None = None
+    balance_column: str | None = None
+
+
+class StockFlowFee(BaseModel):
+    """A fee posted when a debit takes an entity's running balance below its floor.
+
+    The ledger's postings are replayed per entity in time order from the
+    entity's opening balance. An eligible debit from ``trigger`` that leaves
+    the running balance below the floor posts one fee row into ``table`` at
+    the debit's own time, and the fee lowers the balance from there on. With
+    ``charge: crossing`` only a debit that crosses the floor (the balance
+    before it was at or above the floor) is charged; with ``each`` every
+    eligible debit that leaves the balance below the floor is.
+
+    Postings sharing a timestamp are replayed credits first, then debits in
+    ``order`` (``low_to_high``: smallest first; ``high_to_low``: largest
+    first), then in ``sources`` order, then by ``trigger_id``; a fee follows
+    the debit that triggered it. High-to-low posting maximises the fees an
+    account is charged and has been the subject of litigation against
+    banks; it is offered to reproduce such programmes, not as a default.
+    ``max_per_day`` caps the fees one entity is charged per UTC day; a debit
+    beyond the cap posts no fee.
+
+    Attributes:
+        table: The fee table. It is one of the ledger's ``sources`` with
+            direction ``out``, and its rows are exactly the fees posted.
+        trigger: The source whose debits can trigger a fee.
+        trigger_id: Unique column of ``trigger`` identifying each row.
+        reference_column: Column of ``table`` written with the triggering
+            row's ``trigger_id``.
+        amount: The fee charged, at least zero.
+        floor: The balance below which a debit triggers a fee.
+        floor_column: Entity column holding each entity's own floor (an
+            overdraft limit); a missing value falls back to ``floor``.
+        where: Only trigger rows holding these values are eligible.
+        entity_where: Only entities holding these values are charged.
+        charge: ``crossing`` or ``each``.
+        order: ``low_to_high`` or ``high_to_low``, for debits sharing a timestamp.
+        max_per_day: At most this many fees per entity per UTC day.
+    """
+
+    table: str
+    trigger: str
+    trigger_id: str
+    reference_column: str
+    amount: float = Field(ge=0)
+    floor: float = 0.0
+    floor_column: str | None = None
+    where: dict[str, Any] | None = None
+    entity_where: dict[str, Any] | None = None
+    charge: Literal["crossing", "each"] = "crossing"
+    order: Literal["low_to_high", "high_to_low"] = "low_to_high"
+    max_per_day: int | None = Field(default=None, ge=1)
+
+
+#: StockFlowIdentity fields describing a ledger posted from source tables. Left
+#: out of the canonical schema JSON while they hold their defaults, so a
+#: ledger declared with ``periods`` digests as it did before they existed.
+SOURCED_STOCK_FLOW_FIELDS = ("sources", "period_unit", "rows", "entity", "allow_negative",
+                             "decimals", "fee")
+
 
 class StockFlowIdentity(BaseModel):
     """Declare an inventory table whose stock ledger reconciles to the unit.
@@ -1101,11 +1406,75 @@ class StockFlowIdentity(BaseModel):
     received_column: str = "received"
     shipped_column: str = "shipped"
     close_column: str = "closing_stock"
-    periods: List[str]
+    periods: list[str] = Field(default_factory=list)
     starting_min: int = 50
     starting_max: int = 500
     opening: Optional[Dict[str, int]] = None
     description: Optional[str] = None
+    sources: list[StockFlowSource] = Field(default_factory=list)
+    period_unit: Literal["day", "month"] | None = None
+    rows: Literal["span", "active"] = "span"
+    entity: StockFlowEntity | None = None
+    allow_negative: bool = False
+    decimals: int = Field(default=2, ge=0, le=9)
+    fee: StockFlowFee | None = None
+
+    @property
+    def sourced(self) -> bool:
+        """Whether the ledger is posted from source tables rather than simulated."""
+        return bool(self.sources)
+
+    @property
+    def fee_source(self) -> StockFlowSource | None:
+        """The source the fee table posts through, when a fee is declared."""
+        if self.fee is None:
+            return None
+        return next((s for s in self.sources if s.table == self.fee.table), None)
+
+    @model_validator(mode="after")
+    def check_sourced(self) -> "StockFlowIdentity":
+        if not self.sources:
+            if not self.periods:
+                raise ValueError("a stock flow declares its periods, or the sources its "
+                                 "rows are posted from")
+            given = [name for name in ("period_unit", "entity", "fee")
+                     if getattr(self, name) is not None]
+            if self.rows != "span":
+                given.append("rows")
+            if given:
+                raise ValueError(f"{', '.join(given)} apply only to a ledger posted from "
+                                 f"sources; declare sources")
+            return self
+        if self.periods:
+            raise ValueError("a ledger posted from sources takes its periods from the "
+                             "postings; declare periods or sources, not both")
+        if self.period_unit is None:
+            raise ValueError("sources require period_unit (day or month)")
+        if self.opening is not None:
+            raise ValueError("a ledger posted from sources opens at entity.opening_column, "
+                             "not at a declared opening")
+        if self.fee is not None:
+            self._check_fee(self.fee)
+        return self
+
+    def _check_fee(self, fee: StockFlowFee) -> None:
+        listed = [source.table for source in self.sources]
+        repeated = sorted({name for name in (fee.table, fee.trigger) if listed.count(name) > 1})
+        if repeated:
+            raise ValueError(f"fee table and trigger are each one source; {repeated} is "
+                             f"listed more than once")
+        by_table = {source.table: source for source in self.sources}
+        posted = by_table.get(fee.table)
+        if posted is None or posted.direction != "out" or posted.where:
+            raise ValueError(f"fee table {fee.table!r} must be one of the sources, with "
+                             f"direction out and no where, so every fee posts")
+        trigger = by_table.get(fee.trigger)
+        if trigger is None or trigger.direction == "in" or fee.trigger == fee.table:
+            raise ValueError(f"fee trigger {fee.trigger!r} must be another source posting "
+                             f"debits (direction out or signed)")
+        if (fee.floor_column or fee.entity_where) and self.entity is None:
+            raise ValueError("fee floor_column and entity_where read the entity table; "
+                             "declare entity")
 
     @field_validator("opening")
     @classmethod
@@ -1774,6 +2143,155 @@ class Process(BaseModel):
         return self
 
 
+#: A window written as a duration: whole minutes, hours or days, in ASCII digits.
+WINDOW_DURATION = re.compile(r"([0-9]+)(m|h|d)")
+
+
+class WindowEvent(BaseModel):
+    """The events a window label looks ahead to.
+
+    Rows of ``table`` whose columns match ``where`` (equality for a scalar,
+    membership for a list, as in a relationship's ``filters``) are events of
+    the entity named in ``entity_key`` at the time in ``time_column``. With
+    no ``where`` every row is an event.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    table: str
+    time_column: str
+    entity_key: str
+    where: Optional[Dict[str, Any]] = None
+
+
+class WindowLabel(BaseModel):
+    """A label that is 1 exactly when an event for the row's entity falls in a window ahead.
+
+    For each row of ``table`` at time ``t``, ``label_column`` is 1 when some
+    event of the same entity (``entity_key`` on the row, ``event.entity_key``
+    on the event) falls in the closed interval ``[t, t + window]``, and 0
+    otherwise; the event row itself is labelled. Churn within 30 days, fraud
+    within a week and failure within 24 cycles are all this shape.
+
+    The label is computed from the final timestamps, after every other pass,
+    so it is exact by construction and certified by recomputing it in SQL.
+
+    Attributes:
+        table: Table receiving the label.
+        time_column: The row's time: a number (a cycle, a step) or a date or
+            datetime.
+        entity_key: Column naming the row's entity.
+        event: Where the events are and which rows count as one.
+        window: How far ahead to look: a number in the time column's units,
+            or a duration such as ``30m``, ``24h`` or ``7d`` for a date or
+            datetime column.
+        label_column: Column written with 1 or 0.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    table: str
+    time_column: str
+    entity_key: str
+    event: WindowEvent
+    window: Union[int, float, str]
+    label_column: str
+    description: Optional[str] = None
+
+    @field_validator("window", mode="before")
+    @classmethod
+    def validate_window(cls, v: Any) -> Any:
+        """A window is a finite number or a duration of whole minutes, hours or days."""
+        if isinstance(v, bool):
+            raise ValueError("window is a number or a duration such as 24h, not a boolean")
+        if isinstance(v, str) and not WINDOW_DURATION.fullmatch(v):
+            raise ValueError(f"window {v!r} is neither a number nor a duration such as "
+                             f"30m, 24h or 7d")
+        if isinstance(v, float) and not math.isfinite(v):
+            raise ValueError(f"window {v!r} is not a finite number")
+        return v
+
+
+class JoinBinding(BaseModel):
+    """The column pairs that join two tables bound to a rule's join role.
+
+    Each pair in ``keys`` is ``(from column, to column)``: a column of the
+    table bound to the role's ``from`` table role and the matching column of
+    the table bound to its ``to`` table role. Several pairs join on a
+    composite key. The field is not called ``on`` because YAML 1.1 parsers
+    read a bare ``on`` key as the boolean true.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    keys: List[Tuple[str, str]] = Field(min_length=1)
+
+
+class RuleBinding(BaseModel):
+    """A domain rule bound to a dataset by role.
+
+    ``roles`` maps each of the rule's roles to a table name, a column name or,
+    for a join role, a ``JoinBinding``. ``params`` overrides the rule's
+    parameter defaults. ``version``, when set, pins the rule version the
+    binding was written against, so a rule whose meaning has since changed is
+    refused rather than silently certified under its new meaning. ``source``
+    records how the binding arose: written in the schema, contributed by a
+    template, or implied by a declaration that already enforces the rule.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    rule: str
+    version: Optional[int] = None
+    roles: Dict[str, Union[str, JoinBinding]] = Field(default_factory=dict)
+    params: Dict[str, Any] = Field(default_factory=dict)
+    source: Literal["declared", "template", "implied"] = "declared"
+
+
+def authored_rule_binding(raw: Any) -> RuleBinding:
+    """A rule binding as written in a schema document, from a mapping or a built binding.
+
+    ``implied`` marks a binding Misata derives from a declaration that already
+    enforces the rule, so a document that declares one is refused: it would
+    record as computed a binding nobody computed.
+    """
+    binding = raw if isinstance(raw, RuleBinding) else RuleBinding(**raw)
+    if binding.source == "implied":
+        raise ValueError(f"rule binding {binding.rule!r} has source 'implied': implied "
+                         f"bindings are computed, not declared; write 'declared' or "
+                         f"'template', or leave source out")
+    return binding
+
+
+def _unset_sensor_bounds(degradation: Degradation) -> dict[int, set[str]]:
+    """Each response's unset ``floor`` and ``ceiling``, in pydantic ``exclude`` form.
+
+    Left out of :meth:`SchemaConfig.spec_json`, so a degradation declaring
+    neither digests as it did before they existed.
+    """
+    unset = {index: {name for name in ("floor", "ceiling") if getattr(response, name) is None}
+             for index, response in enumerate(degradation.responses)}
+    return {index: names for index, names in unset.items() if names}
+
+
+def _unset_lifecycle_fields(lifecycle: Lifecycle) -> dict[str, Any]:
+    """The fields of ``lifecycle`` holding their defaults, in pydantic ``exclude`` form.
+
+    Left out of :meth:`SchemaConfig.spec_json`, so a lifecycle declaring
+    none of them digests as it did before they existed.
+    """
+    unset: dict[str, Any] = {}
+    if lifecycle.end is None:
+        unset["end"] = True
+    if lifecycle.overrun == "compress":
+        unset["overrun"] = True
+    plain = {index: {"duration": True} for index, state in enumerate(lifecycle.states)
+             if state.duration is None}
+    if plain:
+        unset["states"] = plain
+    return unset
+
+
 class SchemaConfig(BaseModel):
     """
     Complete configuration for synthetic data generation.
@@ -1824,6 +2342,15 @@ class SchemaConfig(BaseModel):
     closures: List[TransitiveClosure] = Field(default_factory=list)
     graph_motifs: List[GraphMotifs] = Field(default_factory=list)
     joint_distributions: List[JointDistribution] = Field(default_factory=list)
+    window_labels: List[WindowLabel] = Field(default_factory=list)
+    rules: List[RuleBinding] = Field(
+        default_factory=list,
+        description=(
+            "Named domain rules bound to this schema's tables and columns by "
+            "role. Each is refused before generation when it does not fit the "
+            "schema, audited on the generated rows and certified by name."
+        ),
+    )
     generation_mode: Literal["legacy", "anchored"] = Field(
         default="anchored",
         description=(
@@ -1902,6 +2429,19 @@ class SchemaConfig(BaseModel):
 
         return v
 
+    @field_validator("rules")
+    @classmethod
+    def validate_rules(cls, v: List[RuleBinding]) -> List[RuleBinding]:
+        """Hold every binding to what a schema may declare, however the schema was built.
+
+        Implied bindings are computed from declarations on demand and never
+        stored, so one built through the Python API is refused as it is in a
+        schema document. One placed past validation, through
+        ``model_copy(update=...)`` or by appending to ``rules``, is refused
+        when the rules compile, before any row is generated.
+        """
+        return [authored_rule_binding(binding) for binding in v]
+
     @model_validator(mode="after")
     def _child_keys_are_foreign_keys(self) -> "SchemaConfig":
         """A relationship's child column holds its parent's keys.
@@ -1918,6 +2458,45 @@ class SchemaConfig(BaseModel):
                                         nullable=col.nullable, unique=col.unique,
                                         semantic=col.semantic, description=col.description)
         return self
+
+    def spec_json(self) -> str:
+        """The schema as JSON, the text its spec digests are computed over.
+
+        ``rules`` and ``window_labels`` are left out while empty, a
+        relationship's ``min_children_when`` and ``first_child`` and a
+        lifecycle's ``end``, ``overrun`` and state ``duration`` while unset,
+        a stock flow's sourced-ledger fields while they hold their defaults,
+        and a sensor response's ``floor`` and ``ceiling`` while unset, so a
+        schema that declares none of them digests exactly as it did before
+        they existed.
+        """
+        exclude: dict[str, Any] = {name: True for name in ("rules", "window_labels")
+                                   if not getattr(self, name)}
+        unconditional = {index: unset_fields for index, rel in enumerate(self.relationships)
+                         if (unset_fields := {name for name in ("min_children_when",
+                                                                "first_child")
+                                              if getattr(rel, name) is None})}
+        if unconditional:
+            exclude["relationships"] = unconditional
+        unset = {index: fields for index, lifecycle in enumerate(self.lifecycles)
+                 if (fields := _unset_lifecycle_fields(lifecycle))}
+        if unset:
+            exclude["lifecycles"] = unset
+        defaults = {name: StockFlowIdentity.model_fields[name].get_default(
+            call_default_factory=True) for name in SOURCED_STOCK_FLOW_FIELDS}
+        simulated = {index: {name for name, value in defaults.items()
+                             if getattr(flow, name) == value}
+                     for index, flow in enumerate(self.stock_flows) if not flow.sourced}
+        simulated = {index: names for index, names in simulated.items() if names}
+        if simulated:
+            exclude["stock_flows"] = simulated
+        unbounded = {index: {"responses": responses}
+                     for index, degradation in enumerate(self.degradations)
+                     if (responses := _unset_sensor_bounds(degradation))}
+        if unbounded:
+            exclude["degradations"] = unbounded
+        text: str = self.model_dump_json(exclude=exclude or None)
+        return text
 
     def get_table(self, name: str) -> Optional[Table]:
         """Get a table by name."""

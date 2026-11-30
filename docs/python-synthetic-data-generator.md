@@ -42,7 +42,7 @@ Misata understands 7 business domains out of the box:
 |---|---|---|
 | SaaS | "5k users, 20% churn" | users, subscriptions, invoices |
 | Ecommerce | "10k orders, seasonal peak" | customers, orders |
-| Fintech | "2k customers, fraud detection" | customers, accounts, transactions |
+| Fintech | "2k customers, fraud detection" | customers, accounts, transactions, fees, daily_balances, statements |
 | Healthcare | "500 patients and doctors" | doctors, patients, appointments |
 | Marketplace | "sellers and buyers" | sellers, buyers, listings, transactions |
 | Logistics | "1000 shipments across routes" | drivers, routes, shipments |

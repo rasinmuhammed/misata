@@ -1,0 +1,204 @@
+pack: insurance
+description: >-
+  Claims paid, filed and resolved within the terms of their policy: never
+  paid above the amount claimed, never resolved before they were filed, and
+  filed while the policy was in force.
+rules:
+  - id: insurance.paid_le_claimed
+    version: 1
+    title: A claim is never paid above the amount claimed
+    statement: >-
+      Every claim that records both an amount paid and an amount claimed is
+      paid at most the amount claimed. A claim missing either amount is not
+      checked, so a dataset in which nothing has been paid does not exercise
+      the rule. A NaN or infinite amount is not an amount and counts as a
+      violation.
+    roles:
+      claims: {kind: table, hints: ["(.+_)?claims?"]}
+      paid:
+        kind: column
+        table: claims
+        type: numeric
+        finite: true
+        hints: ["amount_paid|paid_amount|paid"]
+      claimed:
+        kind: column
+        table: claims
+        type: numeric
+        finite: true
+        hints: ["amount_claimed|claimed_amount|claim_amount"]
+    applies_when: "{paid} IS NOT NULL AND {claimed} IS NOT NULL"
+    violations: SELECT COUNT(*) FROM {claims} WHERE {applies_when} AND {paid} > {claimed}
+    examples: SELECT * FROM {claims} WHERE {applies_when} AND {paid} > {claimed}
+    enforce:
+      - constraint:
+          type: inequality
+          table: "{claims}"
+          column_a: "{paid}"
+          operator: "<="
+          column_b: "{claimed}"
+          action: cap
+    fixtures:
+      positive:
+        roles: {claims: claims, paid: amount_paid, claimed: amount_claimed}
+        tables:
+          claims:
+            - {amount_paid: 80.0, amount_claimed: 100.0}
+            - {amount_paid: 100.0, amount_claimed: 100.0}
+            - {amount_paid: null, amount_claimed: 50.0}
+        violations: 0
+      negative:
+        # Paid 20.00 over the claim, and paid a cent over it.
+        roles: {claims: claims, paid: amount_paid, claimed: amount_claimed}
+        tables:
+          claims:
+            - {amount_paid: 120.0, amount_claimed: 100.0}
+            - {amount_paid: 50.01, amount_claimed: 50.0}
+            - {amount_paid: 40.0, amount_claimed: 50.0}
+            - {amount_paid: null, amount_claimed: 50.0}
+        violations: 2
+
+  - id: insurance.resolved_after_filed
+    version: 1
+    title: A claim is resolved no earlier than it was filed
+    statement: >-
+      Every claim that records both when it was filed and when it was
+      resolved is resolved at or after the moment it was filed. A claim
+      missing either time is not checked; a stored time that is not a date
+      or timestamp counts as a violation.
+    roles:
+      claims: {kind: table, hints: ["(.+_)?claims?"]}
+      filed:
+        kind: column
+        table: claims
+        type: temporal
+        hints: ["filed_at|filed_on|filed_date"]
+      resolved:
+        kind: column
+        table: claims
+        type: temporal
+        hints: ["(resolved|closed|settled)_(at|on|date)"]
+    applies_when: "{filed} IS NOT NULL AND {resolved} IS NOT NULL"
+    violations: SELECT COUNT(*) FROM {claims} WHERE {applies_when} AND {resolved} < {filed}
+    examples: SELECT * FROM {claims} WHERE {applies_when} AND {resolved} < {filed}
+    enforce:
+      - constraint:
+          type: inequality
+          table: "{claims}"
+          column_a: "{resolved}"
+          operator: ">="
+          column_b: "{filed}"
+          action: cap
+    fixtures:
+      positive:
+        roles: {claims: claims, filed: filed_at, resolved: closed_at}
+        tables:
+          claims:
+            - {filed_at: "2024-03-01T09:00:00", closed_at: "2024-03-01T09:00:00"}
+            - {filed_at: "2024-03-01T09:00:00", closed_at: "2024-04-12T16:30:00"}
+            - {filed_at: "2024-03-05T10:00:00", closed_at: null}
+        violations: 0
+      negative:
+        # Closed a minute before it was filed.
+        roles: {claims: claims, filed: filed_at, resolved: closed_at}
+        tables:
+          claims:
+            - {filed_at: "2024-03-01T09:00:00", closed_at: "2024-03-01T08:59:00"}
+            - {filed_at: "2024-03-01T09:00:00", closed_at: "2024-03-02T09:00:00"}
+            - {filed_at: null, closed_at: "2024-01-01T00:00:00"}
+        violations: 1
+
+  - id: insurance.filed_within_policy
+    version: 1
+    title: A claim is filed within its policy's coverage window
+    statement: >-
+      Every claim is filed on or after its policy's start and, when the
+      policy has an end, no later than that end; a policy with no end covers
+      every moment from its start. An end that is a date, or a timestamp at
+      midnight, covers the whole of that day, so a claim filed at 15:00 on
+      the last covered date is within cover; an end with a time of day is
+      the last covered instant. A claim with no filing date, a claim whose
+      policy has no start, and a claim that names no policy present in the
+      policies table are not checked.
+    roles:
+      claims: {kind: table, hints: ["(.+_)?claims?"]}
+      filed:
+        kind: column
+        table: claims
+        type: temporal
+        hints: ["filed_at|filed_on|filed_date"]
+      policies: {kind: table, hints: ["(.+_)?polic(y|ies)"]}
+      start:
+        kind: column
+        table: policies
+        type: temporal
+        hints: ["start_date|effective_date|coverage_start"]
+      end:
+        kind: column
+        table: policies
+        type: temporal
+        hints: ["end_date|expiry_date|coverage_end"]
+      policy: {kind: join, from: claims, to: policies}
+    exercised: >-
+      SELECT COUNT(*) FROM {claims} JOIN {policies} ON {policy}
+      WHERE {claims.filed} IS NOT NULL AND {policies.start} IS NOT NULL
+    violations: >-
+      SELECT COUNT(*) FROM {claims} JOIN {policies} ON {policy}
+      WHERE {claims.filed} IS NOT NULL AND {policies.start} IS NOT NULL
+      AND ({claims.filed} < {policies.start} OR CASE
+        WHEN {policies.end} = date_trunc('day', {policies.end})
+        THEN CAST({claims.filed} AS DATE) > CAST({policies.end} AS DATE)
+        ELSE {claims.filed} > {policies.end} END)
+    examples: >-
+      SELECT * FROM {claims} JOIN {policies} ON {policy}
+      WHERE {claims.filed} IS NOT NULL AND {policies.start} IS NOT NULL
+      AND ({claims.filed} < {policies.start} OR CASE
+        WHEN {policies.end} = date_trunc('day', {policies.end})
+        THEN CAST({claims.filed} AS DATE) > CAST({policies.end} AS DATE)
+        ELSE {claims.filed} > {policies.end} END)
+    enforce:
+      - relationship:
+          parent_table: "{policies}"
+          child_table: "{claims}"
+          set: {parent_time: "{start}", parent_end: "{end}", child_time: "{filed}"}
+    fixtures:
+      positive:
+        # Filed on the first covered day, at midnight and at 15:00 on the last
+        # covered date, before a timestamp end, and under an open-ended policy.
+        roles:
+          claims: claims
+          filed: filed_on
+          policies: policies
+          start: start_date
+          end: end_date
+          policy: {keys: [[policy_id, policy_id]]}
+        tables:
+          policies:
+            - {policy_id: 1, start_date: "2024-01-01", end_date: "2024-12-31"}
+            - {policy_id: 2, start_date: "2024-06-01", end_date: null}
+            - {policy_id: 3, start_date: "2024-01-01", end_date: "2024-06-30T12:00:00"}
+          claims:
+            - {policy_id: 1, filed_on: "2024-01-01"}
+            - {policy_id: 1, filed_on: "2024-12-31"}
+            - {policy_id: 1, filed_on: "2024-12-31T15:00:00"}
+            - {policy_id: 3, filed_on: "2024-06-30T11:59:59"}
+            - {policy_id: 2, filed_on: "2031-03-15"}
+            - {policy_id: 2, filed_on: null}
+        violations: 0
+      negative:
+        # Filed the day before cover starts and the day after it ends.
+        roles:
+          claims: claims
+          filed: filed_on
+          policies: policies
+          start: start_date
+          end: end_date
+          policy: {keys: [[policy_id, policy_id]]}
+        tables:
+          policies:
+            - {policy_id: 1, start_date: "2024-01-01", end_date: "2024-12-31"}
+          claims:
+            - {policy_id: 1, filed_on: "2023-12-31"}
+            - {policy_id: 1, filed_on: "2025-01-01"}
+            - {policy_id: 1, filed_on: "2024-07-04"}
+        violations: 2

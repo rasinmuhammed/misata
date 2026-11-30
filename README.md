@@ -218,7 +218,7 @@ table, it is because the brick that replaces it has passed all three tests.
   <img src="https://raw.githubusercontent.com/rasinmuhammed/misata/main/docs/assets/readme/detection-light.svg" width="680" alt="Detection AUC, lower is better, 0.5 means a classifier cannot tell generated rows from real ones. Olist orders: Misata from a declared schema 0.63, Misata from a sentence 0.73, Faker script 0.78, SDV fitted to the real data 0.71, Misata mimic 0.54. NYC taxi trips: 0.75, 0.80, 0.79, 0.68 and 0.54.">
 </picture>
 
-<sub>A gradient-boosted classifier tries to tell generated rows from real ones; mean of five seeds. Without seeing a real row, a declared schema beats SDV trained on the real orders. On taxi trips SDV wins: blind fares are a miss. <a href="benchmarks/realism_bench.py">Source</a>, numbers in <a href="benchmarks/results/summary.json">summary.json</a>.</sub>
+<sub>A gradient-boosted classifier tries to tell generated rows from real ones; mean of five seeds, measured on Misata 0.9.7. Without seeing a real row, a declared schema beats SDV trained on the real orders. On taxi trips SDV wins: blind fares are a miss. <a href="benchmarks/realism_bench.py">Source</a>, numbers in <a href="benchmarks/results/summary.json">summary.json</a>.</sub>
 </div>
 
 <br/>
@@ -247,14 +247,18 @@ the DuckDB certificate.
 | `group_shares` | each group's share of a measure inside every period | ✓ |
 | `balanced_ledger` | debits equal credits per entry, and the trial balance is zero | ✓ |
 | `waterfalls` | opening plus movements equals closing, per component | ✓ |
-| relationships, `min_children`, `partition_by` | no orphans, no childless parent, no key crossing a tenant | ✓ |
+| relationships, `min_children`, `min_children_when`, `partition_by`, `first_child` | no orphans, no childless parent (or none among those a condition names), no key crossing a tenant, each parent's first child holding its declared values | ✓ |
 | `unique`, `inequality`, `col_range`, choices, NOT NULL, DDL `CHECK` | no row breaks the rule | ✓ |
-| `lifecycles` | a status implies its whole history: the right timestamps set, in order, and the rest null | ✓ |
+| `lifecycles` | a status implies its whole history: the right timestamps set, in order, and the rest null; with `overrun: stop`, no state entered after `end` | ✓ |
 | `dag_edges`, `graph_motifs` | no cycle outside a planted case; each ring, fan and chain at its exact count | ✓ |
-| `stock_flows` | inventory balances, chains period to period, and opens where declared | ✓ |
+| `stock_flows` | inventory balances, chains period to period, and opens where declared; a ledger posted from source tables matches its postings, balances and fees | ✓ |
 | `lte_parent`, `sum_lte_parent` | a child, or a parent's children together, stay under the parent's bound, without moving a declared total | ✓ |
 | `time_grids`, `parent_time`, `parent_end` | a declared clock; a child after its parent existed, and inside its span | ✓ |
 | `no_overlap`, `capacity` | an entity in one place at a time; no resource holding more than it can at any instant | ✓ |
+| `degradations` | each unit's cycles run 1 to n, the failure label on the last cycle only, remaining life 0 there and falling by one a cycle, the failure mode named on the last cycle only, monotonic responses never reversing; a claim on a column another declaration rewrites is skipped and named | ✓ |
+| `degradations` with `floor`, `ceiling` | no sensor reading below its floor or above its ceiling | ✓ |
+| `window_labels` | a label is 1 exactly when the entity's event falls within the window | ✓ |
+| `rules` | each bound [domain rule](docs/rules/index.md) holds, certified by name (`accounting.journal_balanced@1`) | ✓ |
 | roll-ups, `scd2`, `bitemporal`, `when_then` | parents equal their children, versions tile a timeline | |
 | `outliers`, `typos`, `duplicates`, `missingness`, `late_arrivals` | dirt at exact counts, with an answer key | |
 | `retention`, `joint_distributions`, `event_logs`, `processes` | cohort curves, joint margins, logs that agree with status | |
@@ -400,10 +404,11 @@ claude mcp add misata -- uvx --from "misata[mcp]" misata-mcp   # Claude Code
 misata mcp install --client all                                  # Cursor, Windsurf, Claude Desktop
 ```
 
-Fifteen tools: `generate_from_schema`, `generate_dataset`, `explain_schema`,
+Seventeen tools: `generate_from_schema`, `generate_dataset`, `explain_schema`,
 `validate_yaml`, `inspect_schema`, `preview_story`, `list_domains`,
 `validate_domain`, `seed_database`, `create_sandbox`, `query_sandbox`,
-`solve_outcome`, `attest_dataset`, `audit_dataset` and `check_realism`.
+`solve_outcome`, `attest_dataset`, `audit_dataset`, `list_rules`, `check_rules`
+and `check_realism`.
 [AGENTS.md](AGENTS.md) tells an agent which entry point fits which job and
 which claims the evidence supports.
 

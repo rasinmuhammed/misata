@@ -1,0 +1,202 @@
+pack: healthcare
+description: >-
+  Encounters and the claims billed for them: a claim submitted once the
+  patient is discharged, a payer decision dated no earlier than the claim,
+  and no discharge date on a patient still admitted.
+rules:
+  - id: healthcare.claim_after_discharge
+    version: 1
+    title: A claim for an inpatient stay is submitted at or after discharge
+    statement: >-
+      Every claim with a submission time, for an encounter of one of the
+      listed types, is submitted at or after the encounter's discharge; a
+      claim for such an encounter with no discharge is a violation. Claims
+      for encounters of other types, claims with no submission time and
+      claims whose encounter is not found are not checked.
+    roles:
+      claims: {kind: table, hints: ["(.+_)?claims?"]}
+      submitted:
+        kind: column
+        table: claims
+        type: temporal
+        hints: ["submitted_(at|on|date)|submission_(date|time)"]
+      encounters: {kind: table, hints: ["(.+_)?(encounters?|admissions?|visits?|stays?)"]}
+      type:
+        kind: column
+        table: encounters
+        type: string
+        hints: ["(encounter_|visit_|admission_)?(type|class)"]
+      discharged:
+        kind: column
+        table: encounters
+        type: temporal
+        hints: ["discharged_(at|on)|discharge_(date|time|at)"]
+      encounter: {kind: join, from: claims, to: encounters}
+    params:
+      types:
+        kind: string_list
+        default: [inpatient]
+        description: The encounter types billed only once the patient is discharged.
+    applies_when: "{encounters.type} IN ({$types})"
+    exercised: >-
+      SELECT COUNT(*) FROM {claims} JOIN {encounters} ON {encounter}
+      WHERE {applies_when} AND {claims.submitted} IS NOT NULL
+    violations: >-
+      SELECT COUNT(*) FROM {claims} JOIN {encounters} ON {encounter}
+      WHERE {applies_when} AND {claims.submitted} IS NOT NULL
+        AND ({encounters.discharged} IS NULL OR {claims.submitted} < {encounters.discharged})
+    examples: >-
+      SELECT * FROM {claims} JOIN {encounters} ON {encounter}
+      WHERE {applies_when} AND {claims.submitted} IS NOT NULL
+        AND ({encounters.discharged} IS NULL OR {claims.submitted} < {encounters.discharged})
+    enforce:
+      - relationship:
+          parent_table: "{encounters}"
+          child_table: "{claims}"
+          set: {parent_time: "{discharged}", child_time: "{submitted}"}
+          parent_required: "{discharged}"
+    fixtures:
+      positive:
+        # Submitted at the instant of discharge and a day later; an outpatient
+        # visit billed the same morning; a claim not yet submitted.
+        roles: &discharge_roles
+          claims: claims
+          submitted: submitted_at
+          encounters: encounters
+          type: encounter_type
+          discharged: discharged_at
+          encounter: {keys: [[encounter_id, encounter_id]]}
+        tables:
+          encounters:
+            - {encounter_id: 1, encounter_type: inpatient, discharged_at: "2024-05-03T11:00:00"}
+            - {encounter_id: 2, encounter_type: outpatient, discharged_at: null}
+            - {encounter_id: 3, encounter_type: inpatient, discharged_at: null}
+          claims:
+            - {encounter_id: 1, submitted_at: "2024-05-03T11:00:00"}
+            - {encounter_id: 1, submitted_at: "2024-05-04T09:00:00"}
+            - {encounter_id: 2, submitted_at: "2024-05-01T08:00:00"}
+            - {encounter_id: 3, submitted_at: null}
+        violations: 0
+      negative:
+        # Billed an hour before discharge, and billed while still admitted.
+        roles: *discharge_roles
+        tables:
+          encounters:
+            - {encounter_id: 1, encounter_type: inpatient, discharged_at: "2024-05-03T11:00:00"}
+            - {encounter_id: 2, encounter_type: inpatient, discharged_at: null}
+            - {encounter_id: 3, encounter_type: outpatient, discharged_at: "2024-05-03T11:00:00"}
+          claims:
+            - {encounter_id: 1, submitted_at: "2024-05-03T10:00:00"}
+            - {encounter_id: 1, submitted_at: "2024-05-05T10:00:00"}
+            - {encounter_id: 2, submitted_at: "2024-05-04T09:00:00"}
+            - {encounter_id: 3, submitted_at: "2024-05-01T08:00:00"}
+        violations: 2
+
+  - id: healthcare.outcome_after_submission
+    version: 1
+    title: A payer decision is dated no earlier than the claim's submission
+    statement: >-
+      Every claim that records both when it was submitted and when the payer
+      decided it is decided at or after its submission. A claim missing
+      either time is not checked; a stored time that is not a date or
+      timestamp counts as a violation.
+    roles:
+      claims: {kind: table, hints: ["(.+_)?claims?"]}
+      submitted:
+        kind: column
+        table: claims
+        type: temporal
+        hints: ["submitted_(at|on|date)|submission_(date|time)"]
+      decided:
+        kind: column
+        table: claims
+        type: temporal
+        hints: ["(decided|adjudicated|decision|outcome|paid|denied)_(at|on|date)"]
+    applies_when: "{submitted} IS NOT NULL AND {decided} IS NOT NULL"
+    violations: SELECT COUNT(*) FROM {claims} WHERE {applies_when} AND {decided} < {submitted}
+    examples: SELECT * FROM {claims} WHERE {applies_when} AND {decided} < {submitted}
+    enforce:
+      - constraint:
+          type: inequality
+          table: "{claims}"
+          column_a: "{decided}"
+          operator: ">="
+          column_b: "{submitted}"
+          action: cap
+    fixtures:
+      positive:
+        roles: &decision_roles {claims: claims, submitted: submitted_at, decided: decided_at}
+        tables:
+          claims:
+            - {submitted_at: "2024-05-04T09:00:00", decided_at: "2024-05-04T09:00:00"}
+            - {submitted_at: "2024-05-04T09:00:00", decided_at: "2024-06-11T14:00:00"}
+            - {submitted_at: "2024-05-04T09:00:00", decided_at: null}
+        violations: 0
+      negative:
+        # Decided the day before the claim was submitted.
+        roles: *decision_roles
+        tables:
+          claims:
+            - {submitted_at: "2024-05-04T09:00:00", decided_at: "2024-05-03T09:00:00"}
+            - {submitted_at: "2024-05-04T09:00:00", decided_at: "2024-05-20T09:00:00"}
+            - {submitted_at: null, decided_at: "2024-01-01T00:00:00"}
+        violations: 1
+
+  - id: healthcare.admitted_has_no_discharge
+    version: 1
+    title: A patient still admitted has no discharge date
+    statement: >-
+      Every encounter whose status is one of the admitted values has no
+      discharge time. Encounters of any other status, or with no status, are
+      not checked; a stored discharge that is not a date or timestamp counts
+      as a violation.
+    roles:
+      encounters: {kind: table, hints: ["(.+_)?(encounters?|admissions?|visits?|stays?)"]}
+      status:
+        kind: column
+        table: encounters
+        type: string
+        hints: ["(encounter_|admission_|visit_)?status"]
+      discharged:
+        kind: column
+        table: encounters
+        type: temporal
+        hints: ["discharged_(at|on)|discharge_(date|time|at)"]
+    params:
+      admitted_values:
+        kind: string_list
+        default: [admitted]
+        description: The statuses of an encounter whose patient is still admitted.
+    applies_when: "{status} IN ({$admitted_values})"
+    violations: >-
+      SELECT COUNT(*) FROM {encounters} WHERE {applies_when} AND {discharged} IS NOT NULL
+    examples: >-
+      SELECT * FROM {encounters} WHERE {applies_when} AND {discharged} IS NOT NULL
+    enforce:
+      - constraint:
+          type: when_then
+          table: "{encounters}"
+          when_column: "{status}"
+          when_op: in
+          when_value: "{$admitted_values}"
+          then_column: "{discharged}"
+          then: "null"
+    fixtures:
+      positive:
+        roles: &admitted_roles {encounters: encounters, status: status, discharged: discharge_date}
+        tables:
+          encounters:
+            - {status: admitted, discharge_date: null}
+            - {status: discharged, discharge_date: "2024-05-03"}
+            - {status: transferred, discharge_date: "2024-05-02"}
+        violations: 0
+      negative:
+        # Two admitted patients carrying a discharge date.
+        roles: *admitted_roles
+        tables:
+          encounters:
+            - {status: admitted, discharge_date: "2024-05-03"}
+            - {status: admitted, discharge_date: "2024-05-04"}
+            - {status: admitted, discharge_date: null}
+            - {status: discharged, discharge_date: "2024-05-03"}
+        violations: 2

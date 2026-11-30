@@ -390,6 +390,8 @@ EXAMPLES: dict[str, Expect] = {
         Expect(counts={'companies': 500}),
     'An insurance company with 2k customers, policies, and claims':
         Expect(counts={'customers': 2000}),
+    'an insurance company with 2k claims':
+        Expect(counts={'claims': 2000}),
     'SaaS company with 5k users: MRR from $50k in Jan, doubled by December':
         Expect(counts={'users': 5000}),
     'A hospital with 500 patients and doctors.':

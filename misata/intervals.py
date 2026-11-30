@@ -103,6 +103,152 @@ def _same_period(config: Any, table: str, column: str,
     return np.asarray((old == new).all(axis=1), dtype=bool)
 
 
+def gap_followers(config: Any, table: str, df: pd.DataFrame, moved: list[str]) -> list[str]:
+    """Same-row times derived from ``moved`` columns, in derivation order.
+
+    A column declared with ``after_column`` keeps its gap to its base, so a
+    pass that moves the base moves the follower by the same amount; a
+    follower of a follower moves too.
+    """
+    params = _params(config, table)
+    moving = set(moved)
+    followers: list[str] = []
+    grew = True
+    while grew:
+        grew = False
+        for name, p in params.items():
+            if (name not in moving and p.get("after_column") in moving
+                    and name in df.columns
+                    and pd.api.types.is_datetime64_any_dtype(df[name])):
+                moving.add(name)
+                followers.append(name)
+                grew = True
+    return followers
+
+
+_FAR = 2 ** 62
+_DERIVED_FROM_PARENT = ("relative_to", "inherits_curve_from")
+
+
+def _params(config: Any, table: str) -> dict[str, dict]:
+    return {c.name: c.distribution_params or {}
+            for c in (getattr(config, "columns", None) or {}).get(table, [])}
+
+
+def declared_window(config: Any, table: str, column: str) -> tuple[int, int] | None:
+    """The ``[first, last]`` instants, in ns, a time drawn from its own window can take.
+
+    Only a time drawn from its declared ``start``/``end`` has one: a time
+    derived from another (``after_column``) or from its parent (``relative_to``,
+    ``inherits_curve_from``) is not bounded by a window it also carries. An
+    end at midnight covers the whole of that day.
+    """
+    p = _params(config, table).get(column, {})
+    if not p.get("start") or not p.get("end") or "after_column" in p \
+            or any(k in p for k in _DERIVED_FROM_PARENT):
+        return None
+    try:
+        first, last = pd.Timestamp(p["start"]), pd.Timestamp(p["end"])
+    except (TypeError, ValueError):
+        return None
+    if last.normalize() == last:
+        last = last + pd.Timedelta(days=1) - pd.Timedelta(1, unit="ns")
+    return first.value, last.value
+
+
+def time_hull(config: Any, table: str, column: str) -> tuple[int, int] | None:
+    """The ``[first, last]`` instants, in ns, ``column`` can take as declared, or None.
+
+    A time drawn from its window spans that window; one declared
+    ``after_column`` spans its base's hull shifted by the declared gap.
+    """
+    params = _params(config, table)
+    gap_lo = gap_hi = 0
+    seen = set()
+    while column not in seen:
+        seen.add(column)
+        base = params.get(column, {}).get("after_column")
+        if not base:
+            window = declared_window(config, table, column)
+            if window is None:
+                return None
+            return window[0] + gap_lo, window[1] + gap_hi
+        gap_lo += int(params[column].get("min_delta_days", 1)) * NS_PER_DAY
+        gap_hi += int(params[column].get("max_delta_days", 30)) * NS_PER_DAY
+        column = base
+    return None
+
+
+def _row_window(df: pd.DataFrame, config: Any, table: str, column: str,
+                t: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
+    """Per row, the instants ``column`` may move to and keep its chain's head in its window.
+
+    A time that follows a head by a fixed gap moves with the head, so the
+    head's declared window, shifted by the row's gap to the head, bounds it.
+    A row whose head is unknown is not bounded.
+    """
+    head = _chain_root(config, table, df, column)
+    window = declared_window(config, table, head)
+    if window is None:
+        return None
+    offset = np.zeros(len(t), dtype=np.int64)
+    known = np.ones(len(t), dtype=bool)
+    if head != column:
+        head_ns, known = _ns(df, head)
+        offset = t - head_ns
+    lo = np.where(known, window[0] + offset, -_FAR)
+    hi = np.where(known, window[1] + offset, _FAR)
+    return lo, hi
+
+
+def _chain_root(config: Any, table: str, df: pd.DataFrame, column: str) -> str:
+    """The column at the head of ``column``'s ``after_column`` chain on ``table``."""
+    params = _params(config, table)
+    seen = {column}
+    while True:
+        base = params.get(column, {}).get("after_column")
+        if (not base or base in seen or base not in df.columns
+                or not pd.api.types.is_datetime64_any_dtype(df[base])):
+            return column
+        seen.add(base)
+        column = base
+
+
+def _carry_followers(df: pd.DataFrame, config: Any, table: str, moved_column: str,
+                     rows: np.ndarray, delta: np.ndarray) -> set[str]:
+    """Move the ``after_column`` chain of ``moved_column`` by each row's ``delta``.
+
+    Every time declared a fixed gap after another keeps that gap whichever way
+    the contained time moved: its followers move with it, and so do the
+    times it follows, up to the head of the chain. A ``date`` counts its gap
+    in calendar days from its base's day, so it moves by the days that day
+    moved. Returns the columns moved, so later carrying skips them.
+    """
+    types, params = _column_types(config, table), _params(config, table)
+    root = _chain_root(config, table, df, moved_column)
+    chain = ([root] if root != moved_column else []) + gap_followers(config, table, df, [root])
+    carried = [name for name in chain if name != moved_column]
+    start = _ns(df, moved_column)[0][rows]
+    moves = {moved_column: (start, start + delta)}
+    for name in carried:
+        values, known = _ns(df, name)
+        base = params.get(name, {}).get("after_column")
+        step = delta
+        if types.get(name) == "date" and base in moves:
+            old, new = moves[base]
+            step = _day_of(new) - _day_of(old)
+        moves[name] = (values[rows], values[rows] + step)
+        sel = rows[known[rows]]
+        values[sel] = values[sel] + step[known[rows]]
+        _write_ns(df, name, values, sel, types.get(name))
+    return set(carried)
+
+
+def _day_of(ns: np.ndarray) -> np.ndarray:
+    """The midnight, in ns, that starts each instant's calendar day."""
+    return ns - np.mod(ns, NS_PER_DAY)
+
+
 def _carry_later(df: pd.DataFrame, moved_column: str, rows: np.ndarray,
                  old: np.ndarray, new: np.ndarray, skip: Set[str]) -> None:
     """Move a row's other timestamps that a forward move would reach.
@@ -344,21 +490,150 @@ def _relationship_depth(config: Any) -> Dict[str, int]:
     return depth
 
 
+def end_is_whole_day(config: Any, rel: Any) -> bool:
+    """Whether ``rel``'s ``parent_end`` is a date, so the span runs through the whole end day.
+
+    A policy whose cover ends on 2024-12-31 covers a claim filed at 15:00
+    that day: a date end bounds the day, not its first instant.
+    """
+    return bool(rel.parent_end) and \
+        _column_types(config, rel.parent_table).get(rel.parent_end) == "date"
+
+
 def contained_relationships(config: Any) -> List[Any]:
     """Temporal relationships whose child moment lives on the child table."""
     return [r for r in getattr(config, "relationships", None) or []
             if r.parent_time and r.child_time and not r.child_time_table]
 
 
+def owed_window(config: Any, rel: Any) -> tuple[pd.Timestamp, pd.Timestamp] | None:
+    """The declared window of ``rel``'s child time when its parents owe children only within it.
+
+    Under containment (``parent_end`` with temporal eligibility) a child
+    happens inside its parent's span, so ``min_children`` is owed only by the
+    parents whose span meets the child time's declared window: an account
+    closed before the transactions begin can have none. Returns the window's
+    first and last instants (a date end covers its whole day), or None when
+    every parent is owed children.
+    """
+    if not (rel.parent_end and rel.parent_time and rel.child_time) or rel.child_time_table:
+        return None
+    columns = {c.name: c for c in (getattr(config, "columns", None) or {}).get(rel.child_table, [])}
+    column = columns.get(rel.child_time)
+    params = (column.distribution_params or {}) if column is not None else {}
+    if params.get("start") is None or params.get("end") is None:
+        return None
+    try:
+        start, end = pd.Timestamp(params["start"]), pd.Timestamp(params["end"])
+    except (TypeError, ValueError):
+        return None
+    if end == end.normalize():
+        end = end + pd.Timedelta(days=1) - pd.Timedelta(1, unit="ns")
+    return start, end
+
+
+def every_parent_in_force(config: Any, rel: Any) -> bool:
+    """Whether the declarations put every parent in force over :func:`owed_window`.
+
+    True when the parents all start by the window's end (``parent_time``
+    declared to end by then) and none ends before it starts (``parent_end``
+    declared to start no earlier); then every parent owes children and
+    their number is known before generation.
+    """
+    window = owed_window(config, rel)
+    if window is None:
+        return False
+    columns = {c.name: c for c in (getattr(config, "columns", None) or {}).get(rel.parent_table, [])}
+    born = (columns[rel.parent_time].distribution_params or {}) if rel.parent_time in columns else {}
+    ends = (columns[rel.parent_end].distribution_params or {}) if rel.parent_end in columns else {}
+    try:
+        born_by = pd.Timestamp(born["end"])
+        ends_from = pd.Timestamp(ends["start"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return bool(born_by <= window[1] and ends_from >= window[0].normalize())
+
+
+def owed_parents(config: Any, rel: Any, parents: pd.DataFrame) -> pd.Series | None:
+    """Which of ``parents`` owe ``rel``'s children (see :func:`owed_window`), or None for all.
+
+    A parent is owed children when its span ``[parent_time, parent_end]``
+    meets the window; a parent with no end is in force from its start on.
+    """
+    window = owed_window(config, rel)
+    if window is None or rel.parent_time not in parents.columns:
+        return None
+    first, last = window
+    born = pd.to_datetime(parents[rel.parent_time], errors="coerce")
+    ends = pd.to_datetime(parents[rel.parent_end], errors="coerce") \
+        if rel.parent_end in parents.columns else pd.Series(pd.NaT, index=parents.index)
+    if end_is_whole_day(config, rel):
+        ends = ends.dt.normalize() + pd.Timedelta(days=1) - pd.Timedelta(1, unit="ns")
+    return (born.isna() | (born <= last)) & (ends.isna() | (ends >= first))
+
+
+def posted_times(config: Any) -> set[tuple[str, str]]:
+    """The ``(table, column)`` times a ledger posted from sources reads."""
+    return {(source.table, source.time_column)
+            for spec in getattr(config, "stock_flows", None) or []
+            if getattr(spec, "sourced", False) for source in spec.sources}
+
+
+def posted_contained_relationships(config: Any) -> list[Any]:
+    """Contained relationships whose child moment a posted ledger reads.
+
+    Their containment runs before the ledger is posted, so the postings land
+    in the periods of the final, contained times.
+    """
+    posted = posted_times(config)
+    return [rel for rel in contained_relationships(config)
+            if (rel.child_table, rel.child_time) in posted]
+
+
+def _step_for(config: Any, rel: Any, types: dict[str, str]) -> int:
+    """The slot a contained time is placed on: a day, its time grid, or a second."""
+    grid = _grid_for(config, rel.child_table, rel.child_time)
+    if types.get(rel.child_time) == "date":
+        return NS_PER_DAY
+    if grid is not None:
+        return int(grid.minute_grid) * NS_PER_MINUTE
+    return 10 ** 9
+
+
+def _warn_unplaced(rel: Any, outside_window: int, outside_period: int) -> None:
+    """Warn once per relationship about rows that keep a time outside their parent's span."""
+    if outside_window:
+        warn(
+            f"{rel.parent_table}->{rel.child_table}: {outside_window} row(s) have a "
+            f"parent span that does not meet the declared window of {rel.child_time} "
+            f"(or of the time it follows); they keep their time, outside the span, and "
+            f"the certificate's containment check reports them. Widen the window or "
+            f"the parents' spans so they overlap.",
+            ConformanceWarning,)
+    if outside_period:
+        warn(
+            f"{rel.parent_table}->{rel.child_table}: {outside_period} row(s) cannot be "
+            f"placed inside their parent's span without leaving the declared period "
+            f"or grid of {rel.child_time}; they keep their time. The story audit "
+            f"will report them.",
+            ConformanceWarning,)
+
+
 def apply_containment(tables: Dict[str, pd.DataFrame], config: Any,
-                      rng: np.random.Generator) -> None:
+                      rng: np.random.Generator, *, posted: bool = False) -> None:
     """Keep every child's moment inside its parent's declared span.
 
     Parents are settled before their children, so a chain of contained
-    relationships resolves top-down in one pass.
+    relationships resolves top-down in one pass. A date ``parent_end``
+    admits any moment of its day. With ``posted`` only the relationships a
+    posted ledger reads are applied (see ``posted_contained_relationships``);
+    without it, every other one.
     """
     depth = _relationship_depth(config)
-    rels = sorted(contained_relationships(config),
+    early = posted_contained_relationships(config)
+    chosen = early if posted else [rel for rel in contained_relationships(config)
+                                   if rel not in early]
+    rels = sorted(chosen,
                   key=lambda r: (depth.get(r.parent_table, 0), r.child_table, r.child_key))
     for rel in rels:
         child, parent = tables.get(rel.child_table), tables.get(rel.parent_table)
@@ -379,6 +654,8 @@ def apply_containment(tables: Dict[str, pd.DataFrame], config: Any,
             p_end = pd.to_datetime(child[rel.child_key].map(lookup[rel.parent_end]), errors="coerce")
             known = known & p_end.notna().to_numpy()
             upper = np.where(p_end.notna(), _to_ns(p_end), 0)
+            if end_is_whole_day(config, rel):
+                upper = upper + (NS_PER_DAY - 1)
 
         bad = known & (t < lower)
         if upper is not None:
@@ -388,27 +665,21 @@ def apply_containment(tables: Dict[str, pd.DataFrame], config: Any,
             continue
 
         types = _column_types(config, rel.child_table)
-        grid = _grid_for(config, rel.child_table, rel.child_time)
-        if types.get(rel.child_time) == "date":
-            step = NS_PER_DAY
-        elif grid is not None:
-            step = int(grid.minute_grid) * NS_PER_MINUTE
-        else:
-            step = 10 ** 9
-        new, ok = _contained_times(lower[rows], None if upper is None else upper[rows], step, rng)
-        ok &= _same_period(config, rel.child_table, rel.child_time, t[rows], new)
-        unresolved = int((~ok).sum())
-        if unresolved:
-            warn(
-                f"{rel.parent_table}->{rel.child_table}: {unresolved} row(s) cannot be "
-                f"placed inside their parent's span without leaving the declared period "
-                f"or grid of {rel.child_time}; they keep their time. The story audit "
-                f"will report them.",
-                ConformanceWarning,)
+        lo, hi = lower[rows], None if upper is None else upper[rows]
+        window = _row_window(child, config, rel.child_table, rel.child_time, t)
+        if window is not None:
+            lo = np.maximum(lo, window[0][rows])
+            hi = None if hi is None else np.minimum(hi, window[1][rows])
+        new, ok = _contained_times(lo, hi, _step_for(config, rel, types), rng)
+        fits = ok & (new <= (window[1][rows] if window is not None else _FAR))
+        ok = fits & _same_period(config, rel.child_table, rel.child_time, t[rows], new)
+        _warn_unplaced(rel, int((~fits).sum()), int((fits & ~ok).sum()))
         rows, new = rows[ok], new[ok]
         if not rows.size:
             continue
-        _carry_later(child, rel.child_time, rows, t[rows], new, set())
+        followers = _carry_followers(child, config, rel.child_table, rel.child_time,
+                                     rows, new - t[rows])
+        _carry_later(child, rel.child_time, rows, t[rows], new, followers)
         full = t.copy()
         full[rows] = new
         _write_ns(child, rel.child_time, full, rows, types.get(rel.child_time))
@@ -438,8 +709,10 @@ def interval_tables(config: Any) -> Set[str]:
         if rel is not None:
             out.add(rel.parent_table)
     rewritten = _rewritten_times(config)
+    posted = posted_times(config)
     for rel in contained_relationships(config):
-        if rel.parent_end or (rel.parent_table, rel.parent_time) in rewritten:
+        if (rel.parent_end or (rel.parent_table, rel.parent_time) in rewritten
+                or (rel.child_table, rel.child_time) in posted):
             out |= {rel.parent_table, rel.child_table}
     return out
 

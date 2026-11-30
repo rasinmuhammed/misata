@@ -49,10 +49,12 @@ from misata.schema import (
     RateCurve,
     RealismConfig,
     Relationship,
+    RuleBinding,
     ScenarioEvent,
     SchemaConfig,
     Table,
     WaterfallIdentity,
+    authored_rule_binding,
 )
 from misata.exceptions import ConformanceWarning, warn
 
@@ -417,6 +419,13 @@ def _parse_rate_curve(raw: Dict[str, Any]) -> RateCurve:
                        f"rate curve on {raw.get('table')}.{raw.get('column')}")
 
 
+def _parse_rule_binding(raw: Any) -> RuleBinding:
+    if not isinstance(raw, dict):
+        raise ValueError(f"a rule binding is a mapping with 'rule' and 'roles', got {raw!r}")
+    return authored_rule_binding(
+        _model_from(RuleBinding, raw, f"rule binding {raw.get('rule', '<unnamed>')!r}"))
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -464,8 +473,11 @@ def load_yaml_schema(
         t_rows = int(tdef.get("rows", default_rows))
         t_desc = tdef.get("description")
         t_scd2 = SCD2Config(**tdef["scd2"]) if isinstance(tdef.get("scd2"), dict) else None
-        tables.append(Table(name=table_name, row_count=t_rows,
-                            description=t_desc, scd2=t_scd2))
+        table = Table(name=table_name, row_count=t_rows, description=t_desc, scd2=t_scd2)
+        if "rows" not in tdef:
+            # The schema-wide default, not a count this table declares.
+            table.model_fields_set.discard("row_count")
+        tables.append(table)
 
         col_defs: Dict[str, Any] = tdef.get("columns", {})
         columns_map[table_name] = [
@@ -543,7 +555,8 @@ def load_yaml_schema(
                                Duplicates, EventLog, GraphMotifs,
                                JointDistribution, LateArrival, Lifecycle,
                                Missingness, NoOverlap, Capacity, Outliers,
-                               Process, TimeGrid, TransitiveClosure, Typos)
+                               Process, TimeGrid, TransitiveClosure, Typos,
+                               WindowLabel)
     _declared: Dict[str, List[Any]] = {}
     for key, model in (("lifecycles", Lifecycle),
                        ("retention", CohortRetention),
@@ -561,7 +574,8 @@ def load_yaml_schema(
                        ("closures", TransitiveClosure),
                        ("processes", Process),
                        ("graph_motifs", GraphMotifs),
-                       ("joint_distributions", JointDistribution)):
+                       ("joint_distributions", JointDistribution),
+                       ("window_labels", WindowLabel)):
         parsed: List[Any] = []
         for i, item in enumerate(raw.get(key) or []):
             try:
@@ -569,6 +583,10 @@ def load_yaml_schema(
             except Exception as e:
                 warn(f"Skipping invalid {key}[{i}] in {path.name}: {e}", ConformanceWarning)
         _declared[key] = parsed
+
+    # Rule bindings are read strictly: a binding skipped with a warning would
+    # leave the dataset uncertified for a rule its author believes is bound.
+    rules = [_parse_rule_binding(item) for item in (raw.get("rules") or [])]
 
     # Declared data-quality defects
     noise_raw = raw.get("noise")
@@ -620,6 +638,8 @@ def load_yaml_schema(
         processes=_declared["processes"],
         graph_motifs=_declared["graph_motifs"],
         joint_distributions=_declared["joint_distributions"],
+        window_labels=_declared["window_labels"],
+        rules=rules,
         preset=raw.get("preset"),
         noise_config=noise_config,
         vocabularies=vocabularies,
@@ -779,7 +799,7 @@ _DECLARATION_KEYS = (
     "stock_flows", "degradations", "lifecycles", "retention", "missingness",
     "late_arrivals", "time_grids", "no_overlap", "capacity", "duplicates", "event_logs", "outliers", "typos",
     "bitemporal", "dag_edges", "closures", "processes", "graph_motifs",
-    "joint_distributions",
+    "joint_distributions", "window_labels", "rules",
 )
 
 #: The four fields the ``parent.key -> child.key`` shorthand carries.

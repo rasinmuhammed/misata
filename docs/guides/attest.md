@@ -69,7 +69,14 @@ disk.
 | a declared NOT NULL: DDL `NOT NULL`, `nullable: false`, a primary key | no value is null |
 | `dag_edges` | no cycle outside a declared motif case |
 | `graph_motifs` | each motif shape has exactly its planned edges, and exactly the flagged ones are flagged |
-| `lifecycles` | every row's timestamps are one of its state's routes, in order and after the start; each state's count is within one row of its weight |
+| `lifecycles` | every row's timestamps are one of its state's routes, in order and after the start; each state's count is within one row of its weight, or, with `overrun: stop`, no state is entered after `end` |
+| `stock_flows` | closing equals opening plus received minus shipped on every row, and each period opens at the previous closing; a ledger posted from sources also recomputes each period's flows, each entity's first opening and final balance, and every fee |
+| a relationship's `parent_time`, `parent_end` | no child moment falls before its parent existed or after its span ended |
+| a relationship's `min_children_when` | no parent matching the condition has fewer children than declared |
+| a relationship's `first_child` | every parent with children has one at its own time holding the declared values |
+| `window_labels` | every label equals its value recomputed from the event times |
+| `degradations` | each unit's cycles run 1 to n, the failure label and mode mark the last cycle only, remaining life is 0 there and falls by one a cycle, monotonic responses never reverse, and no reading passes its `floor` or `ceiling` |
+| `rules` | each bound domain rule, by name; see below |
 
 Row rules are left out on a column that `typos`, `outliers`, `missingness`
 or `late_arrivals` targets, and everywhere when `noise` injects nulls,
@@ -87,6 +94,36 @@ carries an attestation too, with its checker named `verify_attestation.py`.
 Expected and observed values are written as decimal strings at a fixed
 precision, so a sum that floats to `209999.99999999997` reads `210000.00`
 and equality never depends on how a number was printed.
+
+## Domain rules
+
+A schema's bound [domain rules](domain-rules.md) are certified by name:
+those it declares under `rules:`, those its template binds, and those its
+declarations imply, such as `accounting.opening_equals_prior_closing` for
+every ledger. `misata.attest(out, schema, rules=[...])` certifies further
+bindings beside the schema.
+
+```text
+Attestation: out
+  result: PASSED
+  files pinned: 4
+  invariants held: 25 of 25
+  rules: 5 passed, 0 failed, 0 not exercised
+```
+
+Each rule is `passed`, `failed` or `not_exercised`. A rule is not exercised
+when the data lacks a table or column it binds or no row falls under it;
+passing on no rows proves nothing, so it is listed as a warning and left out
+of the verdict. `--require-exercised` (`require_exercised=True`) fails it
+instead: the certificate records the requirement and a
+`domain_rule_required` invariant for the rule, so `verify.py`, and any
+reader that checks only the invariants, fails it too. The certificate's `rules` section is specified in
+[Certificate predicate v1](../attestation/certificate-v1.md#rules).
+
+A claim on a column another declaration rewrites after generation (a
+degradation response under `group_shares`, a `min_children_when` column
+that noise disturbs) is not certified: the certificate lists it under
+`skipped` with the reason, and `Attestation.summary()` prints it.
 
 ## What it writes
 
@@ -186,8 +223,11 @@ misata attest out --schema misata.yaml --export odcs --export openlineage
 
 The MCP server's `attest_dataset` tool takes the folder and the same schema
 dict that `generate_from_schema` took, writes the three files, and returns
-the result with any failing invariants. Report `result` to the user:
-`PASSED` means every declared property holds in the files on disk.
+the result with any failing invariants and every bound rule's outcome
+(`rules`, and the ids of unexercised ones in `rules_not_exercised`);
+`require_exercised` fails those. Report `result` to the user: `PASSED` means
+every declared property holds in the files on disk. `check_rules` runs rules
+over a folder that has no schema.
 
 ## Limits
 

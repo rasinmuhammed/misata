@@ -73,15 +73,20 @@ tables = misata.generate(
 
 **Trigger keywords:** `fintech`, `transactions`, `payments`, `wallet`, `banking`, `loans`, `credit`, `fraud`
 
-**Tables:** `customers`, `accounts`, `transactions`
+**Tables:** `customers`, `accounts`, `transactions`, `fees`, `daily_balances`, `statements`
 
 | Table | Key columns |
 |:--|:--|
-| `customers` | `customer_id`, `name`, `email`, `date_of_birth`, `credit_score`, `kyc_status`, `country` |
-| `accounts` | `account_id`, `customer_id`, `account_type`, `balance`, `currency`, `iban`, `opened_at` |
-| `transactions` | `transaction_id`, `account_id`, `amount`, `type`, `status`, `is_fraud`, `transaction_date`, `merchant` |
+| `customers` | `customer_id`, `first_name`, `last_name`, `email`, `credit_score`, `country`, `created_at` |
+| `accounts` | `account_id`, `customer_id`, `account_type`, `opened_at`, `account_side`, `opening_balance`, `overdraft_opt_in`, `balance`, `status`, `inactive_since`, `closed_at` |
+| `transactions` | `transaction_id`, `transaction_date`, `account_id`, `account_type`, `account_side`, `transaction_type`, `amount`, `direction`, `channel`, `is_recurring`, `signed_amount`, `overdraft_eligible`, `status`, `is_fraud` |
+| `fees` | `fee_id`, `account_id`, `transaction_id`, `fee_date`, `fee_type`, `amount` |
+| `daily_balances` | `account_id`, `balance_date`, `opening_balance`, `credits`, `debits`, `closing_balance` |
+| `statements` | `account_id`, `period`, `opening_balance`, `credits`, `debits`, `closing_balance` |
 
-**Distributions:** Credit scores lognormal centred on FICO mean (~700, σ=75). Fraud rate ~2% (configurable: `"3% fraud rate"`). Transaction amounts lognormal. IBAN format follows locale (DE: `DE##...`, BR: `BR##...`).
+**Distributions:** Credit scores normal around 680 (σ=80). Fraud rate ~2% (configurable: `"3% fraud rate"`). Opening balances lognormal by account type; an account opened since 2022 starts from a first deposit. Transactions follow the account type: checking accounts buy by card, withdraw cash, transfer and receive deposits; savings accounts receive deposits and interest and transfer out; investment accounts transfer in and out; credit accounts buy and are paid down. Amounts are lognormal by type: card purchases in tens of dollars, deposits in the hundreds to thousands.
+
+**Books that reconcile:** an account is `active`, goes quiet (`dormant`, `inactive_since`) and may then close (`closed_at`); it transacts only between `opened_at` and `inactive_since`. Every completed transaction posts its `signed_amount` (the amount with the sign its direction and account side give it) to `daily_balances` and `statements`, and `accounts.balance` is the opening balance plus everything posted. A debit that takes a checking account below zero is charged a $35 overdraft fee (at most three a day) when it is eligible: not a one-time card or ATM transaction, or the account opted in (Regulation E). The template binds the seven `banking` rules and the attestation certifies each by name, with `accounting.opening_equals_prior_closing` for both ledgers.
 
 ```python
 tables = misata.generate(
@@ -98,13 +103,17 @@ print(tables["transactions"][["amount", "is_fraud", "transaction_date"]].head())
 
 **Trigger keywords:** `healthcare`, `health`, `patients`, `doctors`, `hospital`, `clinic`, `appointments`, `medical`
 
-**Tables:** `doctors`, `patients`, `appointments`
+**Tables:** `doctors`, `patients`, `appointments`, `encounters`, `claims`
 
 | Table | Key columns |
 |:--|:--|
 | `doctors` | `doctor_id`, `name`, `specialty`, `department`, `years_experience`, `rating` |
 | `patients` | `patient_id`, `name`, `date_of_birth`, `blood_type`, `gender`, `diagnosis`, `insurance_provider` |
 | `appointments` | `appointment_id`, `patient_id`, `doctor_id`, `scheduled_at`, `duration_minutes`, `status`, `notes` |
+| `encounters` | `encounter_id`, `patient_id`, `doctor_id`, `encounter_type`, `admitted_at`, `status`, `discharged_at` |
+| `claims` | `claim_id`, `encounter_id`, `encounter_type`, `submitted_at`, `decided_at`, `outcome`, `amount_billed`, `allowed_ratio`, `amount_allowed` |
+
+Encounters are outpatient (62%), emergency (23%) or inpatient (15%) and last as long as their type does: a median of an hour and a half, four and a half hours and three and a half days. A patient still in the hospital when the data ends is `admitted`, with no `discharged_at`. Encounters arrive at the hours their care is given (clinics in weekday office hours, the emergency department round the clock). Claims bill every discharged encounter, about one in six twice, one to thirty days after discharge and never after the data ends, are paid or denied three to sixty days later (inpatient claims are denied most often) or `pending` if that falls after the data ends, and are charged by type (a median of about $300, $3,200 and $42,000). The payer allows a share of the charges, nothing on a denial. The template binds `healthcare.claim_after_discharge`, `healthcare.outcome_after_submission` and `healthcare.admitted_has_no_discharge`.
 
 **Distributions:** Blood types match real ABO/Rh frequencies (O+ 37.4%, A+ 35.7%, B+ 8.5%, …). Patient ages centred on chronic-care population (μ=52, σ=18). No-show rate ~15%. Doctor specialties drawn from realistic distribution (internal medicine, cardiology, orthopedics, …).
 

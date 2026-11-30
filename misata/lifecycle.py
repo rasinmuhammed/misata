@@ -32,6 +32,7 @@ child is generated.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
@@ -102,11 +103,16 @@ def apply_lifecycle(
     spec: Any,
     rng: np.random.Generator,
     date_columns: Iterable[str] = (),
+    durations: Mapping[str, np.ndarray] | None = None,
 ) -> pd.DataFrame:
     """Enforce one lifecycle on a materialised table. Mutates and returns ``df``.
 
     Timestamps in ``date_columns`` are rounded up to whole days, and every
-    state stays at or after the state before it on its path.
+    state stays at or after the state before it on its path. ``durations``
+    maps a state to how long each row stays in it before its next
+    transition, in nanoseconds aligned to ``df``'s rows (see
+    :func:`duration_ns`); a state it does not name, or a missing value,
+    takes the drawn gap.
     """
     days = set(date_columns)
     if df is None or df.empty:
@@ -186,7 +192,9 @@ def apply_lifecycle(
         pool = [pd.to_datetime(df[c], errors="coerce") for c in ts_cols]
         stacked = pd.concat(pool, axis=1).min(axis=1)
         base = stacked.fillna(pd.Timestamp("2024-01-01"))
-    base_ns = base.astype("int64").to_numpy()
+    if isinstance(base.dtype, pd.DatetimeTZDtype):
+        base = base.dt.tz_convert("UTC").dt.tz_localize(None)
+    base_ns = base.astype("datetime64[ns]").astype("int64").to_numpy()
 
     # Every timestamp column starts empty, then only path states get a value.
     for c in ts_cols:
@@ -194,6 +202,7 @@ def apply_lifecycle(
 
     # Gaps are whole seconds, as a database would store them.
     max_gap_s = max(int(spec.max_days_per_step), 1) * NS_PER_DAY // NS_PER_SECOND
+    room_ns = _room_before_end(spec, base_ns)
     status = df[spec.state_column].to_numpy()
 
     for state, routes in paths.items():
@@ -210,9 +219,36 @@ def apply_lifecycle(
                               (path for path, _ in routes), strict=True))
         for members, path in groups:
             if len(members):
-                _stamp_route(df, spec, path, members, base_ns, max_gap_s, days, rng)
+                _stamp_route(df, spec, path, members, base_ns, max_gap_s, days, rng, room_ns,
+                             durations)
 
     return df
+
+
+def duration_ns(values: Any, unit: str) -> np.ndarray:
+    """Durations drawn in ``unit`` as whole-second nanoseconds, NaN where missing.
+
+    A duration is at least one second, so the state after it is entered
+    strictly later, as every drawn gap is.
+    """
+    from misata.schema import DURATION_UNITS
+
+    seconds = pd.to_numeric(pd.Series(np.asarray(values, dtype=object)), errors="coerce")
+    seconds = np.maximum(np.round(seconds.to_numpy(dtype=float) * DURATION_UNITS[unit]), 1.0)
+    return seconds * NS_PER_SECOND
+
+
+def _room_before_end(spec: Any, base_ns: np.ndarray) -> Optional[np.ndarray]:
+    """Per row, the nanoseconds from its base instant to the lifecycle's ``end``.
+
+    ``None`` when no end is declared or routes stop at it rather than
+    compress into it; never negative, so a row whose base lies past the end
+    enters every state at its base.
+    """
+    end = getattr(spec, "end", None)
+    if end is None or getattr(spec, "overrun", "compress") == "stop":
+        return None
+    return np.maximum(pd.Timestamp(end).value - base_ns, 0)
 
 
 def _stamp_route(
@@ -224,28 +260,80 @@ def _stamp_route(
     max_gap_s: int,
     days: set,
     rng: np.random.Generator,
+    room_ns: Optional[np.ndarray] = None,
+    durations: Mapping[str, np.ndarray] | None = None,
 ) -> None:
     """Write the timestamps of ``path`` on ``rows``, ascending from each
-    row's base instant, with whole-second gaps of at most ``max_gap_s``."""
+    row's base instant, with whole-second gaps of at most ``max_gap_s``.
+
+    A state named in ``durations`` is left after the row's own duration
+    instead of a drawn gap. With ``room_ns`` (see :func:`_room_before_end`),
+    a route that would run past the lifecycle's end has its gaps scaled
+    down to end within it; when routes stop at the end instead, the row
+    stays in the last state it entered by then (see :func:`_stop_at_end`).
+    """
     mask = np.zeros(len(df), dtype=bool)
     mask[rows] = True
     # Gaps for this group's whole path in one draw, then a running sum so
     # the timestamps ascend strictly in path order.
     gaps = rng.integers(1, max_gap_s, size=(len(rows), len(path))) * NS_PER_SECOND
+    durations = durations or {}
+    for i, left in enumerate(path[:-1], start=1):
+        if left in durations:
+            stay = durations[left][mask]
+            gaps[:, i] = np.where(np.isnan(stay), gaps[:, i], stay).astype(np.int64)
     gaps[:, 0] = 0                      # entering the initial state is the base instant
     offsets = np.cumsum(gaps, axis=1)
-    previous = None
+    if room_ns is not None:
+        offsets = _within(offsets, room_ns[mask], days, base_ns[mask], rng)
+    entered = np.empty((len(rows), len(path)), dtype=np.int64)
+    previous = base_ns[mask]
+    for i, pstate in enumerate(path):
+        vals = base_ns[mask] + offsets[:, i]
+        if spec.timestamp_of(pstate) in days:
+            vals = -(-vals // NS_PER_DAY) * NS_PER_DAY
+        previous = entered[:, i] = np.maximum(vals, previous)
+    reached = _stop_at_end(df, spec, path, mask, entered)
     for i, pstate in enumerate(path):
         col = spec.timestamp_of(pstate)
-        if not col or col not in df.columns:
-            continue
-        vals = base_ns[mask] + offsets[:, i]
-        if col in days:
-            vals = -(-vals // NS_PER_DAY) * NS_PER_DAY
-        if previous is not None:
-            vals = np.maximum(vals, previous)
-        previous = vals
-        df.loc[mask, col] = pd.to_datetime(vals)
+        if col and col in df.columns:
+            stamps = entered[:, i].view("datetime64[ns]")
+            df.loc[mask, col] = pd.to_datetime(np.where(reached > i, stamps, np.datetime64("NaT")))
+
+
+def _stop_at_end(df: pd.DataFrame, spec: Any, path: list[str], mask: np.ndarray,
+                 entered: np.ndarray) -> np.ndarray:
+    """How many states of ``path`` each row reaches, writing the state it stops in.
+
+    Every row reaches its whole route unless routes stop at the
+    lifecycle's ``end``: then a row reaches the states it entered by the
+    end, always the initial one, and its state column becomes the last of
+    them.
+    """
+    if getattr(spec, "overrun", "compress") != "stop" or spec.end is None:
+        return np.full(len(entered), len(path))
+    reached = np.maximum((entered <= pd.Timestamp(spec.end).value).sum(axis=1), 1)
+    df.loc[mask, spec.state_column] = np.asarray(path, dtype=object)[reached - 1]
+    return reached
+
+
+def _within(offsets: np.ndarray, room: np.ndarray, days: set, base: np.ndarray,
+            rng: np.random.Generator) -> np.ndarray:
+    """``offsets`` scaled per row so the route's last state falls within ``room``.
+
+    A route that would overrun ends at a uniform point of its room rather
+    than at the end itself, so the end gathers no pile of rows. Scaled
+    offsets are whole seconds; when any timestamp is a date, which is
+    rounded up to its day, room is measured to the last whole day so the
+    rounding cannot carry a state past the end.
+    """
+    total = offsets[:, -1].astype(float)
+    if days:
+        room = np.maximum((base + room) // NS_PER_DAY * NS_PER_DAY - base, 0)
+    landing = room * rng.random(len(room))
+    scale = np.where(total > room, landing / np.where(total > 0, total, 1.0), 1.0)
+    scaled = np.floor(offsets * scale[:, None] / NS_PER_SECOND).astype(np.int64) * NS_PER_SECOND
+    return np.maximum.accumulate(scaled, axis=1)
 
 
 def apply_lifecycles(
@@ -253,14 +341,21 @@ def apply_lifecycles(
     config: Any,
     rng: np.random.Generator,
     date_columns: Iterable[str] = (),
+    durations: Mapping[str, Mapping[str, np.ndarray]] | None = None,
 ) -> Dict[str, pd.DataFrame]:
-    """Apply every declared lifecycle whose table is present."""
+    """Apply every declared lifecycle whose table is present.
+
+    ``durations`` maps a lifecycle's name to its states' durations, in the
+    form :func:`apply_lifecycle` takes them, so two lifecycles whose states
+    share a name keep their own.
+    """
     for spec in (getattr(config, "lifecycles", None) or []):
         df = tables.get(spec.table)
         if df is None:
             continue
         try:
-            tables[spec.table] = apply_lifecycle(df, spec, rng, date_columns)
+            tables[spec.table] = apply_lifecycle(df, spec, rng, date_columns,
+                                                 (durations or {}).get(spec.name))
         except Exception as e:  # noqa: BLE001 - a failed lifecycle warns and leaves the table as generated
             warn(
                 f"Lifecycle '{spec.name}' could not be applied ({e}); "

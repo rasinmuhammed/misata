@@ -103,7 +103,8 @@ DECLARATIONS: Tuple[Declaration, ...] = (
                 "_check_joint_margins", "joint_margin_mismatch", linear=True),
     Declaration("waterfalls", "Movements reconciling to declared balances.",
                 "_check_identity_shares", "waterfall_mismatch", linear=True),
-    Declaration("stock_flows", "closing = opening + received - shipped, per unit.",
+    Declaration("stock_flows", "closing = opening + received - shipped, per unit, "
+                "simulated or posted from source tables.",
                 "_check_identity_shares", "stock_flow_arithmetic", linear=True),
     Declaration("constraints", "Row-level bounds, inequalities and uniqueness.",
                 "_check_numeric_ranges", "when_then_violation", linear=True),
@@ -145,6 +146,10 @@ DECLARATIONS: Tuple[Declaration, ...] = (
                 "_check_declared_fractions", "late_arrival_mismatch", linear=False),
     Declaration("degradations", "Units wearing out, and when.",
                 "_check_wear_envelope", "wear_reversed", linear=False),
+    Declaration("window_labels", "A label set exactly from when an entity's next event falls.",
+                "_check_window_labels", "window_label_mismatch", linear=False),
+    Declaration("rules", "Named domain rules, held by construction and certified by name.",
+                "_check_rule_bindings", "domain_rule_violation", linear=False),
 
     # ── realism: shapes values, declares no arithmetic anyone can check ──
     Declaration("vocabularies", "Value pools for a column.",

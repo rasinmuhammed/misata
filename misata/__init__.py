@@ -807,6 +807,7 @@ _LAZY: Dict[str, Tuple[str, str]] = {
     **_exports("misata.ddl", "from_ddl"),
     **_exports("misata.fingerprint", "fingerprint"),
     **_exports("misata.attestation", "Attestation", "AttestationError", "attest"),
+    **_exports("misata.rules.check", "check", "CheckReport"),
     **_exports("misata.explain", "Explanation", "explain"),
     **_exports("misata.solve", "DbtDuckDBRunner", "PythonRunner", "SolveResult", "SQLRunner",
         "Target", "solve"),
@@ -904,6 +905,7 @@ if TYPE_CHECKING:
     from misata.ddl import from_ddl
     from misata.fingerprint import fingerprint
     from misata.attestation import Attestation, AttestationError, attest
+    from misata.rules.check import check, CheckReport
     from misata.explain import Explanation, explain
     from misata.solve import DbtDuckDBRunner, PythonRunner, SolveResult, SQLRunner, Target, solve
     from misata.publish import HubRelease, prepare_hub_release, publish_to_hub
@@ -1111,6 +1113,8 @@ __all__ = [
     "DataQualityChecker",
     "check_quality",
     "attest",
+    "check",
+    "CheckReport",
     "explain",
     "Explanation",
     "solve",

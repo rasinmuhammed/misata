@@ -22,7 +22,55 @@ totals and their row plan, rate anchors, foreign keys, unique columns, ledger
 identities, group shares, waterfalls, row rules, minimum children per parent,
 partitioned relationships, declared graph structure and lifecycles. Expected
 and observed values are written as decimal strings at a fixed precision, so
-float formatting can never decide equality. ``result`` is ``PASSED`` only when every invariant holds.
+float formatting can never decide equality. ``result`` is ``PASSED`` only when
+every invariant holds.
+
+Domain rules are certified by name: those the schema binds, those its
+declarations imply (a stock flow implies that each period opens at the prior
+closing) and any passed with ``rules=``. Each exercised rule
+adds an invariant of kind ``domain_rule`` that counts its violations and must
+observe ``0``, and every bound rule adds one entry to the predicate's
+optional ``rules`` list, in binding order:
+
+    id          the certificate id, ``rule.<rule id>@<version>[<table>]``, with
+                ``#<n>`` appended when the same id is bound again
+    rule        the rule id, ``<pack>.<name>``
+    version     the rule version the data was checked against
+    title       one line naming the property
+    statement   the property in full, as the rule pack states it
+    citation    where the property comes from, or null
+    source      how the binding arose: ``declared``, ``template`` or ``implied``
+    table       the table bound to the rule's subject role
+    status      ``passed``, ``failed`` or ``not_exercised``
+    reason      why the rule was not exercised; for a failed rule, how many
+                stored values of a typed column do not convert; else null
+    invariant   the id of the rule's ``domain_rule`` invariant in
+                ``invariants``, or null when the rule was not exercised
+    exercised   the companion query counting the rows the rule applies to:
+                an invariant object (``id``, ``kind`` ``domain_rule_exercised``,
+                ``table``, ``sql``, ``expected`` ``"0"``, ``observed``,
+                ``valueType`` ``integer``, ``comparator`` ``gt``, ``passed``), or
+                null when the data lacks a table or column the binding names
+
+A rule that applies to no rows is ``not_exercised``: listed, kept out of
+``invariants`` and out of the verdict, because passing on no rows proves
+nothing. With ``require_exercised`` the predicate also carries
+``"requireExercised": true`` and any unexercised rule fails the certificate:
+it adds an invariant of kind ``domain_rule_required``, id ``<rule id>.required``,
+that observes ``1`` while the rule applies to no row and must observe ``0``,
+so a reader that ignores ``rules`` fails the certificate too.
+A certificate with no bound rule has neither key. ``verify.py`` re-runs every
+invariant, re-runs each exercised rule's companion query, which must still
+count at least one row, and honours ``requireExercised``.
+
+A CSV or JSON subject whose reader would type a column otherwise than the
+schema declares, as it reads a CSV column with no values as text or a text
+column holding ``yes`` and ``no`` as booleans, carries
+``annotations.columnTypes`` when every stored value of that column converts
+to the declared type; both ``attest`` and ``verify.py`` then read it as that
+type. This holds whether or not the schema binds rules. Files read as
+declared, and columns holding a value that does not convert, carry no such
+key and are read as detected.
 
 Signing is left to the tools built for it; see ``docs/guides/attest.md``.
 """
@@ -36,32 +84,55 @@ import json
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from itertools import pairwise
 from decimal import Decimal
+from itertools import pairwise
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 from pydantic import BaseModel
 
 from misata import attestation_verify
-from misata.attestation_verify import (PREDICATE_TYPE, STATEMENT_FILE, STATEMENT_TYPE,
-                                       canonical_decimal)
+from misata.attestation_verify import (
+    PREDICATE_TYPE,
+    STATEMENT_FILE,
+    STATEMENT_TYPE,
+    canonical_decimal,
+)
 from misata.exceptions import MisataError
 from misata.sqlutil import quote_ident, quote_literal
 
 if TYPE_CHECKING:  # pragma: no cover
-    from misata.schema import SchemaConfig
+    from misata.rules.render import RenderedRule
+    from misata.schema import (
+        Degradation,
+        Relationship,
+        RuleBinding,
+        SchemaConfig,
+        StockFlowEntity,
+        StockFlowFee,
+        StockFlowIdentity,
+        StockFlowSource,
+    )
 
 __all__ = [
     "DSSE_FILE",
     "PAYLOAD_TYPE",
     "PREDICATE_TYPE",
+    "RULE_EXERCISED_KIND",
+    "RULE_KIND",
+    "RULE_REQUIRED_KIND",
     "STATEMENT_FILE",
     "AttestationError",
     "Attestation",
     "Invariant",
     "attest",
+    "available_tables",
+    "degradation_rewrites",
     "derive_invariants",
+    "exercised_invariant",
+    "required_invariant",
+    "rule_invariant",
+    "skipped_claims",
     "spec_reference",
     "to_odcs",
     "to_openlineage",
@@ -70,6 +141,15 @@ __all__ = [
 DSSE_FILE = "attestation.dsse.json"
 PAYLOAD_TYPE = "application/vnd.in-toto+json"
 TABLE_SUFFIXES = (".parquet", ".csv", ".jsonl")
+RULE_KIND = "domain_rule"
+RULE_EXERCISED_KIND = "domain_rule_exercised"
+RULE_REQUIRED_KIND = "domain_rule_required"
+
+#: One certified rule: rendered under its certificate id, its ``rules`` entry,
+#: and its violation invariant as checked, or ``None`` when not exercised.
+CertifiedRule = Tuple["RenderedRule", Dict[str, Any], Optional[Dict[str, Any]]]
+#: Called by ``_certify`` with the open connection and every certified rule.
+RuleObserver = Callable[[Any, List[CertifiedRule]], None]
 
 PathLike = Union[str, Path]
 
@@ -88,7 +168,7 @@ class Invariant:
     expected: str
     value_type: str  # "decimal" | "integer" | "boolean" | "string"
     table: str = ""
-    comparator: str = "eq"  # "eq" | "within_tolerance"
+    comparator: str = "eq"  # "eq" | "within_tolerance" | "gt"
     #: Relative tolerance as a decimal string, for ``within_tolerance`` only.
     tolerance: Optional[str] = None
 
@@ -129,6 +209,21 @@ class Attestation:
     def failures(self) -> List[Dict[str, Any]]:
         return [i for i in self.invariants if not i["passed"]]
 
+    @property
+    def rules(self) -> List[Dict[str, Any]]:
+        """The certificate's bound domain rules, in binding order; empty when none were bound."""
+        return list(self.statement["predicate"].get("rules", []))
+
+    @property
+    def not_exercised(self) -> List[Dict[str, Any]]:
+        """The bound rules that applied to no row of the data."""
+        return [rule for rule in self.rules if rule["status"] == "not_exercised"]
+
+    @property
+    def skipped(self) -> List[Dict[str, Any]]:
+        """The declared guarantees left out of the certificate, each with its reason."""
+        return list(self.statement["predicate"].get("skipped", []))
+
     def summary(self) -> str:
         invariants = self.invariants
         held = len(invariants) - len(self.failures)
@@ -138,9 +233,20 @@ class Attestation:
             f"  files pinned: {len(self.statement['subject'])}",
             f"  invariants held: {held} of {len(invariants)}",
         ]
+        rules = self.rules
+        if rules:
+            counts = {status: sum(1 for rule in rules if rule["status"] == status)
+                      for status in ("passed", "failed", "not_exercised")}
+            lines.append(f"  rules: {counts['passed']} passed, {counts['failed']} failed, "
+                         f"{counts['not_exercised']} not exercised")
         for failure in self.failures:
             lines.append(f"  FAIL {failure['id']}: expected {failure['expected']}, "
                          f"observed {failure['observed']}")
+        label = "FAIL" if self.statement["predicate"].get("requireExercised") else "warn"
+        for rule in self.not_exercised:
+            lines.append(f"  {label} {rule['id']}: not exercised ({rule['reason']})")
+        for claim in self.skipped:
+            lines.append(f"  skip {claim['id']}: {claim['reason']}")
         return "\n".join(lines)
 
 
@@ -215,22 +321,37 @@ def _unique_invariants(schema: "SchemaConfig") -> List[Invariant]:
 _ROW_RULE_OPERATORS = {">", ">=", "<", "<="}
 
 
-def _disturbed_columns(schema: "SchemaConfig") -> Optional[set]:
+def _written_columns(schema: SchemaConfig, table: str) -> set[str]:
+    """The columns of ``table``: those it declares and those a degradation writes on it."""
+    declared = {c.name for c in schema.get_columns(table)}
+    return declared.union(*(spec.written_columns() for spec in schema.degradations
+                            if spec.table == table))
+
+
+def disturbed_columns(schema: "SchemaConfig") -> Optional[set]:
     """Columns a dirt declaration is meant to break; None when noise touches every column.
 
     Typos, outliers, missingness and late arrivals plant values outside a
     column's rules on purpose, so row-level rules are not attested there.
+    Returned as ``(table, column)`` pairs.
     """
     noise = schema.noise_config
     if noise is not None and noise.mode != "off" and (
             noise.null_rate or noise.outlier_rate or noise.typo_rate):
         return None
-    disturbed = set()
+    return _declared_dirt(schema)
+
+
+def _declared_dirt(schema: SchemaConfig) -> set[tuple[str, str]]:
+    """``(table, column)`` pairs a typo, outlier, missingness or late-arrival declaration breaks."""
+    disturbed: set[tuple[str, str]] = set()
     declarations: List[BaseModel] = [*schema.typos, *schema.outliers, *schema.missingness,
                                      *schema.late_arrivals]
     for declaration in declarations:
         table = getattr(declaration, "table", None)
-        names = {c.name for c in schema.get_columns(table)} if table else set()
+        if not table:
+            continue
+        names = _written_columns(schema, table)
         for value in declaration.model_dump().values():
             for name in value if isinstance(value, list) else [value]:
                 if isinstance(name, str) and name in names:
@@ -246,7 +367,7 @@ def _row_rule_invariants(schema: "SchemaConfig") -> List[Invariant]:
     NOT NULL. A column's ``nullable`` counts only when it was set: the
     model's default of False is not a declaration.
     """
-    disturbed = _disturbed_columns(schema)
+    disturbed = disturbed_columns(schema)
     if disturbed is None:
         return []
     # A lifecycle's states are its state column's domain, attested with its
@@ -297,24 +418,222 @@ def _row_rule_invariants(schema: "SchemaConfig") -> List[Invariant]:
     return out
 
 
-def _min_children_invariants(schema: "SchemaConfig") -> List[Invariant]:
-    """Every parent a relationship covers has at least its declared children."""
+def _condition_sql_type(declared: Any, values: list[Any]) -> str:
+    """The type a condition compares as: the column's declared type, else its values'."""
+    if declared is not None and declared.type in _DECLARED_TYPES:
+        return _DECLARED_TYPES[declared.type]
+    if all(isinstance(v, bool) for v in values):
+        return "BOOLEAN"
+    if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values):
+        return "DOUBLE"
+    return "VARCHAR"
+
+
+def _condition_literal(value: Any, sql_type: str) -> str:
+    """``value`` as a SQL literal of ``sql_type``; a timestamp is written in ISO form."""
+    if hasattr(value, "isoformat") and not isinstance(value, str):
+        text = value.date().isoformat() if sql_type == "DATE" else value.isoformat(sep=" ")
+        return f"TRY_CAST({quote_literal(text)} AS {sql_type})"
+    return f"TRY_CAST({quote_literal(value)} AS {sql_type})"
+
+
+def _parent_condition(schema: SchemaConfig, table: str, column: str, value: Any,
+                      alias: str = "p") -> str:
+    """``alias.column`` holds ``value``, or one of them for a list, compared as typed values.
+
+    The values are read as the column's declared type, exactly as generation
+    reads them (:func:`misata.conditions.coerce_condition`), and both sides
+    of the comparison go through the same SQL type, so a value stored as
+    text in a CSV compares equal to the number, date or boolean it spells.
+    """
+    declared = next((c for c in schema.get_columns(table) if c.name == column), None)
+    return _typed_condition(declared, column, value, alias)
+
+
+def _typed_condition(declared: Any, column: str, value: Any, alias: str) -> str:
+    """``alias.column`` holds ``value`` (one of them, for a list), both sides read as one type.
+
+    ``declared`` is the column's :class:`~misata.schema.Column`, or None to
+    read the values as written.
+    """
+    from misata.conditions import coerce_condition, condition_values
+
+    try:
+        values = coerce_condition(declared, value)
+    except ValueError:
+        values = condition_values(value)
+    sql_type = _condition_sql_type(declared, values)
+    literals = ", ".join(_condition_literal(v, sql_type) for v in values)
+    return f"TRY_CAST({alias}.{quote_ident(column)} AS {sql_type}) IN ({literals})"
+
+
+def _noise_reaches(schema: SchemaConfig, table: str, columns: list[str]) -> list[str]:
+    """How ``noise_config`` reaches ``columns`` of ``table``, one sentence per kind of noise.
+
+    A kind with a column list reaches only the columns it names; one without
+    reaches every column ``protected_columns`` does not exclude.
+    """
+    noise = schema.noise_config
+    if noise is None or noise.mode == "off":
+        return []
     out = []
+    for kind in ("null", "outlier", "typo"):
+        named = getattr(noise, f"{kind}_columns")
+        hit = [c for c in columns if getattr(noise, f"{kind}_rate")
+               and c not in noise.protected_columns and (named is None or c in named)]
+        if hit:
+            scope = (f"{kind}_columns {named}" if named is not None
+                     else "every column outside protected_columns")
+            out.append(f"noise_config {kind}_rate applies to {scope}, including "
+                       f"{', '.join(f'{table}.{c}' for c in hit)}")
+    return out
+
+
+def _disturbed_conditions(schema: SchemaConfig, rel: Relationship) -> str | None:
+    """Why the parents ``rel`` owes children can no longer be read off its columns, or None."""
+    columns = [*(rel.filters or {}), *(rel.min_children_when or {})]
+    reasons = _noise_reaches(schema, rel.parent_table, columns)
+    dirt = _declared_dirt(schema)
+    hit = [c for c in columns if (rel.parent_table, c) in dirt]
+    if hit:
+        reasons.append(f"{', '.join(f'{rel.parent_table}.{c}' for c in hit)} is disturbed "
+                       f"by a dirt declaration")
+    if not reasons:
+        return None
+    return ("; ".join(reasons) + ", after the children were drawn, so the condition no "
+            "longer says which parents were owed children")
+
+
+def _min_children_invariant(rel: Relationship, owed: str) -> Invariant:
+    parent, child = quote_ident(rel.parent_table), quote_ident(rel.child_table)
+    pk, fk = quote_ident(rel.parent_key), quote_ident(rel.child_key)
+    return Invariant(
+        id=f"{rel.parent_table}.{rel.parent_key}->{rel.child_table}.{rel.child_key}"
+           f".min_children",
+        kind="min_children",
+        sql=(f"SELECT COUNT(*) FROM {parent} p LEFT JOIN (SELECT {fk} AS k, COUNT(*) AS n "
+             f"FROM {child} GROUP BY {fk}) c ON c.k = p.{pk} "
+             f"WHERE COALESCE(c.n, 0) < {int(rel.min_children)}{owed}"),
+        expected="0", value_type="integer", table=rel.child_table,
+    )
+
+
+def _in_force_clause(schema: SchemaConfig, rel: Relationship) -> str:
+    """The SQL condition on parent ``p`` that it owes children: its span meets the owed window.
+
+    Empty unless :func:`misata.intervals.owed_window` restricts the parents.
+    """
+    from misata.intervals import end_is_whole_day, owed_window
+
+    window = owed_window(schema, rel)
+    if window is None:
+        return ""
+    first, last = (quote_literal(t.floor("us").isoformat(sep=" ")) for t in window)
+    born = f"CAST(p.{quote_ident(str(rel.parent_time))} AS TIMESTAMP)"
+    end = f"CAST(p.{quote_ident(str(rel.parent_end))} AS TIMESTAMP)"
+    reaches = (f"{end} + INTERVAL 1 DAY > CAST({first} AS TIMESTAMP)" if end_is_whole_day(schema, rel)
+               else f"{end} >= CAST({first} AS TIMESTAMP)")
+    return (f" AND ({born} IS NULL OR {born} <= CAST({last} AS TIMESTAMP))"
+            f" AND ({end} IS NULL OR {reaches})")
+
+
+def _min_children_claims(schema: SchemaConfig) -> tuple[list[Invariant], list[dict[str, str]]]:
+    """Every parent a relationship owes children has at least its declared minimum.
+
+    A relationship with ``min_children_when`` owes children only to the
+    parents matching it and its ``filters``; the rest are not counted. One
+    whose condition columns a dirt declaration disturbs is skipped and named
+    with the reason. ``filters`` without ``min_children_when`` leave every
+    unmatched parent childless by design, so that relationship is not
+    certified. Under containment only the parents in force over the child
+    time's declared window are counted.
+    """
+    held: list[Invariant] = []
+    skipped: list[dict[str, str]] = []
     for rel in schema.relationships:
-        if rel.min_children < 1 or rel.filters:
+        if rel.min_children < 1 or (rel.filters and not rel.min_children_when):
+            continue
+        in_force = _in_force_clause(schema, rel)
+        if not rel.min_children_when:
+            held.append(_min_children_invariant(rel, in_force))
+            continue
+        conditions = [*(rel.filters or {}).items(), *rel.min_children_when.items()]
+        owed = " AND " + " AND ".join(_parent_condition(schema, rel.parent_table, column, value)
+                                      for column, value in conditions) + in_force
+        invariant = _min_children_invariant(rel, owed)
+        reason = _disturbed_conditions(schema, rel)
+        if reason:
+            skipped.append({"id": invariant.id, "kind": invariant.kind,
+                            "table": invariant.table, "reason": reason})
+        else:
+            held.append(invariant)
+    return held, skipped
+
+
+def _first_child_disturbed(schema: SchemaConfig, rel: Relationship) -> str | None:
+    """Why ``rel``'s first children can no longer be read off the rows, or None.
+
+    A dirt declaration or a later pass that rewrites the child's time or a
+    set column leaves them unrecognisable. The relationship's own
+    containment is not one: the first child sits at the parent's time, which
+    begins the parent's span, so containment leaves it in place. That holds
+    because feasibility refuses a date child under a datetime parent, whose
+    midnight would fall before the span begins.
+    """
+    from misata.composition import writers_after
+
+    link = f"{rel.parent_table}->{rel.child_table}"
+    columns = [str(rel.child_time), *(rel.first_child or {})]
+    disturbed = disturbed_columns(schema)
+    reasons = _noise_reaches(schema, rel.child_table, columns)
+    for column in columns:
+        if disturbed is not None and (rel.child_table, column) in disturbed:
+            reasons.append(f"{rel.child_table}.{column} is disturbed by a dirt declaration")
+        late = [w for w in writers_after(schema, rel.child_table, column, "columns")
+                if not w.endswith(f" {link}")]
+        if late:
+            reasons.append(f"{rel.child_table}.{column} is rewritten by {', '.join(late)}")
+    return "; ".join(reasons) + ", after the first children were placed" if reasons else None
+
+
+def _first_child_claims(schema: SchemaConfig) -> tuple[list[Invariant], list[dict[str, str]]]:
+    """Every parent with children has a child at its own time holding each ``first_child`` value.
+
+    A date child is compared on the parent's day, any other on the instant.
+    Each value is compared as its column's declared type. Temporal
+    eligibility's own invariant says no child precedes the parent's time.
+    """
+    held: list[Invariant] = []
+    skipped: list[dict[str, str]] = []
+    for rel in schema.relationships:
+        if not rel.first_child or not (rel.parent_time and rel.child_time):
             continue
         parent, child = quote_ident(rel.parent_table), quote_ident(rel.child_table)
         pk, fk = quote_ident(rel.parent_key), quote_ident(rel.child_key)
-        out.append(Invariant(
+        declared = next((c for c in schema.get_columns(rel.child_table)
+                         if c.name == rel.child_time), None)
+        cast = "DATE" if declared is not None and declared.type == "date" else "TIMESTAMP"
+        born = f"CAST(p.{quote_ident(rel.parent_time)} AS {cast})"
+        held_values = " AND ".join(
+            [f"CAST(c.{quote_ident(rel.child_time)} AS {cast}) = {born}",
+             *(_parent_condition(schema, rel.child_table, column, value, alias="c")
+               for column, value in rel.first_child.items())])
+        invariant = Invariant(
             id=f"{rel.parent_table}.{rel.parent_key}->{rel.child_table}.{rel.child_key}"
-               f".min_children",
-            kind="min_children",
-            sql=(f"SELECT COUNT(*) FROM {parent} p LEFT JOIN (SELECT {fk} AS k, COUNT(*) AS n "
-                 f"FROM {child} GROUP BY {fk}) c ON c.k = p.{pk} "
-                 f"WHERE COALESCE(c.n, 0) < {int(rel.min_children)}"),
-            expected="0", value_type="integer", table=rel.child_table,
-        ))
-    return out
+               f".first_child",
+            kind="first_child",
+            sql=(f"SELECT COUNT(*) FROM {parent} p WHERE {born} IS NOT NULL "
+                 f"AND EXISTS (SELECT 1 FROM {child} c WHERE c.{fk} = p.{pk}) "
+                 f"AND NOT EXISTS (SELECT 1 FROM {child} c WHERE c.{fk} = p.{pk} "
+                 f"AND {held_values})"),
+            expected="0", value_type="integer", table=rel.child_table)
+        reason = _first_child_disturbed(schema, rel)
+        if reason:
+            skipped.append({"id": invariant.id, "kind": invariant.kind,
+                            "table": invariant.table, "reason": reason})
+        else:
+            held.append(invariant)
+    return held, skipped
 
 
 def _partition_invariants(schema: "SchemaConfig") -> List[Invariant]:
@@ -419,9 +738,12 @@ def _lifecycle_invariants(schema: "SchemaConfig") -> List[Invariant]:
     ``initial`` to S is set, in route order and not before ``start_column``,
     and every other timestamp is NULL. Each state's row count is within one row of its
     share of the table, which is what largest-remainder allocation
-    guarantees whatever the table's final size.
+    guarantees whatever the table's final size. When routes stop at the
+    lifecycle's end, the mix is what the end left unfinished rather than
+    the weights, so the certificate checks instead that no state was
+    entered after the end.
     """
-    disturbed = _disturbed_columns(schema)
+    disturbed = disturbed_columns(schema)
     if disturbed is None:
         return []
     out = []
@@ -458,6 +780,15 @@ def _lifecycle_invariants(schema: "SchemaConfig") -> List[Invariant]:
             expected="0", value_type="integer", table=spec.table,
         ))
 
+        if spec.overrun == "stop" and spec.end is not None and stamps:
+            after = " OR ".join(f"{at(c)} > CAST({quote_literal(spec.end)} AS TIMESTAMP)"
+                                for c in stamps)
+            out.append(Invariant(
+                id=f"{spec.table}.{spec.name}.lifecycle_end", kind="lifecycle_end",
+                sql=f"SELECT COUNT(*) FROM {table} WHERE {after}",
+                expected="0", value_type="integer", table=spec.table,
+            ))
+            continue
         weights = {s: float((spec.weights or {}).get(s, 0.0)) for s in paths}
         if not spec.weights:
             weights = dict.fromkeys(paths, 1.0)
@@ -490,7 +821,7 @@ def _cross_table_bound_invariants(schema: "SchemaConfig") -> List[Invariant]:
     from misata.crosstable import collect_cross_table_constraints
     from misata.shares import measure_decimals
 
-    disturbed = _disturbed_columns(schema)
+    disturbed = disturbed_columns(schema)
     if disturbed is None:
         return []
     out = []
@@ -516,48 +847,260 @@ def _cross_table_bound_invariants(schema: "SchemaConfig") -> List[Invariant]:
 
 def _stock_flow_invariants(schema: "SchemaConfig") -> List[Invariant]:
     """Stock ledgers: each row balances, each period opens where the last
-    closed, no level is negative, and a declared opening is where each SKU starts."""
+    closed, no level is negative unless declared, and a declared opening is
+    where each SKU starts. A ledger posted from sources also matches its
+    postings, its entities' openings and balances, and its fees."""
     out = []
     for spec in schema.stock_flows:
-        t = quote_ident(spec.table)
-        sku, period = quote_ident(spec.sku_column), quote_ident(spec.period_column)
-        o, r = quote_ident(spec.open_column), quote_ident(spec.received_column)
-        s, c = quote_ident(spec.shipped_column), quote_ident(spec.close_column)
-        base = f"{spec.table}.stock_flow"
-        out.append(Invariant(
-            id=f"{base}.arithmetic", kind="stock_flow_arithmetic",
-            sql=f"SELECT COUNT(*) FROM {t} WHERE ABS({o} + {r} - {s} - {c}) > 0.001",
-            expected="0", value_type="integer", table=spec.table))
+        out += _ledger_invariants(spec)
+        if spec.sourced:
+            out += _posted_ledger_invariants(schema, spec)
+    return out
+
+
+def _ledger_invariants(spec: StockFlowIdentity) -> list[Invariant]:
+    """Row arithmetic, the chain across periods, non-negativity and a declared opening."""
+    t = quote_ident(spec.table)
+    sku, period = quote_ident(spec.sku_column), quote_ident(spec.period_column)
+    o, r = quote_ident(spec.open_column), quote_ident(spec.received_column)
+    s, c = quote_ident(spec.shipped_column), quote_ident(spec.close_column)
+    base = f"{spec.table}.stock_flow"
+    out = [Invariant(
+        id=f"{base}.arithmetic", kind="stock_flow_arithmetic",
+        sql=f"SELECT COUNT(*) FROM {t} WHERE ABS({o} + {r} - {s} - {c}) > 0.001",
+        expected="0", value_type="integer", table=spec.table)]
+    if not spec.allow_negative:
         out.append(Invariant(
             id=f"{base}.non_negative", kind="stock_flow_negative",
             sql=f"SELECT COUNT(*) FROM {t} WHERE {o} < 0 OR {r} < 0 OR {s} < 0 OR {c} < 0",
             expected="0", value_type="integer", table=spec.table))
+    if spec.periods:
         ordinal = " ".join(f"WHEN {quote_literal(str(p))} THEN {i}"
                            for i, p in enumerate(spec.periods))
+        order = f"CASE CAST({period} AS VARCHAR) {ordinal} END"
+        within = (f" WHERE CAST({period} AS VARCHAR) IN "
+                  f"({', '.join(quote_literal(str(p)) for p in spec.periods)})")
+    else:
+        order, within = f"CAST({period} AS VARCHAR)", ""
+    out.append(Invariant(
+        id=f"{base}.chain", kind="stock_flow_chain",
+        sql=(f"SELECT COUNT(*) FROM (SELECT {o} AS o, LAG({c}) OVER (PARTITION BY {sku} "
+             f"ORDER BY {order}) AS prev FROM {t}{within}) "
+             f"WHERE prev IS NOT NULL AND ABS(o - prev) > 0.001"),
+        expected="0", value_type="integer", table=spec.table))
+    if spec.opening:
+        declared = ", ".join(f"({quote_literal(k)}, {int(v)})" for k, v in spec.opening.items())
         out.append(Invariant(
-            id=f"{base}.chain", kind="stock_flow_chain",
-            sql=(f"SELECT COUNT(*) FROM (SELECT {o} AS o, LAG({c}) OVER (PARTITION BY {sku} "
-                 f"ORDER BY CASE CAST({period} AS VARCHAR) {ordinal} END) AS prev FROM {t} "
-                 f"WHERE CAST({period} AS VARCHAR) IN "
-                 f"({', '.join(quote_literal(str(p)) for p in spec.periods)})) "
-                 f"WHERE prev IS NOT NULL AND ABS(o - prev) > 0.001"),
+            id=f"{base}.opening", kind="stock_flow_opening",
+            sql=(f"SELECT COUNT(*) FROM (VALUES {declared}) d(sku, qty) LEFT JOIN {t} x "
+                 f"ON CAST(x.{sku} AS VARCHAR) = d.sku AND CAST(x.{period} AS VARCHAR) = "
+                 f"{quote_literal(str(spec.periods[0]))} "
+                 f"WHERE x.{o} IS NULL OR ABS(x.{o} - d.qty) > 0.001"),
             expected="0", value_type="integer", table=spec.table))
-        if spec.opening:
-            declared = ", ".join(f"({quote_literal(k)}, {int(v)})" for k, v in spec.opening.items())
-            out.append(Invariant(
-                id=f"{base}.opening", kind="stock_flow_opening",
-                sql=(f"SELECT COUNT(*) FROM (VALUES {declared}) d(sku, qty) LEFT JOIN {t} x "
-                     f"ON CAST(x.{sku} AS VARCHAR) = d.sku AND CAST(x.{period} AS VARCHAR) = "
-                     f"{quote_literal(str(spec.periods[0]))} "
-                     f"WHERE x.{o} IS NULL OR ABS(x.{o} - d.qty) > 0.001"),
-                expected="0", value_type="integer", table=spec.table))
     return out
+
+
+# A posted ledger is recomputed from its sources in whole units of
+# 10 ** -decimals, each amount rounded half away from zero, exactly as
+# misata.stockflow posts it, so every sum and every comparison with a floor
+# is exact integer arithmetic on both sides.
+
+def _units_sql(expr: str, decimals: int) -> str:
+    """``expr`` in whole units, NULL where it is missing or not a finite number."""
+    return f"TRY_CAST(ROUND(TRY_CAST({expr} AS DOUBLE) * {float(10 ** decimals)!r}) AS BIGINT)"
+
+
+def _time_sql(expr: str) -> str:
+    return f"TRY_CAST({expr} AS TIMESTAMP)"
+
+
+def _typed_where_sql(schema: SchemaConfig, table: str, where: dict[str, Any] | None,
+               alias: str) -> str:
+    """``where`` as a SQL condition on ``alias``, ``TRUE`` when there is none."""
+    if not where:
+        return "TRUE"
+    return " AND ".join(_parent_condition(schema, table, column, value, alias)
+                        for column, value in where.items())
+
+
+def _posting_select(schema: SchemaConfig, spec: StockFlowIdentity, index: int,
+                    fee_extras: bool) -> str:
+    """One source's postings: entity ``k``, time ``t``, credit ``cr`` and debit ``db`` units.
+
+    With ``fee_extras``, also the source index ``s``, the tie order ``tie``,
+    the row's ``ref`` and whether it is an eligible fee trigger.
+    """
+    source = spec.sources[index]
+    units = f"COALESCE({_units_sql(f'x.{quote_ident(source.amount_column)}', spec.decimals)}, 0)"
+    credit, debit = {"in": (units, "0"), "out": ("0", units),
+                     "signed": (f"GREATEST({units}, 0)", f"GREATEST(-{units}, 0)")}[
+                         source.direction]
+    key, time = f"x.{quote_ident(source.key)}", _time_sql(f"x.{quote_ident(source.time_column)}")
+    columns = f"{key} AS k, {time} AS t, {credit} AS cr, {debit} AS db"
+    if fee_extras:
+        fee = spec.fee
+        is_trigger = fee is not None and source.table == fee.trigger
+        ref = f"x.{quote_ident(fee.trigger_id)}" if is_trigger and fee else "NULL"
+        eligible = (f"({_typed_where_sql(schema, source.table, fee.where, 'x')}) "
+                    f"AND {credit} - {debit} < 0") if is_trigger and fee else "FALSE"
+        columns += f", {index} AS s, {ref} AS tie, {ref} AS ref, {eligible} AS eligible"
+    return (f"SELECT {columns} FROM {quote_ident(source.table)} x "
+            f"WHERE {key} IS NOT NULL AND {time} IS NOT NULL "
+            f"AND {_typed_where_sql(schema, source.table, source.where, 'x')}")
+
+
+def _postings_sql(schema: SchemaConfig, spec: StockFlowIdentity, *,
+                  fee_extras: bool = False) -> str:
+    skip = spec.fee.table if fee_extras and spec.fee is not None else None
+    return " UNION ALL ".join(_posting_select(schema, spec, i, fee_extras)
+                              for i, source in enumerate(spec.sources) if source.table != skip)
+
+
+def _entity_units_sql(spec: StockFlowIdentity, column: str | None, fallback: str,
+                      alias: str = "e") -> str:
+    if not column:
+        return fallback
+    return f"COALESCE({_units_sql(f'{alias}.{quote_ident(column)}', spec.decimals)}, {fallback})"
+
+
+def _posted_ledger_invariants(schema: SchemaConfig, spec: StockFlowIdentity) -> list[Invariant]:
+    """A posted ledger matches its postings, opens at its entities' openings,
+    leaves each entity its final balance, and charges exactly the fees its
+    replayed balances call for."""
+    base = f"{spec.table}.stock_flow"
+    out = [Invariant(id=f"{base}.sources", kind="stock_flow_sources",
+                     sql=_sources_sql(schema, spec), expected="0", value_type="integer",
+                     table=spec.table),
+           Invariant(id=f"{base}.opening",
+                     kind="stock_flow_entity_opening" if spec.entity else "stock_flow_opening",
+                     sql=_first_opening_sql(spec), expected="0", value_type="integer",
+                     table=spec.table)]
+    if spec.entity is not None and spec.entity.balance_column:
+        out.append(Invariant(id=f"{base}.balance", kind="stock_flow_entity_balance",
+                             sql=_entity_balance_sql(spec, spec.entity, spec.entity.balance_column),
+                             expected="0", value_type="integer", table=spec.entity.table))
+    if spec.fee is not None and spec.fee_source is not None:
+        out.append(Invariant(id=f"{base}.fee", kind="stock_flow_fee",
+                             sql=_fee_sql(schema, spec, spec.fee, spec.fee_source),
+                             expected="0", value_type="integer", table=spec.fee.table))
+    return out
+
+
+def _sources_sql(schema: SchemaConfig, spec: StockFlowIdentity) -> str:
+    """Ledger rows whose received or shipped differs from the period's postings by
+    more than half a cent, plus postings in a period the ledger has no row for."""
+    fmt = quote_literal("%Y-%m" if spec.period_unit == "month" else "%Y-%m-%d")
+    scale = float(10 ** spec.decimals)
+    ledger = (f"SELECT {quote_ident(spec.sku_column)} AS k, "
+              f"CAST({quote_ident(spec.period_column)} AS VARCHAR) AS p, "
+              f"{quote_ident(spec.received_column)} AS r, "
+              f"{quote_ident(spec.shipped_column)} AS s FROM {quote_ident(spec.table)}")
+    return (f"WITH posts AS ({_postings_sql(schema, spec)}), "
+            f"flows AS (SELECT k, strftime(t, {fmt}) AS p, SUM(cr) / {scale!r} AS cr, "
+            f"SUM(db) / {scale!r} AS db FROM posts GROUP BY 1, 2) "
+            f"SELECT COUNT(*) FROM ({ledger}) l FULL OUTER JOIN flows f "
+            f"ON f.k = l.k AND f.p = l.p "
+            f"WHERE l.k IS NULL OR l.r IS NULL OR l.s IS NULL "
+            f"OR ABS(l.r - COALESCE(f.cr, 0)) > 0.005 OR ABS(l.s - COALESCE(f.db, 0)) > 0.005")
+
+
+def _first_opening_sql(spec: StockFlowIdentity) -> str:
+    """Entities whose first ledger row does not open at their opening balance (zero without one)."""
+    first = (f"SELECT {quote_ident(spec.sku_column)} AS k, {quote_ident(spec.open_column)} AS o, "
+             f"ROW_NUMBER() OVER (PARTITION BY {quote_ident(spec.sku_column)} "
+             f"ORDER BY CAST({quote_ident(spec.period_column)} AS VARCHAR)) AS n "
+             f"FROM {quote_ident(spec.table)}")
+    scale = float(10 ** spec.decimals)
+    if spec.entity is None:
+        return f"SELECT COUNT(*) FROM ({first}) l WHERE l.n = 1 AND (l.o IS NULL OR ABS(l.o) > 0.001)"
+    opening = _entity_units_sql(spec, spec.entity.opening_column, "0")
+    return (f"SELECT COUNT(*) FROM ({first}) l LEFT JOIN {quote_ident(spec.entity.table)} e "
+            f"ON e.{quote_ident(spec.entity.key)} = l.k WHERE l.n = 1 "
+            f"AND (l.o IS NULL OR ABS(l.o - {opening} / {scale!r}) > 0.001)")
+
+
+def _entity_balance_sql(spec: StockFlowIdentity, entity: StockFlowEntity,
+                        balance_column: str) -> str:
+    """Entities whose balance is not their last closing, or their opening without rows."""
+    scale = float(10 ** spec.decimals)
+    last = (f"SELECT k, c FROM (SELECT {quote_ident(spec.sku_column)} AS k, "
+            f"{quote_ident(spec.close_column)} AS c, ROW_NUMBER() OVER (PARTITION BY "
+            f"{quote_ident(spec.sku_column)} ORDER BY CAST({quote_ident(spec.period_column)} "
+            f"AS VARCHAR) DESC) AS n FROM {quote_ident(spec.table)}) WHERE n = 1")
+    opening = _entity_units_sql(spec, entity.opening_column, "0")
+    balance = f"e.{quote_ident(balance_column)}"
+    return (f"SELECT COUNT(*) FROM {quote_ident(entity.table)} e LEFT JOIN ({last}) l "
+            f"ON l.k = e.{quote_ident(entity.key)} WHERE e.{quote_ident(entity.key)} IS NOT NULL "
+            f"AND ({balance} IS NULL OR ABS({balance} - COALESCE(l.c, {opening} / {scale!r})) "
+            f"> 0.001)")
+
+
+def _fee_entities_sql(schema: SchemaConfig, spec: StockFlowIdentity, fee: StockFlowFee) -> str:
+    """Each posting entity's opening, floor and whether it may be charged, in units."""
+    from misata.stockflow import amount_units
+
+    floor = str(int(amount_units([fee.floor], spec.decimals)[0]))
+    keys = "SELECT DISTINCT k FROM posts"
+    if spec.entity is None:
+        return f"SELECT k, 0 AS opening, {floor} AS floor, TRUE AS chargeable FROM ({keys}) ks"
+    entity = quote_ident(spec.entity.table)
+    key = quote_ident(spec.entity.key)
+    chargeable = (f"ks.k IN (SELECT e.{key} FROM {entity} e "
+                  f"WHERE {_typed_where_sql(schema, spec.entity.table, fee.entity_where, 'e')})")
+    return (f"SELECT ks.k, {_entity_units_sql(spec, spec.entity.opening_column, '0')} AS opening, "
+            f"{_entity_units_sql(spec, fee.floor_column, floor)} AS floor, "
+            f"{chargeable} AS chargeable FROM ({keys}) ks LEFT JOIN {entity} e ON e.{key} = ks.k")
+
+
+def _fee_sql(schema: SchemaConfig, spec: StockFlowIdentity, fee: StockFlowFee,
+             posting: StockFlowSource) -> str:
+    """Trigger debits charged other than exactly when their replayed balance calls
+    for a fee, plus fee rows that do not post the fee at their trigger's entity and time.
+
+    Every posting but the fee table's is replayed per entity in time order
+    (credits first, then debits in the declared order, then sources order,
+    then the trigger id), each fee straight after the debit it references. A
+    debit is owed a fee only while its entity has been charged fewer than
+    ``max_per_day`` fees that UTC day.
+    """
+    from misata.stockflow import amount_units
+
+    fee_units = int(amount_units([fee.amount], spec.decimals)[0])
+    trigger = next(i for i, s in enumerate(spec.sources) if s.table == fee.trigger)
+    amount = f"COALESCE({_units_sql(f'f.{quote_ident(posting.amount_column)}', spec.decimals)}, 0)"
+    fees = (f"SELECT f.{quote_ident(fee.reference_column)} AS ref, f.{quote_ident(posting.key)} "
+            f"AS k, {_time_sql(f'f.{quote_ident(posting.time_column)}')} AS t, {amount} AS u "
+            f"FROM {quote_ident(fee.table)} f")
+    crossing = "" if fee.charge == "each" else " AND o.opening + l.run - l.net >= o.floor"
+    capped = "" if fee.max_per_day is None else f" AND l.today < {int(fee.max_per_day)}"
+    owed = f"(l.eligible AND o.chargeable AND o.opening + l.run < o.floor{crossing}{capped})"
+    size = "ord" if fee.order == "high_to_low" else "-ord"
+    order = f"t, ord < 0, CASE WHEN ord < 0 THEN {size} ELSE -ord END, s, tie, sub"
+    return (
+        f"WITH posts AS ({_postings_sql(schema, spec, fee_extras=True)}), "
+        f"fees AS ({fees}), "
+        f"triggers AS (SELECT * FROM posts WHERE s = {trigger}), "
+        f"replay AS (SELECT k, t, cr - db AS net, cr - db AS ord, s, tie, ref, eligible, 0 AS sub "
+        f"FROM posts UNION ALL SELECT x.k, x.t, -f.u, x.cr - x.db, x.s, x.tie, NULL, FALSE, 1 "
+        f"FROM fees f JOIN triggers x ON x.ref = f.ref), "
+        f"ledger AS (SELECT *, SUM(net) OVER (PARTITION BY k ORDER BY {order} "
+        f"ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS run, "
+        f"COUNT(*) FILTER (WHERE sub = 1) OVER (PARTITION BY k, CAST(t AS DATE) ORDER BY {order} "
+        f"ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS today FROM replay), "
+        f"entities AS ({_fee_entities_sql(schema, spec, fee)}), "
+        f"charged AS (SELECT ref, COUNT(*) AS n FROM fees GROUP BY ref) "
+        f"SELECT (SELECT COUNT(*) FROM ledger l JOIN entities o ON o.k = l.k "
+        f"LEFT JOIN charged c ON c.ref = l.ref WHERE l.sub = 0 AND l.s = {trigger} "
+        f"AND ({owed} IS DISTINCT FROM COALESCE(c.n, 0) > 0 OR COALESCE(c.n, 0) > 1)) "
+        f"+ (SELECT COUNT(*) FROM fees f LEFT JOIN triggers x ON x.ref = f.ref "
+        f"WHERE x.ref IS NULL OR f.k IS DISTINCT FROM x.k OR f.t IS DISTINCT FROM x.t "
+        f"OR f.u <> {fee_units})")
 
 
 def _time_grid_invariants(schema: "SchemaConfig") -> List[Invariant]:
     """Declared clocks: every value on its minute grid, in its hours, with no
     seconds when the grid says so."""
-    disturbed = _disturbed_columns(schema)
+    disturbed = disturbed_columns(schema)
     if disturbed is None:
         return []
     out = []
@@ -582,8 +1125,10 @@ def _time_grid_invariants(schema: "SchemaConfig") -> List[Invariant]:
 
 def _temporal_invariants(schema: "SchemaConfig") -> List[Invariant]:
     """Temporal relationships: no child before its parent existed, and none
-    after the parent's declared end."""
-    disturbed = _disturbed_columns(schema)
+    after the parent's declared end, a date end covering its whole day."""
+    from misata.intervals import end_is_whole_day
+
+    disturbed = disturbed_columns(schema)
     if disturbed is None:
         return []
     out = []
@@ -601,7 +1146,12 @@ def _temporal_invariants(schema: "SchemaConfig") -> List[Invariant]:
         outside = f"{at('c', rel.child_time)} < {at('p', rel.parent_time)}"
         kind = "temporal_eligibility"
         if rel.parent_end:
-            outside += f" OR {at('c', rel.child_time)} > {at('p', rel.parent_end)}"
+            end = at('p', rel.parent_end)
+            if end_is_whole_day(schema, rel):
+                end = f"{end} + INTERVAL 1 DAY"
+                outside += f" OR {at('c', rel.child_time)} >= {end}"
+            else:
+                outside += f" OR {at('c', rel.child_time)} > {end}"
             kind = "temporal_containment"
         out.append(Invariant(
             id=f"{rel.parent_table}.{rel.parent_key}->{rel.child_table}.{rel.child_key}.{kind}",
@@ -656,6 +1206,210 @@ def _interval_invariants(schema: "SchemaConfig") -> List[Invariant]:
     return out
 
 
+def _event_where_sql(schema: "SchemaConfig", spec: Any, alias: str) -> str:
+    """A window label's ``where`` as SQL over ``alias``, each value read as its column's type.
+
+    The columns are typed by :func:`misata.windowlabels.where_columns`, as
+    generation reads them; a ``where`` value list that is empty matches nothing.
+    """
+    from misata.windowlabels import where_columns, where_values
+
+    columns = where_columns(schema, spec.event.table)
+    terms = [_typed_condition(columns.get(column), column, values, alias) if values else "FALSE"
+             for column, values in where_values(spec.event.where).items()]
+    return "".join(f" AND {term}" for term in terms)
+
+
+def _window_label_invariants(schema: "SchemaConfig") -> List[Invariant]:
+    """Each window label is 1 exactly when an event falls in ``[t, t + window]``.
+
+    The label is recomputed from the written rows: a row breaks it when its
+    label is not the 1 or 0 that the existence of a qualifying event of the
+    same entity in the closed window implies. A duration window compares
+    times as timestamps in the verifier's UTC session; a numeric one as
+    numbers. A missing label is a violation.
+    """
+    from misata.windowlabels import is_duration, window_sql
+
+    def at(alias: str, column: str, temporal: bool) -> str:
+        ref = f"{alias}.{quote_ident(column)}"
+        return f"CAST({ref} AS TIMESTAMP)" if temporal else ref
+
+    out = []
+    for spec in schema.window_labels:
+        event, temporal = spec.event, is_duration(spec.window)
+        start = at("r", spec.time_column, temporal)
+        exists = (f"SELECT 1 FROM {quote_ident(event.table)} e "
+                  f"WHERE e.{quote_ident(event.entity_key)} = r.{quote_ident(spec.entity_key)} "
+                  f"AND {at('e', event.time_column, temporal)} BETWEEN {start} "
+                  f"AND {start} + {window_sql(spec.window)}{_event_where_sql(schema, spec, 'e')}")
+        out.append(Invariant(
+            id=f"{spec.table}.{spec.label_column}.window_label", kind="window_label",
+            sql=(f"SELECT COUNT(*) FROM {quote_ident(spec.table)} r "
+                 f"WHERE r.{quote_ident(spec.label_column)} IS DISTINCT FROM "
+                 f"CASE WHEN EXISTS ({exists}) THEN 1 ELSE 0 END"),
+            expected="0", value_type="integer", table=spec.table))
+    return out
+
+
+#: An invariant with the columns it reads, so a column another declaration
+#: rewrites drops exactly the claims that depend on it.
+_Claim = Tuple[Invariant, Set[str]]
+
+
+def _claim(spec: Degradation, column: str, kind: str, rows: str, reads: set[str]) -> _Claim:
+    """A degradation claim that no row of ``rows`` exists, under ``<table>.<column>.<kind>``."""
+    return (Invariant(id=f"{spec.table}.{column}.{kind}", kind=kind,
+                      sql=f"SELECT COUNT(*) FROM {rows}", expected="0",
+                      value_type="integer", table=spec.table), reads)
+
+
+def _bound_claims(spec: Degradation) -> list[_Claim]:
+    """Bounded sensor responses: no reading below its floor or above its ceiling."""
+    out = []
+    for response in spec.responses:
+        col = quote_ident(response.column)
+        for kind, bound, operator in (("sensor_floor", response.floor, "<"),
+                                      ("sensor_ceiling", response.ceiling, ">")):
+            if bound is not None:
+                out.append(_claim(spec, response.column, kind,
+                                  f"{quote_ident(spec.table)} WHERE {col} {operator} "
+                                  f"{float(bound)!r}", {response.column}))
+    return out
+
+
+def _lagged(spec: Degradation, column: str) -> str:
+    """Each reading of ``column`` beside the unit's reading on the cycle before, as ``v, prev``."""
+    return (f"(SELECT {column} AS v, LAG({column}) OVER (PARTITION BY "
+            f"{quote_ident(spec.unit_column)} ORDER BY {quote_ident(spec.cycle_column)}) "
+            f"AS prev FROM {quote_ident(spec.table)})")
+
+
+def _last_cycle(spec: Degradation, column: str) -> str:
+    """Each value of ``column`` with whether its row is the unit's last cycle, as ``v, last``."""
+    cycle = quote_ident(spec.cycle_column)
+    return (f"(SELECT {quote_ident(column)} AS v, {cycle} = MAX({cycle}) OVER (PARTITION BY "
+            f"{quote_ident(spec.unit_column)}) AS last FROM {quote_ident(spec.table)})")
+
+
+def _failure_mode_claims(spec: Degradation) -> list[_Claim]:
+    """The failure mode is one of the declared modes on the last cycle and ``none`` before it.
+
+    Not claimed when a declared mode is itself named ``none``, since its
+    failure row would then read like a row before failure.
+    """
+    from misata.degradation import _resolve_modes
+
+    modes = _resolve_modes(spec)[0]
+    if not modes or "none" in modes or not spec.failure_mode_column:
+        return []
+    declared = ", ".join(quote_literal(mode) for mode in modes)
+    return [_claim(spec, spec.failure_mode_column, "failure_mode",
+                   f"{_last_cycle(spec, spec.failure_mode_column)} WHERE CASE WHEN last "
+                   f"THEN v IS NULL OR CAST(v AS VARCHAR) NOT IN ({declared}) "
+                   f"ELSE v IS DISTINCT FROM 'none' END",
+                   {spec.unit_column, spec.cycle_column, spec.failure_mode_column})]
+
+
+def _trajectory_claims(spec: Degradation) -> list[_Claim]:
+    """The run-to-failure guarantees of one degradation.
+
+    Every unit's cycles run 1, 2, ..., n with one row each (``cycle_sequence``);
+    the failure label is 1 on the last cycle and 0 on every other
+    (``failure_label``); remaining life is 0 on the failure row and positive
+    before it (``rul_terminal``) and falls by exactly one per cycle
+    (``rul_monotonic``), being the unit's realised life minus the cycle with
+    or without repairs; the failure mode is named on the last cycle only
+    (``failure_mode``); and a monotonic response never moves against its
+    direction from one cycle to the next (``sensor_monotonic``).
+    """
+    table, cycle = quote_ident(spec.table), quote_ident(spec.cycle_column)
+    rul, failure = quote_ident(spec.rul_column), quote_ident(spec.failure_column)
+    keys = {spec.unit_column, spec.cycle_column}
+    out = [
+        _claim(spec, spec.cycle_column, "cycle_sequence",
+               f"(SELECT COUNT(*) AS n, COUNT(DISTINCT {cycle}) AS d, MIN({cycle}) AS lo, "
+               f"MAX({cycle}) AS hi FROM {table} GROUP BY {quote_ident(spec.unit_column)}) "
+               f"WHERE d <> n OR lo <> 1 OR hi <> n", keys),
+        _claim(spec, spec.failure_column, "failure_label",
+               f"{_last_cycle(spec, spec.failure_column)} "
+               f"WHERE v IS DISTINCT FROM CASE WHEN last THEN 1 ELSE 0 END",
+               keys | {spec.failure_column}),
+        _claim(spec, spec.rul_column, "rul_terminal",
+               f"{table} WHERE CASE WHEN {failure} = 1 THEN {rul} IS DISTINCT FROM 0 "
+               f"ELSE {rul} IS NULL OR {rul} <= 0 END",
+               {spec.failure_column, spec.rul_column}),
+        _claim(spec, spec.rul_column, "rul_monotonic",
+               f"{_lagged(spec, rul)} WHERE prev IS NOT NULL AND v IS DISTINCT FROM prev - 1",
+               keys | {spec.rul_column}),
+        *_failure_mode_claims(spec),
+    ]
+    for response in spec.responses:
+        if response.monotonic:
+            against = "<" if response.at_failure >= response.baseline else ">"
+            out.append(_claim(spec, response.column, "sensor_monotonic",
+                              f"{_lagged(spec, quote_ident(response.column))} "
+                              f"WHERE v {against} prev",
+                              keys | {response.column}))
+    return out
+
+
+def degradation_rewrites(schema: SchemaConfig, spec: Degradation) -> dict[str, str]:
+    """Each column ``spec`` writes that another declaration rewrites, with the reason.
+
+    The writers are the ones :mod:`misata.composition` records for the
+    table, plus the declarations that replace whole rows of it. Noise that
+    touches every column rewrites all of them.
+    """
+    from misata.composition import column_writers, row_rewriters
+
+    columns = sorted(spec.written_columns())
+    if disturbed_columns(schema) is None:
+        return {column: f"{column} is disturbed by noise on every column" for column in columns}
+    writers = column_writers(schema, spec.table)
+    rows = row_rewriters(schema, spec.table)
+    out = {}
+    for column in columns:
+        names = list(dict.fromkeys([*writers.get(column, []), *rows]))
+        if names:
+            out[column] = f"{column} is rewritten by {' and '.join(names)}"
+    return out
+
+
+def _degradation_claims(schema: SchemaConfig) -> tuple[list[Invariant], list[dict[str, str]]]:
+    """Every degradation's sensor bounds, then its trajectory, split into held and skipped.
+
+    A claim reading a column another declaration rewrites after generation
+    is skipped and named with the reason, rather than certified on data the
+    degradation no longer owns.
+    """
+    rewrites = {id(spec): degradation_rewrites(schema, spec) for spec in schema.degradations}
+    held: list[Invariant] = []
+    skipped: list[dict[str, str]] = []
+    for claims in (_bound_claims, _trajectory_claims):
+        for spec in schema.degradations:
+            for invariant, reads in claims(spec):
+                reasons = [rewrites[id(spec)][c] for c in sorted(reads) if c in rewrites[id(spec)]]
+                if reasons:
+                    skipped.append({"id": invariant.id, "kind": invariant.kind,
+                                    "table": invariant.table, "reason": "; ".join(reasons)})
+                else:
+                    held.append(invariant)
+    return held, skipped
+
+
+def skipped_claims(schema: SchemaConfig) -> list[dict[str, str]]:
+    """The declared guarantees an attestation does not certify, each with the reason.
+
+    A degradation's claims on a column another declaration rewrites after
+    generation, and a conditional ``min_children`` whose condition columns a
+    dirt declaration disturbs, are listed here instead of among the
+    invariants.
+    """
+    return (_degradation_claims(schema)[1] + _min_children_claims(schema)[1]
+            + _first_child_claims(schema)[1])
+
+
 def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     """Every invariant the schema's declarations imply, before any data exists.
 
@@ -683,7 +1437,8 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     invariants += _rate_invariants(schema)
     invariants += _unique_invariants(schema)
     invariants += _row_rule_invariants(schema)
-    invariants += _min_children_invariants(schema)
+    invariants += _min_children_claims(schema)[0]
+    invariants += _first_child_claims(schema)[0]
     invariants += _partition_invariants(schema)
     invariants += _graph_invariants(schema)
     invariants += _lifecycle_invariants(schema)
@@ -692,6 +1447,8 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     invariants += _time_grid_invariants(schema)
     invariants += _temporal_invariants(schema)
     invariants += _interval_invariants(schema)
+    invariants += _degradation_claims(schema)[0]
+    invariants += _window_label_invariants(schema)
 
     seen: Dict[str, int] = {}
     unique_ids = []
@@ -704,47 +1461,285 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
 
 
 # --------------------------------------------------------------------------- #
+# Domain rules: bound by role, certified by name
+# --------------------------------------------------------------------------- #
+
+def rule_invariant(rendered: "RenderedRule") -> Invariant:
+    """The invariant that a bound rule has no violating row."""
+    return Invariant(id=rendered.invariant_id, kind=RULE_KIND, sql=rendered.violations_sql,
+                     expected="0", value_type="integer", table=rendered.table)
+
+
+def exercised_invariant(rendered: "RenderedRule") -> Invariant:
+    """The companion invariant that a bound rule applies to at least one row."""
+    return Invariant(id=f"{rendered.invariant_id}.exercised", kind=RULE_EXERCISED_KIND,
+                     sql=rendered.exercised_sql, expected="0", value_type="integer",
+                     table=rendered.table, comparator="gt")
+
+
+def required_invariant(rendered: "RenderedRule", entry: Dict[str, Any]) -> Invariant:
+    """The invariant that a rule the certificate requires to be exercised applies to some row.
+
+    It observes 0 once the rule applies to a row and 1 otherwise, so a reader
+    that knows nothing of the ``rules`` section still fails a certificate
+    whose required rule was not exercised. When the data lacked a table or
+    column the binding names (``entry`` has no ``exercised`` query) it is
+    ``SELECT 1``.
+    """
+    sql = ("SELECT 1" if entry["exercised"] is None else
+           f"SELECT CASE WHEN ({rendered.exercised_sql}) > 0 THEN 0 ELSE 1 END")
+    return Invariant(id=f"{entry['id']}.required", kind=RULE_REQUIRED_KIND, sql=sql,
+                     expected="0", value_type="integer", table=rendered.table)
+
+
+def _checked(con: Any, invariant: Invariant) -> Dict[str, Any]:
+    """``invariant`` run on ``con``, as the predicate entry the verifier re-checks."""
+    observed, held = attestation_verify.evaluate(con, invariant.to_predicate("", False))
+    return invariant.to_predicate(observed, held)
+
+
+def _certified_rules(bindings: Sequence["RuleBinding"], taken: Set[str]) -> List["RenderedRule"]:
+    """Each binding rendered against its rule, under the id it is certified by."""
+    from misata.rules.loader import get_rule
+    from misata.rules.render import certified, render
+
+    return certified([render(get_rule(binding.rule, binding.version), binding)
+                      for binding in bindings], taken)
+
+
+def _rule_entry(con: Any, rendered: "RenderedRule"
+                ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
+    """Check one bound rule; return its ``rules`` entry and its violation invariant.
+
+    The rule is ``not_exercised`` when the data lacks a bound table or column,
+    or when its companion query counts no row; it then contributes no
+    invariant. Both queries run through the verifier's own ``evaluate``, so
+    the observed values recorded here are the ones ``verify.py`` recomputes.
+    """
+    import duckdb
+
+    from misata.rules.evaluate import (
+        NOT_APPLICABLE,
+        conversion_reason,
+        missing_bindings,
+        missing_reason,
+    )
+
+    rule, certified_id = rendered.rule, rendered.invariant_id
+    entry: Dict[str, Any] = {
+        "id": certified_id, "rule": rule.id, "version": rule.version, "title": rule.title,
+        "statement": rule.statement.strip(), "citation": rule.citation,
+        "source": rendered.binding.source, "table": rendered.table,
+        "status": "not_exercised", "reason": None, "invariant": None, "exercised": None,
+    }
+    missing = missing_bindings(con, rendered)
+    if missing:
+        entry["reason"] = missing_reason(missing)
+        return entry, None
+    entry["exercised"] = exercised = _checked(con, exercised_invariant(rendered))
+    if exercised["observed"] in ("0", "null"):
+        entry["reason"] = NOT_APPLICABLE
+        return entry, None
+    violations = _checked(con, rule_invariant(rendered))
+    held = exercised["passed"] and violations["passed"]
+    entry.update(status="passed" if held else "failed", invariant=certified_id)
+    if not held:
+        try:
+            entry["reason"] = conversion_reason(con, rendered)
+        except duckdb.Error:
+            entry["reason"] = None
+    return entry, violations
+
+
+# --------------------------------------------------------------------------- #
 # The Statement
 # --------------------------------------------------------------------------- #
 
-def _table_sources(directory: Path, tables: List[str]) -> List[Tuple[Path, List[str]]]:
-    """Every file holding a schema table, with the tables it holds.
+#: The DuckDB type each schema column type is read as when a row-format reader
+#: would type it otherwise; text is read as ``VARCHAR`` (see ``_declared_type``).
+_DECLARED_TYPES = {"int": "BIGINT", "foreign_key": "BIGINT", "float": "DOUBLE",
+                   "date": "DATE", "datetime": "TIMESTAMP", "boolean": "BOOLEAN"}
+_ROW_FORMATS = (".csv", ".tsv", ".json", ".jsonl")
+_NUMERIC_TYPES = ("TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT",
+                  "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT", "FLOAT", "DOUBLE", "DECIMAL")
+
+
+def _type_family(sql_type: str) -> str:
+    """``numeric``, ``temporal``, ``boolean`` or ``other``: what comparisons a type supports."""
+    upper = sql_type.upper()
+    if upper.startswith(_NUMERIC_TYPES):
+        return "numeric"
+    if upper.startswith(("DATE", "TIMESTAMP")):
+        return "temporal"
+    return "boolean" if upper == "BOOLEAN" else "other"
+
+
+def _declared_type(column: Any) -> str | None:
+    """The DuckDB type a schema column is read as, or ``None`` to read it as detected.
+
+    Text, and a categorical column whose choices are all text, read as
+    ``VARCHAR``: a reader would otherwise parse choices such as ``yes`` and
+    ``no`` as booleans or ``001`` as a number, and no longer hold the
+    declared values.
+    """
+    if column.type in _DECLARED_TYPES:
+        return _DECLARED_TYPES[column.type]
+    choices = (column.distribution_params or {}).get("choices")
+    if column.type == "text" or (column.type == "categorical" and choices
+                                 and all(isinstance(choice, str) for choice in choices)):
+        return "VARCHAR"
+    return None
+
+
+def _schema_column_types(schema: SchemaConfig) -> dict[str, dict[str, str]]:
+    """The DuckDB type each typed schema column is read as, by table."""
+    return {table: {column.name: sql_type for column in columns
+                    if (sql_type := _declared_type(column)) is not None}
+            for table, columns in schema.columns.items()}
+
+
+def _annotate_column_types(directory: Path, subjects: list[dict[str, Any]],
+                           column_types: dict[str, dict[str, str]]) -> None:
+    """Record ``columnTypes`` on each row-format subject its reader would mistype.
+
+    A column is recorded when the type its reader detects supports other
+    comparisons than its declared type, as a CSV column with no values is
+    read as text, and every stored value that is neither null nor blank
+    converts to the declared type. A column holding a value that does not
+    convert is read as detected, so no stored value is replaced
+    by null and a bound rule still sees and reports it. A subject whose
+    columns all read as declared is left as it is.
+    """
+    for subject in subjects:
+        path = directory / subject["name"]
+        held = subject["annotations"]["tables"]
+        declared = {column: sql_type for table in held
+                    for column, sql_type in column_types.get(table, {}).items()}
+        if not declared or path.suffix.lower() not in _ROW_FORMATS:
+            continue
+        detected = attestation_verify.detected_types(directory, path)
+        mistyped = {column: sql_type for column, sql_type in declared.items()
+                    if column in detected
+                    and _type_family(detected[column]) != _type_family(sql_type)}
+        failing = attestation_verify.unconverted(directory, path, mistyped) if mistyped else {}
+        mistyped = {column: sql_type for column, sql_type in mistyped.items()
+                    if not failing.get(column)}
+        if mistyped:
+            subject["annotations"]["columnTypes"] = mistyped
+
+
+def _duckdb_tables(database: Path) -> list[str]:
+    """The tables a DuckDB file holds, read without changing it."""
+    import duckdb
+
+    with duckdb.connect(str(database), read_only=True) as con:
+        rows = con.execute("SELECT table_name FROM duckdb_tables()").fetchall()
+    return [str(row[0]) for row in rows]
+
+
+def _folder_tables(folder: Path, *, layout_folder: str | None = None) -> set[str]:
+    """Stems of the table files and Parquet-part folders directly inside ``folder``.
+
+    ``layout_folder`` names a sub-folder that holds tables rather than being
+    one, so it is not listed itself.
+    """
+    if not folder.is_dir():
+        return set()
+    names: set[str] = set()
+    for entry in folder.iterdir():
+        if entry.name.startswith(".") or entry.name == layout_folder:
+            continue
+        if entry.is_file() and entry.suffix in TABLE_SUFFIXES:
+            names.add(entry.stem)
+        elif entry.is_dir() and next(entry.rglob("*.parquet"), None) is not None:
+            names.add(entry.name)
+    return names
+
+
+def available_tables(directory: Path) -> list[str]:
+    """Every table a data folder holds, in the layouts ``attest`` reads, sorted by name.
+
+    A table is ``<table>.parquet``, ``.csv`` or ``.jsonl``, or a ``<table>/``
+    folder of Parquet parts, in ``directory`` or its ``tables/`` folder, or a
+    table inside ``data.duckdb``.
+    """
+    from misata.sinks import DUCKDB_FILE
+
+    directory = Path(directory)
+    names = _folder_tables(directory, layout_folder="tables") | _folder_tables(directory / "tables")
+    database = directory / DUCKDB_FILE
+    if database.is_file():
+        names.update(_duckdb_tables(database))
+    return sorted(names)
+
+
+def _files_named(folder: Path, name: str) -> list[Path]:
+    """``<name>.parquet``, ``.csv`` or ``.jsonl`` in ``folder`` (in that order), else its Parquet parts."""
+    single = next((folder / f"{name}{s}" for s in TABLE_SUFFIXES
+                   if (folder / f"{name}{s}").is_file()), None)
+    if single is not None:
+        return [single]
+    parts = folder / name
+    return sorted(parts.rglob("*.parquet")) if parts.is_dir() else []
+
+
+def _spelling(folder: Path, name: str) -> str | None:
+    """The table file or folder name in ``folder`` equal to ``name`` without regard to case."""
+    if not folder.is_dir():
+        return None
+    entries = sorted(entry.stem if entry.is_file() else entry.name for entry in folder.iterdir()
+                     if entry.is_dir() or entry.suffix in TABLE_SUFFIXES)
+    return next((entry for entry in entries if entry.lower() == name.lower()), None)
+
+
+def _table_files(directory: Path, name: str) -> list[Path]:
+    """The files holding table ``name``, in ``directory`` before its ``tables/`` folder.
+
+    An exact name is looked for in both folders first; then one that differs
+    only in case, as DuckDB resolves identifiers that way.
+    """
+    folders = (directory, directory / "tables")
+    for folder in folders:
+        files = _files_named(folder, name)
+        if files:
+            return files
+    for folder in folders:
+        spelling = _spelling(folder, name)
+        files = _files_named(folder, spelling) if spelling is not None else []
+        if files:
+            return files
+    return []
+
+
+def _table_sources(directory: Path, tables: List[str], *,
+                   required: bool = True) -> List[Tuple[Path, List[str]]]:
+    """Every file holding one of ``tables``, with the tables it holds.
 
     A table is ``<table>.parquet``, ``.csv`` or ``.jsonl`` (in that order), a
     ``<table>/`` folder of Parquet parts, which may be Hive-partitioned, in
     the directory or its ``tables/`` folder, or a table inside
-    ``data.duckdb``.
+    ``data.duckdb``; a name differing only in case is taken when no exact
+    one exists. A table found nowhere is refused when ``required`` and left
+    out otherwise.
     """
     from misata.sinks import DUCKDB_FILE
 
     sources: List[Tuple[Path, List[str]]] = []
     found: set = set()
-    for folder in (directory, directory / "tables"):
-        for name in tables:
-            if name in found:
-                continue
-            single = next((folder / f"{name}{s}" for s in TABLE_SUFFIXES
-                           if (folder / f"{name}{s}").is_file()), None)
-            parts = sorted((folder / name).rglob("*.parquet")) if (folder / name).is_dir() else []
-            if single is not None:
-                sources.append((single, [name]))
-            elif parts:
-                sources.extend((part, [name]) for part in parts)
-            else:
-                continue
+    for name in tables:
+        files = _table_files(directory, name)
+        sources.extend((path, [name]) for path in files)
+        if files:
             found.add(name)
     database = directory / DUCKDB_FILE
     if database.is_file() and len(found) < len(tables):
-        import duckdb
-
-        with duckdb.connect(str(database), read_only=True) as con:
-            held = {row[0] for row in con.execute("SELECT table_name FROM duckdb_tables()").fetchall()}
-        inside = [name for name in tables if name not in found and name in held]
+        held = {table.lower() for table in _duckdb_tables(database)}
+        inside = [name for name in tables if name not in found and name.lower() in held]
         if inside:
             sources.append((database, inside))
             found.update(inside)
     missing = [name for name in tables if name not in found]
-    if missing:
+    if missing and required:
         raise AttestationError(
             f"no file for table(s) {', '.join(missing)} in {directory} or {directory / 'tables'}; "
             f"expected <table>.parquet, <table>.csv, a <table>/ folder of Parquet parts, "
@@ -758,7 +1753,7 @@ def spec_reference(schema: "SchemaConfig", spec_path: Optional[PathLike]) -> Dic
     if spec_path is not None:
         path = Path(spec_path)
         return {"name": path.name, "digest": {"sha256": attestation_verify.sha256_file(path)}}
-    canonical = json.dumps(json.loads(schema.model_dump_json()), sort_keys=True,
+    canonical = json.dumps(json.loads(schema.spec_json()), sort_keys=True,
                            separators=(",", ":"))
     return {"name": "schema.json",
             "digest": {"sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest()}}
@@ -785,6 +1780,8 @@ def attest(
     write: bool = True,
     script_name: str = "verify.py",
     extra_invariants: Sequence[Invariant] = (),
+    rules: Sequence["RuleBinding"] = (),
+    require_exercised: bool = False,
 ) -> Attestation:
     """Check a written dataset against its schema and record the result.
 
@@ -800,68 +1797,152 @@ def attest(
         extra_invariants: Checks beyond what the schema implies, appended after
                      the derived ones; :func:`misata.solve` adds its solved
                      targets here.
+        rules:       Domain rules bound to the data beyond those the schema
+                     binds. The schema's own bindings (joins completed from
+                     its relationships), then the rules its declarations
+                     imply, then these are certified by name in the
+                     predicate's ``rules`` section, in that order; an implied
+                     rule one of them already binds to the same roles is
+                     certified once, under that binding. The declarations
+                     the schema's bindings compile into are checked as
+                     invariants like any other declaration.
+        require_exercised: Fail the certificate when a bound rule applies to
+                     no row of the data, instead of only listing it.
 
     Returns:
         An :class:`Attestation`; ``.passed`` is True when every invariant holds.
 
     Raises:
-        AttestationError: a schema table has no file, or the schema declares
-            nothing that can be checked.
+        AttestationError: a schema table has no file, a file cannot be read
+            (the message names it), or the schema declares nothing that can
+            be checked and no rule is bound.
+        RuleError: a binding names an unknown rule or version, does not fit
+            the rule's roles and params, or leaves a join role that the
+            schema's relationships cannot complete.
+    """
+    from misata.rules.binding import bound_rules
+    from misata.rules.enforce import compile_rules
+
+    compilation = compile_rules(schema) if schema.rules else None
+    declared = compilation.schema if compilation and not compilation.conflicts else schema
+    invariants = derive_invariants(declared) + list(extra_invariants)
+    bindings = bound_rules(schema, extra=rules)
+    if not invariants and not bindings:
+        raise AttestationError(
+            "the schema declares nothing to attest: add a relationship, a unique "
+            "column, an outcome curve, a rate curve, group shares, a ledger or a "
+            "domain rule"
+        )
+    return _certify(Path(data_dir), [t.name for t in schema.tables], invariants, bindings,
+                    spec=spec_reference(schema, spec_path), seed=schema.seed,
+                    require_exercised=require_exercised, write=write, script_name=script_name,
+                    column_types=_schema_column_types(declared),
+                    skipped=skipped_claims(declared))
+
+
+def _certify(
+    directory: Path,
+    table_names: Sequence[str],
+    invariants: Sequence[Invariant],
+    bindings: Sequence["RuleBinding"],
+    *,
+    spec: Dict[str, Any],
+    seed: Optional[int],
+    require_exercised: bool,
+    write: bool,
+    script_name: str,
+    column_types: dict[str, dict[str, str]] | None = None,
+    skipped: Sequence[dict[str, str]] = (),
+    observe: Optional[RuleObserver] = None,
+) -> Attestation:
+    """Pin the tables' files, check every invariant and bound rule on them, and record it.
+
+    The invariants and rules run on one DuckDB connection over the pinned
+    files, opened by the verifier's own ``connect`` (and so in UTC), so this
+    certificate and a later ``verify.py`` run read the files identically.
+    ``column_types`` gives each table's declared column types; a row-format
+    file whose reader would type a column otherwise records them for both
+    readers to apply. ``skipped`` names the declared guarantees left out of
+    the certificate, each with its reason; the predicate lists them under
+    ``skipped`` when there are any. ``observe``, when given, receives the
+    open connection and each certified rule with its entry and violation
+    invariant once every rule is checked, before anything is written; an
+    exception it raises leaves nothing written.
     """
     import duckdb
 
     import misata
 
-    directory = Path(data_dir)
     subjects = [
         {"name": path.relative_to(directory).as_posix(),
          "digest": {"sha256": attestation_verify.sha256_file(path)},
          "annotations": {"tables": held}}
-        for path, held in _table_sources(directory, [t.name for t in schema.tables])
+        for path, held in _table_sources(directory, list(table_names))
     ]
+    try:
+        _annotate_column_types(directory, subjects, column_types or {})
+        con = attestation_verify.connect(directory, subjects)
+    except duckdb.Error as exc:
+        raise AttestationError(f"cannot read the data in {directory}: {exc}") from exc
+    try:
+        checked = [_checked(con, invariant) for invariant in invariants]
+        rendered = _certified_rules(bindings, {invariant["id"] for invariant in checked})
+        results = [(item, *_rule_entry(con, item)) for item in rendered]
+        required = [_checked(con, required_invariant(item, entry)) for item, entry, _ in results
+                    if require_exercised and entry["status"] == "not_exercised"]
+        if observe is not None:
+            observe(con, results)
+    finally:
+        con.close()
+    entries = [entry for _, entry, _ in results]
+    checked += [violations for _, _, violations in results if violations is not None]
+    checked += required
 
-    invariants = derive_invariants(schema) + list(extra_invariants)
-    if not invariants:
-        raise AttestationError(
-            "the schema declares nothing to attest: add a relationship, a unique "
-            "column, an outcome curve, a rate curve, group shares or a ledger"
-        )
-
-    con = attestation_verify.connect(directory, subjects)
-    checked = []
-    for invariant in invariants:
-        observed, held = attestation_verify.evaluate(con, invariant.to_predicate("", False))
-        checked.append(invariant.to_predicate(observed, held))
-    con.close()
-
+    passed = all(c["passed"] for c in checked) and not any(
+        e["status"] == "failed" or (require_exercised and e["status"] == "not_exercised")
+        for e in entries)
+    predicate: Dict[str, Any] = {
+        "result": "PASSED" if passed else "FAILED",
+        "spec": spec,
+        "producer": {"name": "misata", "uri": f"pkg:pypi/misata@{misata.__version__}"},
+        "seed": seed,
+        "verifiedAt": _now(),
+        "engine": {"name": "duckdb", "version": duckdb.__version__},
+        "invariants": checked,
+    }
+    if entries:
+        predicate["rules"] = entries
+    if skipped:
+        predicate["skipped"] = list(skipped)
+    if require_exercised:
+        predicate["requireExercised"] = True
     statement: Dict[str, Any] = {
         "_type": STATEMENT_TYPE,
         "subject": subjects,
         "predicateType": PREDICATE_TYPE,
-        "predicate": {
-            "result": "PASSED" if all(c["passed"] for c in checked) else "FAILED",
-            "spec": spec_reference(schema, spec_path),
-            "producer": {"name": "misata", "uri": f"pkg:pypi/misata@{misata.__version__}"},
-            "seed": schema.seed,
-            "verifiedAt": _now(),
-            "engine": {"name": "duckdb", "version": duckdb.__version__},
-            "invariants": checked,
-        },
+        "predicate": predicate,
     }
     result = Attestation(directory=directory, statement=statement)
     if write:
-        payload = (json.dumps(statement, indent=2) + "\n").encode("utf-8")
-        result.files = {
-            "statement": directory / STATEMENT_FILE,
-            "envelope": directory / DSSE_FILE,
-            "verifier": directory / script_name,
-        }
-        result.files["statement"].write_bytes(payload)
-        result.files["envelope"].write_text(
-            json.dumps(dsse_envelope(payload), indent=2) + "\n", encoding="utf-8")
-        result.files["verifier"].write_text(
-            Path(attestation_verify.__file__).read_text(encoding="utf-8"), encoding="utf-8")
+        result.files = _write_certificate(directory, statement, script_name)
     return result
+
+
+def _write_certificate(directory: Path, statement: Dict[str, Any],
+                       script_name: str) -> Dict[str, Path]:
+    """Write the Statement, its DSSE envelope and the verifier; return their paths."""
+    payload = (json.dumps(statement, indent=2) + "\n").encode("utf-8")
+    files = {
+        "statement": directory / STATEMENT_FILE,
+        "envelope": directory / DSSE_FILE,
+        "verifier": directory / script_name,
+    }
+    files["statement"].write_bytes(payload)
+    files["envelope"].write_text(
+        json.dumps(dsse_envelope(payload), indent=2) + "\n", encoding="utf-8")
+    files["verifier"].write_text(
+        Path(attestation_verify.__file__).read_text(encoding="utf-8"), encoding="utf-8")
+    return files
 
 
 # --------------------------------------------------------------------------- #

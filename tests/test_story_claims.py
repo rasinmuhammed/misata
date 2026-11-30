@@ -726,8 +726,10 @@ def test_a_count_per_label_is_refused_not_bound():
 
 def test_a_default_distribution_is_described_by_the_prior_the_engine_uses():
     d = _defaults("A fintech company with 5000 transactions")
-    assert d[("transactions", "amount")] == (
-        "domain prior for 'amount': lognormal mu=4 sigma=1.3, min 0.01, max 15000")
+    assert d[("transactions", "amount")].endswith(
+        "; otherwise domain prior for 'amount': lognormal mu=4 sigma=1.3, min 0.01, max 15000")
+    assert "transaction_type == 'deposit': lognormal mu=6.9 sigma=0.8" in d[("transactions",
+                                                                              "amount")]
 
 
 def _defaults_and_data(sentence, rows=600):
@@ -756,8 +758,10 @@ def test_a_count_rolled_up_from_child_rows_is_described_as_derived():
 def test_a_prior_default_matches_the_data():
     import numpy as np
     d, t = _defaults_and_data("A fintech company with 300 customers", rows=3000)
-    assert d[("transactions", "amount")].startswith("domain prior for 'amount': lognormal mu=4 sigma=1.3")
-    logs = np.log(t["transactions"]["amount"])
+    assert "otherwise domain prior for 'amount': lognormal mu=4 sigma=1.3" in d[("transactions",
+                                                                               "amount")]
+    purchases = t["transactions"][t["transactions"]["transaction_type"] == "purchase"]
+    logs = np.log(purchases["amount"])
     assert abs(logs.mean() - 4.0) < 0.1 and abs(logs.std() - 1.3) < 0.1
 
 

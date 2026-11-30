@@ -56,3 +56,9 @@ def test_seeding_a_database_is_flagged_destructive(tools):
                                   "generate_from_schema"])
 def test_deterministic_tools_are_idempotent(tools, name):
     assert tools[name].annotations.idempotentHint is True
+
+
+def test_check_rules_is_a_closed_world_read(tools):
+    a = tools["check_rules"].annotations
+    assert (a.readOnlyHint, a.destructiveHint, a.idempotentHint, a.openWorldHint) == (
+        True, False, True, False)

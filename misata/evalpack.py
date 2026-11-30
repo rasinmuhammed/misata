@@ -1078,7 +1078,7 @@ def build_evalpack(
         dbs.append(_open_database(duckdb, rotation_schema, s, directory, rotation_tables))
 
     shipped, dropped, observed = _select_questions(dbs)
-    spec_json = schema.model_dump_json()
+    spec_json = schema.spec_json()
     spec_hash = hashlib.sha256(spec_json.encode("utf-8")).hexdigest()
     fk_integrity = [{"relationship": q.source["relationship"], "orphans": 0, "verified": True}
                     for q in shipped if q.source.get("kind") == "fk_integrity"]

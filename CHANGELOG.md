@@ -77,6 +77,224 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - The MCP `preview_story` tool returns the sentence's `interpretation` as
   parsed, and `generate_dataset` returns it measured against the generated
   rows.
+- Domain rules: named, versioned properties of a domain, shipped in six rule
+  packs under `misata/rules/packs` (23 rules). `accounting`: journal entries
+  balance, the trial balance nets to zero, each period opens at the prior
+  closing, statement totals equal their period's postings, and a first
+  statement opens at the account's opening balance. `banking`: direction and
+  sign agree with category and account side, no overdraft fee on a one-time
+  card or ATM transaction without opt-in (Regulation E, 12 CFR 1005.17),
+  every overdraft fee follows a debit that took the replayed balance below
+  the floor, end-of-day balances and statements include fees, no activity
+  after an account closed, and the balance equals the opening balance plus
+  everything posted. `event_labels`: a window label agrees with the event
+  times. `healthcare`: a claim for an inpatient stay is submitted at or after
+  discharge, a payer decision is dated no earlier than submission, and a
+  patient still admitted has no discharge date. `insurance`: paid at most
+  claimed, resolved no earlier than filed, filed within the policy's
+  coverage. `physical`: non-negative quantities, kelvin above zero, a
+  running machine draws current and turns, and no negative zero. Each rule
+  has an id `<pack>.<name>` that is never reused, a `version` bumped when its
+  meaning changes, roles a binding fills, params, the SQL counting its
+  violations, the declarations that enforce it, and a positive and a
+  negative fixture. Bound names are quoted and params written as literals,
+  so a binding cannot change what a query does; every bound table is read
+  as `main."<table>"`, so a table named like a common table expression of
+  the rule (`flows`, `posted`, `unchecked`, ...) is checked rather than
+  shadowed by it; a column a role types is read through `TRY_CAST`, and a
+  stored value that does not convert counts as a violation. The rule-pack
+  JSON Schema ships as `schema/rule-pack.schema.json`, and every rule is
+  documented under `docs/rules/`, generated from the packs by
+  `tools/rule_docs.py`.
+- `rules` in a schema (`__rules__` in a dict schema) binds rules to tables
+  and columns, with optional `params` and a pinned `version`; a join role
+  left out is completed from the one relationship between its tables.
+  Before generation each binding compiles into the declarations that make
+  its rule hold, or the schema is refused with the rule named:
+  `rule_unknown`, `rule_version_mismatch`, `rule_role_unbound`,
+  `rule_param_invalid`, `rule_unenforceable`,
+  `rule_enforcement_conflict` and `rule_source_implied` (a binding marked
+  `implied` placed in `rules` past validation). Declarations imply rules
+  without a binding: a stock flow implies
+  `accounting.opening_equals_prior_closing` when its period labels sort in
+  declared order, a sensor floor of zero or above
+  implies `physical.non_negative`, and a window label whose events are
+  selected by one column implies `event_labels.window_label_agrees`.
+  Implied rules certify and never refuse. `misata explain` lists each bound
+  rule with the declarations it added or found already declared, and each
+  implied rule it omitted with the reason. A schema without `rules` keeps
+  its spec digest.
+- Enforce entries compile against what the schema already declares. A
+  stock flow entry naming no ledger is held by the one sourced ledger
+  posting the tables it names, and refused when there is none or more than
+  one; a relationship entry's `parent_required` refuses a binding whose
+  parent column a declaration can leave empty unless `filters` exclude those
+  parents (`healthcare.claim_after_discharge`); and a `parent_end` entry is
+  held by a lifecycle that stamps an earlier end on every route
+  (`banking.no_activity_after_close` on an account that went quiet before it
+  closed). Rule SQL can name `{unconverted:<table role>}`, so a rule over
+  sums counts an unconvertible amount once and leaves its group unchecked.
+- `misata attest` certifies every bound and implied rule by name, and
+  `misata.attest(..., rules=[...])` certifies bindings beside the schema.
+  Each exercised rule adds a `domain_rule` invariant, and the predicate's
+  optional `rules` list records each rule's id
+  (`rule.<rule id>@<version>[<table>]`), title, statement, citation,
+  source (`declared`, `template` or `implied`), status (`passed`, `failed`
+  or `not_exercised`) and a companion query counting the rows it applied to
+  (`domain_rule_exercised`, with the new `gt` comparator). A rule that
+  applies to no row is listed and left out of the verdict;
+  `--require-exercised` (`require_exercised=True`) fails it, records
+  `requireExercised` and adds a failing `domain_rule_required` invariant,
+  so a reader that ignores the `rules` section fails the certificate too.
+  `verify.py` re-runs each exercised rule's companion query, reports an
+  unexercised required rule as `FAIL` and counts rule failures in its
+  closing verdict. The MCP `attest_dataset` tool reports `rules` and
+  `rules_not_exercised` and takes `require_exercised`. All of it is
+  additive within certificate predicate v1: a certificate that binds no rule
+  and is not asked to require exercised rules has none of these keys.
+- `misata check <folder> --rules <bindings>` and `misata.check(folder,
+  rules)` run bound rules over CSV, JSON Lines or Parquet files, or a
+  `data.duckdb` file, whoever wrote them, and print each rule's violations
+  out of the rows it applies to, with example rows; `--attest` writes the
+  certificate `misata attest` writes. The bindings come from a bindings file
+  that names every join as explicit `keys`, or a `misata.yaml`. The MCP tool
+  is `check_rules`.
+- `misata check` refuses a binding that names a table or column the folder
+  lacks (exit 2), naming the binding, the missing name and what the folder
+  holds, and does not pass when no rule applies to any row.
+- `misata check` gives each rule its certificate id (`id`, with `#<n>` on a
+  repeated binding) exactly as the certificate records it, and with
+  `--attest` reads every outcome from the certificate, evaluating each rule
+  once. The MCP `check_rules` tool lists unexercised rules as
+  `rules_not_exercised`, by that id, as `attest_dataset` does.
+- `misata rules validate [PACK ...]` proves each pack on its fixtures and
+  dry-runs its SQL on empty typed tables; `misata rules suggest <schema or
+  folder>` proposes bindings from column names and types as YAML. A
+  suggestion certifies nothing until it is bound.
+- `misata rules list [--pack PACK] [--json]` and the read-only MCP tool
+  `list_rules` list every shipped rule's id, version, title, roles (kind,
+  and a column's type and table role or a join's tables) and params with
+  their defaults. With `check_rules` and `list_rules` the MCP server has
+  seventeen tools.
+- `misata rules suggest` pins each suggested binding to the rule's current
+  `version`; `misata.check` takes bindings in memory as a document with a
+  `rules` list too; a rule's `window` param refuses a negative number.
+- A degradation's run-to-failure structure is certified: each unit's
+  cycles run 1 to n (`cycle_sequence`), the failure label and failure mode
+  mark the last cycle only (`failure_label`, `failure_mode`), remaining life
+  is 0 at failure and falls by one per cycle (`rul_terminal`,
+  `rul_monotonic`), and a monotonic response never reverses
+  (`sensor_monotonic`). A claim on a column another declaration rewrites
+  after generation is left out and named with its reason in the
+  certificate's new optional `skipped` list, `Attestation.skipped` and
+  `misata explain`.
+- A degradation's sensor response takes `floor` and `ceiling`, applied after
+  the noise and before rounding. A reading the noise carried past a bound is
+  reflected back inside it, so readings near the bound keep the density of
+  their neighbours; a monotonic response is clipped instead, keeping its
+  order. A bound that excludes the response's `baseline` or `at_failure` is
+  refused (`sensor_bound_excludes_baseline`). Certified as `sensor_floor` and
+  `sensor_ceiling`. Binding `physical.non_negative` or
+  `physical.kelvin_positive` to a response sets its floor when none is
+  declared. A degradation schema without bounds keeps its spec digest.
+- `window_labels`: a label that is 1 exactly when an event of the row's
+  entity falls in `[t, t + window]`, the event row included, with `window` a
+  number or a duration (`30m`, `24h`, `7d`). Written after every other pass
+  from the final times. Refused: unknown columns, windows in the wrong units
+  or not positive, entity keys of different types, a label column another
+  declaration writes, and declarations that read the label during
+  generation (`window_label_*`, `window_unit_mismatch`,
+  `window_not_positive`, `window_entity_type_mismatch`). Certified as
+  `window_label`, audited as `window_label_mismatch`.
+- A relationship's `min_children_when` narrows `min_children` to the parents
+  whose columns hold the given values (a list means any of them), so every
+  inpatient encounter has a claim while other encounters may have none.
+  Values are read as the column's declared type in generation, feasibility
+  and the certificate alike. Refused as `min_children_when_invalid` (with
+  `min_children` 0, a self-referencing or unique key, a column the parent
+  lacks or a later pass rewrites, a value the column cannot hold), and as
+  `min_children_exceeds_capacity` when the child table cannot cover the
+  matching parents. The `min_children` invariant counts only matching
+  parents.
+- A relationship's `first_child` names the values each parent's first child
+  holds (`{kind: opening_deposit}`): with `parent_time` and `child_time` on
+  the child, that child is placed at the parent's own time and the columns
+  drawn after the key read its values. Refused as `first_child_invalid` (a
+  time that is not a declared column, a date child time under a datetime
+  parent time, a unique or self-referencing key, a set column that is
+  missing, a formula, unique, rewritten later or unable to hold the value,
+  and a parent or child table whose whole rows a later declaration rewrites:
+  `duplicates` without a `subset`, or `retention`); `misata lint` and
+  `misata explain` warn when the column's own draw also gives the value
+  weight. A roll-up inferred from column names onto a pinned column is
+  dropped with a `ConformanceWarning`. Certified as `first_child`.
+- A `stock_flows` ledger can be posted from source tables: `sources` (table,
+  entity `key`, `time_column`, `amount_column`, `direction` `in`, `out` or
+  `signed`, optional `where`) with `period_unit` `day` or `month` of each
+  posting's UTC time. The ledger has one row per entity and period (`rows`:
+  `span` from first posting to last, or `active`), its first opening from
+  the `entity` table's `opening_column`, and writes the final balance to
+  `entity.balance_column`; `allow_negative` admits overdrawn balances and
+  `decimals` sets the posting unit. An optional `fee` posts where an eligible
+  debit (`where`, `entity_where`) takes the running balance below `floor` or
+  `floor_column`, replayed per entity in time order with same-timestamp
+  debits in `order` (`low_to_high` or `high_to_low`), `charge: each` to
+  charge every debit below the floor, and `max_per_day` to cap fees per UTC
+  day; the fee table is a source, so balances include same-day fees. A
+  posting time a relationship contains in its parent's span is contained
+  just before the ledger posts (`posted_containment`). Refused before
+  generation: `stock_flow_source_unknown`, `stock_flow_extra_columns`,
+  `stock_flow_balance_overwrites`, `stock_flow_posted_parent`,
+  `stock_flow_fee_trigger_not_unique`, `stock_flow_posted_column_range`,
+  `stock_flow_fee_amount_out_of_range` and `stock_flow_source_rewritten`: a
+  later pass that rewrites a column the ledger reads or writes (`missingness`,
+  `outliers` or `typos` on the entity balance among them), or that rewrites
+  whole rows (`duplicates` without a `subset`, `retention`) of a source, the
+  entity, the ledger, the fee table or a parent whose span contains a posted
+  moment. A roll-up inferred from column names onto a column the ledger
+  reads or writes is dropped with a `ConformanceWarning`; `coherence_audit`
+  and the sentence report leave those columns to the ledger. Certified as
+  `stock_flow_sources`, `stock_flow_entity_opening`,
+  `stock_flow_entity_balance` and `stock_flow_fee`, besides the row
+  arithmetic and the chain; `misata explain` reports the ledger and fee
+  tables as posted, with no fixed row count.
+- `Lifecycle.end`, the latest instant a state is entered, and
+  `Lifecycle.overrun`: `compress` (the default) fits a route that would run
+  past `end` before it, keeping its order; `stop` leaves the entity in the
+  last state it entered by `end`, its later timestamps empty, and is
+  certified as `lifecycle_end` in place of the weights' mix.
+  `LifecycleState.duration` declares how long an entity stays in a state, as
+  a numeric column's parameters (with `profiles` on the row's columns) plus a
+  `unit`. Refused when the schema loads: `stop` without an `end`, a duration
+  on a state no transition leaves, and durations with an `end` under
+  `compress`.
+- A `datetime` column declared `relative_to` a parent's time, or
+  `after_column`, follows it by the declared gap in days with a time of day
+  of its own. Both take `delta_shape: skewed` (most gaps short) and
+  `latest`: a time the gap would carry past it lands at a
+  uniform point before it, so the data stops at its end without a pile of
+  rows there. A row whose base is within `min_delta_days` of `latest` lands
+  between its base and `latest`, short of the minimum gap, and a row whose
+  base time is already past `latest` keeps its time after it; a
+  `ConformanceWarning` counts the rows of each. A `date` compares its base's
+  day with `latest`'s. `latest` also bounds a time a later pass moves with its
+  `after_column` base. It is refused unless it is a date or timestamp on a
+  column declaring `relative_to` or `after_column`.
+- `examples/accounting_statements.yaml`: deposit accounts that open with an
+  opening deposit, postings only while open, a two-line general-ledger entry
+  per posting and monthly statements posted from the postings, certified by
+  five accounting rules.
+- The sentence report describes a column drawn by `profiles`, a column
+  copied from its parent, a lifecycle's state column and timestamps, a
+  posted ledger, its fee table and entity balance, a contained time, a
+  `when_then` on the rows it selects, a formula's `null_if`, and a time's
+  hour and weekday weights. A choice with weight zero is not listed.
+- `misata.composition` records the columns joint distributions, graph
+  motifs, cascades, processes, stock flows, relationship conditions and
+  window labels read and write, so `explain`'s writers and overlaps list
+  them. `misata.conditions` holds the condition helpers relationships,
+  postings and the certificate share (`coerce_condition`, `coerce_column`,
+  `rows_matching`).
 
 ### Changed
 
@@ -91,9 +309,257 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   same way instead of the single `ConformanceWarning` summary from
   `SpecReport.emit()`; `emit()` still warns as before for other callers, and
   `emit(warn_untranslated=False)` only logs.
+- A degradation schema with no other declaration attests its run-to-failure
+  structure instead of being refused as declaring nothing to check.
+- Certificates of a schema with a `stock_flows` ledger whose period labels
+  sort in declared order carry the implied
+  `accounting.opening_equals_prior_closing` rule by name, beside the
+  ledger's own invariants. Rows are unchanged.
+- The fintech, healthcare and insurance sentence templates bind the
+  `banking`, `healthcare` and `insurance` packs (source `template`), so their
+  certificates name those rules; see Output changes for the rows.
+- A relationship's `filters` and `min_children_when` compare values as the
+  parent column's declared type: `{region: "1"}` on an integer column keeps
+  the parents in region 1, and `"2025-01-02"` on a date column means that
+  day.
+- Two degradations on one table are refused as `degradation_table_shared`;
+  generation kept only the last one.
+- Attesting CSV or TSV reads a text column, or a categorical column whose
+  choices are text, as text where the reader would parse it (`yes`/`no` no
+  longer become booleans, `10` no longer a number), recorded as
+  `annotations.columnTypes` `VARCHAR` and read the same way by `verify.py`.
+  A reader that ignores the key reads the file as detected, and may report
+  that column's invariants as failed where the certificate passed.
+- Under containment (`parent_end` with temporal eligibility) `min_children`
+  is owed only by the parents whose span meets the child time's declared
+  window: an account closed before the transactions begin owes none.
+  Generation, the certificate's `min_children` invariant (an additive
+  condition in its SQL) and `explain` (`min_children`, `owed_by`) agree.
+  Coverage the child table cannot give is refused as
+  `min_children_exceeds_capacity`, by feasibility when the declared spans put
+  every parent in force and otherwise by generation, strict or not.
+- `misata.composition.PASS_ORDER` places outcome curves where the generator
+  fits them, as their table is generated and before every identity pass, so
+  a table carrying an outcome curve can be a ledger's source.
+- The parent-causality pass measures how far a row predates its parent from
+  the relationship's `child_time` when it declares one, and leaves a row
+  drawn by temporal eligibility at its drawn time apart from a one-second
+  floor after the parent's start.
+- `realism_report` treats a table whose every row reconciles (opening plus
+  inflows minus outflows equals closing) as a ledger and leaves those columns
+  out of `too_clean`, and does not read a balanced journal's lines per entry
+  as a fan-out tell.
+- `coherence_audit(tables, schema=...)` sums a roll-up with a `where` filter
+  over the rows it selects, does not report a ledger's flat fee amount as
+  `near_constant`, and judges `empty_rollup` under `parent_end` only on
+  parents in force at some moment of their children's time.
+- A custom generator reads every ancestor's columns through `ctx.tables`,
+  not only its parents'.
+- The sentence report gives the gap of a time declared `relative_to` its
+  parent as the gap drawn, one day short of `max_delta_days`, a gap
+  declared `after_column` without bounds as the 1 to 30 days drawn, and a
+  date derived by its gap alone by that gap (`7 to 180 days after
+  filed_at`), without the window it also carried, which does not bound it.
+
+### Fixed
+
+- A formula reading a column a composite key numbers within its group (a
+  journal line's side from its `line_no`) follows the numbers given over the
+  whole table, also when a group's rows fall in different batches.
+- Lifecycles read start columns of any datetime unit and time zone: a start
+  column held in microseconds was read as nanoseconds, and a zoned one
+  stopped the lifecycle with a warning. A zoned start is read in UTC.
+- `min_children` with temporal eligibility covers every parent a row can
+  reach: a parent in force at no row's moment of a batch no longer holds the
+  head of the coverage queue and leaves every parent behind it uncovered.
+- A column declared `nullable: false` that another declaration leaves NULL on
+  some rows is refused as `not_null_column_emptied`, naming that
+  declaration: `null_if` (on a formula or a drawn column), `null_rate`, a
+  null among its choices, a lifecycle timestamp of a state some route skips
+  (any but the initial state's under `overrun: stop`), a `when_then` setting
+  NULL, a `missingness` with a nonzero rate (a DDL `NOT NULL` counts as
+  declared), or a time declared `relative_to` or `after_column` such a
+  column.
+  Generation went ahead, and the certificate, which holds a declared NOT
+  NULL, failed.
+- `misata parse --output` and `--export-script` write only the fields a
+  schema declares, as plain YAML and JSON, so the written schema generates
+  and attests as the parsed one does. Writing every field gave each column an
+  explicit `nullable: false` the certificate then held (an insurance schema
+  written by `parse` failed its attestation on `policies.end_date`,
+  `claims.amount_paid` and `claims.resolved_at`), and wrote tuples as
+  Python-tagged YAML that `generate --config` could not read.
 
 ### Output changes
 
+- A relationship `filters` or `min_children_when` value whose type differs
+  from the parent column's now matches the parents holding it: `"1"` on an
+  integer column, and `1` on a categorical column with `choices: [0, 1]`,
+  which Misata stores as text. Before, such a filter matched no parent and
+  every child key it drew was null. Filters whose values already had the
+  column's type draw the same rows.
+- A foreign key on a relationship with `parent_time` and `child_time` is
+  drawn only from parents in force at the child's time: started by then and,
+  with `parent_end`, not yet ended (a `date` end covers its whole day, a
+  missing end is open), and the key is generated after the time it reads.
+  The draw is weighted by the parent's popularity, as an unconstrained key
+  is (`sampling: uniform` keeps an even draw), and the row keeps its drawn
+  time. Before, the end was ignored, a key declared ahead of its time was
+  drawn from every parent, and the draw was even. Gauntlet order lines per
+  product had a Gini of 0.10 and now 0.62, and the Borough's
+  `orders.ordered_at` and keys change; every assertion of both suites
+  holds. Two keys reaching one
+  `child_time_table` are refused (`eligibility_via_ambiguous`).
+- Containment keeps a time inside its declared window, and a time in a gap
+  chain inside the window of the chain's head; a row whose parent span does
+  not meet that window keeps its time, a `ConformanceWarning` counts such
+  rows and the certificate's containment check fails on them. A window that
+  starts after every parent span ends is refused
+  (`containment_window_impossible`). A contained time moves with the times
+  it follows and that follow it, keeping their gaps (insurance `resolved_at`
+  gaps at seed 42 ran from -1,750 to 2,434 days against a declared 7 to
+  180, and now hold 7 to 180). A `date` `parent_end`
+  contains a child moment anywhere in its end day.
+- A time declared `after_column` keeps its gap when the parent-causality
+  pass moves its base (`golden/ddl_saas_seed7`: `invoices.due_on`, declared
+  7 to 60 days after `issued_on`, had gaps from 2 days and now holds 7 to
+  60), and a `datetime` declared `after_column` follows its base instead of
+  being drawn from its window. Sentence templates affected, at seed 42: food
+  delivery (`orders.placed_at` outside its 2022 to 2024 window on 3,658 of
+  10,000 rows, `delivered_at` up to 1,816 days after it against a declared
+  0 to 1), logistics (`shipments.shipped_at` outside its window on 2,815 of
+  10,000, `delivered_at` up to 1,814 days after it against 1 to 21), edtech
+  (`enrollments.completed_at` before enrollment on 7,762 of 10,454), travel
+  (`bookings.travel_date` before booking on 2,927 of 25,000), streaming
+  (`subscribers.last_active_at` before signup on 340 of 1,000, `churned_at`
+  outside 30 to 1,825 days on 76 of 160) and insurance
+  (`claims.resolved_at`); none remains. A parent's earliest time is
+  then its own start rather than a follower drawn before it, so the child
+  rows shifted after that time move too: edtech
+  `quiz_attempts.attempted_at` (18,201 of 75,000 before their enrollment),
+  travel `reviews.posted_at` (958 of 11,250 before their booking) and
+  streaming `ratings.rated_at` and `watch_history.started_at` (8,525 of
+  40,000 and 31,562 of 150,000 before the subscriber signed up) now follow
+  their parent. Those templates' open-ended gaps are bounded by `latest` at
+  the end of 2024, so no date runs past the template's last year: at seed 42
+  2,579 edtech `enrollments.completed_at`, 5,371 travel
+  `bookings.travel_date` and 1,415 streaming `subscribers.last_active_at`
+  and 647 `churned_at` values fell in 2025 or later and now land before the
+  end of 2024. Each base time ends its follower's minimum gap before
+  `latest`, so no gap is cut short: edtech `enrollments.enrolled_at`, and
+  the `courses.published_at` and `students.signup_date` it follows, end on
+  2024-12-24 (completions are at least 7 days later), travel
+  `bookings.booked_at` on 2024-12-30 and streaming `subscribers.signup_at`
+  on 2024-12-01 (churn is at least 30 days later). Every time in those
+  tables, and in `quiz_attempts`, `reviews`, `watch_history` and `ratings`
+  that follow them, moves within its narrower window.
+- A `date` declared `after_column` or `relative_to` a time with a time of day
+  is its base's calendar day plus the declared gap in days:
+  `min_delta_days: 1, max_delta_days: 1` is the next calendar day, and every
+  whole-day gap in the range occurs. A date carried along when a pass moves
+  its base (parent causality, containment) moves by the calendar days its
+  base's day moved, so the gap in days survives the move. Travel
+  `bookings.travel_date`, declared 1 to 365 days after `booked_at`, holds 1
+  to 365 calendar days after the booking's day at seed 42, 231 of 25,000
+  bookings travelling the next day.
+- A `formula` column with `null_if` is blank on the rows `null_if` names,
+  also after formulas are recomputed following constraints.
+- Float columns are written without negative zero: a `-0.0` from rounding or
+  a formula becomes `0.0` in every batch, so CSV and text exports no longer
+  print `-0.0`. Fingerprints do not change (the values compare equal).
+  `examples/predictive_maintenance_full.py` wrote 9 such cells in
+  `ae_energy_mv2s`.
+- Sensor floors and ceilings change readings only in schemas that set them.
+  `examples/predictive_maintenance_full.py` floors `ae_energy_mv2s` at zero:
+  its 237 negative readings (of 81,323) are reflected above zero, and every
+  other reading is unchanged.
+- Fintech sentences generate books that reconcile. Accounts gain
+  `account_side`, `opening_balance`, `overdraft_opt_in` (20% of checking
+  accounts) and a lifecycle (`active` 85%, `dormant` 8% with
+  `inactive_since`, `closed` 7% with `closed_at`, ending by 2024-12-31);
+  `status` loses `frozen`. Transactions gain `account_type`, `account_side`,
+  `direction`, `channel`, `is_recurring`, `signed_amount` and
+  `overdraft_eligible`, with amounts and types by account type, each drawn
+  from the accounts open at its date. New tables `fees` (a $35 overdraft fee
+  when an eligible debit takes a checking account below zero, at most three
+  a day), `daily_balances` and `statements` are posted from the
+  transactions, and `accounts.balance` is the opening balance plus
+  everything posted. Customers join from 2015 to mid-2024 and accounts open
+  from 2016 to mid-2024, each on a customer who had joined. "a fintech with
+  500 customers and 5000 transactions" at seed 42 had 1,012 transactions
+  on closed or frozen accounts; it now attests `PASSED` with the seven
+  `banking` rules and `accounting.opening_equals_prior_closing` on both
+  ledgers, and its realism score goes from 0.95 to 0.97.
+- Healthcare sentences generate encounters, claims and payer outcomes.
+  `encounters` (two per patient) are outpatient, emergency or inpatient, on
+  a patient already registered, arrive at the hours their care is given,
+  and follow the lifecycle `encounter_status`: a stay lasts a median of 1.5
+  hours, 4.5 hours or 3.5 days by type, and an encounter still under way at
+  the end of 2024 is `admitted` with no `discharged_at`. `claims` (1.2 per
+  encounter) bill every discharged encounter at least once, one to thirty
+  days after discharge and never after the data ends, are paid or denied
+  three to sixty days later (denials 10% outpatient, 14% emergency, 17%
+  inpatient) or `pending` with no `decided_at` when the decision would fall
+  after 2024, and are charged by type (medians about $300, $3,200 and
+  $42,000) with `amount_allowed` a share of the charges. "a hospital with
+  2000 patients" at seed 42 attests `PASSED` with the three `healthcare`
+  rules; its realism score goes from 0.94 to 0.98. Appointments are
+  unchanged.
+- Insurance sentences keep claims inside their policy and their amounts.
+  `claims.amount_paid` is `round(amount_claimed * settlement_ratio, 2)`, with
+  the new `settlement_ratio` drawn from beta(8, 2), and `filed_at` is drawn
+  from 2017 to 2024 on a policy in force that day, inside its `start_date`
+  to `end_date`. Customers join between 2011 and 2024 (`date_of_birth` spans
+  1950 to 1992, so each is an adult when they join), and each policy starts
+  once its holder is a customer; before, about 45% of customers joined
+  after 2024, some as late as 2075. "an insurance company with 2k claims"
+  had 633, 779 and 240 violations of the three `insurance` rules at seed 42;
+  it now has none and attests `PASSED`.
+- `examples/healthcare_hospital.py` takes each admission's `status` and
+  `discharge_date` from a lifecycle (lognormal stays by the new
+  `admission_type`, ending `discharged` or `transferred`), so a stay still
+  under way has no discharge date (95 of 95 admitted patients carried one
+  at seed 7), and `length_of_stay_days` is counted
+  from the dates. A new `claims` table bills every finished stay after
+  discharge, the example binds the three `healthcare` rules and prints their
+  attestation, and `build()` returns the schema and the tables.
+- `examples/bank_in_a_box.py` builds a bank whose books reconcile and attests
+  it: accounts gain `account_side`, `opening_balance_aed`,
+  `overdraft_opt_in`, `balance_aed` from the ledger and a lifecycle;
+  transactions gain `account_type`, `account_side`, `transaction_type`,
+  `direction`, `is_recurring`, `signed_amount_aed`, `overdraft_eligible` and
+  `status`, with channels `payroll`, `cdm`, `internal` and `own_account`;
+  each customer is paid their `monthly_salary_aed` by `payroll` at most once
+  a month; and each transaction falls on an account open at its time (12,689
+  of 90,000 at seed 42 fell on closed or dormant accounts). New tables
+  `fees` (AED 100 when an eligible debit takes a current or salary account
+  below zero, at most three a day), `daily_balances` and `statements`. At
+  seed 42 it attests `PASSED` with the seven `banking` rules and
+  `accounting.opening_equals_prior_closing` on both ledgers.
+  `plant_rings` posts the planted fraud rings through the books and keeps
+  the monthly fraud rate exact; ring rows fall inside their accounts'
+  windows and take merchants, categories, text and time of day from the
+  bank's own capsule and hour profile. `examples/fraud_typologies.py` fills
+  every column the organic transactions carry, and
+  `recompute_account_rollups` is removed in favour of `plant_rings`.
+  `examples/gcc_banking.capsule.json` adds the `Salary`, `Interest` and
+  `Own Account` categories. The shipped tables of `bank_evalpack.py` and
+  `build_demo_bundle.py` come from it and attest `PASSED`;
+  `build_demo_bundle.py` writes `fraud-lab.json` in the current directory
+  unless given a path.
+- `python tools/output_diff.py --base origin/main`: 21 specs checked, 3
+  changed (`golden/ddl_saas_seed7`, `suite/gauntlet` and `suite/borough`,
+  each described above), 17 unchanged, and the new
+  `examples/accounting_statements.yaml`, which the base cannot read. The
+  tool does not cover sentences or Python examples; generated against
+  `origin/main` at seed 42, one sentence per template changes for food
+  delivery, logistics, edtech, travel, streaming, fintech, healthcare and
+  insurance, as described above, and the other ten templates and the four
+  `misata.templates` schemas fingerprint the same. Of the Python examples,
+  `fintech_fraud_detection.py` and `healthcare_multi_table.py` change
+  through their fintech and healthcare sentences, the six scripts named
+  above change as described, and every other script fingerprints the same
+  (`provider_bakeoff.py`, which calls a language model, was not run).
 - Flat rates are exact over the whole table. A rate curve whose only anchor is
   `period: all`, and an `exact_incidence` column with `mode: exact`, now yield
   exactly `round_half_up(rows * rate)` true rows (per group for `rates`),

@@ -93,6 +93,28 @@ tables = misata.generate("US lending fintech with 5k customers, FICO scoring", r
 tables = misata.generate("Indian fintech with UPI transactions and 2k customers", rows=2000)
 ```
 
+## Advanced: accounting statements from a schema file
+
+[`examples/accounting_statements.yaml`](https://github.com/rasinmuhammed/misata/blob/main/examples/accounting_statements.yaml)
+declares deposit accounts that open with an opening deposit, their postings,
+a two-line general-ledger journal entry for every posting and monthly
+statements posted from the postings. The certificate checks the five
+`accounting` rules by name: entries balance, the trial balance nets to zero,
+statement totals match their month's postings, the first statement opens at
+the account's opening balance and each later one at the previous closing.
+An account's statements run from the month of its opening deposit to the
+month of its last posting, not to the end of the data. Interest is credited
+as an ordinary posting at irregular times, not as a month-end accrual on the
+balance. A savings account averages about one interest posting a month, but
+the spread is wide: at seed 11, of 1,295 savings account-months 574 have no
+interest posting, 383 one, 168 two and 170 three or more, and a busy account
+is credited up to about twenty times in a month (34 at seed 2024).
+
+```bash
+misata generate -c examples/accounting_statements.yaml -o out
+misata attest out -s examples/accounting_statements.yaml
+```
+
 ## Advanced: quality-guaranteed generation
 
 ```python

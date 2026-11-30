@@ -14,6 +14,7 @@ import os
 import re
 import zlib
 from collections import defaultdict, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -21,17 +22,21 @@ import numpy as np
 import pandas as pd
 
 from misata.assets import AssetStore
+from misata.conditions import rows_matching
 from misata.curve_inheritance import TemporalDensityMap, resolve_inherits_curve_from
 from misata.engines import FactEngine
-from misata.exceptions import ConformanceWarning, warn
+from misata.exceptions import ConformanceWarning, MisataError, warn
 # Use the original generators.py TextGenerator which supports seed
 from misata.generators_legacy import TextGenerator
+from misata.intervals import end_is_whole_day, gap_followers
 from misata.noise import NoiseInjector
 from misata.domain_priors import apply_domain_priors
+from misata.dynamics import NS_PER_DAY
 from misata.planning import GenerationPlanner
 from misata.realism import EntityCoherenceEngine, RealisticTextGenerator, apply_realism_rules
 from misata.reporting import ReservoirTableSampler, build_generation_report_bundle
-from misata.schema import Column, Relationship, ScenarioEvent, SchemaConfig
+from misata.schema import (Column, Relationship, ScenarioEvent, SchemaConfig, StockFlowFee,
+                           StockFlowIdentity)
 from misata.validation import StreamingDataValidator
 from misata.vocabulary import SemanticVocabularyGenerator
 from misata.workflows import WorkflowEngine
@@ -134,6 +139,123 @@ def _draw_right_skewed(rng, lo: float, hi: float, size: int) -> "np.ndarray":
     return lo + (hi - lo) * z
 
 
+# Temporal eligibility for coverage: (parent birth in ns, child time in ns per
+# row, last covered instant in ns of each parent that ends).
+_Eligibility = Tuple[Dict[Any, int], np.ndarray, Dict[Any, int]]
+_UNDATED = np.iinfo(np.int64).max
+
+
+_NAT = np.iinfo(np.int64).min
+
+
+def _first_ns(keys: Any, times: pd.Series) -> Tuple[pd.Index, np.ndarray]:
+    """Each distinct key with its time in ns at the key's first row (``_NAT`` when missing)."""
+    index = pd.Index(keys)
+    first = ~index.duplicated(keep="first")
+    ns = np.asarray(times.values).astype("datetime64[ns]").astype("int64")
+    return index[first], ns[first]
+
+
+def _ns_of(ids: np.ndarray, index: pd.Index, ns: np.ndarray) -> np.ndarray:
+    """The time in ns of each of ``ids`` from ``_first_ns``'s output, ``_NAT`` for unknown ids."""
+    pos = index.get_indexer(ids)
+    return np.where(pos >= 0, ns[pos], _NAT)
+
+
+def _warn_latest_misses(times: pd.DatetimeIndex, earliest: pd.DatetimeIndex,
+                        base: pd.DatetimeIndex, bound: pd.Timestamp, over: np.ndarray, *,
+                        date_only: bool, where: str, parent: str) -> None:
+    """Count, in a ``ConformanceWarning`` each, the rows ``latest`` keeps from their gap.
+
+    A row whose base is past ``latest`` keeps a time after it; a row in
+    ``over`` whose base is within the minimum gap of ``latest`` lands before
+    ``latest`` and so short of that gap.
+    """
+    shown = bound.date() if date_only else bound
+    past = np.asarray((times > bound) & (base > bound), dtype=bool)
+    if past.any():
+        warn(f"{where}: {int(past.sum())} row(s) follow a time in {parent} already past "
+             f"latest ({shown}); they keep a time after it, since one before latest would "
+             f"precede {parent}. Bound {parent} by latest too, or move latest later.",
+             ConformanceWarning)
+    short = over & np.asarray(earliest > bound, dtype=bool)
+    if short.any():
+        gap = int((earliest[short] - base[short]).days.max())
+        warn(f"{where}: {int(short.sum())} row(s) follow a time in {parent} within "
+             f"min_delta_days ({gap}) of latest ({shown}); they land between it and latest, "
+             f"short of the declared minimum gap. End {parent} {gap} day(s) before latest, "
+             f"or move latest later.", ConformanceWarning)
+
+
+def _end_map(ids: np.ndarray, ends: Optional[np.ndarray]) -> Dict[Any, int]:
+    """Each parent's last covered instant, for the parents that end."""
+    if ends is None:
+        return {}
+    return {pid: int(e) for pid, e in zip(ids, ends, strict=True) if e != _UNDATED}
+
+
+def _in_force(eligibility: _Eligibility, parent: Any, row: int) -> bool:
+    """Whether ``parent`` had started, and not yet ended, at ``row``'s moment."""
+    born, child_ns, ended = eligibility
+    moment = child_ns[row]
+    start, end = born.get(parent), ended.get(parent)
+    if start is not None and moment < start:
+        return False
+    return end is None or moment == _UNDATED or moment <= end
+
+
+def _reachable_first(needed: list, eligibility: _Eligibility) -> list:
+    """``needed`` with the parents some row of the batch can reach first, order kept otherwise.
+
+    Rows are handed out in queue order, so a parent in force at no row's
+    moment would hold the head of the queue for the whole batch and leave
+    every parent behind it uncovered; it waits at the back for a later batch.
+    """
+    born, child_ns, ended = eligibility
+    moments = np.sort(child_ns)
+    if moments.size and moments[-1] == _UNDATED:
+        return needed     # an undated row may go to any parent
+
+    def reachable(parent: Any) -> bool:
+        start = born.get(parent, np.iinfo(np.int64).min)
+        end = ended.get(parent, _UNDATED)
+        first = np.searchsorted(moments, start, side="left")
+        return bool(first < moments.size and moments[first] <= end)
+
+    reach = {parent: reachable(parent) for parent in dict.fromkeys(needed)}
+    return [p for p in needed if reach[p]] + [p for p in needed if not reach[p]]
+
+
+def _prefix_draw(u: np.ndarray, alive: np.ndarray,
+                 cumulative: Optional[np.ndarray] = None) -> np.ndarray:
+    """An index below each ``alive`` count, from the uniform draws ``u``.
+
+    Uniform over ``[0, alive)`` without ``cumulative``; with it, the running
+    sum of per-index weights, each index is drawn in proportion to its weight
+    within its row's prefix. One draw per row either way.
+    """
+    if cumulative is None:
+        return np.minimum((u * alive).astype("int64"), alive - 1)
+    targets = u * cumulative[alive - 1]
+    return np.minimum(np.searchsorted(cumulative, targets, side="right"), alive - 1)
+
+
+def _causal_start(df: pd.DataFrame, rel: Relationship, birth: pd.Series) -> pd.Series:
+    """The time a child row must not place before its parent's birth.
+
+    A relationship that declares the child's own ``child_time`` holds that
+    moment to the parent: an earlier time on the row (the head of a declared
+    gap that ends at ``child_time``) may legitimately predate the parent.
+    Otherwise, and on a row with no ``child_time``, the row's earliest
+    causal time, ``birth``, is held.
+    """
+    column = rel.child_time
+    if (column is None or rel.child_time_table is not None or column not in df.columns
+            or not pd.api.types.is_datetime64_any_dtype(df[column])):
+        return birth
+    return df[column].fillna(birth)
+
+
 def _datetime_range_ns(start: "pd.Timestamp", end: "pd.Timestamp") -> "tuple[int, int]":
     """Sampling bounds for a declared date range, tolerating degenerate input.
 
@@ -204,6 +326,58 @@ class GenerationResult:
 
 
 @dataclass
+class _Pins:
+    """Values a relationship's ``first_child`` sets on chosen rows of one batch.
+
+    ``rows`` are batch positions; ``values`` maps each column to a scalar or
+    to an array aligned with ``rows``: the child's time, already drawn when
+    the key is, and the declared values, drawn after it. A column is written
+    once it has been generated, so the columns drawn after it read the
+    pinned value.
+    """
+
+    rows: np.ndarray
+    values: Dict[str, Any]
+    applied: set = field(default_factory=set)
+
+    def apply(self, data: Dict[str, Any], frame: pd.DataFrame) -> None:
+        """Write each pinned column generated so far and not yet written."""
+        for column, value in self.values.items():
+            if column in self.applied or column not in data:
+                continue
+            series = pd.Series(data[column]).copy()
+            series.iloc[self.rows] = value
+            data[column] = series.to_numpy()
+            frame[column] = data[column]
+            self.applied.add(column)
+
+
+@dataclass
+class _ParentSpans:
+    """One relationship's parents in force over time, sorted by start.
+
+    Read from the parent's context once and reused for every batch of the
+    child while that context and the candidate parents stay the same.
+    """
+
+    context: pd.DataFrame
+    parent_ids: np.ndarray
+    known: np.ndarray            # candidates with a start, aligned to ``parent_ids``
+    order: np.ndarray            # sorts the known candidates by start
+    ids: np.ndarray              # the known candidates, sorted by start
+    births: np.ndarray           # their starts in ns
+    ends: Optional[np.ndarray]   # their last covered instants in ns, or None
+    birth_of: Dict[Any, int]
+    end_of: Dict[Any, int]
+
+    def serves(self, context: pd.DataFrame, parent_ids: np.ndarray) -> bool:
+        return self.context is context and (
+            self.parent_ids is parent_ids
+            or (len(self.parent_ids) == len(parent_ids)
+                and np.array_equal(self.parent_ids, parent_ids)))
+
+
+@dataclass
 class _BufferPlan:
     """Which tables a run materialises whole, and the passes that need them."""
 
@@ -218,9 +392,13 @@ class _BufferPlan:
     waterfall_specs: list
     stock_flow_specs: list
     scd2_tables: set
+    posted_tables: set = field(default_factory=set)
 
 
 _MISSING = object()
+
+
+_parent_match = rows_matching
 
 
 def _truncate_text(values: np.ndarray, max_len: int) -> np.ndarray:
@@ -264,6 +442,32 @@ def largest_remainder_split(quotas: List[float], total: int) -> List[int]:
     for k in range(max(0, leftover)):
         counts[order[k % len(order)]] += 1
     return counts
+
+
+def _with_rules_compiled(config: SchemaConfig, strict: bool) -> SchemaConfig:
+    """``config`` with its bound domain rules compiled into the declarations that make them hold.
+
+    A rule that cannot be compiled is left out here: strict generation
+    refuses it in ``generate_all``, where feasibility reports it alongside
+    every other conflict, and lenient generation warns once for each and
+    generates without it.
+    """
+    if not getattr(config, "rules", None):
+        return config
+    from misata.rules.enforce import compile_rules
+
+    compilation = compile_rules(config)
+    if not strict:
+        for conflict in compilation.conflicts:
+            warn(f"{conflict.arithmetic}; generating without it. {conflict.remedy}",
+                 ConformanceWarning)
+    return compilation.schema
+
+
+def _has_negative_zero(column: pd.Series) -> bool:
+    """Whether a float column holds ``-0.0``; NaN and missing values are not zero."""
+    values = column.to_numpy(dtype=float, na_value=np.nan)
+    return bool((np.signbit(values) & (values == 0)).any())
 
 
 class DataSimulator:
@@ -320,6 +524,7 @@ class DataSimulator:
         if getattr(config, "preset", None):
             from misata.presets import apply_preset
             config = apply_preset(config, config.preset)
+        config = _with_rules_compiled(config, strict)
         validate_schema(config)
 
 
@@ -327,7 +532,22 @@ class DataSimulator:
         self.strict = strict
         self.context: Dict[str, pd.DataFrame] = {}  # Lightweight context (IDs only)
         self._pk_store: Dict[str, np.ndarray] = {}  # Full PK arrays for FK sampling
+        # Tables whose row count a pass decides (the fees a ledger posts).
+        self._row_count_overrides: dict[str, int] = {}
+        # Relationship key -> parents already given their first child, across
+        # the batches of one generation of the child table.
+        self._first_child_parents: dict[tuple[str, str, str, str], set] = {}
+        self._span_cache: dict[tuple[str, str, str, str], _ParentSpans] = {}
+        self._owed_cache: dict[tuple[str, str, str, str], tuple] = {}
+        # Child table -> the values a first_child pins on rows of the batch
+        # being drawn, applied as each pinned column is generated.
+        self._batch_pins: dict[str, "_Pins"] = {}
         self._key_store: Dict[Tuple[str, str], np.ndarray] = {}  # the same for parent keys not named "id"
+        # Relationship key -> every parent key matching its filters and its
+        # min_children_when, in generation order. Kept whole rather than read
+        # from the capped context, so a matching parent past the cap is owed
+        # its children too.
+        self._coverage_store: dict[tuple[str, str, str, str], np.ndarray] = {}
         # (table, column) -> values already emitted for a unique text column,
         # so uniqueness holds across batches rather than within one.
         self._unique_text_seen: Dict[tuple, set] = {}
@@ -431,6 +651,7 @@ class DataSimulator:
                 self.context[_t] = _df.copy()
                 if "id" in _df.columns:
                     self._pk_store[_t] = _df["id"].dropna().values
+                self._record_coverage(_t, _df, append=False)
 
     def _anchor(self, *parts):
         """Scoped anchored RNG for one generation site (no-op in legacy mode).
@@ -653,12 +874,16 @@ class DataSimulator:
         return None
 
     @staticmethod
-    def _dependency_order(columns):
-        """Stable generation order where a depends_on column comes after its
-        parent (a review_text grouped by sentiment must see sentiment already
-        generated, even if the schema declares it first). Output column order
-        is unaffected; callers restore the declared order afterwards. Cycles
-        fall back to declared order."""
+    def _dependency_order(columns, follows: dict[str, str] | None = None):
+        """Stable generation order where a column comes after the one it reads.
+
+        A depends_on column comes after its parent (a review_text grouped by
+        sentiment must see sentiment already generated, even if the schema
+        declares it first), and a column named in ``follows`` comes after the
+        column it maps to as well. Output column order is unaffected; callers restore
+        the declared order afterwards. Cycles fall back to declared order.
+        """
+        follows = follows or {}
         names = {c.name for c in columns}
         order, placed = [], set()
         pending = list(columns)
@@ -666,9 +891,9 @@ class DataSimulator:
             progressed = False
             for c in list(pending):
                 dep = (c.distribution_params or {}).get("depends_on")
-                parent = str(dep).split(".")[0] if dep else None
-                if (not dep or parent == c.name or parent not in names
-                        or parent in placed):
+                needs = {str(dep).split(".")[0] if dep else None, follows.get(c.name)}
+                if all(not parent or parent == c.name or parent not in names
+                       or parent in placed for parent in needs):
                     order.append(c)
                     placed.add(c.name)
                     pending.remove(c)
@@ -677,6 +902,36 @@ class DataSimulator:
                 order.extend(pending)
                 break
         return order
+
+    def _eligibility_follows(self, table_name: str) -> dict[str, str]:
+        """Columns that must be drawn after another, mapped to it.
+
+        A relationship with ``parent_time`` and ``child_time`` draws each row's
+        parent from those alive at the row's own time, so the key is generated
+        after that time, or, when the time lives on another table
+        (``child_time_table``), after the key that reaches it. A time derived
+        from the parent itself (``relative_to``, ``inherits_curve_from``) needs
+        the key first and keeps declared order. A column a ``first_child``
+        sets comes after the key, which chooses the rows it is set on.
+        """
+        params = {c.name: c.distribution_params or {}
+                  for c in self.config.columns.get(table_name, [])}
+        follows: dict[str, str] = {}
+        for rel in self.config.relationships:
+            if rel.child_table != table_name or not (rel.parent_time and rel.child_time):
+                continue
+            if rel.child_time_table:
+                via = next((r for r in self.config.relationships
+                            if r.child_table == table_name
+                            and r.parent_table == rel.child_time_table), None)
+                if via is not None and via.child_key != rel.child_key:
+                    follows[rel.child_key] = via.child_key
+            elif not any(k in params.get(rel.child_time, {})
+                         for k in ("relative_to", "inherits_curve_from")):
+                follows[rel.child_key] = rel.child_time
+            for column in rel.first_child or {}:
+                follows.setdefault(column, rel.child_key)
+        return follows
 
     def _generate_template_text(self, column, params, table_data, size: int) -> np.ndarray:
         """Fill user-declared sentence templates per row.
@@ -811,7 +1066,9 @@ class DataSimulator:
         return getattr(self.config, "realism", None)
 
     def _planned_row_count(self, table_name: str, fallback: int) -> int:
-        """Resolve row count from the planning stage."""
+        """Resolve row count from the planning stage, or from the pass that owns the rows."""
+        if table_name in self._row_count_overrides:
+            return self._row_count_overrides[table_name]
         return self.generation_plan.row_count_for(table_name, fallback)
 
     def _text_strategy_for(self, table_name: str, column_name: str) -> Optional[str]:
@@ -935,28 +1192,11 @@ class DataSimulator:
         if relationship.parent_key not in parent_df.columns:
              return np.array([])
 
-        # Apply filters if defined
         if relationship.filters:
-            mask = np.ones(len(parent_df), dtype=bool)
-            for col, val in relationship.filters.items():
-                if col in parent_df.columns:
-                    # A list/tuple/set means membership: {"status": ["shipped",
-                    # "completed"]} keeps parents in ANY of those states. A
-                    # scalar keeps exact equality, as before.
-                    if isinstance(val, (list, tuple, set)):
-                        mask &= parent_df[col].isin(list(val)).to_numpy()
-                    else:
-                        mask &= (parent_df[col] == val).to_numpy()
-                else:
-                    # If filter column missing from context, can't filter.
-                    # Assume mismatch if column missing.
-                    mask[:]=False
-
-            valid_ids = parent_df.loc[mask, relationship.parent_key].values
-        else:
-            valid_ids = parent_df[relationship.parent_key].values
-
-        return valid_ids
+            mask = _parent_match(parent_df, relationship.filters,
+                                 self._declared_columns(relationship.parent_table))
+            return parent_df.loc[mask, relationship.parent_key].values
+        return parent_df[relationship.parent_key].values
 
     def _lifecycle_timestamps(self, table_name: str) -> set:
         """Per-state timestamp columns a lifecycle on this table owns."""
@@ -994,7 +1234,10 @@ class DataSimulator:
         stale state. Rebuilding from the final frame keeps filters honest.
 
         Primary keys are untouched by such passes, so ``_pk_store`` stays valid.
+        The parents owed children under ``min_children_when`` are recomputed
+        from the final frame for the same reason.
         """
+        self._record_coverage(table_name, df, append=False)
         cols = self._collect_context_columns(table_name, df)
         if not cols:
             return
@@ -1005,6 +1248,35 @@ class DataSimulator:
                 random_state=int(self.rng.integers(0, 2**31)),
             )
         self.context[table_name] = ctx_df
+
+    @staticmethod
+    def _relationship_key(relationship: Any) -> tuple[str, str, str, str]:
+        return (relationship.parent_table, relationship.parent_key,
+                relationship.child_table, relationship.child_key)
+
+    def _record_coverage(self, table_name: str, df: pd.DataFrame, *, append: bool) -> None:
+        """Record which parents in ``df`` a conditional ``min_children`` owes children.
+
+        A parent is owed them when it matches the relationship's ``filters``
+        (the parents a child may point at) and its ``min_children_when``.
+        ``append`` adds one batch to what earlier batches recorded; otherwise
+        ``df`` is the whole table and replaces it.
+        """
+        for rel in self.config.relationships:
+            if (rel.parent_table != table_name or rel.child_table == table_name
+                    or not rel.min_children_when or rel.parent_key not in df.columns):
+                continue
+            declared = self._declared_columns(table_name)
+            mask = (_parent_match(df, rel.filters or {}, declared)
+                    & _parent_match(df, rel.min_children_when, declared))
+            ids = df.loc[mask, rel.parent_key].dropna().to_numpy()
+            key = self._relationship_key(rel)
+            kept = self._coverage_store.get(key) if append else None
+            self._coverage_store[key] = ids if kept is None else np.concatenate([kept, ids])
+
+    def _declared_columns(self, table_name: str) -> dict[str, Any]:
+        """``table_name``'s declared columns by name, the types its conditions are read as."""
+        return {c.name: c for c in self.config.get_columns(table_name)}
 
     # ----------------------------------------------------------------- #
     # temporal eligibility
@@ -1029,7 +1301,10 @@ class DataSimulator:
         if not relationship.child_time_table:
             if col not in table_data.columns:
                 return None
-            return pd.to_datetime(table_data[col], errors="coerce")
+            moments = table_data[col]
+            if pd.api.types.is_datetime64_any_dtype(moments):
+                return moments
+            return pd.to_datetime(moments, errors="coerce", cache=False)
 
         via = next(
             (r for r in self.config.relationships
@@ -1058,7 +1333,8 @@ class DataSimulator:
         table_data: Optional[pd.DataFrame],
         parent_ids: np.ndarray,
         size: int,
-    ) -> Optional[Tuple[np.ndarray, Tuple[Dict[Any, int], np.ndarray]]]:
+        popularity: Optional[np.ndarray] = None,
+    ) -> Optional[Tuple[np.ndarray, "_Eligibility"]]:
         """Draw each foreign key only from parents that already existed.
 
         A row cannot reference something that did not exist when it happened.
@@ -1069,9 +1345,12 @@ class DataSimulator:
 
         The parents are sorted once by birth time; ``searchsorted`` then gives,
         per child row, how many parents were alive at that moment, and the draw
-        is uniform over that prefix. One sort and one binary search for the
-        whole column, so the guarantee costs O(n log n) rather than a per-row
-        filter.
+        is over that prefix, weighted by ``popularity`` (aligned to
+        ``parent_ids``) so the parents in force keep the fan-out skew an
+        unconstrained draw has, or uniform without it. One sort and one binary
+        search for the whole column, so the guarantee costs O(n log n) rather
+        than a per-row filter. With ``parent_end`` the draw is over the parents
+        in force at the row's moment instead (see :meth:`_draw_in_force`).
 
         Returns ``(values, eligibility)`` or ``None`` to fall through to
         ordinary sampling when the declaration is absent or the columns it
@@ -1089,22 +1368,12 @@ class DataSimulator:
         if child_time is None or len(child_time) != size:
             return None
 
-        births = pd.Series(
-            pd.to_datetime(parent_ctx[relationship.parent_time],
-                           errors="coerce").values,
-            index=parent_ctx[relationship.parent_key].values,
-        )
-        births = births[~births.index.duplicated(keep="first")]
-        ids = np.asarray(parent_ids)
-        birth_of = pd.to_datetime(pd.Series(ids).map(births), errors="coerce")
-        known = birth_of.notna().values
-        if not known.any():
+        spans = self._parent_spans(relationship, parent_ctx, parent_ids)
+        if spans is None:
             return None
-
-        ids = ids[known]
-        birth_ns = birth_of[known].values.astype("datetime64[ns]").astype("int64")
-        order = np.argsort(birth_ns, kind="stable")
-        ids_sorted, birth_sorted = ids[order], birth_ns[order]
+        ids_sorted, birth_sorted = spans.ids, spans.births
+        weights = (None if popularity is None
+                   else np.asarray(popularity, float)[spans.known][spans.order])
 
         child_ns = child_time.values.astype("datetime64[ns]").astype("int64")
         # A child with no known time is unconstrained: any parent will do.
@@ -1128,11 +1397,108 @@ class DataSimulator:
             )
             alive = np.maximum(alive, 1)
 
-        draw = (self.rng.random(size) * alive).astype("int64")
-        draw = np.minimum(draw, alive - 1)
+        cumulative = None if weights is None else np.cumsum(weights)
+        draw = _prefix_draw(self.rng.random(size), alive, cumulative)
+        if spans.ends is not None:
+            draw = self._draw_in_force(draw, alive, spans.ends, child_ns, undated, cumulative)
         values = ids_sorted[draw]
-        birth_map = {pid: int(b) for pid, b in zip(ids_sorted, birth_sorted, strict=True)}
-        return values, (birth_map, child_ns)
+        return values, (spans.birth_of, child_ns, spans.end_of)
+
+    def _parent_spans(self, relationship: Any, parent_ctx: pd.DataFrame,
+                      parent_ids: np.ndarray) -> Optional[_ParentSpans]:
+        """The candidate parents' spans sorted by start, or None when none has a start.
+
+        Computed once per relationship and reused while the parent's context
+        and the candidates are unchanged, which is every batch once the
+        parent table is complete.
+        """
+        rel_key = self._relationship_key(relationship)
+        cached = self._span_cache.get(rel_key)
+        if cached is not None and cached.serves(parent_ctx, parent_ids):
+            return cached
+        index, born = _first_ns(parent_ctx[relationship.parent_key].values,
+                                pd.to_datetime(parent_ctx[relationship.parent_time],
+                                               errors="coerce"))
+        ids = np.asarray(parent_ids)
+        birth = _ns_of(ids, index, born)
+        known = birth != _NAT
+        if not known.any():
+            return None
+        order = np.argsort(birth[known], kind="stable")
+        ids_sorted, birth_sorted = ids[known][order], birth[known][order]
+        end_sorted = self._parent_end_ns(relationship, parent_ctx, ids_sorted)
+        spans = _ParentSpans(
+            context=parent_ctx, parent_ids=parent_ids, known=known, order=order,
+            ids=ids_sorted, births=birth_sorted, ends=end_sorted,
+            birth_of={pid: int(b) for pid, b in zip(ids_sorted, birth_sorted, strict=True)},
+            end_of=_end_map(ids_sorted, end_sorted))
+        self._span_cache[rel_key] = spans
+        return spans
+
+    def _draw_in_partition(self, ids: np.ndarray, births: np.ndarray | None,
+                           ends: np.ndarray | None, child_ns: np.ndarray | None,
+                           size: int) -> np.ndarray:
+        """Parents for ``size`` rows of one partition, alive at each row's moment when dated."""
+        if births is None or child_ns is None:
+            draw = np.minimum((self.rng.random(size) * ids.size).astype("int64"), ids.size - 1)
+            return ids[draw]
+        order = np.argsort(births, kind="stable")
+        alive = np.maximum(np.searchsorted(births[order], child_ns, side="right"), 1)
+        draw = np.minimum((self.rng.random(size) * alive).astype("int64"), alive - 1)
+        if ends is not None:
+            draw = self._draw_in_force(draw, alive, ends[order], child_ns,
+                                       child_ns == _UNDATED)
+        return ids[order][draw]
+
+    def _parent_end_ns(self, relationship: Any, parent_ctx: pd.DataFrame,
+                       ids: np.ndarray) -> np.ndarray | None:
+        """Each parent's last covered instant in ns, aligned to ``ids``, or None.
+
+        A ``date`` end covers the whole of its day, the rule containment
+        applies; a parent with no end is in force from its start onwards.
+        """
+        end_col = relationship.parent_end
+        if not end_col or end_col not in parent_ctx.columns:
+            return None
+        index, ended = _first_ns(parent_ctx[relationship.parent_key].values,
+                                 pd.to_datetime(parent_ctx[end_col], errors="coerce"))
+        end_ns = _ns_of(np.asarray(ids), index, ended)
+        open_ended = end_ns == _NAT
+        end_ns = np.where(open_ended, 0, end_ns)
+        if end_is_whole_day(self.config, relationship):
+            end_ns = end_ns + (NS_PER_DAY - 1)
+        return np.where(open_ended, _UNDATED, end_ns)
+
+    def _draw_in_force(self, draw: np.ndarray, alive: np.ndarray, end_sorted: np.ndarray,
+                       child_ns: np.ndarray, undated: np.ndarray,
+                       cumulative: Optional[np.ndarray] = None) -> np.ndarray:
+        """Redraw each row whose parent had lapsed by the row's moment.
+
+        ``draw`` indexes parents sorted by birth, drawn over the ``alive``
+        prefix (weighted by the running sum ``cumulative`` when given); a draw
+        whose parent ended before the row is redrawn from the same prefix the
+        same way until it lands on a parent in force, so the result is drawn
+        over the parents in force alone. A row with no parent in force at
+        its moment keeps its draw among the parents born by then, and
+        containment then places its time inside that parent's span.
+        """
+        in_force_exists = np.maximum.accumulate(end_sorted)[alive - 1] >= child_ns
+        lapsed = (end_sorted[draw] < child_ns) & ~undated & in_force_exists
+        for _ in range(32):
+            rows = np.flatnonzero(lapsed)
+            if not rows.size:
+                return draw
+            redraw = _prefix_draw(self.rng.random(rows.size), alive[rows], cumulative)
+            draw[rows] = redraw
+            lapsed[rows] = end_sorted[redraw] < child_ns[rows]
+        weights = None if cumulative is None else np.diff(cumulative, prepend=0.0)
+        for row in np.flatnonzero(lapsed):
+            in_force = np.flatnonzero(end_sorted[:alive[row]] >= child_ns[row])
+            within = None if weights is None else np.cumsum(weights[in_force])
+            pick = _prefix_draw(np.array([self.rng.random()]),
+                                np.array([in_force.size]), within)
+            draw[row] = in_force[pick[0]]
+        return draw
 
     def _partitioned_fk(
         self,
@@ -1140,8 +1506,7 @@ class DataSimulator:
         table_data: Optional[pd.DataFrame],
         parent_ids: np.ndarray,
         size: int,
-    ) -> Optional[Tuple[np.ndarray,
-                        Optional[Tuple[Dict[Any, int], np.ndarray]],
+    ) -> Optional[Tuple[np.ndarray, Optional[_Eligibility],
                         Tuple[Dict[Any, Any], np.ndarray]]]:
         """Draw each key from parents inside the child's own partition.
 
@@ -1189,6 +1554,7 @@ class DataSimulator:
         # within the partition rather than instead of it.
         births = None
         child_ns = None
+        ends = self._parent_end_ns(relationship, pdf, p_pids)
         ptime = getattr(relationship, "parent_time", None)
         if ptime and getattr(relationship, "child_time", None):
             if ptime in pdf.columns:
@@ -1199,7 +1565,7 @@ class DataSimulator:
                     ).to_numpy(dtype="datetime64[ns]").astype("int64")
                     child_ns = ct.to_numpy(dtype="datetime64[ns]").astype("int64")
                     undated = ct.isna().to_numpy()
-                    child_ns = np.where(undated, np.iinfo("int64").max, child_ns)
+                    child_ns = np.where(undated, _UNDATED, child_ns)
 
         values = np.empty(size, dtype=p_pids.dtype)
         stranded = 0
@@ -1214,19 +1580,10 @@ class DataSimulator:
                 stranded += rows.size
                 values[rows] = p_pids[0]
                 continue
-            ids = p_pids[in_part]
-            if births is not None:
-                b = births[in_part]
-                order = np.argsort(b, kind="stable")
-                ids, b = ids[order], b[order]
-                alive = np.searchsorted(b, child_ns[rows], side="right")
-                alive = np.maximum(alive, 1)
-                draw = (self.rng.random(rows.size) * alive).astype("int64")
-                draw = np.minimum(draw, alive - 1)
-            else:
-                draw = (self.rng.random(rows.size) * ids.size).astype("int64")
-                draw = np.minimum(draw, ids.size - 1)
-            values[rows] = ids[draw]
+            values[rows] = self._draw_in_partition(
+                p_pids[in_part], None if births is None else births[in_part],
+                None if ends is None else ends[in_part],
+                None if child_ns is None else child_ns[rows], rows.size)
 
         if stranded:
             warn(
@@ -1243,7 +1600,7 @@ class DataSimulator:
         eligibility = None
         if births is not None:
             eligibility = ({pid: int(b) for pid, b in zip(p_pids, births, strict=True)},
-                           child_ns)
+                           child_ns, _end_map(p_pids, ends))
         partition = ({pid: int(code) for pid, code in zip(p_pids, p_codes, strict=True)},
                      c_codes)
         return values, eligibility, partition
@@ -1294,12 +1651,72 @@ class DataSimulator:
         cache[ckey] = (ids, weights)
         return weights
 
+    @staticmethod
+    def _first_child_unplaced(relationship: Any, table_name: str) -> MisataError:
+        """The error for a ``first_child`` its key could not place by temporal eligibility."""
+        return MisataError(
+            f"first_child on {relationship.parent_table} -> {table_name} could not be placed: "
+            f"{table_name}.{relationship.child_key} is placed by temporal eligibility, which "
+            f"needs {relationship.parent_table}.{relationship.parent_time} and "
+            f"{table_name}.{relationship.child_time} generated before the key and a "
+            f"non-unique key")
+
+    def _place_first_children(self, table_name: str, relationship: Any, values: np.ndarray,
+                              eligibility: Optional["_Eligibility"]) -> np.ndarray:
+        """Give each parent seen for the first time its ``first_child``.
+
+        Of a parent's rows in this batch, the one earliest in time (then in
+        position) becomes its first child: it moves to the parent's own time,
+        which temporal eligibility puts at or before every other child, and
+        holds the declared values once their columns are drawn. A date child
+        takes the parent's day; feasibility refuses one under a datetime
+        parent, whose day starts before the parent does. Parents met
+        in an earlier batch already have theirs. Returns ``values`` unchanged.
+        """
+        first = relationship.first_child
+        if not first or len(values) == 0:
+            return values
+        if eligibility is None:
+            raise self._first_child_unplaced(relationship, table_name)
+        from misata.feasibility import (first_child_time_problem, first_child_value_problem,
+                                        first_child_values)
+        rel_key = self._relationship_key(relationship)
+        if rel_key not in self._first_child_parents:
+            time_problem = first_child_time_problem(self.config, relationship)
+            if time_problem:
+                raise MisataError(f"first_child on {relationship.parent_table} -> "
+                                  f"{table_name} cannot be placed: {time_problem}")
+            for name, value in first.items():
+                reason = first_child_value_problem(self.config, table_name, name, value)
+                if reason:
+                    raise MisataError(f"first_child on {relationship.parent_table} -> "
+                                      f"{table_name} cannot hold {name}={value!r}: {reason}")
+        births, child_ns, _ends = eligibility
+        given = self._first_child_parents.setdefault(rel_key, set())
+        order = np.lexsort((np.arange(len(values)), child_ns))
+        keys = pd.Series(np.asarray(values, dtype=object)[order])
+        earliest = order[~keys.duplicated().to_numpy()]
+        rows = np.sort(np.array([row for row in earliest if values[row] not in given
+                                 and values[row] in births], dtype=np.int64))
+        if not len(rows):
+            return values
+        given.update(values[row] for row in rows)
+        when = pd.to_datetime(np.array([births[values[row]] for row in rows], dtype=np.int64))
+        time_column = next((c for c in self.config.get_columns(table_name)
+                            if c.name == relationship.child_time), None)
+        if time_column is not None and time_column.type == "date":
+            when = when.normalize()
+        self._batch_pins[table_name] = _Pins(
+            rows=rows, values={relationship.child_time: when.to_numpy(),
+                               **first_child_values(self.config, relationship)})
+        return values
+
     def _ensure_min_children(
         self,
         values: np.ndarray,
         parent_ids: np.ndarray,
         relationship: Any,
-        eligibility: Optional[Tuple[Dict[Any, int], np.ndarray]] = None,
+        eligibility: Optional["_Eligibility"] = None,
         partition: Optional[Tuple[Dict[Any, Any], np.ndarray]] = None,
     ) -> np.ndarray:
         """Guarantee every eligible parent at least ``min_children`` child rows.
@@ -1312,10 +1729,16 @@ class DataSimulator:
         simply too small to cover the parents, the shortfall warns — a partial
         cover with a loud message beats silently inventing rows.
 
+        With ``min_children_when`` only the parents matching it are owed
+        children (see :meth:`_covered_parents`). Every other parent is owed
+        nothing, so it may give up rows down to none; the popularity weighting
+        that drew the keys still shapes the children those parents keep.
+
         ``eligibility`` carries temporal eligibility as (parent birth in ns,
-        child time in ns). When present, a row is only donated to a parent that
-        already existed at that row's moment, so coverage can never manufacture
-        the very violation :meth:`_temporal_eligible_fk` just removed. A parent
+        child time in ns, parent end in ns for parents that end). When present,
+        a row is only donated to a parent in force at that row's moment, so
+        coverage can never manufacture the very violation
+        :meth:`_temporal_eligible_fk` just removed. A parent
         born after every child row is genuinely uncoverable, and that is a fact
         about the declarations rather than a failure of the search.
 
@@ -1325,18 +1748,11 @@ class DataSimulator:
         :meth:`_partitioned_fk` just closed, so a parent is only ever covered
         from inside its own partition.
         """
-        min_children = int(getattr(relationship, "min_children", 0) or 0)
-        if min_children <= 0 and self._partitions_downstream(relationship):
-            # This key partitions a relationship below it (orgs.tenant_id
-            # partitions users -> orgs), so a tenant with no org strands its
-            # users outside any org of their own. Popularity weighting makes
-            # that likely; cover every partition when there are rows enough.
-            table = self.config.get_table(relationship.child_table)
-            planned = (self._planned_row_count(relationship.child_table, table.row_count)
-                       if table is not None else len(values))
-            if planned >= len(parent_ids):
-                min_children = 1
-        if min_children <= 0 or len(values) == 0 or len(parent_ids) == 0:
+        min_children = self._coverage_minimum(relationship, len(parent_ids), len(values))
+        if min_children <= 0 or len(values) == 0:
+            return values
+        covered = self._covered_parents(relationship, parent_ids)
+        if len(covered) == 0:
             return values
 
         from collections import Counter
@@ -1345,8 +1761,7 @@ class DataSimulator:
         # every 10k-row batch tried to cover every parent from scratch and
         # always started with the same first parents, so a child table larger
         # than one batch left most parents uncovered (and warned each batch).
-        rel_key = (relationship.parent_table, relationship.parent_key,
-                   relationship.child_table, relationship.child_key)
+        rel_key = self._relationship_key(relationship)
         state = self.__dict__.setdefault("_min_children_state", {})
         seen, rows_so_far, warned, carried = state.get(rel_key, (Counter(), 0, False, []))
         # A parent's count is its earlier batches plus this one, looked up per
@@ -1360,11 +1775,16 @@ class DataSimulator:
         planned = (self._planned_row_count(relationship.child_table, table.row_count)
                    if table is not None else len(values))
         last_batch = rows_so_far + len(values) >= planned
-        if not warned and min_children * len(parent_ids) > planned:
+        if not warned and min_children * len(covered) > planned:
+            from misata.intervals import owed_window
+            in_force = owed_window(self.config, relationship) is not None
+            if in_force or (self.strict and covered is not parent_ids):
+                self._refuse_conditional_capacity(relationship, min_children, len(covered),
+                                                  planned, in_force=in_force)
             warn(
                 f"Relationship {relationship.parent_table}->{relationship.child_table}: "
                 f"min_children={min_children} needs at least "
-                f"{min_children * len(parent_ids)} child rows but only "
+                f"{min_children * len(covered)} child rows but only "
                 f"{planned} exist; covering as many parents as possible.",
                 ConformanceWarning,
             )
@@ -1373,12 +1793,12 @@ class DataSimulator:
         # plus any an earlier batch could not reach. Owing every uncovered
         # parent at once would steal whole batches until all were covered, then
         # let the popular parents pile up unchecked.
-        owed: Iterable[Any] = parent_ids
+        owed: Iterable[Any] = covered
         if planned > len(values):
-            n = len(parent_ids)
+            n = len(covered)
             lo = rows_so_far * n // planned
             hi = n if last_batch else (rows_so_far + len(values)) * n // planned
-            owed = list(dict.fromkeys(list(carried) + list(parent_ids[lo:hi])))
+            owed = list(dict.fromkeys(list(carried) + list(covered[lo:hi])))
         needed: list = []
         for pid in owed:
             short = min_children - count(pid)
@@ -1388,37 +1808,25 @@ class DataSimulator:
             seen.update(values.tolist())
             state[rel_key] = (seen, rows_so_far + len(values), warned, [])
             return values
+        if eligibility is not None:
+            needed = _reachable_first(needed, eligibility)
         owed_all = needed
         needed = needed[: len(values)]
 
-        # Steal positions from over-covered parents, never dropping one to
-        # (or below) the minimum in the process.
-        positions = self.rng.permutation(len(values))
-        ni = 0
-        for pos in positions:
-            if ni >= len(needed):
-                break
-            donor = values[pos]
-            if count(donor) <= min_children:
-                continue
-            if eligibility is not None:
-                born, child_ns = eligibility
-                b = born.get(needed[ni])
-                if b is not None and child_ns[pos] < b:
-                    continue      # that parent did not exist yet at this row
-            if partition is not None:
-                parent_part, child_part = partition
-                want = parent_part.get(needed[ni], _MISSING)
-                if want is not _MISSING and child_part[pos] != want:
-                    continue      # that parent lives in another partition
-            batch[donor] -= 1
-            values[pos] = needed[ni]
-            batch[needed[ni]] += 1
-            ni += 1
+        if covered is parent_ids:
+            def floor(donor: Any) -> int:
+                return min_children
+        else:
+            owing = set(covered.tolist())
+
+            def floor(donor: Any) -> int:
+                return min_children if donor in owing else 0
+
+        ni = self._reassign_rows(values, needed, batch, count, floor, eligibility, partition)
         seen.update(values.tolist())
         state[rel_key] = (seen, rows_so_far + len(values), warned, list(dict.fromkeys(owed_all[ni:])))
         if last_batch and not warned:
-            remaining = sum(1 for pid in parent_ids if seen.get(pid, 0) < min_children)
+            remaining = sum(1 for pid in covered if seen.get(pid, 0) < min_children)
             if remaining:
                 warn(
                     f"Relationship {relationship.parent_table}->{relationship.child_table}: "
@@ -1428,6 +1836,120 @@ class DataSimulator:
                     ConformanceWarning,
                 )
         return values
+
+    @staticmethod
+    def _refuse_conditional_capacity(relationship: Any, min_children: int, owed: int,
+                                     planned: int, *, in_force: bool = False) -> None:
+        """Refuse a ``min_children`` the generated parents put out of reach.
+
+        Which parents match ``min_children_when``, and which are in force
+        over the child time's window under containment, is known only once
+        the parent table exists, so this is the check feasibility can only
+        estimate: the realised count of parents owed children against the
+        child table's rows.
+        """
+        from misata.feasibility import Conflict, InfeasibleSchema
+
+        needed = min_children * owed
+        link = f"{relationship.parent_table}→{relationship.child_table}"
+        owing = []
+        if relationship.min_children_when:
+            owing.append("match min_children_when")
+        if in_force:
+            owing.append(f"are in force over {relationship.child_table}."
+                         f"{relationship.child_time}'s window")
+        condition = (" with min_children_when" if relationship.min_children_when else "") + \
+            (f" under containment in {relationship.parent_end}" if in_force else "")
+        raise InfeasibleSchema([Conflict(
+            kind="min_children_exceeds_capacity",
+            where=f"{relationship.child_table}.{relationship.child_key}",
+            declarations=[f"min_children={min_children}{condition} on {link}",
+                          f"row_count on {relationship.child_table}"],
+            arithmetic=(f"{owed} generated {relationship.parent_table} rows "
+                        f"{' and '.join(owing)} × {min_children} children = {needed} rows "
+                        f"needed, but {relationship.child_table} has only {planned}"),
+            remedy=(f"raise {relationship.child_table}.row_count to at least {needed} with a "
+                    f"margin for the draw, lower min_children, or narrow the parents owed"),
+        )])
+
+    def _coverage_minimum(self, relationship: Any, parents: int, rows: int) -> int:
+        """The children each covered parent is owed: the declared ``min_children``.
+
+        A key that partitions a relationship below it (orgs.tenant_id
+        partitions users -> orgs) owes one child per parent even undeclared,
+        because a tenant with no org strands its users outside any org of
+        their own and popularity weighting makes that likely. It is applied
+        only when the child table has rows enough to cover every parent.
+        """
+        min_children = int(getattr(relationship, "min_children", 0) or 0)
+        if min_children <= 0 and self._partitions_downstream(relationship):
+            table = self.config.get_table(relationship.child_table)
+            planned = (self._planned_row_count(relationship.child_table, table.row_count)
+                       if table is not None else rows)
+            if planned >= parents:
+                min_children = 1
+        return min_children
+
+    def _covered_parents(self, relationship: Any, parent_ids: np.ndarray) -> np.ndarray:
+        """The parents ``min_children`` is held for, in generation order.
+
+        Every candidate parent, unless the relationship declares
+        ``min_children_when`` with a positive ``min_children``: then only the
+        parents matching both it and ``filters``, recorded whole as the parent
+        table was generated. Under containment only the parents in force at
+        some moment of the child time's declared window are owed children
+        (see :func:`misata.intervals.owed_parents`).
+        """
+        covered = parent_ids
+        if getattr(relationship, "min_children_when", None) and \
+                int(getattr(relationship, "min_children", 0) or 0) > 0:
+            covered = self._coverage_store.get(self._relationship_key(relationship),
+                                               np.array([], dtype=object))
+        parents = self.context.get(relationship.parent_table)
+        if parents is None or relationship.parent_key not in parents.columns:
+            return covered
+        rel_key = self._relationship_key(relationship)
+        cached = self._owed_cache.get(rel_key)
+        if cached is not None and cached[0] is parents and cached[1] is covered:
+            return cached[2]
+        from misata.intervals import owed_parents
+        owed = owed_parents(self.config, relationship, parents)
+        result = covered if owed is None or owed.all() else covered[
+            np.isin(covered, parents.loc[owed, relationship.parent_key].to_numpy())]
+        self._owed_cache[rel_key] = (parents, covered, result)
+        return result
+
+    def _reassign_rows(self, values: np.ndarray, needed: list, batch: Any,
+                       count: Callable[[Any], int], floor: Callable[[Any], int],
+                       eligibility: _Eligibility | None,
+                       partition: tuple[dict[Any, Any], np.ndarray] | None) -> int:
+        """Point rows of ``values`` at the ``needed`` parents, in place; return how many were placed.
+
+        A row is taken only from a parent holding more than ``floor`` of it,
+        so no parent drops under what it is owed, and given only to a parent
+        in force at the row's moment (``eligibility``) and shares its
+        partition (``partition``). Rows are visited in a seeded random order.
+        """
+        positions = self.rng.permutation(len(values))
+        ni = 0
+        for pos in positions:
+            if ni >= len(needed):
+                break
+            donor = values[pos]
+            if count(donor) <= floor(donor):
+                continue
+            if eligibility is not None and not _in_force(eligibility, needed[ni], pos):
+                continue          # that parent did not exist yet, or had ended, at this row
+            if partition is not None:
+                parent_part, child_part = partition
+                want = parent_part.get(needed[ni], _MISSING)
+                if want is not _MISSING and child_part[pos] != want:
+                    continue      # that parent lives in another partition
+            batch[donor] -= 1
+            values[pos] = needed[ni]
+            batch[needed[ni]] += 1
+            ni += 1
+        return ni
 
     def _partitions_downstream(self, relationship: Any) -> bool:
         """True when this relationship's child key is a ``partition_by``
@@ -1538,15 +2060,26 @@ class DataSimulator:
         return values
 
     def _feeds_custom_generator(self, table_name: str) -> bool:
-        """True when a child of this table has a custom generator, which may
-        read any parent row and column through ``ctx.parent()``."""
-        for rel in self.config.relationships:
-            if rel.parent_table != table_name:
-                continue
-            if self.custom_generators.get(rel.child_table) or any(
-                    (c.distribution_params or {}).get("generator")
-                    for c in self.config.columns.get(rel.child_table, [])):
-                return True
+        """True when a descendant of this table has a custom generator.
+
+        A custom generator may read any parent row through ``ctx.parent()``
+        and any ancestor's rows through ``ctx.tables``, following its keys up
+        (a credit's account's customer's salary).
+        """
+        seen = {table_name}
+        frontier = [table_name]
+        while frontier:
+            parent = frontier.pop()
+            for rel in self.config.relationships:
+                child = rel.child_table
+                if rel.parent_table != parent or child in seen:
+                    continue
+                if self.custom_generators.get(child) or any(
+                        (c.distribution_params or {}).get("generator")
+                        for c in self.config.columns.get(child, [])):
+                    return True
+                seen.add(child)
+                frontier.append(child)
         return False
 
     def _collect_context_columns(self, table_name: str, df: pd.DataFrame) -> List[str]:
@@ -1562,8 +2095,9 @@ class DataSimulator:
 
         needed_cols = {"id"}
 
-        # A child with a custom generator may read any parent attribute
-        # through ctx.parent(), so its parents keep every column.
+        # A descendant with a custom generator may read any ancestor
+        # attribute through ctx.parent() and ctx.tables, so its ancestors
+        # keep every column.
         if self._feeds_custom_generator(table_name):
             return list(df.columns)
 
@@ -1574,7 +2108,7 @@ class DataSimulator:
             # Both are looked up through the context, so both must survive
             # trimming or the declaration silently degrades to plain sampling.
             if rel.parent_time and rel.parent_table == table_name:
-                needed_cols.add(rel.parent_time)
+                needed_cols.update(filter(None, (rel.parent_time, rel.parent_end)))
             if rel.child_time and rel.child_time_table == table_name:
                 needed_cols.add(rel.child_time)
                 needed_cols.add(rel.parent_key)
@@ -2729,77 +3263,15 @@ class DataSimulator:
 
         # DATE
         elif column.type == "date":
-            # Same-row date dependency: delivered_at = shipped_at + delta
-            if "after_column" in params and table_data is not None:
-                base_col = params["after_column"]
-                if base_col in table_data.columns:
-                    min_delta = params.get("min_delta_days", 1)
-                    max_delta = params.get("max_delta_days", 30)
-                    if params.get("delta_shape") == "skewed":
-                        # most gaps are short, a few are long (stays, shipping)
-                        span = max(max_delta - min_delta, 1)
-                        deltas = min_delta + np.minimum(
-                            np.floor(self.rng.exponential(span / 4.0, size)), span).astype(int)
-                    else:
-                        deltas = self.rng.integers(min_delta, max_delta + 1, size=size)
-                    base_dates = pd.DatetimeIndex(
-                        pd.to_datetime(table_data[base_col], errors="coerce"))
-                    dates = (base_dates + pd.to_timedelta(deltas, unit="D")).normalize()
-                    # The derived day keeps the weekly rhythm of its own
-                    # mechanism; a row the shift would carry outside its
-                    # declared gap from the base column keeps its day.
-                    earliest = (base_dates + pd.Timedelta(days=min_delta)).normalize()
-                    latest = (base_dates + pd.Timedelta(days=max_delta)).normalize()
-                    if earliest.notna().any():
-                        shaped = self._shape_activity_times(
-                            dates, table_name, column, earliest.min(), latest.max(),
-                            date_only=True)
-                        dates = shaped.where((shaped >= earliest) & (shaped <= latest), dates)
-                    if params.get("max_date") == "today":
-                        today = pd.Timestamp.now().normalize()
-                        dates = dates.where(~(dates > today), today)
-                    # column.type == "date" here, never "datetime": the
-                    # contract is a calendar day, not a timestamp, regardless
-                    # of whether the base column it's offset from carried a
-                    # time-of-day.
-                    return pd.DatetimeIndex(pd.to_datetime(dates)).normalize().values
+            derived = self._after_column_times(params, table_data, size, table_name,
+                                               column, date_only=True)
+            if derived is not None:
+                return derived
 
-            # Parent-Relative Date Generation (Time Travel Fix)
-            if "relative_to" in params:
-                # Format: "parent_table.column_name"
-                try:
-                    rel_table, rel_col = params["relative_to"].split(".")
-                    # Find relationship
-                    relationship = None
-                    for rel in self.config.relationships:
-                        if rel.child_table == table_name and rel.parent_table == rel_table:
-                            relationship = rel
-                            break
-
-                    if relationship and table_data is not None and relationship.child_key in table_data.columns:
-                        # Vectorized lookup!
-                        child_fk_values = table_data[relationship.child_key].values
-                        parent_df = self.context.get(rel_table)
-
-                        if parent_df is not None and rel_col in parent_df.columns:
-                            # Map FK to Parent Date
-                            # Create a lookup series/dict
-                            parent_date_map = parent_df.set_index(relationship.parent_key)[rel_col]
-                            parent_dates = parent_date_map.reindex(child_fk_values).values
-
-                            # Generate deltas
-                            min_delta = params.get("min_delta_days", 0)
-                            max_delta = params.get("max_delta_days", 365)
-                            deltas = self.rng.integers(min_delta, max_delta, size=size)
-                            deltas_ns = deltas.astype('timedelta64[D]')
-
-                            # Child Date = Parent Date + Delta. Normalized for
-                            # the same reason as the after_column path above:
-                            # "date" means a calendar day, never a timestamp.
-                            values = parent_dates + deltas_ns
-                            return pd.DatetimeIndex(pd.to_datetime(values)).normalize().values
-                except Exception as e:  # noqa: BLE001 - falls back to the declared range with a warning
-                    warn(f"Failed to generate relative date: {e}. Falling back to random range.", ConformanceWarning)
+            derived = self._parent_relative_times(params, table_data, size, table_name, column,
+                                                  date_only=True)
+            if derived is not None:
+                return derived
 
             # Level-2 curve inheritance: ``inherits_curve_from: "parent_table.time_col"``
             # samples dates from the parent table's temporal density, so child row
@@ -2857,6 +3329,8 @@ class DataSimulator:
             # context plus PKs generated earlier in this batch — and never
             # let a row reference itself.
             if relationship.parent_table == table_name:
+                if relationship.first_child:
+                    raise self._first_child_unplaced(relationship, table_name)
                 return self._generate_self_referential_fk(relationship, table_data, size)
 
             # Check context instead of data
@@ -2889,6 +3363,8 @@ class DataSimulator:
             # insert. Supabase's `profiles.id -> auth.users.id` is the canonical
             # shape, where the FK column IS the primary key.
             if column.unique:
+                if relationship.first_child:
+                    raise self._first_child_unplaced(relationship, table_name)
                 return self._unique_fk(table_name, column.name, relationship, parent_ids, size)
 
             # Partition isolation outranks everything, including temporal
@@ -2899,20 +3375,10 @@ class DataSimulator:
                 relationship, table_data, parent_ids, size)
             if partitioned is not None:
                 values, elig, part = partitioned
-                return self._ensure_min_children(
+                values = self._ensure_min_children(
                     values, parent_ids, relationship,
                     eligibility=elig, partition=part)
-
-            # Temporal eligibility outranks every other sampling strategy,
-            # because a popularity weight that picks a product which did not
-            # exist yet is still wrong. Declared, so it costs nothing when the
-            # schema does not ask for it.
-            eligible = self._temporal_eligible_fk(
-                relationship, table_data, parent_ids, size)
-            if eligible is not None:
-                values, elig = eligible
-                return self._ensure_min_children(
-                    values, parent_ids, relationship, eligibility=elig)
+                return self._place_first_children(table_name, relationship, values, elig)
 
             # Fan-out is popularity-weighted unless the column opts out with
             # ``sampling="uniform"``; see _fk_popularity_weights.
@@ -2920,6 +3386,20 @@ class DataSimulator:
             popularity = (None if sampling == "uniform" else
                           self._fk_popularity_weights(
                               relationship, parent_ids, sampling, params))
+            # Temporal eligibility outranks every other sampling strategy,
+            # because a popularity weight that picks a product which did not
+            # exist yet is still wrong; popularity then weights the parents
+            # that did. Declared, so it costs nothing when the schema does not
+            # ask for it.
+            eligible = self._temporal_eligible_fk(
+                relationship, table_data, parent_ids, size, popularity)
+            if eligible is not None:
+                values, elig = eligible
+                values = self._ensure_min_children(
+                    values, parent_ids, relationship, eligibility=elig)
+                return self._place_first_children(table_name, relationship, values, elig)
+            if relationship.first_child:
+                raise self._first_child_unplaced(relationship, table_name)
             if popularity is not None and relationship.parent_table not in \
                     self._parent_temporal_density:
                 probabilities = popularity / popularity.sum()
@@ -3297,7 +3777,13 @@ class DataSimulator:
 
         # DATETIME
         elif column.type == "datetime":
-            # Generate random datetimes within a range
+            derived = self._after_column_times(params, table_data, size, table_name,
+                                               column, date_only=False)
+            if derived is None:
+                derived = self._parent_relative_times(params, table_data, size, table_name,
+                                                      column, date_only=False)
+            if derived is not None:
+                return derived
             start = pd.to_datetime(params.get("start", "2020-01-01"))
             end = pd.to_datetime(params.get("end", "2024-12-31"))
             start_int, end_int = _datetime_range_ns(start, end)
@@ -3469,7 +3955,8 @@ class DataSimulator:
 
         df_batch = self.fact_engine.generate(plan, column_map)
 
-        for column in self._dependency_order(self._prose_last(table_name, columns)):
+        for column in self._dependency_order(self._prose_last(table_name, columns),
+                                             self._eligibility_follows(table_name)):
             if column.name in df_batch.columns:
                 continue
             values = self.generate_column(table_name, column, len(df_batch), df_batch)
@@ -3710,6 +4197,7 @@ class DataSimulator:
                 vals = df[key].dropna().values
                 kept = self._key_store.get((table_name, key))
                 self._key_store[(table_name, key)] = vals if kept is None else np.concatenate([kept, vals])
+        self._record_coverage(table_name, df, append=True)
 
         ctx_df = df[cols_to_store].copy()
         # Parents of a custom generator keep every row: ctx.parent() must find
@@ -3746,6 +4234,8 @@ class DataSimulator:
             raise ValueError(f"Table '{table_name}' not found in schema")
 
         self._reset_exact_rate_state(table_name)
+        for key in [k for k in self._first_child_parents if k[2] == table_name]:
+            del self._first_child_parents[key]
 
         # Reference table with inline data - yield as single batch
         if table.is_reference and table.inline_data:
@@ -3800,11 +4290,16 @@ class DataSimulator:
             data = {}
             df_batch = pd.DataFrame()
 
-            for column in self._dependency_order(self._prose_last(table_name, columns)):
+            self._batch_pins.pop(table_name, None)
+            for column in self._dependency_order(self._prose_last(table_name, columns),
+                                                 self._eligibility_follows(table_name)):
                 with self._anchor("column", table_name, column.name, rows_generated):
                     values = self.generate_column(table_name, column, batch_size, df_batch)
                 data[column.name] = values
                 df_batch[column.name] = values
+                pins = self._batch_pins.get(table_name)
+                if pins is not None:
+                    pins.apply(data, df_batch)
 
             # Restore the declared column order (generation order may differ
             # when depends_on forced a parent to be generated first).
@@ -4965,12 +5460,39 @@ class DataSimulator:
         table = self.config.get_table(table_name)
         for c in (table.constraints or []):
             if c.type == "unique_combination":
-                df = self._unique_combination(df, list(c.group_by), table_name)
+                df = self._renumber_whole_table(df, list(c.group_by), table_name)
             elif c.type == "inequality":
                 df = self._apply_inequality_constraint(df, c)
             elif c.type == "balanced_ledger":
                 df = self._apply_balanced_ledger(df, c)
         return df.reset_index(drop=True)
+
+    def _renumber_whole_table(self, df: pd.DataFrame, cols: list[str],
+                              table_name: str) -> pd.DataFrame:
+        """:meth:`_unique_combination` over the whole table, formulas following the numbers.
+
+        A group whose rows fell in different batches is numbered again here,
+        after each batch's formulas ran, so a formula reading the number (a
+        journal line's side from its line number) is evaluated again on the
+        rows whose combination changed. A formula value a later pass blanked
+        stays blank.
+        """
+        position = "__misata_row__"
+        numbered = self._unique_combination(df.assign(**{position: np.arange(len(df))}),
+                                            cols, table_name)
+        rows = numbered.pop(position).to_numpy()
+        kept = [c for c in cols if c in df.columns]
+        changed = ~(numbered[kept].reset_index(drop=True)
+                    .eq(df[kept].iloc[rows].reset_index(drop=True))).all(axis=1).to_numpy()
+        formulas = [c.name for c in self.config.get_columns(table_name)
+                    if c.distribution_params.get("formula") and c.name in numbered.columns]
+        if not changed.any() or not formulas:
+            return numbered
+        derived = self._apply_formula_columns(numbered.copy(), table_name)
+        for name in formulas:
+            redo = changed & numbered[name].notna().to_numpy()
+            numbered.loc[redo, name] = derived.loc[redo, name]
+        return numbered
 
     def _unique_combination(self, df: pd.DataFrame, cols: List[str],
                             table_name: Optional[str] = None) -> pd.DataFrame:
@@ -5360,6 +5882,159 @@ class DataSimulator:
                       "nightlife"):
             return 1.0
         return 0.8
+
+    def _parent_relative_times(self, params: dict[str, Any], table_data: pd.DataFrame | None,
+                               size: int, table_name: str, column: Column, *,
+                               date_only: bool) -> np.ndarray | None:
+        """Times that follow each row's parent's time by a declared gap in days.
+
+        ``relative_to`` names the parent's column (``"encounters.discharged_at"``),
+        reached through the relationship from ``table_name`` to that parent,
+        and ``min_delta_days`` up to, not including, ``max_delta_days`` bound
+        the gap; ``delta_shape: "skewed"`` makes most gaps short. A ``date`` is
+        its parent's calendar day plus the gap in days; a ``datetime`` takes
+        the daily and weekly rhythm of its own mechanism within its gap, so it
+        does not repeat its parent's time of day. ``latest`` bounds the result: a time the gap would carry
+        past it lands at a uniform point before ``latest`` instead (see
+        :meth:`_no_later_than`), so the data does not reach beyond its end and
+        gathers no pile of rows there. Returns None when the column declares
+        no parent time or the parent or the key is not available yet, so the
+        column falls back to its declared range.
+        """
+        if "relative_to" not in params:
+            return None
+        try:
+            rel_table, rel_col = params["relative_to"].split(".")
+            relationship = next((rel for rel in self.config.relationships
+                                 if rel.child_table == table_name
+                                 and rel.parent_table == rel_table), None)
+            parent_df = self.context.get(rel_table)
+            if (relationship is None or table_data is None
+                    or relationship.child_key not in table_data.columns
+                    or parent_df is None or rel_col not in parent_df.columns):
+                return None
+            parent_times = parent_df.set_index(relationship.parent_key)[rel_col]
+            base = pd.DatetimeIndex(pd.to_datetime(
+                parent_times.reindex(table_data[relationship.child_key].values).values))
+            if date_only:
+                base = base.normalize()
+            min_delta = params.get("min_delta_days", 0)
+            max_delta = params.get("max_delta_days", 365)
+            shifted = base + pd.to_timedelta(self._gap_days(params, min_delta, max_delta, size),
+                                             unit="D")
+        except Exception as e:  # noqa: BLE001 - falls back to the declared range with a warning
+            warn(f"Failed to generate relative date: {e}. Falling back to random range.",
+                 ConformanceWarning)
+            return None
+        earliest = base + pd.Timedelta(days=min_delta)
+        where = f"{table_name}.{column.name}"
+        if date_only:
+            return self._no_later_than(shifted, earliest, base,
+                                       params.get("latest"), date_only=True,
+                                       where=where, parent=params["relative_to"]).values
+        latest = base + pd.Timedelta(days=max(max_delta - 1, min_delta))
+        if earliest.notna().any():
+            shaped = self._shape_activity_times(
+                shifted, table_name, column, earliest.min(), latest.max(), date_only=False)
+            shifted = shaped.where((shaped >= earliest) & (shaped <= latest), shifted)
+        return self._no_later_than(shifted, earliest, base, params.get("latest"),
+                                   date_only=False, where=where,
+                                   parent=params["relative_to"]).values
+
+    def _no_later_than(self, times: pd.DatetimeIndex, earliest: pd.DatetimeIndex,
+                       base: pd.DatetimeIndex, latest: Any, *, date_only: bool,
+                       where: str, parent: str) -> pd.DatetimeIndex:
+        """``times`` with each one past ``latest`` moved to a uniform point before it.
+
+        ``base`` is the time each row follows: its parent's (``relative_to``)
+        or its own row's (``after_column``), named by ``parent``. A row lands
+        between its earliest time and ``latest``; one whose earliest time is
+        itself past ``latest`` (a base within the minimum gap of it) lands
+        between its base and ``latest``, so only those rows have their gap
+        shortened. A row whose base is past ``latest`` keeps its time, since
+        no time after its base can hold. A ``ConformanceWarning`` counts the
+        rows of each kind. Whole seconds, or whole days for a ``date``, which
+        counts from its base's calendar day and compares that day with the
+        bound's.
+        """
+        if latest is None:
+            return times
+        second = 1_000_000_000
+        bound = pd.Timestamp(latest).as_unit("ns")
+        bound = bound.normalize() if date_only else bound
+        times, earliest, base = times.as_unit("ns"), earliest.as_unit("ns"), base.as_unit("ns")
+        if date_only:
+            base = base.normalize()
+        over = np.asarray((times > bound) & (base <= bound), dtype=bool)
+        _warn_latest_misses(times, earliest, base, bound, over, date_only=date_only,
+                            where=where, parent=parent)
+        if not over.any():
+            return times
+        start = np.where(earliest[over].asi8 <= bound.value, earliest[over].asi8,
+                         base[over].asi8)
+        room = bound.value - start
+        landing = start + (np.floor(room * self.rng.random(int(over.sum())) / second)
+                           .astype(np.int64) * second)
+        values = times.asi8.copy()
+        values[over] = landing
+        moved = pd.DatetimeIndex(values.view("datetime64[ns]"))
+        return moved.normalize() if date_only else moved
+
+    def _gap_days(self, params: dict[str, Any], low: int, high: int, size: int) -> np.ndarray:
+        """Whole-day gaps from ``low`` up to, not including, ``high``.
+
+        Uniform by default; ``delta_shape: "skewed"`` makes most gaps short
+        and a few long, as the wait for a claim's decision or a delivery is.
+        """
+        if params.get("delta_shape") == "skewed":
+            span = max(high - 1 - low, 1)
+            return low + np.minimum(np.floor(self.rng.exponential(span / 4.0, size)),
+                                    span).astype(int)
+        return self.rng.integers(low, high, size=size)
+
+    def _after_column_times(self, params: dict[str, Any], table_data: Optional[pd.DataFrame],
+                            size: int, table_name: str, column: Column, *,
+                            date_only: bool) -> Optional[np.ndarray]:
+        """Times that follow a same-row base column by a declared gap in days.
+
+        ``after_column`` names the base (a claim is resolved after it was
+        filed), ``min_delta_days`` and ``max_delta_days`` bound the gap, and
+        ``delta_shape: "skewed"`` makes most gaps short and a few long. The
+        derived moment takes the weekly and daily rhythm of its own mechanism
+        wherever that keeps it within the gap; a row the rhythm would carry
+        outside keeps the plain shifted moment. A ``date`` is its base's
+        calendar day plus the gap in days, whatever time of day the base
+        carried; a ``datetime`` keeps a time of day.
+        ``latest`` bounds the result as it does a time ``relative_to`` its
+        parent's (see :meth:`_no_later_than`).
+        Returns None when the column declares no base or the base is not
+        generated yet, so the column falls back to its declared range.
+        """
+        base_col = str(params.get("after_column") or "")
+        if not base_col or table_data is None or base_col not in table_data.columns:
+            return None
+        min_delta = params.get("min_delta_days", 1)
+        max_delta = params.get("max_delta_days", 30)
+        deltas = self._gap_days(params, min_delta, max_delta + 1, size)
+        base = pd.DatetimeIndex(pd.to_datetime(table_data[base_col], errors="coerce"))
+        if date_only:
+            base = base.normalize()
+        shifted = base + pd.to_timedelta(deltas, unit="D")
+        earliest = base + pd.Timedelta(days=min_delta)
+        latest = base + pd.Timedelta(days=max_delta)
+        if earliest.notna().any():
+            shaped = self._shape_activity_times(
+                shifted, table_name, column, earliest.min(), latest.max(), date_only=date_only)
+            shifted = shaped.where((shaped >= earliest) & (shaped <= latest), shifted)
+        shifted = self._no_later_than(pd.DatetimeIndex(shifted), pd.DatetimeIndex(earliest), base,
+                                      params.get("latest"), date_only=date_only,
+                                      where=f"{table_name}.{column.name}", parent=base_col)
+        if params.get("max_date") == "today":
+            today = pd.Timestamp.now().normalize()
+            shifted = shifted.where(~(shifted > today), today)
+        if date_only:
+            return pd.DatetimeIndex(shifted).normalize().values
+        return pd.DatetimeIndex(shifted).values
 
     def _shape_activity_times(
         self,
@@ -6239,12 +6914,17 @@ class DataSimulator:
             parent_birth = parent_birth[~parent_birth.index.duplicated(keep="first")]
             mapped = parent_birth.reindex(df[rel.child_key].values)
             mapped.index = df.index
-            required = mapped + epsilon                      # earliest allowed child start
-            deficit = (required - (child_min + total_shift))
-            deficit = deficit.where(deficit > pd.Timedelta(0), pd.Timedelta(0))
-            total_shift = total_shift + deficit.fillna(pd.Timedelta(0))
+            start = _causal_start(df, rel, child_min)
+            # A key drawn by temporal eligibility already names a parent alive
+            # at the row's moment, so the row keeps its time: only the hard
+            # floor below applies, never the comfortable margin.
+            if not (rel.parent_time and rel.child_time):
+                required = mapped + epsilon                  # earliest allowed child start
+                deficit = (required - (start + total_shift))
+                deficit = deficit.where(deficit > pd.Timedelta(0), pd.Timedelta(0))
+                total_shift = total_shift + deficit.fillna(pd.Timedelta(0))
             # The hard causality floor: one second after the parent's birth.
-            strict = (mapped + one_sec) - (child_min + strict_shift)
+            strict = (mapped + one_sec) - (start + strict_shift)
             strict = strict.where(strict > pd.Timedelta(0), pd.Timedelta(0))
             strict_shift = strict_shift + strict.fillna(pd.Timedelta(0))
 
@@ -6327,19 +7007,59 @@ class DataSimulator:
                     f"window to avoid this.",
                     ConformanceWarning,
                 )
-            col_types = {c.name: c.type for c in self.config.columns.get(table_name, [])}
-            for c in child_dt:
-                shifted = df[c] + final_shift
-                if col_types.get(c) == "date":
-                    # A "date" is a calendar day: a shift of a few hours must
-                    # not hand it a time of day. Round forward to the next
-                    # day (still after the parent), or back to the same day
-                    # where rounding forward would cross a curve bucket.
-                    ceiled = shifted.dt.ceil("D")
-                    over = (final_shift + (ceiled - shifted)) > cap_hard_nonneg
-                    shifted = ceiled.where(~over, shifted.dt.floor("D"))
-                df[c] = shifted
+            self._shift_times(df, table_name, child_dt, final_shift, cap_hard_nonneg)
         return df
+
+    def _shift_times(self, df: pd.DataFrame, table_name: str, columns: list[str],
+                     shift: pd.Series, cap: pd.Series) -> None:
+        """Move ``columns`` of ``df``, and the times that follow them, by each row's ``shift``.
+
+        A ``date`` is a calendar day, so a shift of a few hours must not hand
+        it a time of day: one counted from a moved base moves by the calendar
+        days its base's day moved, keeping its declared gap in days; any other
+        rounds forward to the next day (still after the parent), or back to
+        the same day where rounding forward would cross a curve bucket
+        (``cap`` is each row's room before its bucket ends).
+        """
+        params = {c.name: c.distribution_params or {}
+                  for c in self.config.columns.get(table_name, [])}
+        types = {c.name: c.type for c in self.config.columns.get(table_name, [])}
+        before: dict[str, pd.Series] = {}
+        for c in columns + gap_followers(self.config, table_name, df, columns):
+            before[c] = df[c]
+            shifted = df[c] + shift
+            base = params.get(c, {}).get("after_column")
+            if types.get(c) == "date" and base in before:
+                shifted = df[c] + (pd.to_datetime(df[base]).dt.floor("D")
+                                   - pd.to_datetime(before[base]).dt.floor("D"))
+            elif types.get(c) == "date":
+                ceiled = shifted.dt.ceil("D")
+                over = (shift + (ceiled - shifted)) > cap
+                shifted = ceiled.where(~over, shifted.dt.floor("D"))
+            df[c] = self._moved_follower_by_latest(df, table_name, c, shifted,
+                                                   types.get(c) == "date")
+
+    def _moved_follower_by_latest(self, df: pd.DataFrame, table_name: str, column: str,
+                                  moved: pd.Series, date_only: bool) -> pd.Series:
+        """``moved`` kept no later than ``column``'s declared ``latest``.
+
+        A time declared ``after_column`` moves with its base to keep its gap;
+        a move that carries it past ``latest`` lands it before ``latest``
+        instead, as its generation would have (see :meth:`_no_later_than`).
+        """
+        params = next((c.distribution_params or {} for c in self.config.get_columns(table_name)
+                       if c.name == column), {})
+        base_col = str(params.get("after_column") or "")
+        if params.get("latest") is None or base_col not in df.columns:
+            return moved
+        base = pd.DatetimeIndex(pd.to_datetime(df[base_col], errors="coerce"))
+        if date_only:
+            base = base.normalize()
+        earliest = base + pd.Timedelta(days=params.get("min_delta_days", 1))
+        bounded = self._no_later_than(pd.DatetimeIndex(moved), earliest, base, params["latest"],
+                                      date_only=date_only, where=f"{table_name}.{column}",
+                                      parent=base_col)
+        return pd.Series(bounded, index=moved.index)
 
     def _fix_denormalized_parent_columns(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame:
         """A denormalized copy of a parent attribute must equal the parent's.
@@ -6544,18 +7264,21 @@ class DataSimulator:
         or the shorthand single-value form:
             null_if: {"column": "status", "value": "cancelled"}
         """
-        columns = self.config.columns.get(table_name, [])
-        for col in columns:
-            spec = col.distribution_params.get("null_if")
-            if not spec:
-                continue
-            ref_col = spec.get("column")
-            trigger_values = spec.get("values") or ([spec["value"]] if "value" in spec else [])
-            if not ref_col or not trigger_values or ref_col not in df.columns or col.name not in df.columns:
-                continue
-            mask = df[ref_col].isin(trigger_values)
-            _null_column(df, col.name, mask)
+        for col in self.config.columns.get(table_name, []):
+            self._null_where_declared(df, col)
         return df
+
+    @staticmethod
+    def _null_where_declared(df: pd.DataFrame, col: Column) -> None:
+        """Blank ``col`` on the rows its ``null_if`` names, in place."""
+        spec = col.distribution_params.get("null_if")
+        if not spec:
+            return
+        ref_col = spec.get("column")
+        trigger_values = spec.get("values") or ([spec["value"]] if "value" in spec else [])
+        if not ref_col or not trigger_values or ref_col not in df.columns or col.name not in df.columns:
+            return
+        _null_column(df, col.name, df[ref_col].isin(trigger_values))
 
     def _apply_formula_columns(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame:
         """Apply formula-based derived columns using context for lookups."""
@@ -6602,6 +7325,8 @@ class DataSimulator:
             try:
                 result = engine.evaluate_with_lookups(df, formula, fk_mappings=fk_mappings)
                 df[col.name] = result
+                # A derived value is still blank where the row says it has none.
+                self._null_where_declared(df, col)
             except (ValueError, ImportError) as e:
                 warn(f"Formula column '{col.name}' skipped: {e}", ConformanceWarning)
 
@@ -6652,16 +7377,16 @@ class DataSimulator:
         return df
 
     def _rollup_specs(self) -> list:
-        """Declared and inferred roll-ups, minus those a declared curve governs.
+        """Declared and inferred roll-ups, minus those onto a column another declaration owns.
 
-        A declared outcome curve is an exact promise about a column. Roll-ups
-        run after generation, so an *inferred* roll-up could overwrite the
-        curve: in the canonical orders/order_items schema, order_total would
-        become the sum of its line items and the declared monthly revenue
-        would stop adding up. The declared target wins; the roll-up on that
+        Roll-ups run after generation, so an *inferred* roll-up could overwrite
+        a declared outcome curve (in the canonical orders/order_items schema,
+        order_total would become the sum of its line items and the declared
+        monthly revenue would stop adding up), a ledger's posted amounts or a
+        first child's pinned values. The declaration wins; the roll-up on that
         column is dropped with a warning.
         """
-        from misata.rollups import collect_declared_rollups, infer_rollups
+        from misata.rollups import collect_declared_rollups, governed_columns, infer_rollups
 
         rollup_specs = collect_declared_rollups(self.config)
         try:
@@ -6669,20 +7394,18 @@ class DataSimulator:
         except Exception:  # noqa: BLE001 - inference is best-effort and never blocks generation
             pass
 
-        curve_governed = {
-            (c.table, c.column)
-            for c in (getattr(self.config, "outcome_curves", None) or [])
-        }
-        if not (curve_governed and rollup_specs):
+        governed = governed_columns(self.config)
+        if not (governed and rollup_specs):
             return rollup_specs
         kept = []
         for spec in rollup_specs:
-            if (spec.parent_table, spec.target_column) in curve_governed:
+            owner = governed.get((spec.parent_table, spec.target_column))
+            if owner:
                 warn(
-                    f"{spec.parent_table}.{spec.target_column} is governed by a declared "
-                    f"outcome curve, so the roll-up from {spec.from_table} was not "
-                    f"applied to it (the declared aggregate takes precedence). "
-                    f"To have both hold, let the roll-up write a different column.",
+                    f"{spec.parent_table}.{spec.target_column} is governed by {owner}, "
+                    f"so the roll-up from {spec.from_table} was not applied to it (the "
+                    f"declared aggregate takes precedence). To have both hold, let the "
+                    f"roll-up write a different column.",
                     ConformanceWarning,
                 )
                 continue
@@ -6703,6 +7426,7 @@ class DataSimulator:
         from misata.eventlog import event_log_tables
         from misata.graphs import graph_tables
         from misata.rollups import RollupAccumulator, is_streamable
+        from misata.windowlabels import window_label_tables
 
         config = self.config
         present = set(sorted_tables)
@@ -6770,6 +7494,12 @@ class DataSimulator:
                            if s.table in present]
         stock_flow_specs = [s for s in (getattr(config, "stock_flows", None) or [])
                             if s.table in present]
+        # A posted ledger reads its sources and entity whole and writes its
+        # ledger and fee tables outright, so those are built by the pass
+        # rather than generated.
+        from misata.stockflow import posted_tables, sourced_tables
+        stock_flow_tables = {t for s in stock_flow_specs for t in sourced_tables(s)} & present
+        posted = {t for s in stock_flow_specs for t in posted_tables(s)} & present
         scd2_tables = {
             t.name for t in config.tables
             if getattr(t, "scd2", None) is not None and t.name in present
@@ -6787,11 +7517,13 @@ class DataSimulator:
             if any(c.type in ("unique_combination", "inequality", "balanced_ledger")
                    for c in (t.constraints or []))
         }
-        tables = (cascade_tables | rollup_tables
+        # A window label reads every event of an entity, wherever it falls in
+        # generation, so its table and its events' table are held whole.
+        tables = (window_label_tables(config, present) | cascade_tables | rollup_tables
                   | {s.table for s in group_share_specs}
                   | {s.table for s in waterfall_specs}
                   | scd2_tables
-                  | {s.table for s in stock_flow_specs}
+                  | {s.table for s in stock_flow_specs} | stock_flow_tables
                   | lifecycle_tables | dyn_tables | whole_table_rules)
         return _BufferPlan(
             tables=tables, whole_table_rules=whole_table_rules,
@@ -6799,7 +7531,7 @@ class DataSimulator:
             rollup_specs=rollup_specs, rollup_acc=rollup_acc,
             xt_constraints=xt_constraints, group_share_specs=group_share_specs,
             waterfall_specs=waterfall_specs, stock_flow_specs=stock_flow_specs,
-            scd2_tables=scd2_tables,
+            scd2_tables=scd2_tables, posted_tables=posted,
         )
 
     def _degraded_table(self, table_name: str, trajectory: pd.DataFrame) -> pd.DataFrame:
@@ -6839,13 +7571,37 @@ class DataSimulator:
                         self.rng,
                         date_columns=[c.name for c in self.config.get_columns(table_name)
                                       if c.type == "date"],
+                        durations={spec.name: self._lifecycle_durations(table_name, spec, df)},
                     )
             self._refresh_context(table_name, df)
         return df
 
+    def _lifecycle_durations(self, table_name: str, spec: Any,
+                             df: pd.DataFrame) -> dict[str, np.ndarray]:
+        """How long each row stays in each state that declares a ``duration``, in nanoseconds.
+
+        A duration is drawn as a float column with the state's parameters,
+        so its distribution, bounds and ``profiles`` on the row's own
+        columns (a stay by encounter type) mean what they mean on a column.
+        The column carries a neutral name and no quantization, so no prior
+        or value grid keyed on column and table names reshapes the draw.
+        """
+        from misata.lifecycle import duration_ns
+
+        out: dict[str, np.ndarray] = {}
+        for state in spec.states:
+            if not state.duration:
+                continue
+            params = {k: v for k, v in state.duration.items() if k != "unit"}
+            column = Column(name="lifecycle_gap", type="float",
+                            distribution_params={**params, "quantize": False})
+            values = self.generate_column(table_name, column, len(df), df)
+            out[state.name] = duration_ns(values, state.duration.get("unit", "days"))
+        return out
+
     def _apply_table_identities(self, buffered: Dict[str, pd.DataFrame],
                                 plan: "_BufferPlan") -> None:
-        """Group shares, waterfalls, stock flows and SCD2 histories, in that order.
+        """Group shares, waterfalls, posted containment, stock flows and SCD2 histories, in order.
 
         Each is applied per table; one that cannot be applied warns and
         leaves its table as generated.
@@ -6885,18 +7641,7 @@ class DataSimulator:
                             ConformanceWarning,
                         )
         if plan.stock_flow_specs:
-            from misata.stockflow import apply_stock_flow
-            for spec in plan.stock_flow_specs:
-                if spec.table in buffered:
-                    try:
-                        with self._anchor("identity", "stock_flow", spec.table):
-                            buffered[spec.table] = apply_stock_flow(
-                                buffered[spec.table], spec, self.rng)
-                    except Exception:  # noqa: BLE001 - a failed pass warns and leaves the table as generated
-                        warn(
-                            f"stock_flow on {spec.table} could not be applied; "
-                            "leaving the table as generated",
-                            ConformanceWarning,)
+            self._apply_stock_flows(buffered, plan.stock_flow_specs)
         if plan.scd2_tables:
             from misata.scd2 import apply_scd2
             for t_name in plan.scd2_tables:
@@ -6917,6 +7662,91 @@ class DataSimulator:
                             f"scd2 on {t_name} could not be applied; "
                             "leaving the table as generated",
                             ConformanceWarning,)
+
+    def _apply_stock_flows(self, buffered: dict[str, pd.DataFrame],
+                           specs: list[StockFlowIdentity]) -> None:
+        """Post each stock flow: sourced ledgers from their sources, others in place.
+
+        An in-place stock flow that cannot be applied warns and leaves its
+        table as generated.
+        """
+        from misata.intervals import apply_containment, posted_contained_relationships
+        from misata.stockflow import apply_stock_flow
+        if posted_contained_relationships(self.config):
+            # A posted ledger reads its sources' times, so a contained
+            # moment is settled before the ledger is posted from it.
+            with self._anchor("identity", "posted_containment"):
+                apply_containment(buffered, self.config, self.rng, posted=True)
+        for spec in specs:
+            if spec.sourced:
+                self._post_stock_flow(buffered, spec)
+            elif spec.table in buffered:
+                try:
+                    with self._anchor("identity", "stock_flow", spec.table):
+                        buffered[spec.table] = apply_stock_flow(
+                            buffered[spec.table], spec, self.rng)
+                except Exception:  # noqa: BLE001 - a failed pass warns and leaves the table as generated
+                    warn(
+                        f"stock_flow on {spec.table} could not be applied; "
+                        "leaving the table as generated",
+                        ConformanceWarning,)
+
+    def _post_stock_flow(self, buffered: dict[str, pd.DataFrame],
+                         spec: StockFlowIdentity) -> None:
+        """Post a sourced ledger: its fees, then its rows, then each entity's balance.
+
+        Runs once every source is complete, so the fees and the ledger are
+        the same whatever the batch size. A ledger the target already holds
+        is left alone; one whose sources or entity the target holds is
+        refused, since those rows are not in this run.
+        """
+        from misata.stockflow import (derive_stock_flow, post_fees, sourced_tables,
+                                      write_entity_balance)
+
+        if spec.table in self._skip_tables:
+            return
+        preloaded = sorted(t for t in sourced_tables(spec) if t in self._skip_tables)
+        if preloaded:
+            raise MisataError(f"the stock flow on {spec.table} posts from "
+                              f"{', '.join(preloaded)}, which the target already holds and "
+                              f"this run does not generate; generate those tables in this "
+                              f"run to post from them")
+        declared = {t: {c.name: c for c in self.config.get_columns(t)}
+                    for t in sourced_tables(spec)}
+        entity_name = spec.entity.table if spec.entity is not None else None
+        with self._anchor("identity", "stock_flow", spec.table):
+            if spec.fee is not None:
+                fees = post_fees(spec, buffered, buffered.get(entity_name or ""),
+                                 declared=declared)
+                buffered[spec.fee.table] = self._fee_table(spec.fee, spec.fee_source, fees)
+                self._refresh_context(spec.fee.table, buffered[spec.fee.table])
+            ledger = derive_stock_flow(spec, buffered, buffered.get(entity_name or ""),
+                                       declared=declared)
+            buffered[spec.table] = ledger
+            if entity_name in buffered:
+                buffered[entity_name] = write_entity_balance(buffered[entity_name], ledger, spec)
+                self._refresh_context(entity_name, buffered[entity_name])
+
+    def _fee_table(self, fee: StockFlowFee, posting: Any, fees: pd.DataFrame) -> pd.DataFrame:
+        """The fee table: one generated row per fee, carrying the fee's posting.
+
+        Its other declared columns (an id, a fee type) are generated as for
+        any table of that many rows; the entity, time, amount and reference
+        columns are the fee's own.
+        """
+        self._row_count_overrides[fee.table] = len(fees)
+        try:
+            batches = list(self.generate_batches(fee.table))
+        finally:
+            del self._row_count_overrides[fee.table]
+        frame = (pd.concat(batches, ignore_index=True) if batches
+                 else pd.DataFrame(index=range(len(fees))))
+        frame = frame.reset_index(drop=True)
+        for column, values in ((posting.key, fees["key"]), (posting.time_column, fees["time"]),
+                               (posting.amount_column, fees["amount"]),
+                               (fee.reference_column, fees["reference"])):
+            frame[column] = values.to_numpy()
+        return frame
 
     def _apply_rollups_and_clamps(self, buffered: Dict[str, pd.DataFrame],
                                   plan: "_BufferPlan") -> None:
@@ -7015,6 +7845,45 @@ class DataSimulator:
                 apply_dynamics(buffered, config, self.rng)
         return process_tables
 
+    def _apply_window_labels(self, buffered: Dict[str, pd.DataFrame]) -> None:
+        """Write each declared window label from the final rows of its two tables.
+
+        Every other pass has run, so the timestamps the label reads are the
+        ones written out and the label is exact. A label whose events come
+        from a table preloaded in the target is refused: those rows are not
+        in this run, so the label could not see them.
+        """
+        specs = getattr(self.config, "window_labels", None) or []
+        if not specs:
+            return
+        preloaded = sorted({s.event.table for s in specs
+                            if s.event.table in self._skip_tables and s.table in buffered})
+        if preloaded:
+            raise MisataError(f"window labels read events from {', '.join(preloaded)}, which "
+                              f"the target already holds and this run does not generate; "
+                              f"generate those tables in this run to label from them")
+        from misata.windowlabels import apply_all_window_labels
+        apply_all_window_labels(buffered, self.config)
+
+    @staticmethod
+    def _normalise_float_zeros(df: pd.DataFrame) -> pd.DataFrame:
+        """``df`` with every negative zero in a float column written as zero.
+
+        ``-0.0`` equals ``0.0`` in every comparison, but prints and exports
+        with its sign and splits any grouping of the column by its text.
+        Adding ``0.0`` clears the sign and changes no other value: NaN stays
+        NaN and every non-float column is left as it is. A frame with no
+        negative zero is returned as it is; otherwise a copy is.
+        """
+        signed = [name for name, column in df.items()
+                  if pd.api.types.is_float_dtype(column.dtype) and _has_negative_zero(column)]
+        if not signed:
+            return df
+        out = df.copy(deep=False)
+        for name in signed:
+            out[name] = out[name] + 0.0
+        return out
+
     def generate_all(self, bounded_memory: bool = False):
         """
         Generate all tables in dependency order, then cascade story events
@@ -7062,7 +7931,7 @@ class DataSimulator:
             # Append mode: a preloaded table already exists in the target and
             # is not regenerated. Its context (PKs) is already seeded so
             # children can reference its rows.
-            if table_name in self._skip_tables:
+            if table_name in self._skip_tables or table_name in plan.posted_tables:
                 continue
             if table_name in degraded:
                 # A declared degradation owns its table outright. It is
@@ -7078,7 +7947,7 @@ class DataSimulator:
                 for batch in self.generate_batches(table_name):
                     if rollup_acc is not None:
                         rollup_acc.update(table_name, batch)
-                    yield table_name, batch
+                    yield table_name, self._normalise_float_zeros(batch)
 
         # Phase 2: cascades, then identities, then roll-ups, over the buffered
         # tables. Group shares run before roll-ups so parent summary columns
@@ -7089,13 +7958,14 @@ class DataSimulator:
         self._apply_table_identities(buffered, plan)
         self._apply_rollups_and_clamps(buffered, plan)
         process_tables = self._apply_structure_passes(buffered, plan.dyn_tables)
+        self._apply_window_labels(buffered)
 
         # Phase 3: yield buffered tables in original dependency order.
         for table_name in sorted_tables:
             if table_name in buffered:
-                yield table_name, buffered[table_name]
+                yield table_name, self._normalise_float_zeros(buffered[table_name])
         for table_name in process_tables:
-            yield table_name, buffered[table_name]
+            yield table_name, self._normalise_float_zeros(buffered[table_name])
 
     def generate_with_reports(
         self,

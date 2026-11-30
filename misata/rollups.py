@@ -65,6 +65,24 @@ class RollupSpec:
     #                                   express them.
 
 
+def matching_rows(child: pd.DataFrame, where: dict[str, Any] | None) -> pd.DataFrame:
+    """The child rows a roll-up aggregates: those matching its ``where`` filter.
+
+    An equality filter (e.g. total_completed = sum(amount where status ==
+    "completed")): a scalar matches one value, a list any of its values. A
+    filter column the child lacks does not narrow the rows.
+    """
+    if not where:
+        return child
+    mask = pd.Series(True, index=child.index)
+    for fcol, fval in where.items():
+        if fcol not in child.columns:
+            continue
+        mask &= (child[fcol].isin(list(fval)) if isinstance(fval, (list, tuple, set))
+                 else child[fcol] == fval)
+    return child[mask]
+
+
 # --------------------------------------------------------------------------- #
 # Explicit declarations
 # --------------------------------------------------------------------------- #
@@ -122,6 +140,31 @@ _NAME_RULES = [
     (re.compile(r"^avg_(.+)$"),           "mean",  1),   # avg_order... -> mean over orders
     (re.compile(r"^lifetime_(.+)$"),      "count", 1),   # lifetime_rides -> count of rides
 ]
+
+
+def governed_columns(config: Any) -> Dict[tuple, str]:
+    """Columns another declaration owns exactly, each with the declaration that owns it.
+
+    A roll-up runs after every table is generated, so one written onto such a
+    column would replace the values that declaration promised: an outcome
+    curve's period totals, a ledger's posted amounts and balances, or the
+    values a ``first_child`` pins. The generator skips a roll-up onto any of
+    them; a declared roll-up there is refused by feasibility before that.
+    """
+    from misata.stockflow import read_columns, written_columns
+
+    out: Dict[tuple, str] = {}
+    for rel in getattr(config, "relationships", None) or []:
+        first = getattr(rel, "first_child", None) or {}
+        for column in [rel.child_time, *first] if first else []:
+            out[(rel.child_table, column)] = (
+                f"first_child {rel.parent_table}->{rel.child_table}")
+    for spec in getattr(config, "stock_flows", None) or []:
+        for table, column, _ in read_columns(spec) + written_columns(spec):
+            out[(table, column)] = f"stock_flows {spec.table}"
+    for curve in getattr(config, "outcome_curves", None) or []:
+        out[(curve.table, curve.column)] = "a declared outcome curve"
+    return out
 
 
 def infer_rollups(config: Any, tables_present: Optional[set] = None) -> List[RollupSpec]:
@@ -330,20 +373,7 @@ def apply_rollups(
         if spec.agg != "count" and (spec.column is None or spec.column not in child.columns):
             continue
 
-        # Optional equality filter: aggregate only child rows matching `where`
-        # (e.g. total_completed = sum(amount where status == "completed")). Scalar matches
-        # one value; a list matches any. Unknown filter columns are ignored (no silent
-        # wrong number — the filter simply does not narrow on a column that is not there).
-        if spec.where:
-            mask = pd.Series(True, index=child.index)
-            for fcol, fval in spec.where.items():
-                if fcol not in child.columns:
-                    continue
-                if isinstance(fval, (list, tuple, set)):
-                    mask &= child[fcol].isin(list(fval))
-                else:
-                    mask &= (child[fcol] == fval)
-            child = child[mask]
+        child = matching_rows(child, spec.where)
 
         if spec.agg == "count":
             grouped = child.groupby(spec.fk).size()
@@ -579,15 +609,7 @@ class RollupAccumulator:
         for spec, part in zip(self.specs, self.parts, strict=True):
             if spec.from_table != table_name or spec.fk not in batch.columns:
                 continue
-            child = batch
-            if spec.where:
-                mask = pd.Series(True, index=child.index)
-                for fcol, fval in spec.where.items():
-                    if fcol not in child.columns:
-                        continue
-                    mask &= (child[fcol].isin(list(fval)) if isinstance(fval, (list, tuple, set))
-                             else child[fcol] == fval)
-                child = child[mask]
+            child = matching_rows(batch, spec.where)
             if spec.agg != "count" and (spec.column is None or spec.column not in child.columns):
                 continue
             part.add(child.groupby(spec.fk), spec.column)

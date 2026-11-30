@@ -266,12 +266,11 @@
     },
     "stock_flows": {
       "type": "array",
-      "description": "Inventory tables whose stock ledger reconciles to the unit: closing = opening + received - shipped on every row, each period opens where the previous closed, no negative levels.",
+      "description": "Ledger tables that reconcile per unit: closing = opening + received - shipped on every row and each period opens where the previous closed. With periods the ledger is simulated (inventory, no negative levels); with sources it is posted from the rows of other tables, one row per entity and period, with optional threshold-triggered fees.",
       "items": {
         "type": "object",
         "required": [
-          "table",
-          "periods"
+          "table"
         ],
         "additionalProperties": false,
         "properties": {
@@ -330,15 +329,197 @@
           },
           "description": {
             "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Tables whose rows post into the ledger. Each matching row posts its amount to its entity in the period holding its time.",
+            "items": {
+              "type": "object",
+              "required": [
+                "table",
+                "key",
+                "time_column",
+                "amount_column",
+                "direction"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string",
+                  "description": "Column naming the entity the row posts to."
+                },
+                "time_column": {
+                  "type": "string",
+                  "description": "Date or timestamp placing the row in a period (UTC)."
+                },
+                "amount_column": {
+                  "type": "string"
+                },
+                "direction": {
+                  "enum": [
+                    "in",
+                    "out",
+                    "signed"
+                  ],
+                  "description": "in posts to received, out to shipped; signed posts positive amounts as received and the absolute value of negative ones as shipped."
+                },
+                "where": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "description": "Only rows holding these values: a value means equality, a list membership."
+                }
+              }
+            }
+          },
+          "period_unit": {
+            "enum": [
+              "day",
+              "month"
+            ],
+            "description": "Period of a posted ledger: YYYY-MM-DD days or YYYY-MM months. Required with sources."
+          },
+          "rows": {
+            "enum": [
+              "span",
+              "active"
+            ],
+            "default": "span",
+            "description": "span: every period from an entity's first posting to its last; active: only periods with postings."
+          },
+          "entity": {
+            "type": "object",
+            "required": [
+              "table",
+              "key"
+            ],
+            "additionalProperties": false,
+            "description": "The entities a posted ledger tracks.",
+            "properties": {
+              "table": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              },
+              "opening_column": {
+                "type": "string",
+                "description": "Balance before any posting; the first row opens at it (zero without one)."
+              },
+              "balance_column": {
+                "type": "string",
+                "description": "Written with the entity's last closing, or its opening when nothing posted."
+              }
+            }
+          },
+          "allow_negative": {
+            "type": "boolean",
+            "default": false,
+            "description": "Allow balances below zero (accounts with overdrafts)."
+          },
+          "decimals": {
+            "type": "integer",
+            "default": 2,
+            "minimum": 0,
+            "maximum": 9,
+            "description": "Amounts post in whole units of 10^-decimals, each rounded half away from zero."
+          },
+          "fee": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "table",
+              "trigger",
+              "trigger_id",
+              "reference_column",
+              "amount"
+            ],
+            "description": "A fee posted when an eligible debit takes an entity's running balance, replayed in time order, below its floor.",
+            "properties": {
+              "table": {
+                "type": "string",
+                "description": "Fee table: one of the sources, direction out; its rows are the fees posted."
+              },
+              "trigger": {
+                "type": "string",
+                "description": "Source whose debits can trigger a fee."
+              },
+              "trigger_id": {
+                "type": "string",
+                "description": "Unique column of the trigger table."
+              },
+              "reference_column": {
+                "type": "string",
+                "description": "Fee table column written with the triggering row's id."
+              },
+              "amount": {
+                "type": "number",
+                "minimum": 0
+              },
+              "floor": {
+                "type": "number",
+                "default": 0
+              },
+              "floor_column": {
+                "type": "string",
+                "description": "Entity column holding each entity's own floor."
+              },
+              "where": {
+                "type": "object",
+                "minProperties": 1,
+                "description": "Only rows holding these values: a value means equality, a list membership."
+              },
+              "entity_where": {
+                "type": "object",
+                "minProperties": 1,
+                "description": "Only rows holding these values: a value means equality, a list membership."
+              },
+              "charge": {
+                "enum": [
+                  "crossing",
+                  "each"
+                ],
+                "default": "crossing",
+                "description": "crossing: only a debit taking the balance from at or above the floor to below it; each: every eligible debit leaving it below."
+              },
+              "order": {
+                "enum": [
+                  "low_to_high",
+                  "high_to_low"
+                ],
+                "default": "low_to_high",
+                "description": "Order of debits sharing a timestamp: smallest first, or largest first (which maximises fees and has been litigated)."
+              },
+              "max_per_day": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "At most this many fees per entity per UTC day; debits beyond the cap post no fee."
+              }
+            }
           }
-        }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "periods"
+            ]
+          },
+          {
+            "required": [
+              "sources"
+            ]
+          }
+        ]
       }
     },
     "lifecycles": {
       "type": "array",
       "description": "Entity lifecycles: a row's state implies a legal, ordered, fully-timestamped history through every state it must have passed.",
       "items": {
-        "description": "Declare the state machine an entity moves through, and prove it held.\n\nA status column plus a scatter of per-state timestamps is the most common\nshape in real operational data, and the most commonly wrong: an \"active\"\nsubscription carrying a cancellation date, a \"cancelled\" order with a\ndelivery time, a \"shipped\" row whose ship date precedes its order date.\nThose are all the same defect \u2014 a row whose columns describe a history\nthat could not have happened.\n\nDeclaring the machine makes the whole class impossible. For a row in state\nS, the engine derives the path from ``initial`` to S and guarantees:\n\n1. ``state_column`` only ever holds a declared state name.\n2. Every state on the path has its timestamp populated, in path order.\n3. Every state off the path has its timestamp NULL.\n4. The whole chain postdates ``start_column`` when one is given.\n\nThis subsumes hand-written ``when_then`` rules and status gating: instead\nof enumerating \"if cancelled then cancelled_at is not null\" for every pair,\nyou declare the machine once and every implication follows from it.\n\nExample, an order that ships then completes, or is cancelled outright::\n\n    Lifecycle(\n        name=\"order_lifecycle\",\n        table=\"orders\",\n        state_column=\"status\",\n        start_column=\"order_date\",\n        initial=\"placed\",\n        states=[\n            LifecycleState(name=\"placed\",    timestamp=\"placed_at\"),\n            LifecycleState(name=\"shipped\",   timestamp=\"shipped_at\"),\n            LifecycleState(name=\"completed\", timestamp=\"completed_at\", terminal=True),\n            LifecycleState(name=\"cancelled\", timestamp=\"cancelled_at\", terminal=True),\n        ],\n        transitions=[\n            (\"placed\", \"shipped\"),\n            (\"shipped\", \"completed\"),\n            (\"placed\", \"cancelled\"),\n        ],\n        weights={\"placed\": 0.10, \"shipped\": 0.15,\n                 \"completed\": 0.60, \"cancelled\": 0.15},\n    )\n\nAttributes:\n    name:         Identifier used in warnings and audit findings.\n    table:        Table whose rows are the entities.\n    state_column: Column holding the entity's current state.\n    states:       Every reachable state. Names must be unique.\n    transitions:  Legal (from_state, to_state) pairs.\n    initial:      The state every entity starts in.\n    weights:      Optional share of rows to place in each state. Normalised\n                  with a warning if the values do not sum to 1. States\n                  omitted get zero rows. Defaults to uniform over states\n                  that are reachable.\n    start_column: Optional existing timestamp the whole chain must postdate\n                  (an order's ``order_date``, a customer's ``signup_date``).\n    max_days_per_step: Upper bound on the gap between consecutive state\n                  timestamps, so a shipped-to-completed hop stays plausible.",
+        "description": "Declare the state machine an entity moves through, and prove it held.\n\nA status column plus a scatter of per-state timestamps is the most common\nshape in real operational data, and the most commonly wrong: an \"active\"\nsubscription carrying a cancellation date, a \"cancelled\" order with a\ndelivery time, a \"shipped\" row whose ship date precedes its order date.\nThose are all the same defect \u2014 a row whose columns describe a history\nthat could not have happened.\n\nDeclaring the machine makes the whole class impossible. For a row in state\nS, the engine derives the path from ``initial`` to S and guarantees:\n\n1. ``state_column`` only ever holds a declared state name.\n2. Every state on the path has its timestamp populated, in path order.\n3. Every state off the path has its timestamp NULL.\n4. The whole chain postdates ``start_column`` when one is given.\n\nThis subsumes hand-written ``when_then`` rules and status gating: instead\nof enumerating \"if cancelled then cancelled_at is not null\" for every pair,\nyou declare the machine once and every implication follows from it.\n\nExample, an order that ships then completes, or is cancelled outright::\n\n    Lifecycle(\n        name=\"order_lifecycle\",\n        table=\"orders\",\n        state_column=\"status\",\n        start_column=\"order_date\",\n        initial=\"placed\",\n        states=[\n            LifecycleState(name=\"placed\",    timestamp=\"placed_at\"),\n            LifecycleState(name=\"shipped\",   timestamp=\"shipped_at\"),\n            LifecycleState(name=\"completed\", timestamp=\"completed_at\", terminal=True),\n            LifecycleState(name=\"cancelled\", timestamp=\"cancelled_at\", terminal=True),\n        ],\n        transitions=[\n            (\"placed\", \"shipped\"),\n            (\"shipped\", \"completed\"),\n            (\"placed\", \"cancelled\"),\n        ],\n        weights={\"placed\": 0.10, \"shipped\": 0.15,\n                 \"completed\": 0.60, \"cancelled\": 0.15},\n    )\n\nAttributes:\n    name:         Identifier used in warnings and audit findings.\n    table:        Table whose rows are the entities.\n    state_column: Column holding the entity's current state.\n    states:       Every reachable state. Names must be unique.\n    transitions:  Legal (from_state, to_state) pairs.\n    initial:      The state every entity starts in.\n    weights:      Optional share of rows to place in each state. Normalised\n                  with a warning if the values do not sum to 1. States\n                  omitted get zero rows. Defaults to uniform over states\n                  that are reachable.\n    start_column: Optional existing timestamp the whole chain must postdate\n                  (an order's ``order_date``, a customer's ``signup_date``).\n    max_days_per_step: Upper bound on the gap between consecutive state\n                  timestamps, so a shipped-to-completed hop stays plausible.\n    end:          Optional latest instant a state is entered (the end of\n                  the data).\n    overrun:      What a route that would run past ``end`` does:\n                  ``compress`` (the default) scales its gaps to finish by\n                  ``end``; ``stop`` leaves the entity in the last state it\n                  entered by ``end``, its later timestamps NULL. With\n                  ``stop`` the weights are the shares of the states routes\n                  head for, and only routes still under way when the data\n                  ends stay short of them: a patient admitted the day\n                  before the end is still admitted, not discharged early.",
         "properties": {
           "name": {
             "type": "string"
@@ -351,7 +532,7 @@
           },
           "states": {
             "items": {
-              "description": "One state an entity can occupy, and the column that records entering it.\n\nAttributes:\n    name:      The value that appears in the lifecycle's ``state_column``.\n    timestamp: Optional column recording when the entity entered this\n               state. When given, the column is NOT NULL for entities whose\n               path reached this state and NULL for every entity that did\n               not. Omit for states you do not timestamp.\n    terminal:  True when no transition leaves this state.",
+              "description": "One state an entity can occupy, and the column that records entering it.\n\nAttributes:\n    name:      The value that appears in the lifecycle's ``state_column``.\n    timestamp: Optional column recording when the entity entered this\n               state. When given, the column is NOT NULL for entities whose\n               path reached this state and NULL for every entity that did\n               not. Omit for states you do not timestamp.\n    terminal:  True when no transition leaves this state.\n    duration:  Optional distribution of the time an entity stays in this\n               state before its next transition, declared as a numeric\n               column's parameters (``distribution``, its shape, ``min``,\n               ``max`` and ``profiles`` keyed on the row's columns) plus a\n               ``unit``: seconds, minutes, hours or days (the default).\n               A hospital stay lasts hours for an outpatient visit and\n               days for an inpatient one. Without it, each step's gap is\n               drawn uniformly up to the lifecycle's ``max_days_per_step``.",
               "properties": {
                 "name": {
                   "type": "string"
@@ -370,6 +551,19 @@
                 "terminal": {
                   "default": false,
                   "type": "boolean"
+                },
+                "duration": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Distribution of the time an entity stays in this state before its next transition: a numeric column's parameters (distribution, shape, min, max, profiles) plus a unit (seconds, minutes, hours or days, the default)."
                 }
               },
               "required": [
@@ -434,6 +628,27 @@
           "max_days_per_step": {
             "default": 30,
             "type": "integer"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Latest instant a state is entered; a route that would run past it is compressed to end by it, or stops there (see overrun)."
+          },
+          "overrun": {
+            "default": "compress",
+            "enum": [
+              "compress",
+              "stop"
+            ],
+            "type": "string",
+            "description": "What a route that would run past end does: compress (scale its gaps to finish by end) or stop (stay in the last state entered by end, later timestamps null)."
           },
           "description": {
             "anyOf": [
@@ -1338,7 +1553,8 @@
                   "enum": [
                     "linear",
                     "exponential",
-                    "sqrt"
+                    "sqrt",
+                    "kurtosis"
                   ]
                 },
                 "noise": {
@@ -1352,6 +1568,20 @@
                 "monotonic": {
                   "type": "boolean",
                   "description": "A cumulative measurement never falls."
+                },
+                "floor": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Lowest reading, applied before rounding. Unset by default; set it for a quantity that cannot fall below it, such as 0 for wear or energy."
+                },
+                "ceiling": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Highest reading, applied before rounding. Unset by default."
                 }
               }
             }
@@ -1527,6 +1757,90 @@
         ],
         "additionalProperties": false
       }
+    },
+    "window_labels": {
+      "type": "array",
+      "description": "Labels set exactly from when an entity's next event falls: label_column is 1 when an event of the same entity falls in the closed interval [t, t + window] after the row's time t, else 0, so the event row itself is labelled. A row with no time or entity is labelled 0, and an event with no time or entity never counts. Computed from the final timestamps after every other pass and certified by recomputing it in SQL; no other declaration may read the label column.",
+      "items": {
+        "type": "object",
+        "required": [
+          "table",
+          "time_column",
+          "entity_key",
+          "event",
+          "window",
+          "label_column"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "table": {
+            "type": "string",
+            "description": "Table receiving the label."
+          },
+          "time_column": {
+            "type": "string",
+            "description": "The row's time: a number (a cycle, a step) or a date or datetime."
+          },
+          "entity_key": {
+            "type": "string",
+            "description": "Column naming the row's entity."
+          },
+          "event": {
+            "type": "object",
+            "required": [
+              "table",
+              "time_column",
+              "entity_key"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "table": {
+                "type": "string",
+                "description": "Table holding the events; may be the labelled table itself."
+              },
+              "time_column": {
+                "type": "string",
+                "description": "The event's time, of the same kind as the row's."
+              },
+              "entity_key": {
+                "type": "string",
+                "description": "Column naming the event's entity."
+              },
+              "where": {
+                "type": "object",
+                "description": "Which rows are events: equality for a value, membership for a list. Every row when omitted."
+              }
+            }
+          },
+          "window": {
+            "description": "How far ahead to look: a positive number in the time column's units, or a duration of whole minutes, hours or days (30m, 24h, 7d) for a date or datetime column.",
+            "oneOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]+(m|h|d)(?!\\n)$"
+              }
+            ]
+          },
+          "label_column": {
+            "type": "string",
+            "description": "Column written with 1 or 0."
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "description": "Named domain rules from Misata's rule packs, bound to this schema's tables and columns by role. A binding that does not fit the schema is refused before generation; each bound rule is audited on the rows and certified by name by `misata attest`.",
+      "items": {
+        "$ref": "#/$defs/rule_binding"
+      }
     }
   },
   "$defs": {
@@ -1691,6 +2005,9 @@
         },
         "joint_distributions": {
           "$ref": "#/properties/joint_distributions"
+        },
+        "window_labels": {
+          "$ref": "#/properties/window_labels"
         },
         "closures": {
           "$ref": "#/properties/closures"
@@ -1904,11 +2221,16 @@
         },
         "min_delta_days": {
           "type": "integer",
-          "description": "Minimum days after `after_column` (when set)."
+          "description": "Minimum days after `after_column`, or after the `relative_to` parent time."
         },
         "max_delta_days": {
           "type": "integer",
-          "description": "Maximum days after `after_column` (when set)."
+          "description": "Maximum days after `after_column`, or after the `relative_to` parent time."
+        },
+        "delta_shape": {
+          "enum": ["uniform", "skewed"],
+          "default": "uniform",
+          "description": "How the gap after `after_column` or `relative_to` is drawn: uniform between min_delta_days and max_delta_days, or skewed (most gaps short, a few long)."
         },
         "max_date": {
           "type": "string",
@@ -1920,6 +2242,10 @@
         "relative_to": {
           "type": "string",
           "description": "Parent-relative date in the form 'parent_table.column'."
+        },
+        "latest": {
+          "type": "string",
+          "description": "With relative_to or after_column: the latest date or timestamp the derived time may take. A time the gap would carry past it lands at a uniform point between the row's earliest time (or, when that is past latest too, its parent time) and latest. A row whose parent time is already past latest keeps its time after it, counted in a ConformanceWarning. A date compares its parent's day with latest's."
         },
         "depends_on": {
           "type": "string",
@@ -2085,7 +2411,46 @@
             "min_children": {
               "type": "integer",
               "minimum": 0,
-              "description": "Every parent receives at least this many children."
+              "description": "Every parent owed children receives at least this many: with min_children_when, only the parents it names; with parent_end, only parents whose span meets the child time's declared window."
+            },
+            "min_children_when": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "minItems": 1
+                  }
+                ]
+              },
+              "description": "Narrows min_children to the parents whose columns hold these values (a list means any of them); other parents may have no children."
+            },
+            "first_child": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "description": "Values each parent's first child holds, placed at the parent's time (needs parent_time and child_time); columns drawn after the key read them."
             }
           },
           "allOf": [
@@ -2672,6 +3037,71 @@
         "capsule_file": {
           "type": "string",
           "description": "Path to a realism capsule JSON file."
+        }
+      }
+    },
+    "rule_binding": {
+      "type": "object",
+      "description": "One rule bound to this schema, e.g. {rule: insurance.paid_le_claimed, roles: {claims: claims, paid: amount_paid, claimed: amount_claimed}}.",
+      "required": [
+        "rule"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*(?!\\n)$",
+          "description": "The rule id, <pack>.<name>."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The rule version this binding was written against; a rule whose meaning has since changed is refused rather than certified under its new meaning."
+        },
+        "roles": {
+          "type": "object",
+          "description": "Each of the rule's roles mapped to a table name, a column name, or, for a join role, the column pairs that join its two tables.",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "keys"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "keys": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": "[from column, to column] pairs; several pairs join on a composite key.",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "params": {
+          "type": "object",
+          "description": "Values for the rule's parameters, overriding their defaults."
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "declared",
+            "template"
+          ],
+          "description": "How the binding arose: written by hand (the default) or contributed by a template."
         }
       }
     }

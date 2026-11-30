@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from collections.abc import Sequence
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Optional, Tuple
@@ -117,21 +118,82 @@ def check_subjects(directory: Path, subjects: List[Dict[str, Any]]) -> List[str]
     return problems
 
 
+#: The types ``annotations.columnTypes`` may give a column of a row-format file.
+COLUMN_TYPES = ("BIGINT", "DOUBLE", "DATE", "TIMESTAMP", "BOOLEAN", "VARCHAR")
+#: Readers told to read a ``VARCHAR`` column as text, so its stored text is
+#: kept as written rather than parsed (``yes`` to true, ``001`` to 1) and cast back.
+_TEXT_READERS = ("read_csv_auto",)
+
+
+def _cast(column: str, sql_type: str, finite: bool) -> str:
+    """``column`` through ``TRY_CAST`` to ``sql_type``, a non-finite result read as null when ``finite``."""
+    cast = f"TRY_CAST({_ident(column)} AS {sql_type})"
+    return f"CASE WHEN isfinite({cast}) THEN {cast} END" if finite else cast
+
+
+def typed_source(source: str, column_types: dict[str, str], *, reader: bool = False,
+                 finite: frozenset[str] = frozenset()) -> str:
+    """``source`` with each column of ``column_types`` read through ``TRY_CAST`` to its type.
+
+    ``source`` is a table name or a table function. When it is a file reader
+    (``reader=True``) it is read whole inside a subquery with ``OFFSET 0``,
+    which the optimiser does not fold, before the casts apply: a cast placed
+    directly on a CSV reader is pushed into it and applied strictly, so one
+    unparsable value would stop the read instead of reading as null. A table
+    or view needs no such fence. A column named in ``finite`` reads NaN and
+    infinite values as null. Every other column is read as the source gives it.
+    """
+    if not column_types:
+        return source
+    casts = ", ".join(f"{_cast(column, sql_type, column in finite)} AS {_ident(column)}"
+                      for column, sql_type in column_types.items())
+    inner = f"(SELECT * FROM {source} OFFSET 0)" if reader else source
+    return f"(SELECT * REPLACE ({casts}) FROM {inner})"
+
+
+def _annotated(directory: Path, paths: list[Path], column_types: dict[str, str]) -> str:
+    """The files at ``paths`` read as one table, each column of ``columnTypes`` as its type.
+
+    ``columnTypes`` may name only ``COLUMN_TYPES``. A delimited-text reader
+    reads a ``VARCHAR`` column as text itself; every other column, and a
+    ``VARCHAR`` column of any other format, is read through ``typed_source``.
+    """
+    unknown = sorted(t for t in column_types.values() if t not in COLUMN_TYPES)
+    if unknown:
+        raise ValueError(f"unsupported column type(s) {', '.join(unknown)}; "
+                         f"expected {', '.join(COLUMN_TYPES)}")
+    text: list[str] = []
+    if _reader(paths) in _TEXT_READERS:
+        text = sorted(column for column, sql_type in column_types.items()
+                      if sql_type == "VARCHAR")
+        column_types = {column: sql_type for column, sql_type in column_types.items()
+                        if column not in text}
+    return typed_source(_source(directory, paths, text), column_types, reader=True)
+
+
 def connect(directory: Path, subjects: List[Dict[str, Any]]) -> Any:
     """A DuckDB connection with one view per table.
 
     A subject's ``annotations.tables`` names the tables it holds; without it,
     the file holds one table named by its stem. A table spread over several
     Parquet parts is read as one, with Hive partition columns taken from the
-    folder names. A DuckDB file is attached read-only.
+    folder names. A DuckDB file is attached read-only. A row-format subject's
+    ``annotations.columnTypes`` maps columns its reader would type otherwise
+    than their schema declares to the declared type; they are read through
+    ``TRY_CAST`` to it, and every other column as the reader detects it.
     """
     import duckdb
 
     con = duckdb.connect()
+    # Date bucketing of zoned timestamps must not depend on the machine
+    # running the check, so every session evaluates in UTC.
+    con.execute("SET TimeZone = 'UTC'")
     parts: Dict[str, List[Path]] = {}
+    column_types: dict[str, dict[str, str]] = {}
     for index, subject in enumerate(subjects):
         path = subject_path(directory, subject["name"])
-        tables = (subject.get("annotations") or {}).get("tables") or [path.stem]
+        annotations = subject.get("annotations") or {}
+        tables = annotations.get("tables") or [path.stem]
         if path.suffix.lower() == ".duckdb":
             alias = f"attested_{index}"
             con.execute(f"ATTACH {_literal(str(path.resolve()))} AS {alias} (READ_ONLY)")
@@ -140,26 +202,67 @@ def connect(directory: Path, subjects: List[Dict[str, Any]]) -> Any:
             continue
         for table in tables:
             parts.setdefault(table, []).append(path)
+            column_types.setdefault(table, {}).update(annotations.get("columnTypes") or {})
     for table, paths in parts.items():
         # Row formats are parsed once into a table; Parquet is columnar and
         # stays a view, so a large dataset is never copied into memory.
         kind = "VIEW" if all(p.suffix.lower() == ".parquet" for p in paths) else "TABLE"
-        con.execute(f"CREATE {kind} {_ident(table)} AS SELECT * FROM {_source(directory, paths)}")
+        source = _annotated(directory, paths, column_types.get(table, {}))
+        con.execute(f"CREATE {kind} {_ident(table)} AS SELECT * FROM {source}")
     return con
 
 
-def _source(directory: Path, paths: List[Path]) -> str:
-    """The DuckDB table function reading ``paths`` as one table."""
+def detected_types(directory: Path, path: Path) -> dict[str, str]:
+    """Each column of the file at ``path`` with the DuckDB type its reader detects."""
+    import duckdb
+
+    with duckdb.connect() as con:
+        rows = con.execute(f"DESCRIBE SELECT * FROM {_source(directory, [path])}").fetchall()
+    return {str(row[0]): str(row[1]) for row in rows}
+
+
+def unconverted(directory: Path, path: Path, column_types: dict[str, str]) -> dict[str, int]:
+    """How many stored values of each column, neither null nor blank, do not convert to its type."""
+    import duckdb
+
+    raw = f"(SELECT * FROM {_source(directory, [path])} OFFSET 0)"
+    counts: dict[str, int] = {}
+    with duckdb.connect() as con:
+        for column, sql_type in column_types.items():
+            name = _ident(column)
+            row = con.execute(f"SELECT COUNT(*) FROM {raw} WHERE {name} IS NOT NULL "
+                              f"AND TRIM(CAST({name} AS VARCHAR)) <> '' "
+                              f"AND TRY_CAST({name} AS {sql_type}) IS NULL").fetchone()
+            counts[column] = int(row[0]) if row else 0
+    return counts
+
+
+def _reader(paths: list[Path]) -> str:
+    """The one DuckDB table function that reads every file in ``paths``."""
     suffixes = {p.suffix.lower() for p in paths}
     reader = _READERS.get(suffixes.pop()) if len(suffixes) == 1 else None
     if reader is None:
         raise ValueError(f"no single DuckDB reader for {', '.join(p.name for p in paths)}")
+    return reader
+
+
+def _source(directory: Path, paths: List[Path], text_columns: Sequence[str] = ()) -> str:
+    """The DuckDB table function reading ``paths`` as one table.
+
+    ``text_columns`` are read as text by a delimited-text reader, which
+    would otherwise parse them.
+    """
+    reader = _reader(paths)
+    options = ""
+    if text_columns and reader in _TEXT_READERS:
+        listed_types = ", ".join(f"{_literal(column)}: 'VARCHAR'" for column in text_columns)
+        options = f", types = {{{listed_types}}}"
     if len(paths) == 1 and reader != "read_parquet":
-        return f"{reader}({_literal(str(paths[0].resolve()))})"
+        return f"{reader}({_literal(str(paths[0].resolve()))}{options})"
     listed = "[" + ", ".join(_literal(str(p.resolve())) for p in paths) + "]"
     hive = any("=" in part for p in paths for part in p.relative_to(directory).parts[:-1])
     return (f"{reader}({listed}, hive_partitioning = {str(hive).lower()}"
-            + (", union_by_name = true)" if reader == "read_parquet" else ")"))
+            + (", union_by_name = true)" if reader == "read_parquet" else f"{options})"))
 
 
 def evaluate(con: Any, invariant: Dict[str, Any]) -> Tuple[str, bool]:
@@ -173,7 +276,17 @@ def evaluate(con: Any, invariant: Dict[str, Any]) -> Tuple[str, bool]:
     observed = format_value(rows[0][0] if rows else None, invariant["valueType"], invariant["expected"])
     if invariant.get("comparator") == "within_tolerance":
         return observed, within_tolerance(observed, invariant["expected"], invariant["tolerance"])
+    if invariant.get("comparator") == "gt":
+        return observed, greater_than(observed, invariant["expected"])
     return observed, observed == invariant["expected"]
+
+
+def greater_than(observed: str, expected: str) -> bool:
+    """``observed > expected`` in exact decimals; a non-numeric observation is False."""
+    try:
+        return Decimal(observed) > Decimal(expected)
+    except InvalidOperation:
+        return False
 
 
 def within_tolerance(observed: str, expected: str, tolerance: str) -> bool:
@@ -201,7 +314,8 @@ def verify(directory: Path) -> Tuple[bool, List[str]]:
     except Exception as exc:  # noqa: BLE001 - unreadable files are a failed check
         lines.append(f"FAIL  the attested files cannot be read: {str(exc).splitlines()[0]}")
         return False, lines
-    invariants = statement["predicate"]["invariants"]
+    predicate = statement["predicate"]
+    invariants = predicate["invariants"]
     broken = 0
     for invariant in invariants:
         observed, held = evaluate(con, invariant)
@@ -209,10 +323,53 @@ def verify(directory: Path) -> Tuple[bool, List[str]]:
             broken += 1
             lines.append(f"FAIL  {invariant['id']}: expected {invariant['expected']}, "
                          f"observed {observed}")
+    rule_failures, rule_lines = _verify_rules(con, predicate)
     con.close()
-    verdict = "ok  " if broken == 0 else "FAIL"
-    lines.append(f"{verdict}  {len(invariants) - broken} of {len(invariants)} invariant(s) hold")
-    return not problems and broken == 0, lines
+    lines.extend(rule_lines)
+    verdict = "ok  " if broken == 0 and rule_failures == 0 else "FAIL"
+    closing = f"{verdict}  {len(invariants) - broken} of {len(invariants)} invariant(s) hold"
+    if "rules" in predicate:
+        unexercised = sum(1 for e in predicate["rules"] if e.get("status") == "not_exercised")
+        closing += f"; {len(predicate['rules'])} rule(s), {unexercised} not exercised"
+    lines.append(closing)
+    return not problems and broken == 0 and rule_failures == 0, lines
+
+
+#: The fields ``evaluate`` reads from a rule entry's ``exercised`` query.
+_EXERCISED_KEYS = frozenset({"sql", "valueType", "expected"})
+
+
+def _verify_rules(con: Any, predicate: Dict[str, Any]) -> Tuple[int, List[str]]:
+    """Check the ``rules`` section; return how many entries fail the run and the report lines.
+
+    An entry that was not exercised when the certificate was written is a
+    warning, and a failure, reported as one, when the certificate requires
+    every rule to be exercised. Any other entry re-runs its ``exercised`` query, which must
+    still hold: a rule that stopped selecting rows no longer proves anything.
+    An exercised entry without a complete query cannot be re-checked and fails,
+    as does one whose violation invariant is absent from ``invariants``: the
+    rule's verdict is that invariant, so without it nothing was certified.
+    """
+    failures = 0
+    lines: List[str] = []
+    certified = {invariant.get("id") for invariant in predicate["invariants"]}
+    for entry in predicate.get("rules", []):
+        name, exercised = entry.get("id", "an unnamed rule"), entry.get("exercised")
+        if entry.get("status") == "not_exercised":
+            required = bool(predicate.get("requireExercised"))
+            lines.append(f"{'FAIL' if required else 'warn'}  {name}: not exercised "
+                         f"({entry.get('reason') or 'no reason given'})")
+            failures += required
+        elif not isinstance(exercised, dict) or not _EXERCISED_KEYS <= exercised.keys():
+            lines.append(f"FAIL  {name}: malformed rule entry")
+            failures += 1
+        elif entry.get("invariant") not in certified:
+            lines.append(f"FAIL  {name}: invariant {entry.get('invariant')} missing")
+            failures += 1
+        elif not evaluate(con, exercised)[1]:
+            lines.append(f"FAIL  {name}: no longer exercised")
+            failures += 1
+    return failures, lines
 
 
 def main(argv: Optional[List[str]] = None) -> int:

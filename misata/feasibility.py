@@ -20,8 +20,9 @@ replace, because they block work that was actually valid.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 from misata.exceptions import SchemaValidationError
 
@@ -354,30 +355,201 @@ def _check_lifecycles(config: Any) -> List[Conflict]:
 
 
 def _check_min_children(config: Any) -> List[Conflict]:
+    """Every parent owed children can have them within the child table's rows.
+
+    With ``min_children_when`` the parents owed children are the matching
+    share of the parent table, known when each condition column is a
+    categorical with declared choices (equally likely unless probabilities
+    are given), a boolean with a declared probability or a lifecycle state
+    with declared weights. With any other column the share is unknown and
+    the check is left to generation, which counts the matching parents once
+    the parent table exists and refuses the schema there. So is a
+    relationship under containment: only the parents in force over the
+    child time's window owe children, and which they are is known only once
+    the parents' spans are drawn, unless the declared spans put every parent
+    in force.
+    """
+    from misata.intervals import every_parent_in_force, owed_window
+
     out: List[Conflict] = []
     for rel in (getattr(config, "relationships", None) or []):
         n = int(getattr(rel, "min_children", 0) or 0)
-        if n <= 0:
+        problems = _min_children_when_problems(config, rel, n) if rel.min_children_when else []
+        out.extend(problems)
+        if n <= 0 or problems or (owed_window(config, rel) is not None
+                                  and not every_parent_in_force(config, rel)):
             continue
         parents = _row_count(config, rel.parent_table)
         children = _row_count(config, rel.child_table)
         if not parents or not children:
             continue
-        needed = n * parents
+        share = _matching_share(config, rel) if rel.min_children_when else None
+        if rel.min_children_when and share is None:
+            continue
+        owed = parents if share is None else round(parents * share)
+        needed = n * owed
         if needed > children:
+            matching = ("" if share is None else
+                        f" × {share:.4g} matching {_condition_text(rel.min_children_when)}"
+                        f" = {owed} parents")
             out.append(Conflict(
                 kind="min_children_exceeds_capacity",
                 where=f"{rel.child_table}.{rel.child_key}",
                 declarations=[f"min_children={n} on "
                               f"{rel.parent_table}→{rel.child_table}",
                               f"row_count on {rel.child_table}"],
-                arithmetic=(f"{parents} parents × {n} children = {needed} rows "
+                arithmetic=(f"{parents} parents{matching} × {n} children = {needed} rows "
                             f"needed, but {rel.child_table} has only {children}"),
                 remedy=(f"raise {rel.child_table}.row_count to at least {needed}, "
                         f"lower min_children, or reduce "
                         f"{rel.parent_table}.row_count"),
             ))
     return out
+
+
+def _condition_text(conditions: dict[str, Any]) -> str:
+    return ", ".join(f"{column}={value!r}" for column, value in conditions.items())
+
+
+def _typed_values(config: Any, table: str, column: str, value: Any) -> list[Any]:
+    """``value`` read as ``table.column``'s declared type; raises ValueError when it cannot be."""
+    from misata.conditions import coerce_condition
+
+    return coerce_condition(_columns_of(config, table).get(column), value)
+
+
+def _column_share(config: Any, table: str, column: str, values: list[Any]) -> float | None:
+    """The expected share of ``table`` rows whose ``column`` holds one of ``values``, if declared.
+
+    A lifecycle's state column takes its share from the lifecycle's weights,
+    since the lifecycle writes the final states.
+    """
+    for spec in (getattr(config, "lifecycles", None) or []):
+        if spec.table == table and spec.state_column == column:
+            weights = spec.weights or {}
+            total = float(sum(weights.values()))
+            return (sum(float(w) for s, w in weights.items() if s in values) / total
+                    if total > 0 else None)
+    col = _columns_of(config, table).get(column)
+    params = (col.distribution_params or {}) if col is not None else {}
+    if col is not None and col.type == "categorical" and params.get("choices"):
+        choices = list(params["choices"])
+        weights = params.get("probabilities") or [1.0] * len(choices)
+        if len(weights) != len(choices):
+            return None
+        total = float(sum(weights))
+        return sum(float(w) for c, w in zip(choices, weights, strict=True) if c in values) / total
+    if col is not None and col.type == "boolean" and params.get("probability") is not None:
+        p = float(params["probability"])
+        return (p if True in values else 0.0) + (1.0 - p if False in values else 0.0)
+    return None
+
+
+def _matching_share(config: Any, rel: Any) -> float | None:
+    """The expected share of parents ``min_children_when`` matches; None when any column's is unknown.
+
+    Columns are drawn independently, so the shares multiply. ``filters`` are
+    not counted: they can only shrink the set of parents owed children, so
+    leaving them out overstates the rows needed and never refuses a schema
+    whose owed parents fit.
+    """
+    share = 1.0
+    for column, value in rel.min_children_when.items():
+        try:
+            values = _typed_values(config, rel.parent_table, column, value)
+        except ValueError:
+            return None
+        part = _column_share(config, rel.parent_table, column, values)
+        if part is None:
+            return None
+        share *= part
+    return share
+
+
+def _condition_domain(config: Any, table: str, column: str) -> list[Any] | None:
+    """The values ``table.column`` can hold, when declared: its choices, a lifecycle's states, or booleans."""
+    for spec in (getattr(config, "lifecycles", None) or []):
+        if spec.table == table and spec.state_column == column:
+            return [state.name for state in spec.states]
+    col = _columns_of(config, table).get(column)
+    if col is None:
+        return None
+    choices = (col.distribution_params or {}).get("choices")
+    if col.type == "categorical" and isinstance(choices, (list, tuple)) and choices:
+        return list(choices)
+    return [True, False] if col.type == "boolean" else None
+
+
+def _condition_column_problem(config: Any, rel: Any, column: str, value: Any) -> str | None:
+    """Why ``min_children_when`` cannot read ``column`` as it is declared, or None."""
+    from misata.composition import column_writers, writers_after
+
+    table = rel.parent_table
+    try:
+        values = _typed_values(config, table, column, value)
+    except ValueError as exc:
+        return f"{table}.{column}: {exc}"
+    if column not in _columns_of(config, table) and column not in column_writers(config, table):
+        return f"{table} has no column {column}"
+    late = writers_after(config, table, column, "lifecycle")
+    if late:
+        return (f"{table}.{column} is written by {', '.join(late)} after the children's keys "
+                f"are drawn, so the parents matching it are not known yet")
+    domain = _condition_domain(config, table, column)
+    outside = [v for v in values if domain is not None and v not in domain]
+    if outside:
+        return (f"{table}.{column} holds only {domain}, so {outside} never matches")
+    return None
+
+
+def _filter_value_problems(config: Any, rel: Any) -> list[str]:
+    """Filter values of a conditional relationship its columns' types cannot hold.
+
+    The owed parents are those matching ``filters`` as well, read the same
+    way in generation and in the certificate, so a filter value the column
+    cannot hold would leave the two disagreeing.
+    """
+    out = []
+    for column, value in (rel.filters or {}).items():
+        try:
+            _typed_values(config, rel.parent_table, column, value)
+        except ValueError as exc:
+            out.append(f"{rel.parent_table}.{column} filter: {exc}")
+    return out
+
+
+def _min_children_when_problems(config: Any, rel: Any, n: int) -> list[Conflict]:
+    """``min_children_when`` names columns the parent holds when its children are drawn."""
+    from misata.composition import row_rewriters
+
+    reasons: list[str] = []
+    if n <= 0:
+        reasons.append(f"min_children is {n}, so no parent is owed children")
+    if rel.parent_table == rel.child_table:
+        reasons.append("a self-referencing key is drawn from rows already generated, "
+                       "so later rows cannot be steered to cover a parent")
+    child_key = _columns_of(config, rel.child_table).get(rel.child_key)
+    if child_key is not None and getattr(child_key, "unique", False):
+        reasons.append(f"{rel.child_table}.{rel.child_key} is unique, so each parent is drawn "
+                       f"at most once and none can be steered to cover another")
+    rewriters = row_rewriters(config, rel.parent_table)
+    if rewriters:
+        reasons.append(f"{', '.join(rewriters)} rewrite(s) whole rows of {rel.parent_table} "
+                       f"after the children's keys are drawn")
+    for column, value in rel.min_children_when.items():
+        reason = _condition_column_problem(config, rel, column, value)
+        if reason:
+            reasons.append(reason)
+    reasons.extend(_filter_value_problems(config, rel))
+    link = f"{rel.parent_table}→{rel.child_table}"
+    return [Conflict(
+        kind="min_children_when_invalid",
+        where=f"{rel.child_table}.{rel.child_key}",
+        declarations=[f"min_children_when {_condition_text(rel.min_children_when)} on {link}"],
+        arithmetic=reason,
+        remedy=("condition on a column the parent table declares and generates before its "
+                "children, with values it can hold, and a min_children of at least 1"),
+    ) for reason in reasons]
 
 
 def _check_unique_fk_capacity(config: Any) -> List[Conflict]:
@@ -463,16 +635,23 @@ def _check_curve_point_shape(config: Any) -> List[Conflict]:
     return out
 
 
-def _date_window(config: Any, table: str, column: str) -> Optional[tuple]:
-    """(start, end) a declared date column can occupy, or None if unbounded."""
+def _date_window(config: Any, table: str, column: str) -> tuple[int, int] | None:
+    """The first and last instant, in ns, a declared time column can occupy, or None.
+
+    A time drawn from its window spans it; one declared ``after_column``
+    spans its base's span shifted by the declared gap; one derived from its
+    parent is unbounded here.
+    """
     col = _columns_of(config, table).get(column)
     if col is None or col.type not in ("date", "datetime"):
         return None
-    p = col.distribution_params or {}
-    start, end = p.get("start"), p.get("end")
-    if not start or not end or p.get("relative_to"):
-        return None
-    return str(start), str(end)
+    from misata.intervals import time_hull
+    return time_hull(config, table, column)
+
+
+def _day(ns: int) -> str:
+    import pandas as pd
+    return str(pd.Timestamp(ns).date())
 
 
 def _check_temporal_eligibility(config: Any) -> List[Conflict]:
@@ -503,12 +682,72 @@ def _check_temporal_eligibility(config: Any) -> List[Conflict]:
                               f"{rel.parent_table}.{ptime} range",
                               f"{owner}.{ctime} range"],
                 arithmetic=(f"the earliest {rel.parent_table}.{ptime} is "
-                            f"{pwin[0]}, after the latest {owner}.{ctime} "
-                            f"{cwin[1]}; no {rel.child_table} row can reference "
+                            f"{_day(pwin[0])}, after the latest {owner}.{ctime} "
+                            f"{_day(cwin[1])}; no {rel.child_table} row can reference "
                             f"a parent that already existed"),
                 remedy=(f"start {rel.parent_table}.{ptime} on or before "
-                        f"{cwin[0]}, or move {owner}.{ctime} later"),
+                        f"{_day(cwin[0])}, or move {owner}.{ctime} later"),
             ))
+    return out
+
+
+def _check_containment_windows(config: Any) -> list[Conflict]:
+    """A child time whose window starts after every parent span ends cannot be contained.
+
+    Containment keeps a time inside its own declared window (and the window
+    of the time it follows by a fixed gap) as well as its parent's span; when
+    the two never overlap no row can satisfy both. The opposite side, a
+    window that ends before any parent starts, is temporal eligibility's
+    refusal.
+    """
+    out: list[Conflict] = []
+    for rel in (getattr(config, "relationships", None) or []):
+        if not (rel.parent_time and rel.parent_end and rel.child_time) or rel.child_time_table:
+            continue
+        child = _date_window(config, rel.child_table, rel.child_time)
+        ends = _date_window(config, rel.parent_table, rel.parent_end)
+        if child is None or ends is None or child[0] <= ends[1]:
+            continue
+        out.append(Conflict(
+            kind="containment_window_impossible",
+            where=f"{rel.child_table}.{rel.child_time}",
+            declarations=[(f"containment of {rel.child_table}.{rel.child_time} in "
+                           f"{rel.parent_table}.{rel.parent_time}..{rel.parent_end}"),
+                          f"{rel.child_table}.{rel.child_time} range",
+                          f"{rel.parent_table}.{rel.parent_end} range"],
+            arithmetic=(f"the earliest {rel.child_table}.{rel.child_time} is "
+                        f"{_day(child[0])}, after the latest {rel.parent_table}."
+                        f"{rel.parent_end} {_day(ends[1])}; no row can be inside both "
+                        f"its declared window and its parent's span"),
+            remedy=(f"end {rel.parent_table}.{rel.parent_end} on or after "
+                    f"{_day(child[0])}, or start {rel.child_table}.{rel.child_time} earlier"),
+        ))
+    return out
+
+
+def _check_eligibility_via(config: Any) -> list[Conflict]:
+    """A time read through another table needs exactly one key that reaches it."""
+    rels = getattr(config, "relationships", None) or []
+    out: list[Conflict] = []
+    for rel in rels:
+        if not (rel.parent_time and rel.child_time and rel.child_time_table):
+            continue
+        via = [r.child_key for r in rels
+               if r.child_table == rel.child_table and r.parent_table == rel.child_time_table]
+        if len(via) < 2:
+            continue
+        out.append(Conflict(
+            kind="eligibility_via_ambiguous",
+            where=f"{rel.child_table}.{rel.child_key}",
+            declarations=[(f"temporal eligibility on {rel.parent_table}→{rel.child_table} "
+                           f"through {rel.child_time_table}.{rel.child_time}"),
+                          *(f"{rel.child_table}.{key} → {rel.child_time_table}" for key in via)],
+            arithmetic=(f"{rel.child_table} reaches {rel.child_time_table} through "
+                        f"{' and '.join(via)}, so the moment of a {rel.child_table} row "
+                        f"is ambiguous"),
+            remedy=(f"keep one key from {rel.child_table} to {rel.child_time_table}, or "
+                    f"put the moment on {rel.child_table} itself"),
+        ))
     return out
 
 
@@ -729,6 +968,8 @@ _CHECKS: Tuple[Callable[[Any], List[Conflict]], ...] = (
     _check_min_children,
     _check_unique_fk_capacity,
     _check_temporal_eligibility,
+    _check_containment_windows,
+    _check_eligibility_via,
     _check_event_log_capacity,
     _check_graph_motifs,
     _check_lexicon_capacity,
@@ -791,16 +1032,66 @@ def _check_injected_counts(config: Any) -> List[Conflict]:
     return out
 
 
+def _sensor_bound_conflicts(spec: Any) -> list[Conflict]:
+    """Sensor responses whose floor or ceiling excludes their own declared readings.
+
+    A response runs from ``baseline`` to ``at_failure``; a bound that excludes
+    either would hold the trajectory flat at the bound instead of describing
+    it, so the declarations contradict each other.
+    """
+    out: list[Conflict] = []
+    where = str(getattr(spec, "table", "") or "schema")
+    for response in getattr(spec, "responses", None) or []:
+        outside = response.readings_outside_bounds()
+        if not outside:
+            continue
+        bounds = [f"{name} = {value:g}" for name, value in
+                  (("floor", response.floor), ("ceiling", response.ceiling)) if value is not None]
+        out.append(Conflict(
+            kind="sensor_bound_excludes_baseline",
+            where=where,
+            declarations=[f"{response.column}: baseline = {response.baseline:g}",
+                          f"{response.column}: at_failure = {response.at_failure:g}",
+                          *(f"{response.column}: {bound}" for bound in bounds)],
+            arithmetic=f"{response.column}: {'; '.join(outside)}",
+            remedy="move the bound outside the response's range, or change the baseline "
+                   "and at_failure readings to lie within it",
+        ))
+    return out
+
+
+def _shared_degradation_tables(config: Any) -> list[Conflict]:
+    """Two degradations declared on one table.
+
+    A degradation owns its table outright, one row per unit per cycle, so a
+    second one on the same table could only replace the first.
+    """
+    by_table: dict[str, list[int]] = {}
+    for index, spec in enumerate(getattr(config, "degradations", None) or []):
+        by_table.setdefault(str(spec.table), []).append(index)
+    return [Conflict(
+        kind="degradation_table_shared",
+        where=table,
+        declarations=[f"degradations[{i}] on {table}" for i in indices],
+        arithmetic=f"{len(indices)} degradations write {table}; a table holds one degradation",
+        remedy="give each degradation its own table, or merge their sensor responses "
+               "into one degradation",
+    ) for table, indices in by_table.items() if len(indices) > 1]
+
+
 def _check_wear_envelope(config: Any) -> List[Conflict]:
-    """A life distribution whose bounds exclude its own mean.
+    """A life distribution whose bounds exclude its own mean, or a bounded sensor its readings.
 
     degradations declares how long units last: a mean, a spread, and a floor
     and ceiling. A mean outside the floor and ceiling describes no distribution
     at all, and a floor above the ceiling describes an empty one. Neither can
-    be resolved by sampling harder.
+    be resolved by sampling harder. The same holds for a sensor response
+    whose floor or ceiling excludes its baseline or failure reading, and for
+    two degradations declared on one table.
     """
-    out: List[Conflict] = []
+    out: List[Conflict] = _shared_degradation_tables(config)
     for spec in (getattr(config, "degradations", None) or []):
+        out += _sensor_bound_conflicts(spec)
         lo = getattr(spec, "life_min", None)
         hi = getattr(spec, "life_max", None)
         mean = getattr(spec, "life_mean", None)
@@ -1086,6 +1377,274 @@ def _check_identity_shares(config: Any) -> List[Conflict]:
     return out
 
 
+def _check_stock_flow_sources(config: Any) -> list[Conflict]:
+    """A ledger posted from sources must be able to read and write what it names.
+
+    Refuses a table or column the ledger names and the schema lacks, a
+    ledger table declaring columns beyond its six, an entity balance that
+    another declaration also computes, a posted table (ledger or fees) that
+    other tables point at, and a column the posting reads or writes that a
+    later pass rewrites after the ledger is posted.
+    """
+    from misata.stockflow import ledger_columns
+
+    out: list[Conflict] = []
+    for spec in getattr(config, "stock_flows", None) or []:
+        if not getattr(spec, "sourced", False):
+            continue
+        out += _stock_flow_unknown(config, spec)
+        extra = [name for name in _columns_of(config, spec.table)
+                 if name not in ledger_columns(spec)]
+        if extra:
+            out.append(Conflict(
+                kind="stock_flow_extra_columns", where=spec.table,
+                declarations=[f"stock_flows {spec.table} posted from sources",
+                              f"{spec.table} columns {', '.join(extra)}"],
+                arithmetic=(f"a posted ledger's rows are derived from its postings, one per "
+                            f"entity and period, and hold only its six columns; "
+                            f"{', '.join(extra)} would have no value to carry"),
+                remedy=f"remove {', '.join(extra)} from {spec.table}, or keep them on "
+                       f"another table"))
+        out += _stock_flow_balance_overwrites(config, spec)
+        out += _stock_flow_trigger_not_unique(config, spec)
+        out += _stock_flow_posted_ranges(config, spec)
+        out += _stock_flow_fee_amount(config, spec)
+        out += _stock_flow_posted_parents(config, spec)
+        out += _stock_flow_rewritten(config, spec)
+    return out + _posted_span_rewritten(config)
+
+
+def _posted_span_rewritten(config: Any) -> list[Conflict]:
+    """A parent span that a later pass rewrites after it contained a posted moment.
+
+    A child moment a posted ledger reads is contained before the ledger is
+    posted; rewriting the parent's start or end afterwards would leave the
+    posted moment outside the span the data then shows.
+    """
+    from misata.composition import row_rewriters, writers_after
+    from misata.intervals import posted_contained_relationships
+    from misata.stockflow import read_columns, written_columns
+
+    ledgers = {table for spec in getattr(config, "stock_flows", None) or []
+               for table, _, _ in read_columns(spec) + written_columns(spec)}
+    out: list[Conflict] = []
+    for rel in posted_contained_relationships(config):
+        link = f"{rel.parent_table}->{rel.child_table}"
+        rewriters = [] if rel.parent_table in ledgers else row_rewriters(config, rel.parent_table)
+        out += [Conflict(
+            kind="stock_flow_source_rewritten", where=rel.parent_table,
+            declarations=[f"containment {link} of a posted {rel.child_time}", rewriter],
+            arithmetic=(f"{rewriter} rewrites whole rows of {rel.parent_table} after the "
+                        f"posted {rel.child_table}.{rel.child_time} is contained in their "
+                        f"span, so the posted moments may no longer lie in the span"),
+            remedy=f"drop {rewriter} on {rel.parent_table}, or give it a subset of columns "
+                   f"that leaves the span alone") for rewriter in rewriters]
+        spans = [column for column in (rel.parent_time, rel.parent_end) if column]
+        for column in spans:
+            for later in writers_after(config, rel.parent_table, column, "posted_containment"):
+                out.append(Conflict(
+                    kind="stock_flow_source_rewritten", where=f"{rel.parent_table}.{column}",
+                    declarations=[f"containment {link} of a posted {rel.child_time}", later],
+                    arithmetic=(f"{rel.child_table}.{rel.child_time} is contained in "
+                                f"{rel.parent_table}'s span before a ledger posts it, and "
+                                f"{later} rewrites {rel.parent_table}.{column} afterwards, so "
+                                f"the posted moments would no longer lie in the span"),
+                    remedy=f"drop {later} on {rel.parent_table}.{column}, or post the "
+                           f"ledger from another column"))
+    return out
+
+
+def _stock_flow_unknown(config: Any, spec: Any) -> list[Conflict]:
+    from misata.stockflow import read_columns, written_columns
+
+    tables = {t.name for t in config.tables}
+    named = read_columns(spec) + written_columns(spec)
+    missing = sorted({(table, column, role) for table, column, role in named
+                      if table not in tables or column not in _columns_of(config, table)})
+    return [Conflict(
+        kind="stock_flow_source_unknown", where=f"{table}.{column}",
+        declarations=[f"stock_flows {spec.table} {role} = {table}.{column}"],
+        arithmetic=(f"the ledger on {spec.table} posts through {table}.{column}, and "
+                    + (f"no table {table} is declared" if table not in tables
+                       else f"{table} declares no column {column}")),
+        remedy=f"declare {table}.{column}, or name a column {table} has")
+        for table, column, role in missing]
+
+
+def _stock_flow_balance_overwrites(config: Any, spec: Any) -> list[Conflict]:
+    entity = spec.entity
+    if entity is None or not entity.balance_column:
+        return []
+    column = _columns_of(config, entity.table).get(entity.balance_column)
+    params = (getattr(column, "distribution_params", None) or {}) if column is not None else {}
+    others = [key for key in ("formula", "rollup") if key in params]
+    if entity.balance_column == entity.opening_column:
+        others.append("entity.opening_column")
+    return [Conflict(
+        kind="stock_flow_balance_overwrites", where=f"{entity.table}.{entity.balance_column}",
+        declarations=[f"stock_flows {spec.table} entity.balance_column", other],
+        arithmetic=(f"{entity.table}.{entity.balance_column} is the balance the ledger "
+                    f"posts to, and the {other} also sets it; one would overwrite the other"),
+        remedy=f"drop the {other}, or write the balance to another column")
+        for other in others]
+
+
+def _stock_flow_trigger_not_unique(config: Any, spec: Any) -> list[Conflict]:
+    fee = spec.fee
+    column = _columns_of(config, fee.trigger).get(fee.trigger_id) if fee is not None else None
+    if column is None or column.unique:
+        return []
+    return [Conflict(
+        kind="stock_flow_fee_trigger_not_unique", where=f"{fee.trigger}.{fee.trigger_id}",
+        declarations=[f"stock_flows {spec.table} fee.trigger_id = {fee.trigger}.{fee.trigger_id}",
+                      f"{fee.trigger}.{fee.trigger_id} not unique"],
+        arithmetic=(f"each fee names the debit that triggered it by {fee.trigger_id}, and "
+                    f"two {fee.trigger} rows could share one, so the reference would not "
+                    f"say which debit it was"),
+        remedy=f"declare {fee.trigger}.{fee.trigger_id} unique or the primary key")]
+
+
+#: Column parameters that declare which values a column may hold. A date
+#: window (``start``, ``end``) is not among them: every parser fills one on
+#: each date column, so it says nothing the declaration chose.
+_RANGE_PARAMS = ("min", "max", "choices")
+
+
+def _declared_range(column: Any) -> list[str]:
+    """The value-range parameters ``column`` declares, as ``name=value`` text."""
+    params = getattr(column, "distribution_params", None) or {}
+    out = [f"{name}={params[name]}" for name in _RANGE_PARAMS if name in params]
+    if "distribution" in params and not params.get("_distribution_is_default"):
+        out.append(f"distribution={params['distribution']}")
+    return out
+
+
+def _stock_flow_posted_ranges(config: Any, spec: Any) -> list[Conflict]:
+    """Columns the posting writes that also declare the values they may hold.
+
+    The ledger, the entity balance and the fee's entity, time and reference
+    take their values from the postings, so a declared range or distribution
+    would be silently replaced. The fee amount is checked against its range
+    by :func:`_stock_flow_fee_amount` instead.
+    """
+    from misata.stockflow import written_columns
+
+    amount = spec.fee_source.amount_column if spec.fee_source is not None else None
+    fee_table = spec.fee.table if spec.fee is not None else None
+    out = []
+    for table, name, role in written_columns(spec):
+        if (table, name) == (fee_table, amount):
+            continue
+        declared = _declared_range(_columns_of(config, table).get(name))
+        if declared:
+            out.append(Conflict(
+                kind="stock_flow_posted_column_range", where=f"{table}.{name}",
+                declarations=[f"stock_flows {spec.table} {role} = {table}.{name}",
+                              f"{table}.{name} {', '.join(declared)}"],
+                arithmetic=(f"the ledger on {spec.table} writes {table}.{name} from its "
+                            f"postings, so the declared {', '.join(declared)} would not hold "
+                            f"and would be replaced without notice"),
+                remedy=f"remove {', '.join(p.split('=')[0] for p in declared)} from "
+                       f"{table}.{name}; the postings decide its values"))
+    return out
+
+
+def _same_number(value: float, choice: Any) -> bool:
+    try:
+        return float(choice) == value
+    except (TypeError, ValueError):
+        return False
+
+
+def _stock_flow_fee_amount(config: Any, spec: Any) -> list[Conflict]:
+    """A declared fee the fee table's amount column cannot hold."""
+    fee, posting = spec.fee, spec.fee_source
+    if fee is None or posting is None:
+        return []
+    column = _columns_of(config, fee.table).get(posting.amount_column)
+    params = getattr(column, "distribution_params", None) or {}
+    problems = []
+    if params.get("min") is not None and fee.amount < float(params["min"]):
+        problems.append(f"below its min {params['min']}")
+    if params.get("max") is not None and fee.amount > float(params["max"]):
+        problems.append(f"above its max {params['max']}")
+    decimals = params.get("decimals")
+    if decimals is not None and round(fee.amount, int(decimals)) != fee.amount:
+        problems.append(f"finer than its {int(decimals)} decimal(s)")
+    choices = params.get("choices")
+    if choices is not None and not any(_same_number(fee.amount, c) for c in choices):
+        problems.append(f"not one of its choices {choices}")
+    if "distribution" in params and not params.get("_distribution_is_default"):
+        problems.append(f"a constant where it declares distribution {params['distribution']}")
+    if not problems:
+        return []
+    where = f"{fee.table}.{posting.amount_column}"
+    return [Conflict(
+        kind="stock_flow_fee_amount_out_of_range", where=where,
+        declarations=[f"stock_flows {spec.table} fee.amount = {fee.amount:g}",
+                      f"{where} " + ", ".join(
+                          f"{k}={params[k]}" for k in ("min", "max", "decimals", "choices",
+                                                       "distribution")
+                          if k in params and not (k == "distribution"
+                                                  and params.get("_distribution_is_default")))],
+        arithmetic=f"every fee posts {fee.amount:g}, which is {' and '.join(problems)}",
+        remedy=f"let {where} hold {fee.amount:g} (drop a declared distribution; the fee "
+               f"decides the value), or declare a fee it can hold")]
+
+
+def _stock_flow_posted_parents(config: Any, spec: Any) -> list[Conflict]:
+    from misata.stockflow import posted_tables
+
+    posted = set(posted_tables(spec))
+    return [Conflict(
+        kind="stock_flow_posted_parent", where=rel.parent_table,
+        declarations=[f"stock_flows {spec.table} posts {rel.parent_table}",
+                      f"relationship {rel.parent_table} -> {rel.child_table}"],
+        arithmetic=(f"{rel.parent_table}'s rows are written by the ledger after "
+                    f"{rel.child_table} is generated, so {rel.child_table}.{rel.child_key} "
+                    f"would point at rows that do not exist"),
+        remedy=f"point {rel.child_table} at a table the ledger does not post")
+        for rel in getattr(config, "relationships", None) or [] if rel.parent_table in posted]
+
+
+def _stock_flow_rewritten(config: Any, spec: Any) -> list[Conflict]:
+    """A column the ledger posts from or writes, rewritten after it is posted.
+
+    Covers every source, the entity, the ledger and the fee table, including
+    declarations that rewrite whole rows of one of them.
+    """
+    from misata.composition import row_rewriters, writers_after
+    from misata.stockflow import read_columns, written_columns
+
+    named = read_columns(spec) + written_columns(spec)
+    out = []
+    for table in dict.fromkeys(table for table, _, _ in named):
+        for rewriter in row_rewriters(config, table):
+            out.append(Conflict(
+                kind="stock_flow_source_rewritten", where=table,
+                declarations=[f"stock_flows {spec.table} posts {table}", rewriter],
+                arithmetic=(f"{rewriter} rewrites whole rows of {table} after the ledger "
+                            f"on {spec.table} is posted, so the ledger would no longer add "
+                            f"up to its rows"),
+                remedy=f"drop {rewriter} on {table}, or give it a subset of columns the "
+                       f"ledger does not read"))
+    seen = set()
+    for table, column, role in named:
+        if (table, column) in seen:
+            continue
+        seen.add((table, column))
+        for later in writers_after(config, table, column, "stock_flow"):
+            out.append(Conflict(
+                kind="stock_flow_source_rewritten", where=f"{table}.{column}",
+                declarations=[f"stock_flows {spec.table} {role} = {table}.{column}", later],
+                arithmetic=(f"the ledger on {spec.table} is posted from {table}.{column}, "
+                            f"and {later} rewrites that column after the ledger is posted, "
+                            f"so the ledger would no longer add up to its rows"),
+                remedy=f"drop {later} on {table}.{column}, or post the ledger from "
+                       f"another column"))
+    return out
+
+
 def _check_dropped_declarations(config: Any) -> List[Conflict]:
     """A declaration the parser could not build is refused, not skipped.
 
@@ -1293,7 +1852,716 @@ def _check_intervals(config: Any) -> List[Conflict]:
     return out
 
 
+# --------------------------------------------------------------------------- #
+# window labels
+# --------------------------------------------------------------------------- #
+
+_NUMERIC_TYPES = ("int", "float")
+
+
+def _time_kind(config: Any, table: str, column: str) -> str:
+    """``temporal``, ``numeric`` or the declared type of a column a window reads as a time.
+
+    A column a degradation writes is numeric, except its failure mode.
+    """
+    declared = _columns_of(config, table).get(column)
+    if declared is not None:
+        if declared.type in _TIME_TYPES:
+            return "temporal"
+        return "numeric" if declared.type in _NUMERIC_TYPES else str(declared.type)
+    modes = {spec.failure_mode_column for spec in getattr(config, "degradations", None) or []
+             if spec.table == table}
+    return "text" if column in modes else "numeric"
+
+
+def _window_label_refs(spec: Any) -> List[Tuple[str, str, str]]:
+    """Every ``(table, column, field)`` a window label reads."""
+    event = spec.event
+    refs = [(spec.table, spec.time_column, "time_column"),
+            (spec.table, spec.entity_key, "entity_key"),
+            (event.table, event.time_column, "event.time_column"),
+            (event.table, event.entity_key, "event.entity_key")]
+    return refs + [(event.table, column, "event.where") for column in (event.where or {})]
+
+
+def _window_label_unknowns(config: Any, spec: Any, decl: str) -> List[Conflict]:
+    """A table or column the label reads that the schema does not declare."""
+    tables = {t.name for t in config.tables}
+    out: List[Conflict] = []
+    for table, column, field in _window_label_refs(spec):
+        if table not in tables:
+            out.append(Conflict("window_label_unknown_column", table, [decl],
+                                f"{field} names table {table!r}, which the schema does not "
+                                f"declare", f"declare {table}, or point {field} at a "
+                                f"declared table"))
+        elif column not in _columns_of(config, table) and \
+                column not in _degradation_columns(config, table):
+            out.append(Conflict("window_label_unknown_column", f"{table}.{column}", [decl],
+                                f"{field} {column!r} is not a column of {table}",
+                                f"declare {column} on {table}, or name one of its columns"))
+    return out
+
+
+def _window_unit_conflict(config: Any, spec: Any, decl: str) -> List[Conflict]:
+    """Both times are numbers or both timestamps, and the window is in their units."""
+    row_kind = _time_kind(config, spec.table, spec.time_column)
+    event_kind = _time_kind(config, spec.event.table, spec.event.time_column)
+    where = f"{spec.table}.{spec.time_column}"
+    times = (f"{where} is {row_kind} and {spec.event.table}.{spec.event.time_column} "
+             f"is {event_kind}")
+    if {row_kind, event_kind} - {"numeric", "temporal"}:
+        return [Conflict("window_unit_mismatch", where, [decl],
+                         f"{times}; a window needs times that are numbers or dates and "
+                         f"datetimes", "label over a numeric or date/datetime time column")]
+    if row_kind != event_kind:
+        return [Conflict("window_unit_mismatch", where, [decl],
+                         f"{times}; a row's time and its events' must be of one kind",
+                         "use time columns of the same kind on both tables")]
+    duration = isinstance(spec.window, str)
+    if duration == (row_kind == "temporal"):
+        return []
+    if duration:
+        return [Conflict("window_unit_mismatch", where, [decl],
+                         f"window {spec.window!r} is a duration and {times}",
+                         f"give the window as a number of {spec.time_column} units")]
+    return [Conflict("window_unit_mismatch", where, [decl],
+                     f"window {spec.window!r} is a number and {times}",
+                     "give the window as a duration such as 30m, 24h or 7d")]
+
+
+def _window_extent_conflict(spec: Any, decl: str) -> List[Conflict]:
+    """A window reaches forward: a positive number or a duration longer than zero."""
+    from misata.schema import WINDOW_DURATION
+
+    duration = WINDOW_DURATION.fullmatch(spec.window) if isinstance(spec.window, str) else None
+    extent = int(duration.group(1)) if duration else spec.window
+    if isinstance(extent, (int, float)) and extent > 0:
+        return []
+    return [Conflict("window_not_positive", f"{spec.table}.{spec.label_column}", [decl],
+                     f"window {spec.window!r} reaches no time after the row's own",
+                     "declare a positive window")]
+
+
+def _key_class(config: Any, table: str, column: str, hops: int = 3) -> Optional[str]:
+    """``number``, ``time`` or ``text``: how an entity key compares; None when unknown.
+
+    A foreign key compares as the parent key it references.
+    """
+    declared = _columns_of(config, table).get(column)
+    if declared is None:
+        return "number" if column in _degradation_columns(config, table) else None
+    if declared.type == "foreign_key":
+        parent = next((r for r in getattr(config, "relationships", None) or []
+                       if (r.child_table, r.child_key) == (table, column)), None)
+        if parent is None or hops == 0:
+            return None
+        return _key_class(config, parent.parent_table, parent.parent_key, hops - 1)
+    if declared.type in _NUMERIC_TYPES:
+        return "number"
+    return "time" if declared.type in _TIME_TYPES else "text"
+
+
+def _window_entity_conflict(config: Any, spec: Any, decl: str) -> List[Conflict]:
+    """The row's and the event's entity keys compare as the same kind of value.
+
+    A text key never equals a numeric one in the generated rows, while SQL may
+    cast one to the other, so the label and its certificate could disagree.
+    """
+    row = _key_class(config, spec.table, spec.entity_key)
+    event = _key_class(config, spec.event.table, spec.event.entity_key)
+    if row is None or event is None or row == event:
+        return []
+    return [Conflict("window_entity_type_mismatch", f"{spec.table}.{spec.entity_key}", [decl],
+                     f"{spec.table}.{spec.entity_key} holds {row} values and "
+                     f"{spec.event.table}.{spec.event.entity_key} holds {event} values, so "
+                     f"no entity matches across them",
+                     "key both tables by columns of the same type")]
+
+
+def _window_label_overwrite(config: Any, spec: Any, decl: str) -> List[Conflict]:
+    """The label column is the label's alone: no column it reads, and no other writer."""
+    from misata.composition import column_writers
+
+    own = {spec.time_column, spec.entity_key}
+    if spec.event.table == spec.table:
+        own |= {spec.event.time_column, spec.event.entity_key, *(spec.event.where or {})}
+    declared = _columns_of(config, spec.table).get(spec.label_column)
+    writers = [w for w in column_writers(config, spec.table).get(spec.label_column, [])
+               if w != "window_labels"]
+    labels = [s for s in config.window_labels
+              if (s.table, s.label_column) == (spec.table, spec.label_column)]
+    if spec.label_column in _degradation_columns(config, spec.table):
+        writers.append("degradations")
+    if len(labels) > 1:
+        writers.append(f"{len(labels)} window labels")
+    if spec.label_column in own:
+        reason = "is a column the label reads"
+    elif declared is not None and declared.unique:
+        reason = "is declared unique"
+    elif writers:
+        reason = f"is also written by {' and '.join(dict.fromkeys(writers))}"
+    else:
+        return []
+    return [Conflict("window_label_overwrites", f"{spec.table}.{spec.label_column}", [decl],
+                     f"label_column {spec.label_column!r} {reason}",
+                     "write the label to a column of its own")]
+
+
+#: Declaration lists that never read a window label during generation: the
+#: labels themselves, rule bindings (checked on the finished rows) and tables,
+#: whose own constraints are read separately with the table's name.
+_NOT_LABEL_READERS = frozenset({"window_labels", "rules", "tables"})
+
+
+def _strings(value: Any, skip: frozenset = frozenset({"description"})) -> Iterator[str]:
+    """Every string in ``value``, dictionary keys included, except under ``skip`` keys."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if key in skip:
+                continue
+            if isinstance(key, str):
+                yield key
+            yield from _strings(item, skip)
+    elif isinstance(value, (list, tuple, set)):
+        for item in value:
+            yield from _strings(item, skip)
+
+
+def _mentions(texts: Iterable[str], name: str) -> bool:
+    """Whether ``name`` appears in ``texts`` as a whole identifier, alone or in an expression."""
+    pattern = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])")
+    return any(pattern.search(text) for text in texts)
+
+
+def _label_readers(config: Any, table: str, column: str) -> List[str]:
+    """Every declaration that reads ``table.column`` while the data is generated.
+
+    A declaration reads it when it names the table and the column, as a
+    field, a key (a relationship's filters, a cascade's overrides) or an
+    identifier inside an expression (a scenario event's condition). A
+    column's parameters (formulas, dependencies, conditional profiles,
+    templates) read it when they name it on its own table, or name both
+    the table and the column on another.
+    """
+    readers: List[str] = []
+    for name in type(config).model_fields:
+        specs = getattr(config, name, None)
+        if name in _NOT_LABEL_READERS or not isinstance(specs, list):
+            continue
+        for index, spec in enumerate(specs):
+            texts = list(_strings(spec.model_dump(mode="json"))) if hasattr(spec, "model_dump") \
+                else []
+            if table in texts and _mentions(texts, column):
+                readers.append(f"{name}[{index}]")
+    for owner in config.tables:
+        for index, constraint in enumerate(owner.constraints or []):
+            if owner.name == table and _mentions(_strings(constraint.model_dump(mode="json")),
+                                                 column):
+                readers.append(f"constraint {constraint.name or index} on {owner.name}")
+    for owner, columns in (config.columns or {}).items():
+        for declared in columns:
+            texts = list(_strings(declared.distribution_params or {},
+                                  frozenset({"description", "choices"})))
+            if _mentions(texts, column) and (owner == table or _mentions(texts, table)):
+                readers.append(f"column {owner}.{declared.name}")
+    return readers
+
+
+def _window_label_read(config: Any, spec: Any, decl: str) -> List[Conflict]:
+    """Nothing generated reads the label: it is written last, after every reader has run."""
+    readers = _label_readers(config, spec.table, spec.label_column)
+    if not readers:
+        return []
+    return [Conflict("window_label_read_before_written", f"{spec.table}.{spec.label_column}",
+                     [decl, *readers],
+                     f"{', '.join(readers)} read {spec.label_column}, which is written after "
+                     f"every other pass, so they would read it before it holds the label",
+                     "derive nothing from the label during generation; compute it from the "
+                     "event columns instead, or label from the finished data")]
+
+
+def _window_where_conflict(config: Any, spec: Any, decl: str) -> List[Conflict]:
+    """Each ``where`` value reads as its column's type and is a value the column can hold.
+
+    Generation, the certificate and the implied rule all read the values as
+    the column's type, so one that cannot be read would leave them
+    disagreeing, and one outside the column's choices never matches.
+    """
+    from misata.conditions import coerce_condition
+    from misata.windowlabels import where_columns
+
+    table = spec.event.table
+    columns = where_columns(config, table)
+    out: List[Conflict] = []
+    for column, value in (spec.event.where or {}).items():
+        try:
+            values = coerce_condition(columns.get(column), value)
+        except ValueError as exc:
+            reason = f"{table}.{column}: {exc}"
+        else:
+            domain = _condition_domain(config, table, column)
+            outside = [v for v in values if domain is not None and v not in domain]
+            if not outside:
+                continue
+            reason = f"{table}.{column} holds only {domain}, so {outside} never matches"
+        out.append(Conflict("window_label_where_invalid", f"{table}.{column}", [decl],
+                            f"event.where {reason}",
+                            f"give event.where values {table}.{column} can hold, written "
+                            f"as its declared type"))
+    return out
+
+
+def _check_window_labels(config: Any) -> List[Conflict]:
+    """A window label reads declared columns, in matching units, and writes a column of its own.
+
+    The label is computed after every other pass, so a column another
+    declaration also writes would be overwritten by it, and one the label
+    reads would change the events it was computed from.
+    """
+    out: List[Conflict] = []
+    for index, spec in enumerate(getattr(config, "window_labels", None) or []):
+        decl = f"window_labels[{index}] on {spec.table}.{spec.label_column}"
+        unknown = _window_label_unknowns(config, spec, decl)
+        out += unknown
+        if not unknown:
+            out += _window_unit_conflict(config, spec, decl)
+            out += _window_entity_conflict(config, spec, decl)
+            out += _window_where_conflict(config, spec, decl)
+        out += _window_extent_conflict(spec, decl)
+        overwritten = _window_label_overwrite(config, spec, decl)
+        out += overwritten or _window_label_read(config, spec, decl)
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# domain rule bindings
+# --------------------------------------------------------------------------- #
+
+#: A problem with one binding: what does not fit, and what to change.
+_Problem = Tuple[str, str]
+
+
+def _binding_label(binding: Any) -> str:
+    """``rule@version`` as the binding wrote it, or the bare rule id when unpinned."""
+    return f"{binding.rule}@{binding.version}" if binding.version is not None else binding.rule
+
+
+def _binding_where(config: Any, binding: Any) -> str:
+    """The first table the binding names that the schema has, else ``rules``."""
+    tables = {t.name for t in config.tables}
+    return next((v for v in binding.roles.values() if isinstance(v, str) and v in tables),
+                "rules")
+
+
+def _degradation_columns(config: Any, table: str) -> set[str]:
+    """Columns the degradations on ``table`` write, though no column entry declares them."""
+    return {name for spec in getattr(config, "degradations", None) or []
+            if spec.table == table for name in spec.written_columns()}
+
+
+def _derived_columns(config: Any, table: str) -> set[str]:
+    """Columns declarations write on ``table`` though no column entry declares them.
+
+    A degradation's labels and responses, and each window label's column.
+    """
+    labels = {spec.label_column for spec in getattr(config, "window_labels", None) or []
+              if spec.table == table}
+    return _degradation_columns(config, table) | labels
+
+
+def _column_role_problems(config: Any, rule: Any, role: str, table: Any,
+                          column: str) -> List[_Problem]:
+    """A column role binds a column of the table its table role is bound to."""
+    tables = {t.name for t in config.tables}
+    if not isinstance(table, str) or table not in tables:
+        return []                       # the table role's own problem says why
+    if column in _columns_of(config, table) or column in _derived_columns(config, table):
+        return []
+    return [(f"role {role!r} of {rule.key} is bound to {table}.{column}, and {table} has "
+             f"no column {column!r}",
+             f"bind {role} to a column of {table}, or declare {table}.{column}")]
+
+
+def _join_role_problems(config: Any, rule: Any, role: str, spec: Any,
+                        binding: Any) -> List[_Problem]:
+    """Each key pair of a join role names a column of each of the two joined tables."""
+    out: List[_Problem] = []
+    left, right = binding.roles.get(spec.from_), binding.roles.get(spec.to)
+    for from_column, to_column in binding.roles[role].keys:
+        out += _column_role_problems(config, rule, role, left, from_column)
+        out += _column_role_problems(config, rule, role, right, to_column)
+    return out
+
+
+def _role_target_problems(config: Any, rule: Any, binding: Any, role: str) -> List[_Problem]:
+    """What is wrong with what ``role`` is bound to: the wrong kind, or a name the schema lacks."""
+    spec, value = rule.roles[role], binding.roles[role]
+    if (spec.kind == "join") != (not isinstance(value, str)):
+        wanted = "join column pairs ({keys: [[from, to]]})" if spec.kind == "join" else "a name"
+        return [(f"{spec.kind} role {role!r} of {rule.key} is bound to {value!r}, "
+                 f"not {wanted}", f"bind {role} to {wanted}")]
+    if spec.kind == "join":
+        return _join_role_problems(config, rule, role, spec, binding)
+    if spec.kind == "column":
+        return _column_role_problems(config, rule, role, binding.roles.get(spec.table), value)
+    if value in {t.name for t in config.tables}:
+        return []
+    return [(f"role {role!r} of {rule.key} is bound to table {value!r}, which the schema "
+             f"does not declare", f"bind {role} to one of the schema's tables, or declare {value}")]
+
+
+def _role_problems(config: Any, rule: Any, binding: Any) -> List[_Problem]:
+    """Every role left unbound, bound though undeclared, or bound to something absent."""
+    out: List[_Problem] = [
+        (f"role {role!r} ({spec.kind}) of {rule.key} is not bound",
+         f"bind {role} in the binding's roles") for role, spec in rule.roles.items()
+        if role not in binding.roles]
+    declared = ", ".join(rule.roles)
+    out += [(f"the binding binds {role!r}, which {rule.key} does not declare "
+             f"(its roles are {declared})", f"remove {role} from the binding's roles")
+            for role in binding.roles if role not in rule.roles]
+    for role in rule.roles:
+        if role in binding.roles:
+            out += _role_target_problems(config, rule, binding, role)
+    return out
+
+
+def _formula_problems(config: Any, rule: Any, binding: Any) -> List[_Problem]:
+    """A role the rule checks but no enforce entry writes must be a formula column."""
+    out: List[_Problem] = []
+    for role in rule.requires_formula:
+        table, column = binding.roles[rule.roles[role].table], binding.roles[role]
+        col = _columns_of(config, table).get(column)
+        if col is None or (col.distribution_params or {}).get("formula"):
+            continue
+        out.append((f"role {role!r} of {rule.key} is bound to {table}.{column}, a value the "
+                    f"rule checks and no declaration writes, and {table}.{column} has no formula",
+                    f"declare a formula on {table}.{column} that derives it as "
+                    f"{rule.id} states, or bind {role} to a column that has one"))
+    return out
+
+
+def _binding_conflicts(config: Any, rule: Any, binding: Any) -> List[Conflict]:
+    """Every way one binding of a known rule does not fit the schema."""
+    from misata.rules.model import RuleError
+    from misata.rules.render import render
+
+    subject = binding.roles.get(rule.subject_role)
+    where = subject if isinstance(subject, str) else _binding_where(config, binding)
+    decl = [f"rules: {rule.key}"]
+    if binding.version is not None and binding.version != rule.version:
+        return [Conflict("rule_version_mismatch", where, [f"rules: {_binding_label(binding)}"],
+                         f"the binding asks for version {binding.version} of {rule.id}; the "
+                         f"installed pack defines version {rule.version}",
+                         f"check what {rule.id} means at version {rule.version} and bind that "
+                         f"version, or remove the binding")]
+    problems = _role_problems(config, rule, binding)
+    problems = problems or _formula_problems(config, rule, binding)
+    if problems:
+        return [Conflict("rule_role_unbound", where, decl, arithmetic, remedy)
+                for arithmetic, remedy in problems]
+    try:
+        render(rule, binding)
+    except RuleError as exc:
+        return [Conflict("rule_param_invalid", where, decl, str(exc),
+                         f"give each param of {rule.key} a value of its declared kind, and "
+                         f"set only the params it declares ({', '.join(rule.params) or 'none'})")]
+    return []
+
+
+def checked_binding(config: Any, binding: Any) -> tuple[Any, Any, list[Conflict]]:
+    """One rule binding resolved against ``config``: its rule, completed binding and conflicts.
+
+    The rule is ``None`` when the binding names no shipped rule. A join role
+    left unbound is completed from the schema's relationships, and refused
+    when none or more than one links its two tables. The conflicts are empty
+    exactly when the binding fits the schema as written, so a caller that
+    compiles bindings into declarations compiles only those.
+    """
+    from misata.rules.binding import complete_joins
+    from misata.rules.loader import get_rule
+    from misata.rules.model import RuleError
+
+    try:
+        rule = get_rule(binding.rule)
+    except RuleError as exc:
+        return None, binding, [Conflict("rule_unknown", _binding_where(config, binding),
+                                        [f"rules: {_binding_label(binding)}"], str(exc),
+                                        "bind one of the known rules, or remove the binding")]
+    try:
+        binding = complete_joins(config, rule, binding)
+    except RuleError as exc:
+        return rule, binding, [Conflict("rule_role_unbound", _binding_where(config, binding),
+                                        [f"rules: {rule.key}"], str(exc),
+                                        "bind the join role with explicit keys, or declare "
+                                        "the one relationship it follows")]
+    return rule, binding, _binding_conflicts(config, rule, binding)
+
+
+def _check_rule_bindings(config: Any) -> List[Conflict]:
+    """Refuse a rule binding that names no shipped rule, does not fit the schema, or cannot hold.
+
+    A bound rule is certified by name, so a binding that cannot be checked as
+    written is refused before generation rather than reported later as a rule
+    that never ran: an unknown rule or version, a role left unbound or bound
+    to a table or column the schema lacks, a param the rule does not accept,
+    or a derived value the rule checks with no formula to derive it. A join
+    role left unbound is completed from the schema's relationships first, and
+    refused when none or more than one links its two tables. A binding that
+    fits is then compiled into the declarations that make it hold, and
+    refused when they cannot be declared or contradict the schema's own.
+    Bindings the schema's declarations imply are never checked here: they
+    certify, they never refuse.
+    """
+    bindings = getattr(config, "rules", None) or []
+    if not bindings:
+        return []
+    from misata.rules.enforce import compile_rules
+
+    out: List[Conflict] = []
+    for binding in bindings:
+        out += checked_binding(config, binding)[2]
+    return out + list(compile_rules(config).conflicts)
+
+
+def first_child_value_problem(config: Any, table: str, column: str, value: Any) -> str | None:
+    """Why ``table.column`` cannot hold ``value`` for every first child, or None."""
+    from misata.composition import writers_after
+
+    col = _columns_of(config, table).get(column)
+    if col is None:
+        return f"{table} has no column {column}"
+    params = col.distribution_params or {}
+    if params.get("formula"):
+        return f"{table}.{column} is a formula, which is computed after the value is set"
+    if col.unique:
+        return f"{table}.{column} is unique, so every parent's first child cannot hold one value"
+    if isinstance(value, (list, tuple, dict)):
+        return f"{table}.{column} takes one value, not {value!r}"
+    try:
+        typed = _typed_values(config, table, column, value)[0]
+    except ValueError as exc:
+        return f"{table}.{column}: {exc}"
+    choices = params.get("choices")
+    if choices and typed not in list(choices):
+        return f"{table}.{column} holds only {list(choices)}, not {value!r}"
+    lo, hi = params.get("min"), params.get("max")
+    if isinstance(typed, (int, float)) and not isinstance(typed, bool) and (
+            (lo is not None and typed < lo) or (hi is not None and typed > hi)):
+        return f"{table}.{column} is declared within [{lo}, {hi}], and {value!r} is outside it"
+    late = writers_after(config, table, column, "columns")
+    late = [w for w in late if not w.startswith("first_child ")]
+    if late:
+        return f"{table}.{column} is rewritten by {', '.join(late)} after the first child is set"
+    return None
+
+
+def first_child_values(config: Any, rel: Any) -> dict[str, Any]:
+    """``rel.first_child`` with each value read as its column's declared type."""
+    return {column: _typed_values(config, rel.child_table, column, value)[0]
+            for column, value in rel.first_child.items()}
+
+
+def first_child_time_problem(config: Any, rel: Any) -> str | None:
+    """Why ``rel``'s first child cannot sit at its parent's time, or None.
+
+    A date child placed under a datetime parent lands at midnight of the
+    parent's day, before the parent's own moment, so it would precede the
+    parent it belongs to.
+    """
+    parent = _columns_of(config, rel.parent_table).get(rel.parent_time)
+    child = _columns_of(config, rel.child_table).get(rel.child_time)
+    if parent is None or child is None:
+        return None
+    if parent.type == "datetime" and child.type == "date":
+        return (f"{rel.child_table}.{rel.child_time} is a date and "
+                f"{rel.parent_table}.{rel.parent_time} a datetime, so the first child would "
+                f"fall at midnight before its parent; make the child time a datetime or the "
+                f"parent time a date")
+    return None
+
+
+def _first_child_problems(config: Any, rel: Any) -> list[str]:
+    """Why ``rel.first_child`` cannot be placed and held as declared."""
+    from misata.composition import row_rewriters
+
+    reasons = []
+    parent, child = _columns_of(config, rel.parent_table), _columns_of(config, rel.child_table)
+    if rel.parent_time not in parent:
+        reasons.append(f"{rel.parent_table} has no column {rel.parent_time} (parent_time)")
+    if rel.child_time not in child:
+        reasons.append(f"{rel.child_table} has no column {rel.child_time} (child_time)")
+    time_problem = first_child_time_problem(config, rel)
+    if time_problem:
+        reasons.append(time_problem)
+    key = child.get(rel.child_key)
+    if key is not None and key.unique:
+        reasons.append(f"{rel.child_table}.{rel.child_key} is unique, so a parent has at most "
+                       f"one child and its key is not drawn by temporal eligibility")
+    if rel.parent_table == rel.child_table:
+        reasons.append("a self-referencing key is not drawn by temporal eligibility")
+    for table in dict.fromkeys((rel.child_table, rel.parent_table)):
+        rewriters = row_rewriters(config, table)
+        if rewriters:
+            reasons.append(f"{', '.join(rewriters)} rewrite(s) whole rows of {table} "
+                           f"after the first child is placed")
+    for column, value in rel.first_child.items():
+        reason = first_child_value_problem(config, rel.child_table, column, value)
+        if reason:
+            reasons.append(reason)
+    return reasons
+
+
+def _check_first_child(config: Any) -> List[Conflict]:
+    """A ``first_child`` names times and columns its child can be placed at and hold.
+
+    The first child is placed by temporal eligibility, so both times must be
+    declared columns, a date child time needs a date parent time, and the
+    key must be a plain foreign key; each value must be one
+    its column can hold (its type, choices and range), on a column that is
+    drawn rather than computed, is not unique, and that no later pass rewrites.
+    Neither table's rows may be rewritten whole afterwards: a parent row
+    rewritten from another moves the time its first child was placed at.
+    """
+    out: List[Conflict] = []
+    for rel in (getattr(config, "relationships", None) or []):
+        if not rel.first_child:
+            continue
+        link = f"{rel.parent_table}→{rel.child_table}"
+        out += [Conflict(
+            kind="first_child_invalid",
+            where=f"{rel.child_table}.{rel.child_key}",
+            declarations=[f"first_child {rel.first_child} on {link}"],
+            arithmetic=reason,
+            remedy=("place the first child with parent_time and child_time naming declared "
+                    "columns of compatible types, on a non-unique key, and set drawn, non-unique columns to "
+                    "values they can hold"),
+        ) for reason in _first_child_problems(config, rel)]
+    return out
+
+
+def first_child_shared(config: Any, rel: Any) -> list[str]:
+    """The ``first_child`` values other children may also draw, one sentence each.
+
+    A value with weight in its column's own draw (its probabilities, or any
+    profile's) can land on later children too, so the first child is then
+    not the only one holding it.
+    """
+    out = []
+    for column, value in (rel.first_child or {}).items():
+        col = _columns_of(config, rel.child_table).get(column)
+        params = (col.distribution_params or {}) if col is not None else {}
+        choices = list(params.get("choices") or [])
+        if not choices or value not in choices:
+            continue
+        index = choices.index(value)
+        draws = [params, *(params.get("profiles") or [])]
+        weighted = [d for d in draws
+                    if len(d.get("probabilities") or []) == len(choices)
+                    and float(d["probabilities"][index]) > 0]
+        if weighted or not params.get("probabilities"):
+            out.append(f"{rel.child_table}.{column} gives {value!r} weight in its own draw, "
+                       f"so children after the first can hold it too; give it probability 0")
+    return out
+
+
+def _stamps_left_empty(spec: Any) -> Iterator[tuple[str, str, str]]:
+    """Timestamps a lifecycle leaves NULL on some rows: those of states some route skips.
+
+    A row ends in any state its weights give rows to (every reachable state
+    without weights) and carries the stamps of the route it took; with
+    ``overrun: stop`` a route may halt before any later state.
+    """
+    initial = spec.initial or spec.states[0].name
+    weights = spec.weights or {}
+    finals = [name for name in spec.state_names()
+              if (weights.get(name, 0) > 0 if weights else spec.path_to(name) is not None)]
+    routes = [route for final in finals for route, _ in spec.routes_to(final)]
+    for state in spec.states:
+        if not state.timestamp or state.name == initial:
+            continue
+        skipped = spec.overrun == "stop" or any(state.name not in route for route in routes)
+        if skipped:
+            yield (spec.table, state.timestamp,
+                   f"lifecycle '{spec.name}', whose rows not reaching '{state.name}' "
+                   f"leave it NULL")
+
+
+def _column_nulls(config: Any) -> Iterator[tuple[str, str, str]]:
+    """Columns their own parameters, a when_then rule or a missingness leave NULL on some rows."""
+    for table, columns in (getattr(config, "columns", None) or {}).items():
+        for column in columns or []:
+            params = column.distribution_params or {}
+            if params.get("null_if"):
+                yield table, column.name, "null_if"
+            if params.get("null_rate"):
+                yield table, column.name, f"null_rate {params['null_rate']}"
+            if None in (params.get("choices") or []):
+                yield table, column.name, "a null among its choices"
+    for table in getattr(config, "tables", None) or []:
+        for rule in getattr(table, "constraints", None) or []:
+            if rule.type == "when_then" and rule.then == "null" and rule.then_column:
+                yield table.name, rule.then_column, f"when_then '{rule.name}' setting NULL"
+    for spec in getattr(config, "missingness", None) or []:
+        rate = spec.rate if spec.when_column is None else max(spec.rate, spec.else_rate)
+        if rate > 0:
+            yield spec.table, spec.column, f"missingness at rate {rate:g}"
+
+
+def emptied_columns(config: Any) -> dict[tuple[str, str], str]:
+    """Each ``(table, column)`` a declaration leaves NULL on some rows, with that declaration.
+
+    A time declared ``relative_to`` or ``after_column`` an emptied time is
+    NULL wherever its base is, so it is emptied too.
+    """
+    out: dict[tuple[str, str], str] = {}
+    for spec in getattr(config, "lifecycles", None) or []:
+        for table, column, why in _stamps_left_empty(spec):
+            out.setdefault((table, column), why)
+    for table, column, why in _column_nulls(config):
+        out.setdefault((table, column), why)
+    grew = True
+    while grew:
+        grew = False
+        for table, columns in (getattr(config, "columns", None) or {}).items():
+            for column in columns or []:
+                params = column.distribution_params or {}
+                base = params.get("relative_to") or (
+                    f"{table}.{params['after_column']}" if params.get("after_column") else None)
+                key = tuple(base.split(".", 1)) if base and "." in base else None
+                if key in out and (table, column.name) not in out:
+                    out[(table, column.name)] = f"its base {base}, which {out[key]} empties"
+                    grew = True
+    return out
+
+
+def _check_declared_not_null(config: Any) -> List[Conflict]:
+    """A column declared ``nullable: false`` that another declaration leaves NULL.
+
+    The certificate holds a declared NOT NULL, so the data such a schema
+    produces would fail its own certificate.
+    """
+    emptied = emptied_columns(config)
+    out: List[Conflict] = []
+    for table, columns in (getattr(config, "columns", None) or {}).items():
+        for column in columns or []:
+            why = emptied.get((table, column.name))
+            if why is None or column.nullable or "nullable" not in column.model_fields_set:
+                continue
+            out.append(Conflict(
+                kind="not_null_column_emptied", where=f"{table}.{column.name}",
+                declarations=[f"{table}.{column.name} nullable: false", why],
+                arithmetic=(f"{table}.{column.name} is declared never NULL, and {why} "
+                            f"leaves it NULL on some rows"),
+                remedy=(f"drop nullable: false on {table}.{column.name}, or the declaration "
+                        f"that empties it")))
+    return out
+
+
 _CHECKS = _CHECKS + (
+    _check_first_child,
     _check_intervals,
     _check_process_wiring,
     _check_injected_counts,
@@ -1304,9 +2572,13 @@ _CHECKS = _CHECKS + (
     _check_grid_capacity,
     _check_grid_on_period_column,
     _check_identity_shares,
+    _check_stock_flow_sources,
     _check_history_depth,
     _check_closure_source,
     _check_wear_envelope,
+    _check_window_labels,
+    _check_rule_bindings,
+    _check_declared_not_null,
 )
 
 

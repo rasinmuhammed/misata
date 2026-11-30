@@ -660,8 +660,42 @@ def _check_text_context(table: str, df: pd.DataFrame) -> List[TellCheck]:
 # Table and cross-table checks
 # ---------------------------------------------------------------------------
 
+_LEDGER_RES = {
+    "opening": re.compile(r"(?:^|_)open(?:ing)?(?:_|$)", re.I),
+    "closing": re.compile(r"(?:^|_)clos(?:e|ing)(?:_|$)", re.I),
+    "in": re.compile(r"(?:^|_)(?:credits?|received|receipts?|inflows?|deposits?)(?:_|$)", re.I),
+    "out": re.compile(r"(?:^|_)(?:debits?|shipped|issued|outflows?|withdrawals?)(?:_|$)", re.I),
+}
+
+
+def _ledger_columns(df: pd.DataFrame) -> list[str]:
+    """The columns of ``df`` that form a ledger line on every row, or none.
+
+    A ledger line is closing = opening + inflows - outflows: one opening and
+    one closing column and at least one inflow and one outflow column, all
+    numeric, reconciling to the cent on every row. Its columns have no
+    optional value: an empty one would break the identity.
+    """
+    found: dict[str, list[str]] = {role: [] for role in _LEDGER_RES}
+    for col in df.columns:
+        name = str(col)
+        role = next((r for r, rx in _LEDGER_RES.items() if rx.search(name)), None)
+        if role is not None and _is_numeric(df[col]):
+            found[role].append(name)
+    if len(found["opening"]) != 1 or len(found["closing"]) != 1:
+        return []
+    if not found["in"] or not found["out"]:
+        return []
+    gap = (df[found["opening"][0]] + df[found["in"]].sum(axis=1, skipna=False)
+           - df[found["out"]].sum(axis=1, skipna=False) - df[found["closing"][0]])
+    if not (gap.notna().all() and (gap.abs() <= 0.005).all()):
+        return []
+    return [name for role in _LEDGER_RES for name in found[role]]
+
+
 def _check_too_clean(table: str, df: pd.DataFrame) -> Optional[TellCheck]:
-    cols = [c for c in df.columns if not _ID_RE.search(str(c))]
+    ledger = set(_ledger_columns(df))
+    cols = [c for c in df.columns if not _ID_RE.search(str(c)) and str(c) not in ledger]
     if len(df) < 100 or len(cols) < 5:
         return None
     nulls = int(df[cols].isna().sum().sum())
@@ -731,11 +765,34 @@ def _infer_relationships(tables: Dict[str, pd.DataFrame]) -> List[Tuple[str, str
     return out
 
 
+_DEBIT_RE = re.compile(r"(?:^|_)(?:debits?|dr)(?:_|$)", re.IGNORECASE)
+_CREDIT_RE = re.compile(r"(?:^|_)(?:credits?|cr)(?:_|$)", re.IGNORECASE)
+
+
+def _balances_by(df: pd.DataFrame, key: str) -> bool:
+    """Whether ``df`` holds journal lines whose entries, keyed by ``key``, balance.
+
+    One numeric debit and one numeric credit column, and every entry's
+    debits equal its credits to the cent: how many lines an entry has is
+    then set by double entry (a debit and a credit, at least), not by how
+    popular the entry is.
+    """
+    debit = [c for c in df.columns if _DEBIT_RE.search(str(c)) and _is_numeric(df[c])]
+    credit = [c for c in df.columns if _CREDIT_RE.search(str(c)) and _is_numeric(df[c])]
+    if len(debit) != 1 or len(credit) != 1:
+        return False
+    sums = df[[key]].assign(debit=df[debit[0]].fillna(0), credit=df[credit[0]].fillna(0)) \
+        .groupby(key)[["debit", "credit"]].sum()
+    return bool(len(sums)) and bool(((sums["debit"] - sums["credit"]).abs() <= 0.005).all())
+
+
 def _check_fanout(parent: str, pkey: str, child: str, ckey: str,
                   tables: Dict[str, pd.DataFrame]) -> Optional[TellCheck]:
     pdf, cdf = tables[parent], tables[child]
     keys = pdf[pkey].dropna()
     refs = cdf[ckey].dropna()
+    if _balances_by(cdf, ckey):
+        return None
     # About one child per parent (most buyers on a marketplace buy once) has
     # no fan-out shape to judge: the counts are necessarily even. Calibrated
     # on Olist's real orders, where 30,000 orders over 29,651 customers give

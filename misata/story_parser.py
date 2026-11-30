@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relationship, ScenarioEvent, SchemaConfig, Table
+from misata.schema import Column, Constraint, OutcomeCurve, RateCurve, Relationship, RuleBinding, ScenarioEvent, SchemaConfig, Table
 from misata.exceptions import MisataInterpretationWarning, warn
 from misata.interpretation import Claim, ClaimStatus, Default, Interpretation
 from misata.story_attributes import (
@@ -2825,6 +2825,8 @@ class StoryParser:
         )
 
     def _build_fintech_schema(self, story: str, default_rows: int) -> SchemaConfig:
+        from misata import story_banking as bank
+
         num_customers = self.scale_params.get("users", default_rows)
         num_transactions = self.scale_params.get("transactions", int(num_customers * 10))
         num_accounts = int(num_customers * 1.3)
@@ -2833,6 +2835,7 @@ class StoryParser:
             Table(name="customers", row_count=num_customers),
             Table(name="accounts", row_count=num_accounts),
             Table(name="transactions", row_count=num_transactions),
+            *bank.posted_tables(),
         ]
         columns = {
             "customers": [
@@ -2842,42 +2845,12 @@ class StoryParser:
                 Column(name="email", type="text", distribution_params={"text_type": "email"}),
                 Column(name="credit_score", type="int", distribution_params={"distribution": "normal", "mean": 680, "std": 80, "min": 300, "max": 850}),
                 Column(name="country", type="text", distribution_params={"text_type": "country"}),
-                Column(name="created_at", type="date", distribution_params={"start": "2020-01-01", "end": "2024-12-31"}),
+                Column(name="created_at", type="date", distribution_params={"start": "2015-01-01", "end": "2024-06-30"}),
             ],
-            "accounts": [
-                Column(name="account_id", type="int", unique=True, distribution_params={"min": 1, "max": num_accounts + 1}),
-                Column(name="customer_id", type="foreign_key"),
-                Column(name="account_type", type="categorical", distribution_params={
-                    "choices": ["checking", "savings", "investment", "credit"],
-                    "sampling": "zipf",
-                }),
-                Column(name="balance", type="float", distribution_params={"min": 0.0, "decimals": 2}),
-                Column(name="status", type="categorical", distribution_params={
-                    "choices": ["active", "frozen", "closed"],
-                    "probabilities": [0.85, 0.08, 0.07],
-                }),
-                Column(name="opened_at", type="date", distribution_params={"start": "2020-01-01", "end": "2024-12-31"}),
-            ],
-            "transactions": [
-                Column(name="transaction_id", type="int", unique=True, distribution_params={"min": 1, "max": num_transactions + 1}),
-                Column(name="account_id", type="foreign_key"),
-                Column(name="amount", type="float", distribution_params={"min": 0.01, "decimals": 2}),
-                Column(name="transaction_type", type="categorical", distribution_params={
-                    "choices": ["purchase", "transfer", "withdrawal", "deposit", "refund"],
-                    "sampling": "zipf",
-                }),
-                Column(name="status", type="categorical", distribution_params={
-                    "choices": ["completed", "pending", "failed", "reversed"],
-                    "probabilities": [0.88, 0.06, 0.04, 0.02],
-                }),
-                Column(name="transaction_date", type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
-                Column(name="is_fraud", type="boolean", distribution_params={"probability": 0.02}),
-            ],
+            "accounts": bank.account_columns(num_accounts),
+            "transactions": bank.transaction_columns(num_transactions),
+            **bank.posted_columns(),
         }
-        relationships = [
-            Relationship(parent_table="customers", child_table="accounts", parent_key="customer_id", child_key="customer_id"),
-            Relationship(parent_table="accounts", child_table="transactions", parent_key="account_id", child_key="account_id"),
-        ]
         if re.search(r"\b(cpf|aadhaar|ssn|national id|national_id|kyc)\b", story, re.IGNORECASE):
             columns["customers"].insert(
                 4,
@@ -2889,20 +2862,28 @@ class StoryParser:
         return SchemaConfig(
             name="Fintech Dataset", description=f"Generated from story: {story}",
             domain="fintech", tables=tables, columns=columns,
-            relationships=relationships, events=[],
+            relationships=bank.relationships(), events=[],
             outcome_curves=[outcome_curve] if outcome_curve else [],
+            lifecycles=[bank.account_lifecycle()], stock_flows=bank.ledgers(),
+            rules=bank.rule_bindings(),
         )
 
     def _build_healthcare_schema(self, story: str, default_rows: int) -> SchemaConfig:
+        from misata import story_healthcare as hospital
+
         num_patients = self.scale_params.get("users", default_rows)
         # 1 doctor per ~20 patients; cap to avoid absurd doctor counts
         num_doctors = self.scale_params.get("doctors", min(max(10, num_patients // 20), 500))
         num_appointments = int(num_patients * 3)
+        num_encounters = int(num_patients * 2)
+        num_claims = int(num_encounters * 1.2)
 
         tables = [
             Table(name="doctors", row_count=num_doctors),
             Table(name="patients", row_count=num_patients),
             Table(name="appointments", row_count=num_appointments),
+            Table(name="encounters", row_count=num_encounters),
+            Table(name="claims", row_count=num_claims, constraints=hospital.claim_constraints()),
         ]
         columns = {
             "doctors": [
@@ -2942,19 +2923,18 @@ class StoryParser:
                     "probabilities": [0.55, 0.25, 0.15, 0.05],
                 }),
             ],
+            "encounters": hospital.encounter_columns(num_encounters),
+            "claims": hospital.claim_columns(num_claims),
         }
-        relationships = [
-            Relationship(parent_table="patients", child_table="appointments", parent_key="patient_id", child_key="patient_id"),
-            Relationship(parent_table="doctors", child_table="appointments", parent_key="doctor_id", child_key="doctor_id"),
-        ]
         outcome_curve = self._build_absolute_monthly_curve(
             story, table="appointments", column="duration_minutes", time_column="appointment_date", avg_transaction_value=25.0,
         )
         return SchemaConfig(
             name="Healthcare Dataset", description=f"Generated from story: {story}",
             domain="healthcare", tables=tables, columns=columns,
-            relationships=relationships, events=[],
+            relationships=hospital.relationships(), events=[],
             outcome_curves=[outcome_curve] if outcome_curve else [],
+            lifecycles=[hospital.encounter_lifecycle()], rules=hospital.rule_bindings(),
         )
 
     def _build_marketplace_schema(self, story: str, default_rows: int) -> SchemaConfig:
@@ -3599,7 +3579,8 @@ class StoryParser:
                 Column(name="rating",         type="float", distribution_params={"distribution": "beta", "a": 6.0, "b": 2.0, "min": 1.0, "max": 5.0, "decimals": 2}),
                 Column(name="enrolled_count", type="int", distribution_params={"distribution": "lognormal", "mu": 6.5, "sigma": 2.0, "min": 0, "max": 500_000, "decimals": 0}),
                 Column(name="is_free",        type="boolean", distribution_params={"probability": 0.12}),
-                Column(name="published_at",   type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-31"}),
+                # Ends with enrolled_at, which follows it.
+                Column(name="published_at",   type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-24"}),
             ],
             "students": [
                 Column(name="student_id",    type="int", unique=True, distribution_params={"min": 1, "max": num_students + 1}),
@@ -3607,7 +3588,8 @@ class StoryParser:
                 Column(name="last_name",     type="text", distribution_params={"text_type": "last_name"}),
                 Column(name="email",         type="text", distribution_params={"text_type": "email"}),
                 Column(name="country",       type="text", distribution_params={"text_type": "country"}),
-                Column(name="signup_date",   type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-31"}),
+                # Ends with enrolled_at, which follows it.
+                Column(name="signup_date",   type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-24"}),
                 Column(name="is_premium",    type="boolean", distribution_params={"probability": 0.22}),
                 Column(name="total_courses_enrolled", type="int", distribution_params={"distribution": "lognormal", "mu": 1.5, "sigma": 1.2, "min": 1, "max": 200, "decimals": 0}),
             ],
@@ -3615,14 +3597,15 @@ class StoryParser:
                 Column(name="enrollment_id", type="int", unique=True, distribution_params={"min": 1, "max": num_enrollments + 1}),
                 Column(name="student_id",    type="foreign_key"),
                 Column(name="course_id",     type="foreign_key"),
-                Column(name="enrolled_at",   type="date", distribution_params={"start": "2020-01-01", "end": "2024-12-31"}),
+                # Ends completed_at's minimum gap before its latest, so no completion is cut short.
+                Column(name="enrolled_at",   type="date", distribution_params={"start": "2020-01-01", "end": "2024-12-24"}),
                 Column(name="status",        type="categorical", distribution_params={
                     "choices": ["active", "completed", "dropped", "paused"],
                     "probabilities": [0.38, 0.42, 0.12, 0.08],
                 }),
                 Column(name="progress_pct",  type="float", distribution_params={"distribution": "beta", "a": 1.5, "b": 1.2, "min": 0.0, "max": 100.0, "decimals": 1}),
                 Column(name="completed_at",  type="date", distribution_params={
-                    "after_column": "enrolled_at", "min_delta_days": 7, "max_delta_days": 365,
+                    "after_column": "enrolled_at", "min_delta_days": 7, "max_delta_days": 365, "latest": "2024-12-31T23:59:59",
                     "null_if": {"column": "status", "values": ["active", "dropped", "paused"]},
                 }),
                 Column(name="certificate_issued", type="boolean", distribution_params={"probability": 0.38}),
@@ -3974,7 +3957,7 @@ class StoryParser:
                 Column(name="first_name",    type="text", distribution_params={"text_type": "first_name"}),
                 Column(name="last_name",     type="text", distribution_params={"text_type": "last_name"}),
                 Column(name="email",         type="text", distribution_params={"text_type": "email"}),
-                Column(name="date_of_birth", type="date", distribution_params={"start": "1950-01-01", "end": "2000-12-31"}),
+                Column(name="date_of_birth", type="date", distribution_params={"start": "1950-01-01", "end": "1992-12-31"}),
                 Column(name="gender",        type="categorical", distribution_params={
                     "choices": ["male", "female", "non_binary", "prefer_not_to_say"],
                     "probabilities": [0.48, 0.48, 0.02, 0.02],
@@ -3988,8 +3971,11 @@ class StoryParser:
                     "probabilities": [0.12, 0.10, 0.08, 0.08, 0.05, 0.05, 0.04, 0.04, 0.04, 0.04,
                                       0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.03, 0.03, 0.02],
                 }),
+                # Customers join from 2011, when the youngest are adults, until
+                # the end of the data; each policy starts once its holder is a
+                # customer.
                 Column(name="customer_since", type="date", distribution_params={
-                    "after_column": "date_of_birth", "min_delta_days": 6570, "max_delta_days": 27375,
+                    "start": "2011-01-01", "end": "2024-12-31",
                 }),
             ],
             "policies": [
@@ -4035,12 +4021,17 @@ class StoryParser:
                 Column(name="amount_claimed", type="float", distribution_params={
                     "distribution": "lognormal", "mu": 8.5, "sigma": 1.8, "min": 100.0, "decimals": 2,
                 }),
+                # A settlement pays a share of the claim: most claims are paid
+                # most of what was asked, a few far less, none more.
+                Column(name="settlement_ratio", type="float", distribution_params={
+                    "distribution": "beta", "a": 8.0, "b": 2.0, "min": 0.0, "max": 1.0, "decimals": 4,
+                }),
                 Column(name="amount_paid",   type="float", distribution_params={
-                    "distribution": "lognormal", "mu": 8.2, "sigma": 1.8, "min": 0.0, "decimals": 2,
+                    "formula": "round(amount_claimed * settlement_ratio, 2)",
                     "null_if": {"column": "status", "values": ["under_review", "denied", "withdrawn"]},
                 }),
                 Column(name="is_fraudulent", type="boolean", distribution_params={"probability": 0.04}),
-                Column(name="filed_at",      type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
+                Column(name="filed_at",      type="date", distribution_params={"start": "2017-01-01", "end": "2024-12-31"}),
                 Column(name="resolved_at",   type="date", distribution_params={
                     "after_column": "filed_at", "min_delta_days": 7, "max_delta_days": 180,
                     "null_if": {"column": "status", "values": ["under_review", "withdrawn"]},
@@ -4064,14 +4055,29 @@ class StoryParser:
             ],
         }
         relationships = [
-            Relationship(parent_table="customers", child_table="policies",  parent_key="customer_id", child_key="customer_id"),
-            Relationship(parent_table="policies",  child_table="claims",    parent_key="policy_id",   child_key="policy_id"),
+            Relationship(parent_table="customers", child_table="policies",  parent_key="customer_id", child_key="customer_id",
+                         parent_time="customer_since", child_time="start_date"),
+            # A claim is filed while its policy is in force.
+            Relationship(parent_table="policies",  child_table="claims",    parent_key="policy_id",   child_key="policy_id",
+                         parent_time="start_date", parent_end="end_date", child_time="filed_at"),
             Relationship(parent_table="policies",  child_table="payments",  parent_key="policy_id",   child_key="policy_id"),
+        ]
+        claim_roles = {"claims": "claims", "paid": "amount_paid", "claimed": "amount_claimed",
+                       "filed": "filed_at", "resolved": "resolved_at", "policies": "policies",
+                       "start": "start_date", "end": "end_date"}
+        rules = [
+            RuleBinding(rule=rule, source="template",
+                        roles={role: claim_roles[role] for role in roles})
+            for rule, roles in (
+                ("insurance.paid_le_claimed", ("claims", "paid", "claimed")),
+                ("insurance.resolved_after_filed", ("claims", "filed", "resolved")),
+                ("insurance.filed_within_policy", ("claims", "filed", "policies", "start", "end")),
+            )
         ]
         return SchemaConfig(
             name="Insurance Dataset", description=f"Generated from story: {story}",
             domain="insurance", tables=tables, columns=columns,
-            relationships=relationships, events=[],
+            relationships=relationships, events=[], rules=rules,
         )
 
     def _build_travel_schema(self, story: str, default_rows: int) -> SchemaConfig:
@@ -4183,9 +4189,10 @@ class StoryParser:
                 Column(name="num_travelers",   type="int", distribution_params={
                     "choices": [1, 2, 3, 4, 5, 6], "probabilities": [0.35, 0.38, 0.12, 0.08, 0.04, 0.03],
                 }),
-                Column(name="booked_at",       type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
+                # Ends travel_date's minimum gap before its latest, so every trip follows its booking.
+                Column(name="booked_at",       type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-30"}),
                 Column(name="travel_date",     type="date", distribution_params={
-                    "after_column": "booked_at", "min_delta_days": 1, "max_delta_days": 365,
+                    "after_column": "booked_at", "min_delta_days": 1, "max_delta_days": 365, "latest": "2024-12-31T23:59:59",
                 }),
                 Column(name="cancellation_reason", type="categorical", distribution_params={
                     "choices": ["change_of_plans", "better_price", "emergency", "weather", "airline_issue", None],
@@ -4243,13 +4250,14 @@ class StoryParser:
                     "choices": ["US", "GB", "DE", "IN", "BR", "CA", "FR", "AU", "MX", "JP", "ES", "KR"],
                     "probabilities": [0.30, 0.08, 0.07, 0.08, 0.07, 0.06, 0.06, 0.05, 0.05, 0.04, 0.04, 0.10],
                 }),
-                Column(name="signup_at",      type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
+                # Ends churned_at's minimum gap before its latest, so no churn comes early.
+                Column(name="signup_at",      type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-01"}),
                 Column(name="last_active_at", type="date", distribution_params={
-                    "after_column": "signup_at", "min_delta_days": 0, "max_delta_days": 730,
+                    "after_column": "signup_at", "min_delta_days": 0, "max_delta_days": 730, "latest": "2024-12-31T23:59:59",
                 }),
                 Column(name="is_churned",     type="boolean", distribution_params={"probability": 0.18}),
                 Column(name="churned_at",     type="date", distribution_params={
-                    "after_column": "signup_at", "min_delta_days": 30, "max_delta_days": 1825,
+                    "after_column": "signup_at", "min_delta_days": 30, "max_delta_days": 1825, "latest": "2024-12-31T23:59:59",
                     "null_if": {"column": "is_churned", "values": [False]},
                 }),
             ],

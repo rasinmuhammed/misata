@@ -47,13 +47,14 @@ MCP tools: `generate_from_schema` (primary), `generate_dataset`, `explain_schema
 `validate_yaml`, `inspect_schema`, `preview_story`, `list_domains`,
 `validate_domain`, `seed_database`, `create_sandbox` and `query_sandbox` (an
 isolated SQLite database to test SQL against), `solve_outcome`,
-`attest_dataset`, `audit_dataset` and `check_realism`.
+`attest_dataset`, `audit_dataset`, `check_rules` and `check_realism`.
 
 ## Docs
 
 - [README](https://raw.githubusercontent.com/rasinmuhammed/misata/main/README.md): what Misata is, install, quick start
 - [Use cases](https://raw.githubusercontent.com/rasinmuhammed/misata/main/examples/usecases/README.md): twelve runnable recipes, from seeding a dev database to fraud rings and reconciling ledgers, each ending in the check that proves it
 - [Attest a dataset](https://raw.githubusercontent.com/rasinmuhammed/misata/main/docs/guides/attest.md): the certificate, its invariants and `verify.py`
+- [Domain rules](https://raw.githubusercontent.com/rasinmuhammed/misata/main/docs/guides/domain-rules.md): named, versioned accounting, banking, healthcare, insurance and physical rules, bound under `rules:` or checked on any folder with `misata check`, each certified by name
 - [Evalpacks](https://raw.githubusercontent.com/rasinmuhammed/misata/main/docs/guides/evalpack.md): text-to-SQL questions with answers verified on rotated databases
 - [Solve](https://raw.githubusercontent.com/rasinmuhammed/misata/main/docs/guides/solve.md): drive inputs through a real pipeline until its output hits a declared number
 - [Declaration language](https://raw.githubusercontent.com/rasinmuhammed/misata/main/LANGUAGE.md): every declaration, what it guarantees and what it costs

@@ -22,16 +22,26 @@ docs/domains/predictive-maintenance.md):
     rolling-element pass, so burst rate tracks BPFO directly.
   * Maintenance: scheduled and condition-based repair policies, each
     logged, each provably reconciling against the readings it produced.
+  * A windowed label: failure_within_24 is 1 on every reading whose unit
+    fails within the next 24 cycles, the failure reading included, computed
+    from the failure events rather than annotated.
 
 Run it directly. Every guarantee below is checked against the data this
 script just generated, not asserted.
 """
 
-import numpy as np
-import pandas as pd
-
-from misata.schema import Degradation, SensorResponse
+from misata.schema import Degradation, SensorResponse, WindowEvent, WindowLabel
 from misata.degradation import generate, verify, defect_frequencies
+from misata.windowlabels import apply_window_labels
+
+# A unit's failure is its last reading, so the label marks the final 25
+# cycles of every unit: the failure cycle and the 24 before it.
+FAILURE_WITHIN_24 = WindowLabel(
+    table="readings", time_column="cycle", entity_key="unit_id",
+    label_column="failure_within_24", window=24,
+    event=WindowEvent(table="readings", time_column="cycle", entity_key="unit_id",
+                      where={"machine_failure": 1}),
+)
 
 
 def build(units: int = 100, seed: int = 42):
@@ -66,13 +76,16 @@ def build(units: int = 100, seed: int = 42):
                             shape="kurtosis", noise=0.15, decimals=2),
             SensorResponse(column="mcsa_sideband_amplitude_db", baseline=-45.0, at_failure=-18.0,
                             shape="exponential", noise=0.4, decimals=1),
+            # Acoustic energy cannot be negative; the floor reflects noise on
+            # a near-zero healthy reading back above zero.
             SensorResponse(column="ae_energy_mv2s", baseline=0.02, at_failure=1.8,
-                            shape="exponential", noise=0.02, decimals=3),
+                            shape="exponential", noise=0.02, decimals=3, floor=0.0),
             SensorResponse(column="bearing_temperature_c", baseline=42.0, at_failure=71.0,
                             shape="sqrt", noise=0.5, decimals=1),
         ],
     )
     df, events = generate(spec, seed=seed, return_events=True)
+    df = apply_window_labels(df, df, FAILURE_WITHIN_24)
     return spec, df, events
 
 
@@ -104,6 +117,10 @@ def verify_all(spec, df, events) -> bool:
         peak = g.loc[g["vibration_kurtosis"].idxmax()]
         kurt_ok &= 0.05 < peak["damage"] < 0.4 and peak["vibration_kurtosis"] > g["vibration_kurtosis"].iloc[-1]
     checks.append(("vibration_kurtosis peaks early and falls back, not monotonic", kurt_ok))
+
+    last = df.groupby("unit_id")["cycle"].transform("max")
+    checks.append(("failure_within_24 is 1 exactly on the last 25 cycles of each unit",
+                    (df["failure_within_24"] == (df["cycle"] >= last - 24).astype(int)).all()))
 
     checks.append(("maintenance events were logged", len(events) > 0))
     gaps = (events.sort_values(["unit_id", "cycle"])

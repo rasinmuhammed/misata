@@ -1,0 +1,180 @@
+# Deposit accounts, their postings, the general-ledger journal behind every
+# posting, and monthly statements that reconcile to the cent.
+#
+#   misata explain examples/accounting_statements.yaml
+#   misata generate -c examples/accounting_statements.yaml -o out
+#   misata attest out -s examples/accounting_statements.yaml
+#
+# The certificate checks five accounting rules by name: every journal entry
+# balances, the trial balance nets to zero, each statement's totals equal its
+# month's postings, an account's first statement opens at the account's
+# opening balance, and each statement opens at the previous one's closing.
+name: accounting_statements
+seed: 11
+tables:
+  accounts:
+    rows: 300
+    columns:
+      account_id: {type: int, unique: true, min: 10001, max: 10300}
+      account_type: {type: categorical, choices: [checking, savings], probabilities: [0.7, 0.3]}
+      # Accounts open over 21 months, so the statements show a growing book.
+      opened_on: {type: date, start: "2024-01-01", end: "2025-09-30"}
+      # Every account is new: it holds nothing until its opening deposit
+      # posts, so that deposit is counted once, among the first statement's
+      # credits, and never again in its opening balance.
+      opening_balance: {type: float, formula: "0.0"}
+      # Written by the statements ledger: the account's last closing balance.
+      balance: {type: float}
+
+  postings:
+    rows: 12000
+    columns:
+      posting_id: {type: int, unique: true, min: 1, max: 12000}
+      # Everyday postings are drawn from February 2024, once the first
+      # accounts are open; an opening deposit posts on its account's own
+      # opening day (see the relationship below).
+      posted_on: {type: date, start: "2024-02-01", end: "2025-12-31"}
+      # Drawn after posted_on, from the accounts already open on that day.
+      # Some accounts are busier than others, within a moderate spread
+      # (popularity_sigma), so most accounts post every month or so.
+      account_id: {type: foreign_key, popularity_sigma: 0.5}
+      # The posting account's type, read when the account is drawn.
+      account_type:
+        type: categorical
+        choices: [checking, savings]
+        depends_on: account_id.account_type
+        mapping: {checking: [checking], savings: [savings]}
+      # A checking account mostly spends and is paid into; a savings account
+      # is paid into, earns interest and is drawn on now and then. Fees are
+      # rare. Interest is credited as an ordinary posting at irregular times,
+      # not as a month-end accrual: about once a month on a savings account
+      # on average, but a busy account is credited several times in some
+      # months (twenty or more at the extreme) and a quiet one in none.
+      # The opening deposit carries no weight here: it is each account's
+      # first posting, set by the relationship below.
+      kind:
+        type: categorical
+        choices: [opening_deposit, deposit, withdrawal, interest, fee]
+        probabilities: [0.0, 0.33, 0.63, 0.02, 0.02]
+        profiles:
+          - when: "account_type == 'savings'"
+            probabilities: [0.0, 0.40, 0.20, 0.39, 0.01]
+      # Amounts follow the kind: deposits in the hundreds to low thousands,
+      # withdrawals in tens to hundreds (small against the deposits, so a
+      # balance is seldom overdrawn), interest in cents to a few dollars and
+      # fees from $2 to $40.
+      amount:
+        type: float
+        distribution: lognormal
+        mu: 6.6
+        sigma: 0.8
+        min: 1.0
+        max: 25000.0
+        decimals: 2
+        profiles:
+          - {when: "kind == 'opening_deposit'", distribution: lognormal, mu: 6.5, sigma: 0.8, min: 50.0, max: 20000.0, decimals: 2}
+          - {when: "kind == 'withdrawal'", distribution: lognormal, mu: 4.7, sigma: 0.7, min: 5.0, max: 2500.0, decimals: 2}
+          - {when: "kind == 'interest'", distribution: lognormal, mu: 0.6, sigma: 1.0, min: 0.01, max: 150.0, decimals: 2}
+          - {when: "kind == 'fee'", distribution: lognormal, mu: 2.3, sigma: 0.5, min: 2.0, max: 40.0, decimals: 2}
+      # What the posting adds to the account's balance.
+      signed_amount:
+        type: float
+        formula: "where((kind == 'withdrawal') | (kind == 'fee'), -amount, amount)"
+
+  # The bank's general ledger records each posting as one journal entry of
+  # two lines, debit first:
+  #   deposit, opening deposit  Dr 1010 Cash              Cr 2110/2120 Customer deposits
+  #   withdrawal                Dr 2110/2120 Deposits     Cr 1010 Cash
+  #   interest                  Dr 5110 Interest expense  Cr 2110/2120 Deposits
+  #   fee                       Dr 2110/2120 Deposits     Cr 4410 Service fee income
+  # 2110 holds checking deposits and 2120 savings deposits.
+  journal_lines:
+    rows: 24000
+    columns:
+      line_id: {type: int, unique: true, min: 1, max: 24000}
+      # The journal entry: the posting the lines record.
+      posting_id: {type: foreign_key}
+      # Numbered 1 and 2 within each entry by the composite key below.
+      line_no: {type: int, min: 1, max: 2}
+      gl_account:
+        type: int
+        formula: >-
+          where(line_no == 1,
+            where((@postings.kind == 'withdrawal') | (@postings.kind == 'fee'),
+                  where(@postings.account_type == 'savings', 2120, 2110),
+                  where(@postings.kind == 'interest', 5110, 1010)),
+            where(@postings.kind == 'withdrawal', 1010,
+                  where(@postings.kind == 'fee', 4410,
+                        where(@postings.account_type == 'savings', 2120, 2110))))
+      debit: {type: float, formula: "where(line_no == 1, @postings.amount, 0.0)"}
+      credit: {type: float, formula: "where(line_no == 2, @postings.amount, 0.0)"}
+    constraints:
+      # One line 1 and one line 2 per entry.
+      - {name: two_lines_per_entry, type: unique_combination, group_by: [posting_id, line_no]}
+      # Every entry's debits equal its credits, to the cent.
+      - {name: double_entry, type: balanced_ledger, group_by: [posting_id], debit_column: debit, credit_column: credit}
+
+  # One row per account per month, written by the ledger below.
+  statements:
+    columns:
+      account_id: {type: int}
+      period: {type: text}
+      opening_balance: {type: float}
+      credits: {type: float}
+      debits: {type: float}
+      closing_balance: {type: float}
+
+relationships:
+  # An account posts only once it is open (temporal eligibility), every
+  # account has at least one posting, and its first posting is its opening
+  # deposit, posted on the day it opens, so no posting precedes it.
+  - parent: accounts.account_id
+    child: postings.account_id
+    parent_time: opened_on
+    child_time: posted_on
+    min_children: 1
+    first_child: {kind: opening_deposit}
+  # Exactly two journal lines per posting: 24,000 lines, at least two each.
+  - {parent: postings.posting_id, child: journal_lines.posting_id, min_children: 2}
+  - accounts.account_id -> statements.account_id
+
+stock_flows:
+  # Monthly statements posted from the postings: credits are the month's
+  # positive signed amounts, debits the negative ones as positive amounts,
+  # closing = opening + credits - debits, and each month opens at the
+  # previous month's closing. An account's statements run from the month of
+  # its opening deposit to the month of its last posting, quiet months
+  # included, and the first opens at the account's opening balance.
+  - table: statements
+    sku_column: account_id
+    period_column: period
+    open_column: opening_balance
+    received_column: credits
+    shipped_column: debits
+    close_column: closing_balance
+    sources:
+      - {table: postings, key: account_id, time_column: posted_on, amount_column: signed_amount, direction: signed}
+    period_unit: month
+    rows: span
+    entity: {table: accounts, key: account_id, opening_column: opening_balance, balance_column: balance}
+    # A run of withdrawals can briefly overdraw a checking account; the
+    # statement shows the negative balance rather than hiding it.
+    allow_negative: true
+
+# The accounting rules the data holds, bound to its columns. Each is checked
+# by name in the certificate; "a statement opens at the previous closing" is
+# implied by the ledger above and certified with them.
+rules:
+  - rule: accounting.journal_balanced
+    roles: {lines: journal_lines, entry: posting_id, debit: debit, credit: credit}
+  - rule: accounting.trial_balance_zero
+    roles: {lines: journal_lines, entry: posting_id, debit: debit, credit: credit}
+  - rule: accounting.statement_totals_match
+    roles: {statements: statements, entity: account_id, period: period, credits: credits,
+            debits: debits, postings: postings, posting_entity: account_id,
+            posting_time: posted_on, posting_amount: signed_amount}
+    params: {period_unit: month}
+  - rule: accounting.first_statement_opening
+    roles: {statements: statements, entity: account_id, period: period,
+            opening: opening_balance, accounts: accounts, account_opening: opening_balance,
+            account: {keys: [[account_id, account_id]]}}

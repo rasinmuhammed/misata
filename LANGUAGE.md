@@ -134,6 +134,78 @@ continues another: the closing levels of its last period are the next run's
 **Refuses.** A table whose row count is not one row per declared SKU per period,
 with the arithmetic, and a negative opening level.
 
+A stock flow can instead be **posted from source tables**: declare `sources`
+in place of `periods` and the ledger becomes a bank account's daily balances
+or a customer's monthly statements.
+
+```python
+StockFlowIdentity(
+    table="daily_balances", sku_column="account_id", period_column="balance_date",
+    open_column="opening_balance", received_column="credits",
+    shipped_column="debits", close_column="closing_balance",
+    period_unit="day", rows="active", allow_negative=True,
+    sources=[StockFlowSource(table="transactions", key="account_id",
+                             time_column="posted_at", amount_column="signed_amount",
+                             direction="signed", where={"status": "completed"}),
+             StockFlowSource(table="fees", key="account_id", time_column="charged_at",
+                             amount_column="amount", direction="out")],
+    entity=StockFlowEntity(table="accounts", key="account_id",
+                           opening_column="opening_balance", balance_column="balance"),
+    fee=StockFlowFee(table="fees", trigger="transactions", trigger_id="transaction_id",
+                     reference_column="transaction_id", amount=35.0,
+                     where={"overdraft_eligible": True}, max_per_day=3),
+)
+```
+
+**Guarantees.** One ledger row per entity and period of `period_unit` (`day`
+or `month` of each posting's UTC time): every period from the entity's first
+posting to its last (`rows="span"`, the default) or only periods with
+postings (`rows="active"`). Each row's received and shipped columns are its
+period's postings (`in`, `out`, or `signed` by the amount's sign; `where`
+selects source rows), summed exactly in units of `10 ** -decimals`. The first
+opening is the `entity` table's `opening_column` (zero without one), every
+later opening the previous closing, and `balance_column` receives the final
+closing. The **fee** is not drawn at a rate: every posting is replayed per
+entity in time order (same-timestamp credits first, then debits in `order`,
+`low_to_high` or `high_to_low`), and a fee row posts, at the debit's own
+time, exactly where a debit from `trigger` matching `where`, on an entity
+matching `entity_where`, takes the running balance from at or above `floor`
+(or the entity's `floor_column`) to below it; `charge="each"` charges every
+eligible debit that leaves it below, and `max_per_day` caps an entity's fees
+per UTC day. The fee table is itself a source, so balances include same-day
+fees. Without `allow_negative`, a ledger driven below zero warns.
+
+**Owns.** The whole ledger table, the fee table's rows, entity and time and
+reference columns, and `balance_column`. The declared row counts of the
+ledger and fee tables are not used.
+
+**Costs.** Buffers every source table; runs once they are complete. A
+posting time a relationship contains in its parent's span is contained just
+before the ledger posts (`posted_containment`), so postings land in the
+periods of their final times.
+
+**Refuses.** `stock_flow_source_unknown` (a table or column it names is
+missing), `stock_flow_extra_columns` (ledger columns beyond its six),
+`stock_flow_balance_overwrites` (a balance column a formula or roll-up also
+writes), `stock_flow_posted_parent` (a posted table others point at),
+`stock_flow_fee_trigger_not_unique`, `stock_flow_posted_column_range` (a
+range, choices or distribution on a column the posting writes),
+`stock_flow_fee_amount_out_of_range`, and `stock_flow_source_rewritten` (a
+column it reads or writes that a later pass rewrites, such as `missingness`,
+`outliers` or `typos` on the entity balance, or a declaration that rewrites
+whole rows, `duplicates` without a `subset` or `retention`, on a source, the
+entity, the ledger, the fee table or a parent whose span contains a posted
+moment). A roll-up inferred from column names onto a column the ledger
+reads or writes is dropped with a `ConformanceWarning`. The one-row-per-SKU
+rule above does not apply: a posted ledger has as many rows as its postings
+call for.
+
+**Certified as.** `stock_flow_arithmetic` and `stock_flow_chain` as for any
+ledger, plus `stock_flow_sources` (each period's flows from its postings),
+`stock_flow_entity_opening`, `stock_flow_entity_balance` and `stock_flow_fee`
+(fees on exactly the debits the replayed balance calls for); with
+`allow_negative`, `stock_flow_negative` is left out.
+
 ### `lifecycles`: a state implies a legal history
 
 ```python
@@ -152,7 +224,7 @@ Lifecycle(
 **Guarantees.** For a row in state S with route P from `initial` to S: every
 state in P has its timestamp populated, in route order; every state outside P
 has its timestamp NULL; the whole chain postdates `start_column`. State shares
-match `weights` exactly.
+match `weights` exactly under `overrun="compress"`, the default.
 
 A state reachable several ways splits its rows across every route, in exact
 counts. Each route's share is how often a walk that takes every transition out
@@ -171,8 +243,41 @@ state's count to within one row of its weight (`lifecycle_mix`).
 **Costs.** Buffers the table. Runs during that table's own generation, before
 children, so a relationship filtering on the state sees final values.
 
+A lifecycle can end with the data and give each state a length:
+
+```python
+Lifecycle(name="encounter_status", table="encounters", state_column="status",
+          start_column="admitted_at", initial="admitted",
+          end="2024-12-31T23:59:59", overrun="stop",
+          states=[LifecycleState(name="admitted", duration={
+                      "unit": "hours", "distribution": "lognormal", "mu": 0.405,
+                      "sigma": 0.5, "min": 0.25, "max": 2160,
+                      "profiles": [{"when": "encounter_type == 'inpatient'",
+                                    "mu": 4.43, "sigma": 0.7}]}),
+                  LifecycleState(name="discharged", timestamp="discharged_at",
+                                 terminal=True)],
+          transitions=[("admitted", "discharged")],
+          weights={"admitted": 0.0, "discharged": 1.0})
+```
+
+`end` is the latest instant a state is entered. With `overrun="compress"` a
+route that would run past it is fitted before it, keeping its order. With
+`overrun="stop"` the entity stays in the last state it entered by `end`, its
+later timestamps NULL: `weights` are then the shares routes head for, and
+only the entities still under way when the data ends fall short of them.
+`duration` on a state is how long an entity stays before its next
+transition, as a numeric column's parameters (with `profiles` on the row's
+own columns) plus a `unit` (`seconds`, `minutes`, `hours` or `days`);
+without it each step is drawn up to `max_days_per_step`.
+
 **Refuses.** Two lifecycles on one state column. Weights on states no transition
-reaches. A `when_then` rule contradicting the machine.
+reaches. A `when_then` rule contradicting the machine. When the schema loads:
+`overrun="stop"` without an `end`, a `duration` on a state no transition
+leaves, a duration a float column would refuse, and durations together with
+an `end` under `compress`, which would shorten them.
+
+**Certified as.** `lifecycle_history`, and `lifecycle_mix` under `compress`
+or `lifecycle_end` (no state entered after `end`) under `stop`.
 
 **Subsumes** `when_then` and status gating. Prefer a lifecycle when a status has
 more than one dependent column.
@@ -214,7 +319,67 @@ attestation both report them.
 
 `Relationship(..., min_children=1)`. An order with zero line items does not
 exist in real data, and a zero-item order poisons everything downstream of it.
-**Refuses** when the child table cannot cover the parents.
+
+`min_children_when` narrows who is owed children, in the form of `filters`
+(a list means any of them): every inpatient encounter has a claim, and an
+outpatient one may have none.
+
+```python
+Relationship(parent_table="encounters", child_table="claims",
+             parent_key="encounter_id", child_key="encounter_id",
+             min_children=1, min_children_when={"encounter_type": "inpatient"})
+```
+
+**Guarantees.** Every owed parent has at least `min_children` children. A
+parent is owed when it matches `filters` and `min_children_when`, values
+compared as the parent column's declared type (`"3"` on an integer column
+means 3, `"2025-01-02"` on a date column that day), read as the parent's
+lifecycles leave it. Under containment a parent is owed only when its span
+meets the child time's declared window, so an account closed before the
+transactions begin owes none. Keys are drawn with the usual popularity
+weighting first, then moved to uncovered owed parents, keeping temporal
+eligibility and `partition_by`.
+
+**Owns.** The foreign-key column of the rows it moves.
+
+**Refuses.** `min_children_exceeds_capacity` when the child table cannot
+cover the owed parents: before generation when the declared shares or spans
+say so, otherwise once the owed parents are counted.
+`min_children_when_invalid`: a condition with `min_children` 0, on a
+self-referencing or unique key, on a column the parent lacks or a later
+pass rewrites, or with a value the column cannot hold.
+
+**Certified as.** `min_children`, counting only the owed parents; a claim
+whose condition column noise or dirt disturbs is listed under `skipped`.
+
+### `first_child`: what a parent's first child is
+
+```python
+Relationship(parent_table="accounts", child_table="postings",
+             parent_key="account_id", child_key="account_id",
+             parent_time="opened_on", child_time="posted_on",
+             min_children=1, first_child={"kind": "opening_deposit"})
+```
+
+**Guarantees.** Every parent with children has a child at the parent's own
+time (its day, for a `date` child) holding the declared values, so no other
+child precedes it; the columns drawn after the key read those values, so an
+amount drawn by kind is an opening deposit's. Give the values no weight in
+the column's own draw so the first child alone holds them.
+
+**Owns.** The time and the named columns of each parent's first child.
+
+**Refuses.** `first_child_invalid`: a time that is not a declared column, a
+`date` child time under a `datetime` parent time, a unique or
+self-referencing key, a set column that is missing, a formula, unique,
+rewritten by a later pass, or unable to hold the value, and a parent or
+child table whose whole rows a later declaration rewrites (`duplicates`
+without a `subset`, `retention`). `misata lint` and `misata explain` warn when the
+column's own draw also gives the value weight. A roll-up inferred from
+column names onto the child time or a set column is dropped with a
+`ConformanceWarning`.
+
+**Certified as.** `first_child`.
 
 ### temporal FK eligibility: a parent that already existed
 
@@ -225,27 +390,34 @@ Relationship(parent_table="products", child_table="order_items",
              child_time="order_date", child_time_table="orders")
 ```
 
-**Guarantees.** Every child row references a parent whose `parent_time` is at or
-before the child's own moment. That moment is `child_time` on the child, or on
-`child_time_table` when the moment belongs to another parent: an order line has
-no date of its own and inherits its order's.
+**Guarantees.** Every child row references a parent in force at the child's
+own moment: its `parent_time` at or before it and, with `parent_end`, its
+end not before it (a `date` end covers its whole day; a missing end is
+open). That moment is `child_time` on the child, or on `child_time_table`
+when the moment belongs to another parent: an order line has no date of its
+own and inherits its order's.
 
-**Owns.** The foreign-key column. It outranks `sampling="pareto"` and temporal
-density weighting, because a popularity weight that picks a product which did
-not exist yet is still wrong. `min_children` respects it, so coverage cannot
-re-introduce the violation.
+**Owns.** The foreign-key column. The draw among the parents in force is
+weighted by popularity, as an unconstrained key is, and `sampling="uniform"`
+on the key makes it even; it outranks `sampling="pareto"` and temporal
+density weighting, because a popularity weight that picks a product which
+did not exist yet is still wrong. The key is generated after the time it
+reads, whatever the declared column order; the output order is unchanged.
+`min_children`, `min_children_when` and `partition_by` respect it, so
+coverage cannot re-introduce the violation, and the parent-causality pass
+leaves a row drawn this way at its drawn time.
 
 **Costs.** One sort of the parents and one binary search per column, rather than
 a per-row filter.
 
-**Refuses.** When the parent's declared birth window starts after the child's
-window ends, so no assignment exists at all. A *partial* overlap warns instead
-and points the affected rows at the earliest parent, because the schema is still
-mostly satisfiable and there is something to land on.
+**Refuses.** `temporal_eligibility_impossible` when the parent's declared
+birth window starts after the child's window ends, so no assignment exists
+at all, and `eligibility_via_ambiguous` when two keys of the child reach
+the `child_time_table`. A *partial* overlap warns instead: rows dated before
+the first parent existed point at the earliest parent, and the
+certificate's check reports any that remain before it.
 
-**Note.** When the child carries its own date this is already handled by the
-cross-table causality pass, which shifts that date to postdate the parent.
-Declare it for the junction case, where the child has no date to shift.
+**Certified as.** `temporal_eligibility`.
 
 ### containment: a child inside its parent's span
 
@@ -260,22 +432,34 @@ Relationship(parent_table="visits", child_table="orders",
 `parent_time <= child_time <= parent_end`. An order is placed during its
 restaurant visit; a charge falls inside its billing period.
 
-**Owns.** The child's `child_time` on rows that fall outside the span. Such a row
-is moved to a moment drawn uniformly from the span, on the child column's time
-grid when it has one, and the row's later timestamps keep their gaps to it.
+**Owns.** The child's `child_time` on rows that fall outside the span. A key is
+drawn among the parents in force at the row's moment; a row with none is
+drawn among the parents started by then, and its time is moved to a moment
+drawn uniformly from that parent's span, on the child column's time grid
+when it has one. The moved time stays inside its own declared window (its
+`start` and `end`), and the times it follows or that follow it by a
+declared gap (`after_column`) move by the same amount, keeping their gaps.
 
-**Costs.** Buffers parent and child. Runs after time grids, on the final clocks.
+**Costs.** Buffers parent and child. Runs after time grids, on the final clocks;
+a child moment a posted ledger reads is contained just before the ledger
+posts (`posted_containment`), so postings land in the periods of their
+final times.
 
-**Refuses.** `parent_end` without `parent_time`, without a `child_time` on the
-child itself, or on a column that is not a timestamp.
+**Refuses.** `containment_wiring`: `parent_end` without `parent_time`,
+without a `child_time` on the child itself, or on a column that is not a
+time. `containment_window_impossible`: a child window that starts after
+every parent's end.
 
-**Yields.** A move that would take the child out of its outcome-curve or
-rate-curve period is not made; generation warns and the audit reports the row.
+**Yields.** A row whose parent's span does not meet its declared window keeps
+its time; a warning counts such rows and the certificate's containment check
+fails on them. A move that would take the child out of its outcome-curve or
+rate-curve period is not made; generation warns and the audit reports the
+row.
 
-**Note.** Plain temporal eligibility (`parent_time` without `parent_end`) is
-re-established on the final clocks too. A time grid on the parent moves its
-start forward after the children were placed, which used to leave a child that
-sat between the raw and the gridded start before its parent.
+**Certified as.** `temporal_containment`. Plain temporal eligibility
+(`parent_time` without `parent_end`) is re-established on the final clocks
+too, so a time grid that moves the parent's start cannot leave a child
+before it.
 
 ### `scd2`: versions tile a timeline
 
@@ -582,6 +766,94 @@ column already contains more dirt than was declared.
 
 ---
 
+### `after_column` / `relative_to`: a time that follows another
+
+```python
+Column(name="submitted_at", type="datetime", distribution_params={
+    "relative_to": "encounters.discharged_at", "min_delta_days": 1,
+    "max_delta_days": 31, "delta_shape": "skewed",
+    "latest": "2024-12-31T23:59:59"})
+```
+
+**Guarantees.** The column follows its base by a whole number of days:
+`after_column` names a column of the same row (gap from `min_delta_days` to
+`max_delta_days` inclusive, defaults 1 and 30), `relative_to` a parent's
+column reached through the relationship (up to but not including
+`max_delta_days`, defaults 0 and 365). The gap is uniform, or mostly short
+with a few long under `delta_shape="skewed"`. A `date` is its base's
+calendar day plus the gap in days, whatever time of day the base carries;
+a `datetime` keeps a time of day of its own. With `latest` (on either form), a time the gap would carry past it
+lands at a uniform point between the row's earliest time and `latest` (or
+between its base time and `latest` when the earliest is past it too); a
+`date` compares its base's day with `latest`. A row whose base is within
+`min_delta_days` of `latest` lands short of the minimum gap, and a row
+whose base time is itself past `latest` keeps its time; a
+`ConformanceWarning` counts each. When another pass moves the base, the derived time
+moves with it and keeps its gap.
+
+**Owns.** The derived column.
+
+**Refuses.** When the schema loads, a `latest` that is not a date or
+timestamp, or on a column with neither `relative_to` nor `after_column`.
+
+### `window_labels`: a label exact from the next event
+
+```python
+WindowLabel(table="sessions", time_column="started_at", entity_key="user_id",
+            label_column="buys_within_7d", window="7d",
+            event=WindowEvent(table="purchases", time_column="purchased_at",
+                              entity_key="user_id", where={"status": "paid"}))
+```
+
+**Guarantees.** The label is 1 exactly when an event of the row's entity
+falls in the closed interval `[t, t + window]` after the row's time `t`, the
+event row itself included, and 0 otherwise. `window` is a positive number in
+the time's units, or a duration (`30m`, `24h`, `7d`) for a date or datetime;
+datetimes compare as UTC instants. A row with no time or entity is 0.
+
+**Owns.** `label_column`.
+
+**Costs.** Written after every other pass, from the final timestamps.
+
+**Refuses.** `window_label_unknown_column`, `window_unit_mismatch`,
+`window_not_positive`, `window_entity_type_mismatch`,
+`window_label_overwrites` (a label column another declaration writes or the
+label reads, or one declared unique) and `window_label_read_before_written`
+(a formula, filter, constraint or missingness condition reading the label
+during generation).
+
+**Certified as.** `window_label`, which recomputes every label in SQL. A
+label whose `where` names one column also implies
+`event_labels.window_label_agrees`.
+
+### `degradations`: units that wear out
+
+A degradation owns its table, one row per unit per cycle: remaining useful
+life, damage, a failure label and mode, and sensor responses that track the
+damage.
+
+**Guarantees.** Each unit's cycles run 1 to n with one row each; the failure
+label is 1 on the last cycle only and the failure mode is a declared mode
+there and `none` before; remaining life is 0 on the failure row and falls by
+one per cycle under every maintenance policy; a monotonic response never
+moves against its direction. A response's `floor` and `ceiling` are applied
+after the noise and before rounding: a reading the noise carried past a
+bound is reflected back inside it, so readings near it keep their
+neighbours' density, and a monotonic response is clipped instead, keeping
+its order.
+
+**Owns.** Its whole table.
+
+**Refuses.** `sensor_bound_excludes_baseline` (a bound excluding the
+response's `baseline` or `at_failure`) and `degradation_table_shared` (two
+degradations on one table).
+
+**Certified as.** `cycle_sequence`, `failure_label`, `failure_mode`,
+`rul_terminal`, `rul_monotonic`, `sensor_monotonic`, `sensor_floor` and
+`sensor_ceiling`. A claim on a column another declaration rewrites after
+generation is listed under `skipped` with the reason. A floor of zero or
+above implies `physical.non_negative`.
+
 ### `bitemporal`: two independent time axes
 
 ```python
@@ -641,6 +913,48 @@ get a topological rank instead and edges only run low rank to high.
 
 ---
 
+## Domain rules
+
+```yaml
+rules:
+  - rule: insurance.paid_le_claimed
+    roles: {claims: claims, paid: amount_paid, claimed: amount_claimed}
+```
+
+A rule is a named, versioned property of a domain (`<pack>.<name>`, with a
+`version` bumped when its meaning changes), shipped in the packs under
+`misata/rules/packs` and listed in [`docs/rules/`](docs/rules/index.md).
+`rules` (`__rules__` in a dict schema) binds one to the schema's tables and
+columns.
+
+**Guarantees.** The bound property holds: each binding compiles before
+generation into the declarations that make it hold (a constraint, a
+relationship's fields, a ledger, a sensor bound, a window label), added or
+found already declared. Declarations also imply rules with no binding: a
+stock flow whose period labels sort in declared order implies
+`accounting.opening_equals_prior_closing`, a sensor floor of zero or above
+`physical.non_negative`, and a window label selected by one column
+`event_labels.window_label_agrees`. Implied rules certify and never refuse.
+
+**Owns.** Nothing of its own: what it compiles into owns its columns.
+
+**Refuses.** `rule_unknown`, `rule_version_mismatch` (a pinned version the
+installed pack does not define), `rule_role_unbound` (a role unbound or
+bound to something the schema lacks, a join no single relationship
+completes, or a checked value with no formula), `rule_param_invalid`,
+`rule_unenforceable` (a rule no declaration can make hold),
+`rule_enforcement_conflict` (an entry the schema contradicts) and
+`rule_source_implied` (a binding marked `implied` placed in `rules` past
+validation, as by `model_copy` or appending).
+
+**Certified as.** `domain_rule`, by id and version
+(`rule.<id>@<version>[<table>]`), with each rule's title, statement, source
+and status in the certificate's `rules` list. A rule that applies to no row
+is `not_exercised`, a warning unless `--require-exercised`. `misata check`
+runs the same rules over data Misata did not write.
+
+---
+
 ## Value and structural guarantees
 
 Not declarations, but always on:
@@ -648,13 +962,14 @@ Not declarations, but always on:
 | | |
 |---|---|
 | FK integrity | topological insert order, zero orphans, verified |
-| Determinism | same spec, same seed, identical bytes |
+| Determinism | same spec, same seed, same `batch_size`, identical bytes |
 | Anchored streams | edit one declaration and only it changes |
 | Atomic geo | city, state and zip drawn as one consistent tuple |
 | Temporal profiles | timestamps quantised by name-guess, with a daily cycle and a domain-dependent weekend dip; activity `date` columns get the weekend dip only. The *default*, not a guarantee: declare `time_grids` to make it one, or `time_profile: "uniform"` to opt out. Curve time columns are never reshaped |
 | Popularity-weighted FKs | children per parent follow a lognormal popularity weight (`popularity_sigma`, default 1.1, Gini about 0.55), stable per parent across batches. The *default*, not a guarantee: `sampling: "pareto"` changes the shape, `sampling: "uniform"` opts out |
 | Forest hierarchies | a self-referential key is always acyclic, with roots |
-| FK temporal eligibility | when declared on a relationship, a row can only reference a parent that already existed |
+| FK temporal eligibility | when declared on a relationship, a row can only reference a parent that already existed and, with `parent_end`, had not yet ended |
+| Declared NOT NULL | a column declared `nullable: false` holds no NULL. One a declaration leaves NULL on some rows is refused as `not_null_column_emptied`, naming it: `null_if`, `null_rate`, a null among its choices, a lifecycle timestamp of a state some route skips (any but the initial state's under `overrun: stop`), a `when_then` setting NULL, a `missingness` with a nonzero rate, or a time declared `relative_to` or `after_column` such a column |
 
 ---
 

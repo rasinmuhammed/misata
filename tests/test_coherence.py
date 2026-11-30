@@ -27,6 +27,38 @@ class TestDetection:
         kinds = {f.kind for f in r.findings}
         assert "near_constant" in kinds
 
+    def test_a_declared_flat_fee_is_not_a_near_constant_measure(self):
+        config = misata.parse("a fintech with 500 customers and 5000 transactions")
+        config.seed = 42
+        tables = misata.generate_from_schema(config)
+        assert tables["fees"]["amount"].nunique() == 1 and len(tables["fees"]) >= 50
+        flagged = {(f.table, f.column) for f in coherence_audit(tables, schema=config).findings
+                   if f.kind == "near_constant"}
+        assert ("fees", "amount") not in flagged
+        unscoped = {(f.table, f.column) for f in coherence_audit(tables).findings
+                    if f.kind == "near_constant"}
+        assert ("fees", "amount") in unscoped
+
+    def test_a_filtered_rollup_is_audited_over_the_rows_it_sums(self):
+        schema = misata.from_dict_schema({
+            "__seed__": 4,
+            "accounts": {"__rows__": 40, "account_id": {"type": "integer", "primary_key": True},
+                         "spend": {"type": "float", "rollup": {
+                             "from_table": "txns", "fk": "account_id", "agg": "sum",
+                             "column": "amount", "where": {"direction": "debit"}}}},
+            "txns": {"__rows__": 400, "txn_id": {"type": "integer", "primary_key": True},
+                     "account_id": {"type": "foreign_key",
+                                    "foreign_key": {"table": "accounts", "column": "account_id"}},
+                     "direction": {"type": "string", "enum": ["credit", "debit"]},
+                     "amount": {"type": "float", "min": 1, "max": 100}},
+        })
+        tables = misata.generate_from_schema(schema)
+        findings = coherence_audit(tables, schema=schema).findings
+        assert not [f for f in findings if f.kind == "rollup_mismatch"]
+        tables["accounts"].loc[0, "spend"] += 5.0
+        assert [f for f in coherence_audit(tables, schema=schema).findings
+                if f.kind == "rollup_mismatch"]
+
     def test_label_filler_flagged(self):
         t = {"x": pd.DataFrame({
             "id": range(100),

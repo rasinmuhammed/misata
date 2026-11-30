@@ -37,8 +37,8 @@ exactly one JSON document on stdout:
 ```
 
 `data` holds the command's result (`generate` lists each table's rows and
-files, `attest` the summary and the Statement, `explain` the plan, `lint` the
-findings). `warnings` collects every warning raised during the run. The JSON
+files, `attest` the summary and the Statement, `check` every rule's outcome,
+`explain` the plan, `lint` the findings). `warnings` collects every warning raised during the run. The JSON
 Schema ships in the package at `misata/_schemas/cli-envelope.schema.json`.
 
 The exit code means the same thing with or without `--json`:
@@ -170,7 +170,150 @@ misata attest out --schema misata.yaml --json        # envelope; data.statement 
 
 Writes `attestation.intoto.json`, `attestation.dsse.json` and `verify.py`
 into the folder. Exits 0 when every invariant holds, 1 when one does not,
-and 2 when the folder cannot be attested.
+and 2 when the folder cannot be attested or a rule binding is invalid.
+Bound domain rules that apply to no row are listed as warnings and leave
+the result alone; `--require-exercised` fails them (exit 1) and records
+`requireExercised` in the certificate. Every rule the schema binds, and
+every rule its declarations imply, is certified by name in the
+certificate's `rules` section; see [Domain rules](guides/domain-rules.md).
+
+---
+
+## `misata check`
+
+Run domain rules over any data folder, whoever wrote it: CSV, JSON Lines
+or Parquet files (directly or under `tables/`, a `<table>/` folder of
+Parquet parts) or a `data.duckdb` file, read with DuckDB.
+
+```bash
+misata check ./exports --rules rules.yaml
+misata check ./exports -r misata.yaml --require-exercised
+misata check ./exports -r rules.yaml --attest --json   # envelope; data.check, data.statement
+```
+
+`--rules` is a bindings file or a `misata.yaml` that binds rules. A
+bindings file lists each binding under `rules` and names every join as
+explicit column pairs, since a data folder carries no relationships:
+
+```yaml
+rules:
+  - rule: insurance.filed_within_policy
+    roles:
+      claims: claims
+      filed: filed_at
+      policies: policies
+      start: start_date
+      end: end_date
+      policy: {keys: [[policy_id, id]]}
+```
+
+A column a rule binds with a declared type is read as that type. A
+non-empty value that does not convert to it (`"n/a"` in a numeric column)
+counts as a violation of the rule, so it is reported rather than read as
+null.
+
+Each rule prints one line, then up to `--examples` (default 5) violating
+rows in a fixed order:
+
+```text
+FAIL  A claim is never paid above the amount claimed  [insurance.paid_le_claimed@1 on claims]  violations 1 of 3
+      claim_id=2, policy_id=1, filed_at="2024-02-01", amount_paid=300.0, amount_claimed=200.0
+WARN  A claim is filed within its policy's coverage window  [insurance.filed_within_policy@1 on claims]  not exercised: applies to no rows
+2 rule(s) on exports: 0 passed, 1 failed, 1 not exercised
+```
+
+A binding that names a table or column the folder lacks is refused with
+exit 2 before any rule runs; the message names the binding, the missing
+name and the tables or columns the folder holds. A rule is `WARN` (not
+exercised) when nothing in the folder falls under it; `--require-exercised`
+makes it `FAIL`, and a check in which no rule applies to any row fails
+whatever the flag, since it checked nothing. Nothing is written into the folder unless `--attest` is given,
+which writes the certificate `misata attest` writes, with `verify.py`; its
+`spec` is the bindings file's digest and its `seed` is null.
+
+| Exit | Meaning |
+|---|---|
+| 0 | every rule holds and at least one applies to some row (unexercised rules only warn, without `--require-exercised`) |
+| 1 | a rule fails, no rule applies to any row, an unexercised rule is required, or the certificate fails |
+| 2 | the folder or bindings file is missing or unreadable, a binding names an unknown rule, leaves a join without `keys`, does not fit its rule or names a table or column the folder lacks, or a rule cannot run on the columns found |
+
+With `--json`, `data.check` holds `passed`, `require_exercised`, `counts`
+and `rules` (one outcome per binding: `id`, the certificate id with `#<n>`
+on a repeated binding, then `key`, `rule`, `version`, `title`,
+`status`, `violations`, `exercised`, `reason`, `examples`, `sql`, ...), and
+`data.check.attestation` the certificate's result and files; `--attest`
+also puts the Statement in `data.statement`. The same report is
+`misata.check(folder, rules)` in Python.
+
+---
+
+## `misata rules list`
+
+List the shipped rules with what a binding gives each: its roles (a table,
+a typed column of a table role, or a join between two table roles) and its
+params with their defaults. Write bindings for `misata check` or a schema's
+`rules` from it.
+
+```bash
+misata rules list
+misata rules list --pack insurance --json
+```
+
+```text
+insurance.paid_le_claimed@1  A claim is never paid above the amount claimed
+    roles: claims (table), paid (column numeric on claims), claimed (column numeric on claims)
+```
+
+Exits 0, and 2 when `--pack` names no shipped pack. With `--json`,
+`data.rules` holds one entry per rule: `id`, `version`, `pack`, `title`,
+`roles` (each with `kind`; a column adds `type` and its `table` role, a
+join its `from` and `to`) and `params` (each with `kind` and `default`).
+The MCP tool is `list_rules`.
+
+---
+
+## `misata rules validate`
+
+Prove each rule pack: every rule is checked against the rule-pack model,
+its queries are dry-run on empty tables typed from its roles, its positive
+fixture must apply to at least one row and break the rule on none, and its
+negative fixture must break it exactly the declared number of times. See
+[Domain rules](guides/domain-rules.md#writing-a-pack).
+
+```bash
+misata rules validate                        # every shipped pack
+misata rules validate my_rules.yaml physical # a pack file, and a shipped pack by name
+```
+
+```text
+✓ accounting: 5 rule(s) valid
+✓ banking: 7 rule(s) valid
+```
+
+Exits 0 when every pack is valid, 1 when any has a problem (each listed
+under its pack), and 2 when an argument is neither a readable pack file nor
+a shipped pack's name. With `--json`, `data.packs` holds one entry per
+pack: `pack`, `rules` and `problems`.
+
+---
+
+## `misata rules suggest`
+
+Propose rule bindings for a schema file or a data folder from column names
+and types, as YAML to paste under `rules:` in `misata.yaml` or to save as a
+bindings file for `misata check`.
+
+```bash
+misata rules suggest misata.yaml
+misata rules suggest ./exports > rules.yaml
+```
+
+A shipped rule is suggested when every one of its roles matches exactly one
+table or column; a rule with an ambiguous role is left out. Joins are named
+as explicit `keys`, and each binding pins the rule's current `version`.
+Nothing is written, and a suggestion certifies nothing until it is bound. Exits 0, with or without suggestions, and 2 when the
+path does not exist or cannot be read. With `--json`, `data.suggestions`
+holds the bindings.
 
 ---
 

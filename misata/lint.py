@@ -49,6 +49,8 @@ def _columns_of(schema: "SchemaConfig", table: str) -> Dict[str, Any]:
 
 
 def _check_relationships(schema: "SchemaConfig") -> List[LintFinding]:
+    from misata.feasibility import first_child_shared
+
     out = []
     table_names = {t.name for t in schema.tables}
     for i, rel in enumerate(schema.relationships or []):
@@ -65,6 +67,7 @@ def _check_relationships(schema: "SchemaConfig") -> List[LintFinding]:
         elif rel.child_key not in _columns_of(schema, rel.child_table):
             out.append(LintFinding("error", where,
                        f"child key '{rel.child_table}.{rel.child_key}' does not exist"))
+        out += [LintFinding("warning", where, note) for note in first_child_shared(schema, rel)]
     return out
 
 
@@ -300,8 +303,9 @@ def _check_scd2_and_stock(schema: "SchemaConfig") -> List[LintFinding]:
             if cname not in cols:
                 out.append(LintFinding("error", where,
                            f"{role} '{spec.table}.{cname}' does not exist"))
-        if not spec.periods:
+        if not spec.periods and not spec.sourced:
             out.append(LintFinding("error", where, "periods list is empty"))
+        out += _posted_row_counts(schema, spec, where)
         stock_table = next((t for t in schema.tables if t.name == spec.table), None)
         if stock_table is not None and spec.periods and stock_table.row_count < len(spec.periods):
             out.append(LintFinding(
@@ -309,6 +313,26 @@ def _check_scd2_and_stock(schema: "SchemaConfig") -> List[LintFinding]:
                 f"{stock_table.row_count} rows cannot host one full "
                 f"{len(spec.periods)}-period history; the last SKU gets a "
                 f"partial history"))
+    return out
+
+
+def _posted_row_counts(schema: SchemaConfig, spec: Any, where: str) -> list[LintFinding]:
+    """A note for each table a posted ledger writes whose row count is declared.
+
+    The ledger's rows are one per entity and period and the fee table's one
+    per fee charged, so a declared count is not used; it is often a
+    placeholder, so this is a note rather than a refusal.
+    """
+    from misata.stockflow import posted_tables
+
+    out = []
+    for name in posted_tables(spec):
+        table = next((t for t in schema.tables if t.name == name), None)
+        if table is not None and "row_count" in table.model_fields_set:
+            out.append(LintFinding(
+                "info", where,
+                f"{name} declares {table.row_count:,} rows, which is not used: its rows "
+                f"are posted from sources, as many as the postings call for"))
     return out
 
 
