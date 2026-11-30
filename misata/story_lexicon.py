@@ -77,6 +77,10 @@ day days week weeks month months quarter quarters year years
 start end beginning season seasons hour hours minute minutes
 """.split())
 
+#: Quantifiers that state a count per member of something. They are read
+#: only inside a claim: "each" no reader acted on is reported.
+QUANTIFIER_WORDS: frozenset[str] = frozenset({"each", "every", "apiece"})
+
 #: Regions, and countries without a locale of their own. No reader acts on
 #: them, so they are reported even inside the phrase naming the business.
 REGION_WORDS: frozenset[str] = frozenset("""
@@ -213,7 +217,7 @@ def _unread_words(sentence: str, ledger: ClaimLedger, vocabulary: frozenset[str]
         if (index in named and _names_business(word, written)
                 and not any(s <= span[0] and span[1] <= e for s, e in unchosen)):
             continue
-        if _known(word, vocabulary, written=written) or ledger.overlaps(span):
+        if ledger.overlaps(span) or (word not in QUANTIFIER_WORDS and _known(word, vocabulary, written=written)):
             continue
         if any(s <= span[0] and span[1] <= e for s, e in phrases):
             continue

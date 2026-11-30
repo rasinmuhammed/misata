@@ -13,8 +13,8 @@ entries:
     sentence: "An ecommerce store. It has 1000 customers. Each customer places orders. About 5% of orders are refunded."
     domain: ecommerce
     counts: {customers: 1000}
-    refused: ["5% of orders are refunded"]
-    note: "ecommerce orders have no refunded status to carry the rate"
+    refused: ["Each", "5% of orders are refunded"]
+    note: "ecommerce orders have no refunded status to carry the rate; 'each customer places orders' gives no count, so no reader acts on 'each'"
 
   - id: multi_sentence-003
     sentence: "A food delivery app.\nThere are 200 restaurants and 5000 orders."

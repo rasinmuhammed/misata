@@ -20,6 +20,7 @@ from misata.story_parser import StoryParser
 from misata.story_relationships import (
     CONTRADICTS_TOTAL_REASON,
     NO_RELATIONSHIP_REASON,
+    ZERO_CHILDREN_REASON,
     PerParent,
     find_per_parent,
 )
@@ -86,6 +87,75 @@ def test_phrases_that_state_no_children_per_parent(sentence):
 
 
 # --- declarations --------------------------------------------------------------
+
+@pytest.mark.parametrize("sentence, parent, low, high", [
+    ("An online store with 300 customers. Each of them has 3 orders.", "customers", 3, 3),
+    ("An online store with 300 customers who each have 2 orders.", "customers", 2, 2),
+    ("An online store with 300 customers and 2 orders each.", "customers", 2, 2),
+    ("An online store with 300 customers. They each have 2 to 4 orders.", "customers", 2, 4),
+    ("An online store with 300 customers and 2 orders apiece.", "customers", 2, 2),
+    ("An online store with 300 customers. Each of the customers has 3 orders.", "customers", 3, 3),
+])
+def test_each_phrasings_read_against_the_nearest_parent(sentence, parent, low, high):
+    parser, s = _parse(sentence)
+    rel = _rel(s, parent, "orders")
+    assert (rel.min_children, rel.max_children) == (low, high)
+    assert s.get_table("orders").row_count == 300 * (low + high) // 2
+    assert not any(c.declaration == f"orders.row_count = {low}" for c in parser.interpretation().claims)
+    assert not parser.interpretation().not_honored
+
+
+@pytest.mark.parametrize("sentence, phrase", [
+    ("An online store with 300 customers. Each month has 400 orders.", "Each month has 400 orders"),
+    ("An online store with 300 customers. They each have 2 widgets.", "each have 2 widgets"),
+])
+def test_count_beside_each_is_never_a_total(sentence, phrase):
+    parser, s = _parse(sentence)
+    assert s.get_table("orders").row_count != 400
+    claims = parser.interpretation().claims
+    assert not any(c.kind == "count" and c.status != "not_honored" and c.stated in (2, 400) for c in claims)
+    assert phrase in [c.text for c in parser.interpretation().not_honored]
+
+
+def test_each_no_reader_acts_on_is_reported():
+    parser, _ = _parse("An online store with 300 customers. Each customer places orders.")
+    assert "Each" in [c.text for c in parser.interpretation().not_honored]
+
+
+def test_zero_children_per_parent_is_refused():
+    parser, s = _parse("An online store with 200 customers, each customer has 0 orders.")
+    assert _rel(s, "customers", "orders").max_children is None
+    misata.SchemaConfig.model_validate_json(s.model_dump_json())
+    [claim] = parser.interpretation().not_honored
+    assert (claim.text, claim.reason) == ("each customer has 0 orders", ZERO_CHILDREN_REASON.format(
+        parent="customers", child="orders"))
+
+
+def test_per_parent_bounds_pass_schema_validation():
+    _, s = _parse("An online store with 200 customers, each customer has 2-4 orders.")
+    restored = misata.SchemaConfig.model_validate_json(s.model_dump_json())
+    assert (_rel(restored, "customers", "orders").min_children, _rel(restored, "customers", "orders").max_children) \
+        == (2, 4)
+
+
+@pytest.mark.parametrize("sentence", [
+    "A SaaS company with 500 users. Each user has 2 subscriptions, and each user has 3 subscriptions.",
+    "A SaaS company with 500 users. Each user has 2 subscriptions. Every user has 1-4 subscriptions.",
+])
+def test_contradictory_per_parent_statements_are_both_refused(sentence):
+    parser, s = _parse(sentence)
+    assert _rel(s, "users", "subscriptions").max_children is None
+    refused = [c for c in parser.interpretation().not_honored if c.kind == "relationship"]
+    assert len(refused) == 2
+    assert all(c.reason.startswith("the sentence also gives") for c in refused)
+
+
+def test_repeated_per_parent_statement_is_declared_once():
+    parser, s = _parse("A SaaS company with 500 users. Each user has 2 subscriptions; every user has 2 subscriptions.")
+    rel = _rel(s, "users", "subscriptions")
+    assert (rel.min_children, rel.max_children) == (2, 2)
+    assert not parser.interpretation().not_honored
+
 
 def test_range_per_parent():
     _, s = _parse("An ecommerce store with 1000 customers where each customer has 3-5 orders")

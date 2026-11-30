@@ -316,3 +316,60 @@ entries:
     relationships:
       - {parent: companies, child: contacts, min: 2, max: 5}
     note: "301 x 3.5 = 1053.5, rounded half up"
+
+  - id: relationships-045
+    sentence: "An online store with 300 customers. Each of them has 3 orders."
+    domain: ecommerce
+    counts: {customers: 300, orders: 900}
+    relationships:
+      - {parent: customers, child: orders, min: 3, max: 3}
+    note: "'them' is read as the nearest table noun before it"
+
+  - id: relationships-046
+    sentence: "An online store with 300 customers who each have 2 orders."
+    domain: ecommerce
+    counts: {customers: 300, orders: 600}
+    relationships:
+      - {parent: customers, child: orders, min: 2, max: 2}
+
+  - id: relationships-047
+    sentence: "An online store with 300 customers and 2 orders each."
+    domain: ecommerce
+    counts: {customers: 300, orders: 600}
+    relationships:
+      - {parent: customers, child: orders, min: 2, max: 2}
+
+  - id: relationships-048
+    sentence: "An online store with 300 customers. They each have 2 to 4 orders."
+    domain: ecommerce
+    counts: {customers: 300, orders: 900}
+    relationships:
+      - {parent: customers, child: orders, min: 2, max: 4}
+
+  - id: relationships-049
+    sentence: "An online store with 300 customers and 2 orders apiece."
+    domain: ecommerce
+    counts: {customers: 300, orders: 600}
+    relationships:
+      - {parent: customers, child: orders, min: 2, max: 2}
+
+  - id: relationships-050
+    sentence: "An online store with 300 customers. Each month has 400 orders."
+    domain: ecommerce
+    counts: {customers: 300}
+    refused: ["Each month has 400 orders"]
+    note: "a count for each month is neither a table total nor a count per parent"
+
+  - id: relationships-051
+    sentence: "An online store with 200 customers, each customer has 0 orders."
+    domain: ecommerce
+    counts: {customers: 200}
+    refused: ["each customer has 0 orders"]
+    note: "no orders for any customer would leave orders empty; a sentence cannot empty a table"
+
+  - id: relationships-052
+    sentence: "A SaaS company with 500 users. Each user has 2 subscriptions, and each user has 3 subscriptions."
+    domain: saas
+    counts: {users: 500}
+    refused: ["Each user has 2 subscriptions", "each user has 3 subscriptions"]
+    note: "two figures for one link contradict each other"

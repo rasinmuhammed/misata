@@ -37,7 +37,9 @@ from misata.story_numbers import Canonical, canonical_sentence
 from misata.story_negation import (
     CONFLICT_REASON, NEGATED_TABLE_REASON, NegatedFact, NegationContext, find_negations, read_negation, word_forms,
 )
-from misata.story_relationships import PerParent, declare_per_parent, find_per_parent, resize_table, within
+from misata.story_relationships import (
+    EACH_FIGURE_REASON, PerParent, declare_per_parent, find_per_parent, resize_table, unread_each_figures, within,
+)
 from misata.story_windows import (
     CURVE_OUTSIDE_WINDOW_REASON,
     MANY_WINDOWS_REASON,
@@ -1799,6 +1801,7 @@ class StoryParser:
         self._defaults: tuple[Default, ...] = ()
         self._per_parent: tuple[PerParent, ...] = ()
         self._per_parent_spans: list[Span] = []
+        self._each_figures: tuple[Span, ...] = ()
         self._relationship_claims: list[Claim] = []
         self._relationship_defaults: list[Default] = []
         if looks_like_spec(story):
@@ -1818,7 +1821,8 @@ class StoryParser:
         origin = list(self._canonical.origin)
         # Children-per-parent figures are found first: none of them is a table total.
         self._per_parent = find_per_parent(story, self._canonical.numbers)
-        self._per_parent_spans = [statement.span for statement in self._per_parent]
+        self._each_figures = unread_each_figures(story, self._canonical.numbers, self._per_parent)
+        self._per_parent_spans = [statement.span for statement in self._per_parent] + list(self._each_figures)
 
         # Extract information from story
         self.detected_domain = self._detect_domain(story)
@@ -2068,7 +2072,10 @@ class StoryParser:
             return table.name if table is not None else None
 
         stated = {table.name: n for table, n, _ in self._explicit_count_matches(story, schema)}
-        return declare_per_parent(schema, self._per_parent, noun_table, stated)
+        claims, defaults = declare_per_parent(schema, self._per_parent, noun_table, stated, story)
+        claims += [Claim(text=story[start:end], span=(start, end), kind="relationship", status="not_honored",
+                         reason=EACH_FIGURE_REASON) for start, end in self._each_figures]
+        return claims, defaults
 
     _EXPLICIT_COUNT_RE = re.compile(r"(?<![\d.])(\d[\d,]*)\s+([a-z][a-z_]+(?:-[a-z]+)*)(?:\s+([a-z][a-z_]+))?")
 
