@@ -20,15 +20,16 @@ Python API::
 
     import misata
 
-    schema = misata.load_yaml_schema("misata.yaml")
+    schema = misata.load_schema("misata.yaml")
     tables = misata.generate_from_schema(schema)
 
     # Round-trip: save any SchemaConfig back to YAML
-    misata.save_yaml_schema(schema, "misata.yaml")
+    misata.experimental.save_yaml_schema(schema, "misata.yaml")
 """
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Type, TypeVar, Union
 
@@ -448,13 +449,28 @@ def load_yaml_schema(
 
     Example::
 
-        schema = misata.load_yaml_schema("misata.yaml")
+        schema = load_yaml_schema("misata.yaml")
         tables = misata.generate_from_schema(schema)
     """
     path = Path(path).expanduser()
     raw: Dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return _schema_from_yaml(raw, name=path.stem, source=path.name, rows=rows, seed=seed)
 
-    name = raw.get("name", path.stem)
+
+def _schema_from_yaml(
+    raw: Dict[str, Any],
+    *,
+    name: str,
+    source: str,
+    rows: int = 1000,
+    seed: Optional[int] = 42,
+) -> SchemaConfig:
+    """A :class:`SchemaConfig` from the ``misata.yaml`` mapping (``tables`` keyed by name).
+
+    ``name`` is used when the mapping has none; ``source`` names where the
+    mapping came from in warnings about declarations that were skipped.
+    """
+    name = raw.get("name", name)
     generation_mode = raw.get("generation_mode", "anchored")
     domain = raw.get("domain")
     file_seed = raw.get("seed", seed)
@@ -581,7 +597,7 @@ def load_yaml_schema(
             try:
                 parsed.append(model(**item))
             except Exception as e:
-                warn(f"Skipping invalid {key}[{i}] in {path.name}: {e}", ConformanceWarning)
+                warn(f"Skipping invalid {key}[{i}] in {source}: {e}", ConformanceWarning)
         _declared[key] = parsed
 
     # Rule bindings are read strictly: a binding skipped with a warning would
@@ -684,10 +700,22 @@ def load_schema_file(
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError(f"Expected a mapping in {path}")
+    return _schema_from_mapping(raw, name=path.stem, source=path.name, seed=seed, rows=rows)
+
+
+def _schema_from_mapping(
+    raw: Dict[str, Any],
+    *,
+    name: str,
+    source: str,
+    seed: Optional[int],
+    rows: Optional[int],
+) -> SchemaConfig:
+    """A schema from any mapping form: ``misata.yaml``, a ``SchemaConfig`` dump or a dict schema."""
     tables = raw.get("tables")
     if isinstance(tables, dict):
-        return load_yaml_schema(path, seed=seed) if rows is None else load_yaml_schema(
-            path, rows=rows, seed=seed)
+        return _schema_from_yaml(raw, name=name, source=source, seed=seed,
+                                 rows=1000 if rows is None else rows)
     if isinstance(tables, list):
         schema = SchemaConfig(**raw)
     else:
@@ -697,6 +725,50 @@ def load_schema_file(
     if seed is not None:
         schema.seed = seed
     return schema
+
+
+def load_schema(
+    source: Union[str, os.PathLike[str], Dict[str, Any], SchemaConfig],
+    *,
+    seed: Optional[int] = None,
+    rows: Optional[int] = None,
+) -> SchemaConfig:
+    """A :class:`~misata.schema.SchemaConfig` from a schema file, a mapping or a schema.
+
+    The one loader for every form a schema takes, and the one the CLI uses:
+
+    - a path to ``misata.yaml``, a JSON or YAML dict schema, a
+      ``SchemaConfig`` dump such as ``schema.solved.json``, or SQL DDL in a
+      ``.sql`` file (see :func:`load_schema_file`);
+    - a mapping in any of those forms, read exactly as its file would be;
+    - a ``SchemaConfig``, returned as it is, or as a copy carrying ``seed``
+      when one is given.
+
+    Args:
+        source: The schema, or the path to it. A string is always a path.
+        seed:   Overrides the schema's own seed.
+        rows:   Row count for tables that do not state one. A
+                ``SchemaConfig`` already states every count and ignores it.
+
+    Example::
+
+        schema = misata.load_schema("misata.yaml", seed=42)
+        tables = misata.generate_from_schema(schema)
+
+    Raises:
+        TypeError: ``source`` is none of the forms above.
+        ValueError: the file does not hold a mapping or CREATE TABLE statements.
+    """
+    if isinstance(source, SchemaConfig):
+        return source if seed is None else source.model_copy(deep=True, update={"seed": seed})
+    if isinstance(source, dict):
+        return _schema_from_mapping(source, name="Imported schema", source="the schema mapping",
+                                    seed=seed, rows=rows)
+    if isinstance(source, (str, os.PathLike)):
+        return load_schema_file(source, seed=seed, rows=rows)
+    raise TypeError(
+        "load_schema takes a path, a mapping or a SchemaConfig, "
+        f"not {type(source).__name__}")
 
 
 def save_yaml_schema(
@@ -718,7 +790,7 @@ def save_yaml_schema(
     Example::
 
         schema = misata.parse("A SaaS company with 5k users")
-        misata.save_yaml_schema(schema, "misata.yaml")
+        misata.experimental.save_yaml_schema(schema, "misata.yaml")
     """
     path = Path(path).expanduser()
 
@@ -860,7 +932,7 @@ def json_schema() -> Dict[str, Any]:
     Example::
 
         import json, misata
-        print(json.dumps(misata.json_schema(), indent=2))
+        print(json.dumps(misata.experimental.json_schema(), indent=2))
     """
     import json as _json
 

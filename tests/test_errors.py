@@ -115,4 +115,5 @@ def test_errors_module_imports_nothing_from_the_engine():
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                           check=True, cwd=ROOT)
     loaded = {name for name in json.loads(done.stdout) if name.startswith("misata.")}
-    assert loaded == {"misata.errors"}
+    # misata._tiers is the package's name table: literal data, no imports.
+    assert loaded == {"misata.errors", "misata._tiers"}

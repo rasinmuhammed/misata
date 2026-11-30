@@ -31,6 +31,11 @@ def test_import_loads_no_heavy_module():
     assert not loaded & set(HEAVY)
 
 
+def test_import_loads_only_the_package_and_its_tier_table():
+    loaded = json.loads(_run("import json, sys, misata; print(json.dumps(sorted(sys.modules)))"))
+    assert [name for name in loaded if name.split(".")[0] == "misata"] == ["misata", "misata._tiers"]
+
+
 def test_import_resolves_this_checkout():
     assert Path(_run("import misata; print(misata.__file__)").strip()) == ROOT / "misata" / "__init__.py"
 
