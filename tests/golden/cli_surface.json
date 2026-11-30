@@ -1,0 +1,6234 @@
+{
+  "misata": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "\nMisata - declare the outcome, get data that matches it\n\nGenerate industry-realistic data from natural language stories.\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Show the version and exit.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "version",
+        "nargs": 1,
+        "opts": [
+          "--version"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": "MISATA_PLUGINS",
+        "help": "Python module that registers custom generators (@misata.generator). Repeatable; also read from MISATA_PLUGINS (space-separated). Example: misata --plugin my_generators generate --config misata.yaml",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": true,
+        "name": "plugins",
+        "nargs": 1,
+        "opts": [
+          "--plugin"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata attest": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Attest that a written dataset holds what its schema declared.\n\nRecomputes every declared invariant (curve totals, rates, shares, ledger\nidentities, foreign keys, unique columns) with DuckDB against the files in\nDATA_DIR and pins each file by SHA-256. Writes attestation.intoto.json (an\nin-toto Statement), attestation.dsse.json (unsigned DSSE envelope) and\nverify.py (re-checks everything with only duckdb installed).\n\nExit status is 0 when every invariant holds, 1 when one does not, and 2\nwhen the dataset cannot be attested. Bound domain rules that apply to no\nrow are listed as warnings; --require-exercised fails them. With --json\nthe envelope's data carries the summary and the full Statement.\n\nExamples:\n\n    misata attest ./out --schema misata.yaml\n\n    cosign attest-blob --statement ./out/attestation.intoto.json \\\n        --bundle ./out/attestation.sigstore.json ./out/orders.parquet\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "data_dir",
+        "nargs": 1,
+        "opts": [
+          "data_dir"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "directory",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": false,
+          "name": "directory",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The schema that generated the data (misata.yaml or SchemaConfig JSON/YAML).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "schema_path",
+        "nargs": 1,
+        "opts": [
+          "--schema",
+          "-s"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "file",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": false,
+          "exists": true,
+          "file_okay": true,
+          "name": "file",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Also write the invariants as an ODCS data contract (datacontract.odcs.yaml, for `datacontract test`) or an OpenLineage RunEvent (openlineage.json). Repeatable.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": true,
+        "name": "exports",
+        "nargs": 1,
+        "opts": [
+          "--export"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "choice",
+        "type_info": {
+          "case_sensitive": true,
+          "choices": [
+            "odcs",
+            "openlineage"
+          ],
+          "name": "choice",
+          "param_type": "Choice"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Fail a bound rule that applies to no row of the data, instead of only warning about it.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "require_exercised",
+        "nargs": 1,
+        "opts": [
+          "--require-exercised"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata audit": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Audit a folder of CSVs for the contradictions that make data look fake.\n\nWorks on ANY tabular data, whoever generated it: faker scripts, SDV,\nMockaroo, a hand-written seed file, or Misata itself. Checks the invariant\ncatalog: orders that shipped before they were placed, ages that disagree\nwith birth dates, cancelled orders carrying tracking numbers, counts below\nzero, percents above 100, 50% fraud rates, states that are order statuses,\nand (with a schema) FK orphans, child events predating their parents, and\nparent totals that do not equal the sum of their children.\n\nExamples:\n\n    misata audit ./seed_data/\n\n    misata audit ./seed_data/ --schema misata.yaml --strict\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "data_dir",
+        "nargs": 1,
+        "opts": [
+          "data_dir"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Optional schema (misata.yaml or SchemaConfig JSON/YAML). With it, relationship-level checks run too: FK orphans, cross-table causality, roll-up agreement.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "schema",
+        "nargs": 1,
+        "opts": [
+          "--schema",
+          "-s"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Exit nonzero on ANY finding (default: only high severity). Use in CI to gate seed data.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "strict",
+        "nargs": 1,
+        "opts": [
+          "--strict"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata capsule": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Create, inspect, and use domain vocabulary capsules.\n\nA capsule is one shareable JSON file of domain vocabularies. Mine one\nfrom example CSVs (no LLM needed), or generate one with an LLM once and\nuse it deterministically forever:\n\n    misata capsule create --domain veterinary --from-csv ./samples/\n    misata generate --story \"a vet clinic...\" --capsule veterinary.capsule.json\n",
+    "hidden": false,
+    "params": [],
+    "short_help": null
+  },
+  "misata capsule create": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Create a capsule from CSVs, named vocabularies, and/or Wikidata.",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Domain name for the capsule (e.g. veterinary).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "domain",
+        "nargs": 1,
+        "opts": [
+          "--domain"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "CSV file or directory of CSVs to mine vocabularies from (no LLM).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "csv_path",
+        "nargs": 1,
+        "opts": [
+          "--from-csv"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Vocabulary names to generate via LLM/curated pools (repeatable).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": true,
+        "name": "vocab_names",
+        "nargs": 1,
+        "opts": [
+          "--vocab"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Fetch real entity names from Wikidata for --column (topic search, e.g. 'watch'). Network runs ONCE here; generation stays offline.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "wikidata_topic",
+        "nargs": 1,
+        "opts": [
+          "--from-wikidata"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Explicit Wikidata class QID (skips topic search), e.g. Q178794.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "wikidata_qid",
+        "nargs": 1,
+        "opts": [
+          "--wikidata-class"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Schema column the Wikidata values feed (e.g. model).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "wikidata_column",
+        "nargs": 1,
+        "opts": [
+          "--column"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Wikidata property PID to group by (P176 = manufacturer) → parent→child map.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "conditional_pid",
+        "nargs": 1,
+        "opts": [
+          "--conditional-by"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Schema column the conditional parent feeds (e.g. brand).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "parent_column",
+        "nargs": 1,
+        "opts": [
+          "--parent-column"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Output path (default: <domain>.capsule.json).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output",
+        "nargs": 1,
+        "opts": [
+          "--output",
+          "-o"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata capsule install": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Copy a bundled registry capsule to ~/.misata/capsules for editing.",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "name",
+        "nargs": 1,
+        "opts": [
+          "name"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata capsule registry": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "List the curated capsules bundled with Misata.",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata capsule show": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Summarise a capsule file: vocabularies, sizes, provenance.",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "capsule_path",
+        "nargs": 1,
+        "opts": [
+          "capsule_path"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata check": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Check domain rules against any data folder, whoever wrote it.\n\nReads CSV, JSON Lines or Parquet files (or data.duckdb) in DATA_DIR with\nDuckDB and runs every rule the bindings file binds. Prints each rule's\ntitle, its violations out of the rows it applies to, and a few violating\nrows. A binding naming a table or column the folder lacks is refused. A\nrule that applies to no row is a warning unless --require-exercised, and\na check where no rule applies to any row fails. Nothing is written into\nDATA_DIR unless --attest is given.\n\nExit status is 0 when every rule holds, 1 when one fails or none applies\nto any row, and 2 when the bindings or the data cannot be read or a\nbinding names data the folder lacks. With --json the envelope's data\ncarries every rule's outcome (and the Statement, with --attest).\n\nExamples:\n\n    misata check ./exports --rules rules.yaml\n\n    misata check ./exports -r misata.yaml --require-exercised --attest\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "data_dir",
+        "nargs": 1,
+        "opts": [
+          "data_dir"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "directory",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": false,
+          "name": "directory",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The rule bindings: a file with 'rules' (each join named by explicit keys) or a misata.yaml that binds rules.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rules_path",
+        "nargs": 1,
+        "opts": [
+          "--rules",
+          "-r"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "file",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": false,
+          "exists": true,
+          "file_okay": true,
+          "name": "file",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Fail a rule the data gives no row to check, instead of warning.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "require_exercised",
+        "nargs": 1,
+        "opts": [
+          "--require-exercised"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Also write the certificate `misata attest` writes, with verify.py, into DATA_DIR.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "attest",
+        "nargs": 1,
+        "opts": [
+          "--attest"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": 5,
+        "envvar": null,
+        "help": "Violating rows to show for each failing rule.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "examples",
+        "nargs": 1,
+        "opts": [
+          "--examples"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer range",
+        "type_info": {
+          "clamp": false,
+          "max": null,
+          "max_open": false,
+          "min": 0,
+          "min_open": false,
+          "name": "integer range",
+          "param_type": "IntRange"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata dbt-fixture": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Generate dbt 1.8+ unit test fixture CSVs from a story or schema.\n\n\b\nCreates small, focused CSV files designed for dbt unit tests, plus an\nexample YAML file showing how to wire them into your dbt project.\n\n\b\nFeatures:\n  • Generates small fixtures (default 50 rows) — perfect for unit tests\n  • Auto-detects dbt project's test-paths\n  • Produces _unit_tests_example.yml with ready-to-copy dbt unit test blocks\n  • Preserves FK integrity across fixture files\n\n\b\nExamples:\n    misata dbt-fixture -s \"Ecommerce with 500 orders, 5% returns\"\n    misata dbt-fixture --config misata.yaml --tables orders,customers\n    misata dbt-fixture -s \"SaaS with churn\" --rows 30 -o tests/fixtures/\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Plain-English story to generate data from.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "story",
+        "nargs": 1,
+        "opts": [
+          "--story",
+          "-s"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "misata.yaml schema file.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "config",
+        "nargs": 1,
+        "opts": [
+          "--config",
+          "-c"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Output directory for fixtures (auto-detected from dbt project, or tests/fixtures/).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output_dir",
+        "nargs": 1,
+        "opts": [
+          "--output-dir",
+          "-o"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": 50,
+        "envvar": null,
+        "help": "Max rows per fixture (default: 50 — unit tests should be small).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rows",
+        "nargs": 1,
+        "opts": [
+          "--rows",
+          "-n"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": 42,
+        "envvar": null,
+        "help": "Random seed for reproducibility (default: 42).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seed",
+        "nargs": 1,
+        "opts": [
+          "--seed"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Comma-separated list of tables to generate fixtures for (default: all).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "tables",
+        "nargs": 1,
+        "opts": [
+          "--tables",
+          "-t"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Locale for names, addresses, phone formats (e.g. de_DE, pt_BR).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "locale",
+        "nargs": 1,
+        "opts": [
+          "--locale"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata dbt-mutate": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Measure whether your data can tell correct SQL from plausible wrong SQL.\n\n\b\nLine coverage means nothing for a data pipeline: the SQL always runs. The\nreal question is whether the rows you test with could reveal an error. This\nrewrites each model with a plausible mistake, rebuilds it, and checks\nwhether the output actually changes.\n\n\b\nA mutation whose output is IDENTICAL is \"survived\": your data is blind to\nthat whole class of error, however many tests are green. A mutation that\nchanges the output is \"caught\".\n\n\b\nYour model files are restored after every mutation, including on failure.\n\n\b\n  misata dbt-mutate --select customers\n  misata dbt-mutate --report-json report.json --fail-under 60\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Comma-separated models to mutate. Default: every model.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "model_names",
+        "nargs": 1,
+        "opts": [
+          "--select"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "dbt project directory (default: search upward from here).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "project_dir",
+        "nargs": 1,
+        "opts": [
+          "--project-dir"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Passed through to dbt.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "profiles_dir",
+        "nargs": 1,
+        "opts": [
+          "--profiles-dir"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "dbt target to use.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "target",
+        "nargs": 1,
+        "opts": [
+          "--target"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Comma-separated rule keys to run. Default: all five.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rule_keys",
+        "nargs": 1,
+        "opts": [
+          "--rule"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Write the full report as JSON to this file.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_out",
+        "nargs": 1,
+        "opts": [
+          "--report-json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Exit non-zero when the score is below this percentage (for CI).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "fail_under",
+        "nargs": 1,
+        "opts": [
+          "--fail-under"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "float",
+        "type_info": {
+          "name": "float",
+          "param_type": "Float"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Path to the dbt executable (default: the one beside this interpreter).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "dbt_bin",
+        "nargs": 1,
+        "opts": [
+          "--dbt-bin"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata dbt-seed": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Generate synthetic data into a dbt seeds/ directory with full integration.\n\n\b\nGenerates CSV seed files, a dbt-compatible schema.yml with tests (unique,\nnot_null, relationships), and a misata.yaml for reproducibility. Auto-detects\nyour dbt project's seed-paths from dbt_project.yml.\n\n\b\nFeatures:\n  • Auto-generates _misata_seeds.yml with dbt tests\n  • Auto-detects dbt project and seed-paths\n  • Warns when seed files exceed dbt size recommendations\n  • Saves misata.yaml for one-command reproducibility\n\n\b\nExamples:\n    misata dbt-seed -s \"A SaaS company with 1k users, 20% churn\"\n    misata dbt-seed --config misata.yaml --rows 5000\n    misata dbt-seed -s \"Fintech with fraud\" --locale en_US --force\n    misata dbt-seed -s \"Ecommerce\" --no-schema-yml --seeds-dir my_seeds/\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Plain-English story to generate data from.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "story",
+        "nargs": 1,
+        "opts": [
+          "--story",
+          "-s"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "misata.yaml schema file.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "config",
+        "nargs": 1,
+        "opts": [
+          "--config",
+          "-c"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "dbt seeds directory (auto-detected from dbt_project.yml, or 'seeds/').",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seeds_dir",
+        "nargs": 1,
+        "opts": [
+          "--seeds-dir"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": 1000,
+        "envvar": null,
+        "help": "Row count for the primary table (default: 1000).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rows",
+        "nargs": 1,
+        "opts": [
+          "--rows",
+          "-n"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": 42,
+        "envvar": null,
+        "help": "Random seed for reproducibility (default: 42).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seed",
+        "nargs": 1,
+        "opts": [
+          "--seed"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Overwrite existing seed CSV files.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "force",
+        "nargs": 1,
+        "opts": [
+          "--force"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": true,
+        "envvar": null,
+        "help": "Generate a dbt schema.yml with tests (default: on).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "emit_schema_yml",
+        "nargs": 1,
+        "opts": [
+          "--schema-yml"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-schema-yml"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": true,
+        "envvar": null,
+        "help": "Save misata.yaml alongside seeds for reproducibility (default: on).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "save_misata",
+        "nargs": 1,
+        "opts": [
+          "--save-misata-yaml"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-save-misata-yaml"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Locale for names, addresses, phone formats (e.g. de_DE, pt_BR, ja_JP).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "locale",
+        "nargs": 1,
+        "opts": [
+          "--locale"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Capsule JSON whose vocabularies override built-in pools.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "capsule",
+        "nargs": 1,
+        "opts": [
+          "--capsule"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Build the schema from the dbt project's own schema.yml (relationships/accepted_values/unique/not_null tests) so the generated seeds pass the project's dbt test suite.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "from_project",
+        "nargs": 1,
+        "opts": [
+          "--from-project"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata dbt-unit-test": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Generate dbt unit test fixtures from your project's own manifest.\n\n\b\nReads target/manifest.json, so the inputs are real: every ref and source the\nmodel depends on is declared (dbt fails compilation otherwise), columns and\ntypes come from your schema.yml, and foreign keys come from your own\nrelationships tests. All inputs are generated in one pass, so the keys\nacross the fixtures resolve and the model's joins actually produce rows.\n\n\b\nThe `expect` block is emitted with your model's real column names but the\nvalues are left to you: knowing the correct output means knowing what the\nSQL should do, and a fixture that asserts the wrong answer is worse than\nnone.\n\n\b\nExamples:\n    misata dbt-unit-test --coverage\n    misata dbt-unit-test --select customer_orders\n    misata dbt-unit-test --select customer_orders --write\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Model to generate a unit test for. Omit with --coverage.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "model_name",
+        "nargs": 1,
+        "opts": [
+          "--select"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "List models and whether they already have a unit test.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "show_coverage",
+        "nargs": 1,
+        "opts": [
+          "--coverage"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "dbt project directory (default: search upward from here).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "project_dir",
+        "nargs": 1,
+        "opts": [
+          "--project-dir"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": 5,
+        "envvar": null,
+        "help": "Rows per mocked input. Small is correct for unit tests (default: 5).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rows",
+        "nargs": 1,
+        "opts": [
+          "--rows",
+          "-n"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": 42,
+        "envvar": null,
+        "help": "Random seed; the same seed reproduces the same fixtures.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seed_value",
+        "nargs": 1,
+        "opts": [
+          "--seed"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Write the files. Default is a dry run that prints them.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "write",
+        "nargs": 1,
+        "opts": [
+          "--write"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--dry-run"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Overwrite existing fixture files.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "force",
+        "nargs": 1,
+        "opts": [
+          "--force"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata evalpack": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Build a verified evaluation pack: database + question/answer pairs.\n\nEvery expected answer derives from the declared spec (outcome-curve\ntargets, allocation plan, rate anchors, FK relationships) and is then\nverified by executing its gold SQL with DuckDB against the written CSVs.\nQuestions that fail exact verification are dropped and logged, never\nshipped. Requires: pip install 'misata[evalpack]'\n\nExample:\n\n    misata evalpack --config misata.yaml -o ./my_pack --seed 42 --rotations 3\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Schema file (misata.yaml format or serialised SchemaConfig JSON/YAML). Must declare outcome curves, rate curves, or relationships.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "config",
+        "nargs": 1,
+        "opts": [
+          "--config",
+          "-c"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": "./evalpack",
+        "envvar": null,
+        "help": "Directory to write the pack to (default: ./evalpack)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output_dir",
+        "nargs": 1,
+        "opts": [
+          "--output-dir",
+          "-o"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Generation seed (recorded in the manifest for reproducibility)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seed",
+        "nargs": 1,
+        "opts": [
+          "--seed"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": 1,
+        "envvar": null,
+        "help": "Databases in the pack, from seeds SEED to SEED+N-1. They share every declared answer and differ in every row; a query is scored correct only when it matches on all of them.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rotations",
+        "nargs": 1,
+        "opts": [
+          "--rotations"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer range",
+        "type_info": {
+          "clamp": false,
+          "max": 100,
+          "max_open": false,
+          "min": 1,
+          "min_open": false,
+          "name": "integer range",
+          "param_type": "IntRange"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata examples": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "\nShow example stories and usage patterns.\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata explain": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Show what a schema will generate, without generating it.\n\nLists each table with its planned row count and approximate memory, the\ndeclarations and the columns each one writes, curve plans and their\nwarnings, and how many invariants an attestation of the output will\ncheck. Exits 3 with every conflict named when generation would refuse.\n\nExamples:\n\n    misata explain misata.yaml\n\n    misata explain misata.yaml --json\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "schema_file",
+        "nargs": 1,
+        "opts": [
+          "schema_file"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "file",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": false,
+          "exists": true,
+          "file_okay": true,
+          "name": "file",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Override the schema's seed.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seed",
+        "nargs": 1,
+        "opts": [
+          "--seed"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata generate": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "\nGenerate synthetic data from a story or configuration file.\n\nExamples:\n\n    # From natural language story (rule-based)\n    misata generate --story \"A SaaS company with 50K users, 20% churn in Q3\"\n\n    # From story with LLM (requires GROQ_API_KEY)\n    misata generate --story \"SaaS company with churn\" --use-llm\n\n    # From configuration file\n    misata generate --config config.yaml --output-dir ./data\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Natural language description of the data to generate",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "story",
+        "nargs": 1,
+        "opts": [
+          "--story",
+          "-s"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Path to YAML configuration file",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "config",
+        "nargs": 1,
+        "opts": [
+          "--config",
+          "-c"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "SQLAlchemy target for schema (module:Base or module:metadata)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "sqlalchemy",
+        "nargs": 1,
+        "opts": [
+          "--sqlalchemy"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": "./generated_data",
+        "envvar": null,
+        "help": "Output directory for CSV files (default: ./generated_data)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output_dir",
+        "nargs": 1,
+        "opts": [
+          "--output-dir",
+          "-o"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": 10000,
+        "envvar": null,
+        "help": "Default number of rows (if not specified in story/config)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rows",
+        "nargs": 1,
+        "opts": [
+          "--rows",
+          "-n"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Random seed for reproducibility",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seed",
+        "nargs": 1,
+        "opts": [
+          "--seed"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Use LLM for intelligent schema generation",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "use_llm",
+        "nargs": 1,
+        "opts": [
+          "--use-llm"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "LLM provider (groq, openai, ollama). Default: MISATA_PROVIDER env or groq",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "provider",
+        "nargs": 1,
+        "opts": [
+          "--provider",
+          "-p"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "choice",
+        "type_info": {
+          "case_sensitive": true,
+          "choices": [
+            "groq",
+            "openai",
+            "ollama"
+          ],
+          "name": "choice",
+          "param_type": "Choice"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "LLM model name (e.g., llama3, gpt-4o-mini)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "model",
+        "nargs": 1,
+        "opts": [
+          "--model",
+          "-m"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Export a standalone Python script instead of generating data",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "export_script",
+        "nargs": 1,
+        "opts": [
+          "--export-script"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Path to scenario YAML/JSON file to apply",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "scenario",
+        "nargs": 1,
+        "opts": [
+          "--scenario"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Database URL to seed directly (e.g., sqlite:///tmp.db, postgresql://...)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "db_url",
+        "nargs": 1,
+        "opts": [
+          "--db-url"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Create tables in the database if missing",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "db_create",
+        "nargs": 1,
+        "opts": [
+          "--db-create"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-db-create"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Truncate tables before inserting new data",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "db_truncate",
+        "nargs": 1,
+        "opts": [
+          "--db-truncate"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-db-truncate"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Batch size for DB seeding (defaults to generator batch size)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "db_batch_size",
+        "nargs": 1,
+        "opts": [
+          "--db-batch-size"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Enable smart, domain-aware value generation",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "smart",
+        "nargs": 1,
+        "opts": [
+          "--smart"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-smart"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Disable LLM for smart value generation (use curated pools only)",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "smart_no_llm",
+        "nargs": 1,
+        "opts": [
+          "--smart-no-llm"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Locale for names, addresses, phone formats, and salary distributions (e.g. de_DE, pt_BR, ja_JP, hi_IN). Auto-detected from story when not set.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "locale",
+        "nargs": 1,
+        "opts": [
+          "--locale"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": true,
+        "envvar": null,
+        "help": "Write a proof-oriented oracle_report.json with validation, quality, locale, privacy, and fidelity checks.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "oracle",
+        "nargs": 1,
+        "opts": [
+          "--oracle"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-oracle"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": "csv",
+        "envvar": null,
+        "help": "csv, jsonl and parquet write one file per table; duckdb writes every table into OUTPUT_DIR/data.duckdb. Rows are written as they are generated.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output_format",
+        "nargs": 1,
+        "opts": [
+          "--format"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "choice",
+        "type_info": {
+          "case_sensitive": true,
+          "choices": [
+            "csv",
+            "jsonl",
+            "parquet",
+            "duckdb"
+          ],
+          "name": "choice",
+          "param_type": "Choice"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "With --format parquet, write each table that has this column Hive-style: TABLE/COLUMN=VALUE/part-00000.parquet.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "partition_by",
+        "nargs": 1,
+        "opts": [
+          "--partition-by"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Attest the written files against the schema: writes attestation.intoto.json, attestation.dsse.json and verify.py, and exits 1 if a declaration does not hold.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "attest_output",
+        "nargs": 1,
+        "opts": [
+          "--attest"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "With --story, refuse (exit 3, nothing written) when any part of the sentence is not honoured, judged from the parse and again from the generated rows, which are held in memory until measured, before any file or database row is written.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "strict",
+        "nargs": 1,
+        "opts": [
+          "--strict"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Capsule JSON whose vocabularies override built-in pools (see `misata capsule`).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "capsule",
+        "nargs": 1,
+        "opts": [
+          "--capsule"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Use-case defaults: demo (current dates, clean), test (small, fixed seed), load (x10 rows), ml (declared dirt), eval (current dates, modest dirt).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "preset",
+        "nargs": 1,
+        "opts": [
+          "--preset"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "choice",
+        "type_info": {
+          "case_sensitive": true,
+          "choices": [
+            "demo",
+            "test",
+            "load",
+            "ml",
+            "eval"
+          ],
+          "name": "choice",
+          "param_type": "Choice"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata graph": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "\nREVERSE ENGINEERING: Generate data from a chart description.\n\nDescribe your desired chart pattern and get matching data.\n\nExample:\n\n    misata graph \"Monthly revenue from $100K to $1M over 2 years, with Q2 dips\"\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "description",
+        "nargs": 1,
+        "opts": [
+          "description"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": "./generated_data",
+        "envvar": null,
+        "help": "Output directory for CSV files",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output_dir",
+        "nargs": 1,
+        "opts": [
+          "--output-dir",
+          "-o"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata init": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Scaffold a misata.yaml schema file in the current directory.\n\n\b\nExamples:\n    misata init                                    # commented template\n    misata init --story \"A SaaS company\"          # from natural language\n    misata init --db postgresql://localhost/myapp  # from existing database\n    git commit misata.yaml\n    misata generate                                # teammates regenerate data\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Database URL to introspect (e.g., postgresql://localhost/myapp)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "db",
+        "nargs": 1,
+        "opts": [
+          "--db"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Natural language description (e.g., \"A SaaS company with users\")",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "story",
+        "nargs": 1,
+        "opts": [
+          "--story",
+          "-s"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": "misata.yaml",
+        "envvar": null,
+        "help": "Output file path (default: misata.yaml)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output",
+        "nargs": 1,
+        "opts": [
+          "--output",
+          "-o"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": 1000,
+        "envvar": null,
+        "help": "Default row count per table (default: 1000)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rows",
+        "nargs": 1,
+        "opts": [
+          "--rows",
+          "-n"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": 42,
+        "envvar": null,
+        "help": "Random seed (default: 42)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seed",
+        "nargs": 1,
+        "opts": [
+          "--seed"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Overwrite existing file without prompting",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "force",
+        "nargs": 1,
+        "opts": [
+          "--force"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata lint": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Check a schema for infeasible declarations BEFORE generating anything.\n\nRuns the same feasibility arithmetic generation applies, in milliseconds:\naggregate targets versus declared bounds, row-count clamps,\nreversed date ranges, unique ranges too small for the row count,\nrelationships pointing nowhere, group shares that cannot fit their\nbuckets, waterfalls with more movements than rows.\n\nAn error means generation will refuse or knowingly violate a declaration;\na warning means generation proceeds with a documented sacrifice.\n\nExamples:\n\n    misata lint misata.yaml\n\n    misata lint schema.json --strict\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "schema_file",
+        "nargs": 1,
+        "opts": [
+          "schema_file"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Exit nonzero on ANY finding, not just errors.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "strict",
+        "nargs": 1,
+        "opts": [
+          "--strict"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": 1000,
+        "envvar": null,
+        "help": "Default row count for schemas that omit it (default: 1000).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rows",
+        "nargs": 1,
+        "opts": [
+          "--rows"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata mcp": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Model Context Protocol (MCP) server for AI coding agents.",
+    "hidden": false,
+    "params": [],
+    "short_help": null
+  },
+  "misata mcp install": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Auto-configure Misata MCP in Cursor, Claude Desktop, and Windsurf.\n\n\b\nWrites the standard MCP configuration so your AI coding agents can\nimmediately call Misata to create sandboxes, seed databases, and generate\noutcome-conformant test data.\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": "all",
+        "envvar": null,
+        "help": "Target AI client to configure.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "client",
+        "nargs": 1,
+        "opts": [
+          "--client"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "choice",
+        "type_info": {
+          "case_sensitive": true,
+          "choices": [
+            "all",
+            "cursor",
+            "claude",
+            "windsurf"
+          ],
+          "name": "choice",
+          "param_type": "Choice"
+        }
+      },
+      {
+        "count": false,
+        "default": "project",
+        "envvar": null,
+        "help": "Configuration scope (project .cursor/mcp.json or global).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "scope",
+        "nargs": 1,
+        "opts": [
+          "--scope"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "choice",
+        "type_info": {
+          "case_sensitive": true,
+          "choices": [
+            "project",
+            "global"
+          ],
+          "name": "choice",
+          "param_type": "Choice"
+        }
+      },
+      {
+        "count": false,
+        "default": true,
+        "envvar": null,
+        "help": "Generate agent rules for Cursor, Windsurf, and Claude Code (default: True).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "rules",
+        "nargs": 1,
+        "opts": [
+          "--rules"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-rules"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata mcp run": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Run the Misata MCP server over stdio.",
+    "hidden": false,
+    "params": [],
+    "short_help": null
+  },
+  "misata mcp status": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Check MCP server status and list registered tools.",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata mimic": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "\nGenerate a synthetic twin of a CSV file (not a privacy guarantee).\n\nMisata profiles every column's distribution, cardinality, and semantic\ntype, then samples a new dataset with the same structure. The output is\nfitted to real rows and can reproduce rare real values, so it is not\nanonymous; generate from a schema when no real data may go in.\n\n\b\nExamples:\n\n    misata mimic customers.csv\n    misata mimic orders.csv --rows 100000 --output ./synthetic\n    misata mimic data.csv --seed 42\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "source",
+        "nargs": 1,
+        "opts": [
+          "source"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Rows to generate (default: same as source file)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rows",
+        "nargs": 1,
+        "opts": [
+          "--rows",
+          "-n"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": "./synthetic",
+        "envvar": null,
+        "help": "Output directory for CSV files (default: ./synthetic)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output",
+        "nargs": 1,
+        "opts": [
+          "--output",
+          "-o"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Random seed",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seed",
+        "nargs": 1,
+        "opts": [
+          "--seed"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata parse": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "\nParse a story and output the generated configuration.\n\nUseful for reviewing and editing the configuration before generation.\n\nExample:\n\n    misata parse \"SaaS company with 50K users\" --output saas_config.yaml\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "story",
+        "nargs": 1,
+        "opts": [
+          "story"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": 10000,
+        "envvar": null,
+        "help": "Default number of rows",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rows",
+        "nargs": 1,
+        "opts": [
+          "--rows",
+          "-n"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": "config.yaml",
+        "envvar": null,
+        "help": "Output YAML configuration file",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output",
+        "nargs": 1,
+        "opts": [
+          "--output",
+          "-o"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Use LLM for intelligent parsing",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "use_llm",
+        "nargs": 1,
+        "opts": [
+          "--use-llm"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata prisma-seed": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Generate seed data from a Prisma schema.\n\n\b\nReads the schema.prisma your app already maintains and generates CSVs that\nrespect it: @relation becomes foreign keys with zero orphans, enums become\nthe exact value pools, @id/@unique are honoured, @@id/@@unique become\ncomposite-uniqueness, and optional fields may be null. Attributes misata\ncannot honour are listed, never guessed at.\n\n\b\nExamples:\n    cd my-app && misata prisma-seed\n    misata prisma-seed --schema prisma/schema.prisma --rows 1000\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Path to schema.prisma (auto-detected: prisma/schema.prisma, ./schema.prisma).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "schema_path",
+        "nargs": 1,
+        "opts": [
+          "--schema"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": "seed-data",
+        "envvar": null,
+        "help": "Directory to write CSV seed files (default: seed-data/).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "out_dir",
+        "nargs": 1,
+        "opts": [
+          "--out"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": 200,
+        "envvar": null,
+        "help": "Row count per model (default: 200).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rows",
+        "nargs": 1,
+        "opts": [
+          "--rows",
+          "-n"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": 42,
+        "envvar": null,
+        "help": "Random seed for reproducibility (default: 42).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seed",
+        "nargs": 1,
+        "opts": [
+          "--seed"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Overwrite existing CSV files.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "force",
+        "nargs": 1,
+        "opts": [
+          "--force"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata provenance": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Print the data-provenance statement, plus what a folder was made from.\n\nAnswers the questions procurement asks: what real data went in, network\nuse at generation time, determinism per (version, schema, seed), the LLM\nboundary and where vocabularies come from. With a folder, adds the\ninputs its attestation records (Misata version, schema hash, seed,\nresult), whether ``misata mimic`` fitted it to real rows, and a sha256\nand row count per data file, ready to attach to a data-sharing review.\n\nExamples:\n\n    misata provenance\n\n    misata provenance ./generated_data/\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "data_dir",
+        "nargs": 1,
+        "opts": [
+          "data_dir"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "directory",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": false,
+          "name": "directory",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata publish": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Publish a verified dataset or evalpack to the Hugging Face Hub.\n\nRe-checks every file's SHA-256 and every attested invariant first, and\nuploads nothing unless all of them hold. The upload carries the tables\n(one viewer config per table), the spec, the attestation, verify.py and a\ndataset card generated from them. The token comes from HF_TOKEN or\n`hf auth login`; it is never an option.\n\nExits 0 when published (or, with --dry-run, ready), 1 when the data does\nnot hold what its attestation says or the Hub refuses, and 2 when\nsomething is missing.\n\nExamples:\n\n    misata publish out --hf acme/shop-orders --schema misata.yaml --dry-run\n\n    misata publish pack --hf acme/retail-answer-key --private\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "data_dir",
+        "nargs": 1,
+        "opts": [
+          "data_dir"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "directory",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": false,
+          "name": "directory",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The Hugging Face dataset to create or update.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "repo_id",
+        "nargs": 1,
+        "opts": [
+          "--hf"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The spec the attestation pins, when it is not in DATA_DIR.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "schema_path",
+        "nargs": 1,
+        "opts": [
+          "--schema",
+          "-s"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "file",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": false,
+          "exists": true,
+          "file_okay": true,
+          "name": "file",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": "cc-by-4.0",
+        "envvar": null,
+        "help": "Hub licence identifier for the dataset card.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "license_id",
+        "nargs": 1,
+        "opts": [
+          "--license"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Create the dataset as private.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "private",
+        "nargs": 1,
+        "opts": [
+          "--private"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Publish `misata mimic` output; the card says it is not anonymous.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "allow_fitted",
+        "nargs": 1,
+        "opts": [
+          "--allow-fitted"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Verify and write DATASET_CARD.md locally; upload nothing.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "dry_run",
+        "nargs": 1,
+        "opts": [
+          "--dry-run"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata quality": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "\nRun data quality checks on CSV files or a database.\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Directory containing CSV files to analyze",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "data_dir",
+        "nargs": 1,
+        "opts": [
+          "--data-dir",
+          "-d"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Database URL to analyze directly",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "db_url",
+        "nargs": 1,
+        "opts": [
+          "--db-url"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Optional schema config for relationship checks",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "config",
+        "nargs": 1,
+        "opts": [
+          "--config",
+          "-c"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Optional per-table row limit when analyzing a database",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "limit",
+        "nargs": 1,
+        "opts": [
+          "--limit"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata realism": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Scan a folder of CSVs for the statistical tells of generated data.\n\nWhere `misata audit` catches contradictions, this catches shapes real data\nalmost never has: amounts spread evenly from min to max, every customer\nwith the same number of orders, flat weekday and hour profiles,\ntimestamps piled up at midnight, emails unrelated to names, placeholder\ndomains, perfectly balanced categories, no nulls anywhere. No real data\nis needed. Works on data from any generator.\n\nExamples:\n\n    misata realism ./seed_data/\n\n    misata realism ./seed_data/ --skip too_clean --strict\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "data_dir",
+        "nargs": 1,
+        "opts": [
+          "data_dir"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Optional schema; its relationships drive the fan-out check.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "schema",
+        "nargs": 1,
+        "opts": [
+          "--schema",
+          "-s"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Check to leave out (repeatable), e.g. --skip too_clean.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": true,
+        "name": "skip",
+        "nargs": 1,
+        "opts": [
+          "--skip"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Exit nonzero on any warning too (default: only on failures).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "strict",
+        "nargs": 1,
+        "opts": [
+          "--strict"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata recipe": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Create and run reusable Misata recipes.",
+    "hidden": false,
+    "params": [],
+    "short_help": null
+  },
+  "misata recipe init": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Create a starter YAML recipe.",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": "my_recipe",
+        "envvar": null,
+        "help": "Recipe name",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "name",
+        "nargs": 1,
+        "opts": [
+          "--name"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Natural language description for the dataset",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "story",
+        "nargs": 1,
+        "opts": [
+          "--story"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Existing schema configuration file to embed",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "schema_config",
+        "nargs": 1,
+        "opts": [
+          "--schema-config"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Random seed for reproducibility",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seed",
+        "nargs": 1,
+        "opts": [
+          "--seed"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": "./generated_data",
+        "envvar": null,
+        "help": "Output directory for generated data and reports",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output_dir",
+        "nargs": 1,
+        "opts": [
+          "--output-dir"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Optional database URL to seed on recipe runs",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "db_url",
+        "nargs": 1,
+        "opts": [
+          "--db-url"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": true,
+        "envvar": null,
+        "help": "Run validation checks after generation",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "validation",
+        "nargs": 1,
+        "opts": [
+          "--validation"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-validation"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": true,
+        "envvar": null,
+        "help": "Run quality checks after generation",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "quality",
+        "nargs": 1,
+        "opts": [
+          "--quality"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-quality"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Capture audit trail for recipe runs",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "audit",
+        "nargs": 1,
+        "opts": [
+          "--audit"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-audit"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": "recipe.yaml",
+        "envvar": null,
+        "help": "Recipe file to create",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output",
+        "nargs": 1,
+        "opts": [
+          "--output"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata recipe run": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Run a recipe and write report artifacts.",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Path to the YAML recipe file",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "config_path",
+        "nargs": 1,
+        "opts": [
+          "--config"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": 10000,
+        "envvar": null,
+        "help": "Default rows when the recipe uses story-based parsing",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rows",
+        "nargs": 1,
+        "opts": [
+          "--rows"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Create tables in the database if missing",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "db_create",
+        "nargs": 1,
+        "opts": [
+          "--db-create"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-db-create"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Truncate tables before inserting new data",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "db_truncate",
+        "nargs": 1,
+        "opts": [
+          "--db-truncate"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-db-truncate"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": 10000,
+        "envvar": null,
+        "help": "Batch size for generation and DB seeding",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "db_batch_size",
+        "nargs": 1,
+        "opts": [
+          "--db-batch-size"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Enable smart, domain-aware value generation",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "smart",
+        "nargs": 1,
+        "opts": [
+          "--smart"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-smart"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Disable LLM for smart value generation (use curated pools only)",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "smart_no_llm",
+        "nargs": 1,
+        "opts": [
+          "--smart-no-llm"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata rules": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Work with domain rule packs.\n\nA rule pack is a YAML file of named, versioned domain rules, each with\nthe SQL that checks it and two fixtures that prove the SQL.\n\nExample:\n\n    misata rules list                       # every shipped rule\n    misata rules validate                   # every shipped pack\n    misata rules validate my_rules.yaml physical\n",
+    "hidden": false,
+    "params": [],
+    "short_help": null
+  },
+  "misata rules list": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "List every shipped rule, with the roles a binding fills and its params.\n\nEach rule prints its id, version and title, then its roles and its\nparams with their defaults. With --json the envelope's data.rules holds each rule's roles (kind, and\na column's type and table role or a join's from and to) and params (kind\nand default).\n\nExample:\n\n    misata rules list --pack insurance\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "List only the rules of this shipped pack.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "pack",
+        "nargs": 1,
+        "opts": [
+          "--pack"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata rules suggest": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Propose rule bindings for a schema file or a data folder, as YAML.\n\nEach shipped rule is bound when every one of its roles matches exactly\none table or column by name and type; an ambiguous role is left out.\nPaste the output under `rules:` in misata.yaml, or save it as a bindings\nfile for `misata check`. Nothing is written, and a suggestion certifies\nnothing until it is bound. Exits 0 when there are no suggestions.\n\nExample:\n\n    misata rules suggest ./exports > rules.yaml\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "path",
+        "nargs": 1,
+        "opts": [
+          "path"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata rules validate": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Prove every rule in each PACK on its fixtures and dry-run its SQL.\n\nPACK is a rule-pack file or the name of a shipped pack; with none, every\nshipped pack is validated. Exits 1 when any pack has a problem.\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "packs",
+        "nargs": -1,
+        "opts": [
+          "packs"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata sandbox": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Create an instant, isolated sandbox database for testing.\n\n\b\nSpins up a queryable SQLite database pre-seeded with realistic,\nreferentially intact tables (0 orphan foreign keys) so you or your AI coding\nagent can test SQL queries, endpoints, or analytics immediately.\n\n\b\nExamples:\n    misata sandbox --domain saas\n    misata sandbox -c misata.yaml --db sandbox.db\n    misata sandbox --story \"a car rental agency with vehicles, bookings, and customers\"\n    misata sandbox --domain ecommerce --rows 250\n    misata sandbox --domain fintech --sql \"SELECT * FROM transactions LIMIT 5\"\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Pre-built domain template (saas, ecommerce, fintech, healthcare).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "domain",
+        "nargs": 1,
+        "opts": [
+          "--domain"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Plain-English story description.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "story",
+        "nargs": 1,
+        "opts": [
+          "--story"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Schema file (misata.yaml, JSON or SQL DDL); its row counts and seed are used as declared.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "config_path",
+        "nargs": 1,
+        "opts": [
+          "--config",
+          "-c"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "file",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": false,
+          "exists": true,
+          "file_okay": true,
+          "name": "file",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": 100,
+        "envvar": null,
+        "help": "Base row count for a domain or story (default: 100).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rows",
+        "nargs": 1,
+        "opts": [
+          "--rows"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Random seed (default: the schema's, else 42).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seed_val",
+        "nargs": 1,
+        "opts": [
+          "--seed"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": ".misata/sandbox.db",
+        "envvar": null,
+        "help": "Target SQLite file path.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "db_path",
+        "nargs": 1,
+        "opts": [
+          "--db"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Execute a query directly against the created sandbox.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "query_sql",
+        "nargs": 1,
+        "opts": [
+          "--sql"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Open sqlite3 shell directly.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "open_interactive",
+        "nargs": 1,
+        "opts": [
+          "--open"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata schema": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "\nGenerate a Misata schema from a database or SQLAlchemy models.\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Database URL to introspect",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "db_url",
+        "nargs": 1,
+        "opts": [
+          "--db-url"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "SQLAlchemy target module:object",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "sqlalchemy",
+        "nargs": 1,
+        "opts": [
+          "--sqlalchemy"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Output YAML file",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output",
+        "nargs": 1,
+        "opts": [
+          "--output",
+          "-o"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": 1000,
+        "envvar": null,
+        "help": "Default row count per table",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rows",
+        "nargs": 1,
+        "opts": [
+          "--rows",
+          "-n"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata seed": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Fill a live database with realistic, referentially-intact data.\n\n\b\nReads the tables, columns, and foreign keys straight from your database,\ngenerates data that respects them, inserts parents before children, then\nverifies against the database itself that every foreign key resolves. No\nschema file, no codegen, no ORM: point it at a connection string, or let it\nauto-detect from your .env or local database files.\n\n\b\nExamples:\n    misata seed                                            # auto-detects from .env or local DB\n    misata seed postgresql://localhost/myapp_dev\n    misata seed postgresql://localhost/myapp_dev --truncate --rows 500\n    misata seed postgresql://localhost/myapp_dev --append   # keep existing rows\n    misata seed sqlite:///dev.db --skip schema_migrations --dry-run\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "db_url",
+        "nargs": 1,
+        "opts": [
+          "db_url"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": 1000,
+        "envvar": null,
+        "help": "Base row count; reference/transaction tables scale from it.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "rows",
+        "nargs": 1,
+        "opts": [
+          "--rows",
+          "-n"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Comma-separated tables to seed (default: every table).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "table_filter",
+        "nargs": 1,
+        "opts": [
+          "--tables"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Comma-separated tables to leave untouched (e.g. schema_migrations).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "skip_tables",
+        "nargs": 1,
+        "opts": [
+          "--skip"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Wipe target tables (children first) before seeding.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "truncate",
+        "nargs": 1,
+        "opts": [
+          "--truncate"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Leave populated tables as-is; seed only empty tables, drawing foreign keys from the existing rows.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "append",
+        "nargs": 1,
+        "opts": [
+          "--append"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": 42,
+        "envvar": null,
+        "help": "Random seed for reproducibility (default: 42).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seed_value",
+        "nargs": 1,
+        "opts": [
+          "--seed"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print the plan (tables, insert order, row counts) and exit.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "dry_run",
+        "nargs": 1,
+        "opts": [
+          "--dry-run"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Export topologically ordered seed.sql script to this path.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "sql_out",
+        "nargs": 1,
+        "opts": [
+          "--sql-out"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Skip the confirmation prompt.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "yes",
+        "nargs": 1,
+        "opts": [
+          "--yes",
+          "-y"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata serve": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "\nStart the Misata API server for the web UI.\n\nExample:\n\n    misata serve --port 8000\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": 8000,
+        "envvar": null,
+        "help": "Port to run the API server",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "port",
+        "nargs": 1,
+        "opts": [
+          "--port",
+          "-p"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": "127.0.0.1",
+        "envvar": null,
+        "help": "Interface to bind to; pass 0.0.0.0 to accept remote connections",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "host",
+        "nargs": 1,
+        "opts": [
+          "--host",
+          "-h"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata solve": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Move outcome curves until a pipeline's metrics hit their targets.\n\nGenerates from the schema, runs the pipeline (DuckDB SQL or a dbt\nproject), compares each metric with its target period by period, and\nadjusts only the curves the targets name as levers. With --output-dir,\nwrites the closest dataset, schema.solved.json, solve.json and an\nattestation whose solved periods verify with verify.py.\n\nExits 0 when every period is within tolerance, 1 when the run stops\nshort (the trajectory says how close it came), 2 for a config it cannot\nuse, and 3 when the schema cannot generate.\n\nExamples:\n\n    misata solve -c solve.yaml\n\n    misata solve -c solve.yaml -o solved --format parquet --json\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The solve.yaml: schema, pipeline and targets.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "config_path",
+        "nargs": 1,
+        "opts": [
+          "--config",
+          "-c"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "file",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": false,
+          "exists": true,
+          "file_okay": true,
+          "name": "file",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Write the closest dataset, the solved spec, the trajectory and a certificate here.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output_dir",
+        "nargs": 1,
+        "opts": [
+          "--output-dir",
+          "-o"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "directory",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": false,
+          "name": "directory",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": "csv",
+        "envvar": null,
+        "help": "File format for the written tables.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output_format",
+        "nargs": 1,
+        "opts": [
+          "--format"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "choice",
+        "type_info": {
+          "case_sensitive": true,
+          "choices": [
+            "csv",
+            "jsonl",
+            "parquet",
+            "duckdb"
+          ],
+          "name": "choice",
+          "param_type": "Choice"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Override the config's iteration budget.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "max_iterations",
+        "nargs": 1,
+        "opts": [
+          "--max-iterations"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer range",
+        "type_info": {
+          "clamp": false,
+          "max": 1000,
+          "max_open": false,
+          "min": 1,
+          "min_open": false,
+          "name": "integer range",
+          "param_type": "IntRange"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata studio": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "\nLaunch Misata Studio - the visual schema designer.\n\nFeatures:\n- Upload CSV to reverse-engineer schema\n- Visual distribution curve editor (Reverse Graph)\n- Generate millions of matching rows\n\nExample:\n\n    misata studio\n    misata studio --port 8080\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": 8501,
+        "envvar": null,
+        "help": "Port to run Studio on",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "port",
+        "nargs": 1,
+        "opts": [
+          "--port",
+          "-p"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": "localhost",
+        "envvar": null,
+        "help": "Host to bind to",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "host",
+        "nargs": 1,
+        "opts": [
+          "--host",
+          "-h"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Don't open browser automatically",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "no_browser",
+        "nargs": 1,
+        "opts": [
+          "--no-browser"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata synth-import": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Translate a synth namespace into a Misata schema.\n\nsynth stopped receiving commits in September 2024. If you have a namespace\nthat still works, this reads it and writes the equivalent misata.yaml,\nlisting anything it could not translate rather than guessing at it.\n\n    cd my-project && misata synth-import\n    misata synth-import --namespace ./synth --out schema.yaml --scale 100\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Path to a synth namespace directory (auto-detected: ./synth, then upward).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "namespace_path",
+        "nargs": 1,
+        "opts": [
+          "--namespace"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": "misata.yaml",
+        "envvar": null,
+        "help": "Where to write the translated schema (default: misata.yaml).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "out_path",
+        "nargs": 1,
+        "opts": [
+          "--out"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": 1.0,
+        "envvar": null,
+        "help": "Multiply every collection's length by this (default: 1.0).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "scale",
+        "nargs": 1,
+        "opts": [
+          "--scale"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "float",
+        "type_info": {
+          "name": "float",
+          "param_type": "Float"
+        }
+      },
+      {
+        "count": false,
+        "default": 42,
+        "envvar": null,
+        "help": "Random seed written into the schema (default: 42).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "seed",
+        "nargs": 1,
+        "opts": [
+          "--seed"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Overwrite the output file if it exists.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "force",
+        "nargs": 1,
+        "opts": [
+          "--force"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata template": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "\nGenerate data from an industry template.\n\nAvailable templates: saas, ecommerce, fitness, healthcare\n\nExamples:\n\n    misata template saas\n    misata template ecommerce --scale 0.5\n    misata template fitness --output-dir ./fitness_data\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "template_name",
+        "nargs": 1,
+        "opts": [
+          "template_name"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": "./generated_data",
+        "envvar": null,
+        "help": "Output directory for CSV files",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "output_dir",
+        "nargs": 1,
+        "opts": [
+          "--output-dir",
+          "-o"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": false,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": 1.0,
+        "envvar": null,
+        "help": "Row count multiplier (e.g., 0.1 for 10%, 2.0 for 2x)",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "scale",
+        "nargs": 1,
+        "opts": [
+          "--scale",
+          "-s"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "float",
+        "type_info": {
+          "name": "float",
+          "param_type": "Float"
+        }
+      },
+      {
+        "count": false,
+        "default": true,
+        "envvar": null,
+        "help": "Run post-generation validation",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "validate",
+        "nargs": 1,
+        "opts": [
+          "--validate"
+        ],
+        "required": false,
+        "secondary_opts": [
+          "--no-validate"
+        ],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata templates-list": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "\nList available industry templates.\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata validate": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Profile a CSV file and optionally check it against a schema.\n\nExamples:\n\n    misata validate customers.csv\n\n    misata validate orders.csv --schema misata.yaml\n\n    misata validate orders.csv --story \"A SaaS company with orders table\"\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": null,
+        "hidden": false,
+        "is_flag": false,
+        "kind": "argument",
+        "multiple": false,
+        "name": "csv_file",
+        "nargs": 1,
+        "opts": [
+          "csv_file"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "misata.yaml (or JSON) schema to check conformance against.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "schema",
+        "nargs": 1,
+        "opts": [
+          "--schema",
+          "-s"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Plain-English story — parsed to a schema for conformance checking.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "story",
+        "nargs": 1,
+        "opts": [
+          "--story"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Table name to look up in the schema (defaults to filename stem).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "table",
+        "nargs": 1,
+        "opts": [
+          "--table"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
+  "misata validate-data": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "\nValidate a folder of CSVs or a live database against a schema.\n\n(This was unreachable: it shared the name `validate` with the CSV\nprofiler below, and the later registration replaced it.)\n\nExample:\n\n    misata validate-data --data-dir ./generated_data\n    misata validate-data --db-url sqlite:///./misata.db --config schema.yaml\n",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Directory containing CSV files to validate",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "data_dir",
+        "nargs": 1,
+        "opts": [
+          "--data-dir",
+          "-d"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Database URL to validate directly",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "db_url",
+        "nargs": 1,
+        "opts": [
+          "--db-url"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Optional schema config for relationship validation",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "config",
+        "nargs": 1,
+        "opts": [
+          "--config",
+          "-c"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "path",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": true,
+          "name": "path",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Optional per-table row limit when validating a database",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "limit",
+        "nargs": 1,
+        "opts": [
+          "--limit"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "integer",
+        "type_info": {
+          "name": "integer",
+          "param_type": "Int"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  }
+}
