@@ -11,7 +11,7 @@ Usage:
     config = load_template("ecommerce")
     
     # Generate data
-    from misata import DataSimulator
+    from misata.simulator import DataSimulator
     for table, batch in DataSimulator(config).generate_all():
         print(f"Generated {len(batch)} rows for {table}")
 """

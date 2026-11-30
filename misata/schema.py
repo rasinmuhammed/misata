@@ -2059,7 +2059,7 @@ class Process(BaseModel):
     a process says how the history unfolds: which step follows which, how
     often a case loops back (rework, retries, reopened tickets), and how long
     each step takes. It produces one row per event, the shape process-mining
-    tools read (export with :func:`misata.to_xes`).
+    tools read (export with :func:`misata.experimental.to_xes`).
 
     It is a semi-Markov chain, simulated for every case at once with numpy,
     not a discrete-event engine: no queues or shared resources, so wait

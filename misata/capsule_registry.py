@@ -189,6 +189,7 @@ REGISTRY_INDEX: Dict[str, dict] = {
 
 
 def registry_names() -> List[str]:
+    """Names of the capsules bundled with Misata, sorted."""
     return sorted(REGISTRY_INDEX)
 
 
@@ -201,6 +202,7 @@ def registry_path(name: str) -> Path:
 
 
 def load_registry_capsule(name: str) -> DomainCapsule:
+    """Load a bundled capsule by name (see :func:`registry_names`)."""
     from misata.capsules import load_capsule
     return load_capsule(registry_path(name))
 

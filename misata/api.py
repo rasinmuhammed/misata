@@ -20,7 +20,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from misata import DataSimulator, SchemaConfig, __version__
+from misata import SchemaConfig, __version__
+from misata.simulator import DataSimulator
 from misata.llm_parser import LLMSchemaGenerator
 
 

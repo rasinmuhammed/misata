@@ -61,6 +61,8 @@ except ImportError as exc:  # pragma: no cover - import-time guard
     raise ImportError(_INSTALL_HINT) from exc
 
 import misata  # noqa: E402 - must follow the mcp import guard
+from misata._shared import prune_config_for_skip  # noqa: E402
+from misata.compat import from_dict_schema  # noqa: E402
 from misata.mcp.workspace import ROOTS_ENV_VAR, PathNotAllowedError, confine  # noqa: E402
 from misata.story_parser import StoryParser  # noqa: E402
 
@@ -221,8 +223,10 @@ def _domain_block(tables, domain: str) -> Dict[str, Any]:
                 f"use one of {sorted(_VALIDATION_DOMAINS)} to get a plausibility check."
             ),
         }
+    from misata.validator import validate
+
     try:
-        report = misata.validate_domain(tables, domain=domain)
+        report = validate(tables, domain=domain)
     except Exception as exc:  # noqa: BLE001 - the plausibility check is advisory
         return {"available": False, "reason": f"{type(exc).__name__}: {exc}"}
     d = report.to_dict() if hasattr(report, "to_dict") else {}
@@ -895,7 +899,7 @@ def generate_from_schema(
         return _tool_error(exc, _OUTPUT_DIR_HINT)
 
     try:
-        config = misata.from_dict_schema(schema, row_count=rows, seed=seed)
+        config = from_dict_schema(schema, row_count=rows, seed=seed)
         tables = misata.generate_from_schema(config)
     except Exception as exc:  # noqa: BLE001 - a tool returns every failure as a structured error
         return _tool_error(
@@ -1072,8 +1076,7 @@ def seed_database(
                 "suggestion": "Create the schema first (run your migrations), then seed."}
 
     if skip_tables:
-        from misata.cli import _prune_config_for_skip
-        config, effective_skip = _prune_config_for_skip(config, set(skip_tables))
+        config, effective_skip = prune_config_for_skip(config, set(skip_tables))
         cascaded = sorted(effective_skip - set(skip_tables))
         if not config.tables:
             return {"ok": False, "error": "NothingToSeed",
@@ -1317,7 +1320,7 @@ def validate_yaml(yaml_text: str) -> Dict[str, Any]:
     Runs both checks in sequence:
       1. **Structural** — the published JSON Schema (correct field types,
          required fields, enum values). Catches typos and shape errors.
-      2. **Semantic** — ``misata.validate_schema`` (probabilities sum to 1.0,
+      2. **Semantic** — ``misata.experimental.validate_schema`` (probabilities sum to 1.0,
          every foreign_key has a matching Relationship, no cycles, outcome
          curves reference real columns, etc.). These are the rules that
          would crash generation; the error messages include suggested fixes.
@@ -1363,8 +1366,12 @@ def validate_yaml(yaml_text: str) -> Dict[str, Any]:
             "stage": "yaml",
         }
 
+    from misata.validation import validate_schema
+    from misata.yaml_schema import json_schema as load_json_schema
+    from misata.yaml_schema import load_yaml_schema
+
     # Stage 1 — structural (JSON Schema)
-    json_schema = misata.json_schema()
+    json_schema = load_json_schema()
     structural = sorted(
         Draft202012Validator(json_schema).iter_errors(document),
         key=lambda e: list(e.absolute_path),
@@ -1388,8 +1395,8 @@ def validate_yaml(yaml_text: str) -> Dict[str, Any]:
         ) as fh:
             fh.write(yaml_text)
             tmp_path = Path(fh.name)
-        schema = misata.load_yaml_schema(tmp_path)
-        misata.validate_schema(schema)
+        schema = load_yaml_schema(tmp_path)
+        validate_schema(schema)
     except misata.SchemaValidationError as exc:
         return {
             "valid": False,
@@ -1551,7 +1558,7 @@ def explain_schema(schema: Dict[str, Any], seed: Optional[int] = 42,
     from misata.explain import explain
 
     try:
-        plan = explain(misata.from_dict_schema(schema, seed=seed)).to_dict()
+        plan = explain(from_dict_schema(schema, seed=seed)).to_dict()
     except Exception as exc:  # noqa: BLE001 - a tool returns every failure as a structured error
         return _tool_error(exc, "Check the schema against generate_from_schema's "
                                 "description; the error names the field.")
@@ -1611,7 +1618,7 @@ def solve_outcome(schema: Dict[str, Any], queries: Dict[str, str],
 
     try:
         runner = SQLRunner(queries, timeout=30.0, memory_limit="2GB")
-        result = solve(misata.from_dict_schema(schema, seed=seed), runner, targets,
+        result = solve(from_dict_schema(schema, seed=seed), runner, targets,
                        tolerance=tolerance, max_iterations=max(1, min(max_iterations, 40)),
                        max_seconds=300.0)
     except SolveError as exc:
@@ -1682,7 +1689,7 @@ def attest_dataset(
 
     try:
         directory = confine(dataset_dir)
-        config = misata.from_dict_schema(schema, seed=seed)
+        config = from_dict_schema(schema, seed=seed)
         result = attest(directory, config, require_exercised=require_exercised)
     except PathNotAllowedError as exc:
         return _tool_error(exc, f"Pass a dataset_dir inside the allowed roots, or set "
@@ -1927,8 +1934,10 @@ def validate_domain(dataset_dir: str, domain: str) -> Dict[str, Any]:
             exc,
             "Point dataset_dir at a folder with one CSV per table.",
         )
+    from misata.validator import validate
+
     try:
-        report = misata.validate_domain(tables, domain=domain)
+        report = validate(tables, domain=domain)
     except Exception as exc:  # noqa: BLE001 - a tool returns every failure as a structured error
         return _tool_error(
             exc,

@@ -86,6 +86,8 @@ class Finding:
 
 @dataclass
 class ValidationReport:
+    """Domain plausibility findings for a set of tables; ``passed`` when none is an error."""
+
     domain: str
     findings: List[Finding] = field(default_factory=list)
 

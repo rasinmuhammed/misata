@@ -742,12 +742,12 @@ def validate_csv(
 
     Example::
 
-        report = misata.validate_csv("customers.csv")
+        report = misata.experimental.validate_csv("customers.csv")
         print(report)
 
         # With a schema
-        schema = misata.load_yaml_schema("misata.yaml")
-        report = misata.validate_csv("customers.csv", schema=schema)
+        schema = misata.load_schema("misata.yaml")
+        report = misata.experimental.validate_csv("customers.csv", schema=schema)
         print(report.score)
     """
     import pandas as pd

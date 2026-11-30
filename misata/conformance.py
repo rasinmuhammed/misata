@@ -12,7 +12,7 @@ for driving a chart or summary table in the UI.
 Usage::
 
     import misata
-    from misata import conformance_preview, OutcomeCurveBuilder
+    from misata.experimental import conformance_preview, OutcomeCurveBuilder
 
     schema = misata.parse("A SaaS company with 5k users")
     preview = conformance_preview(schema)
@@ -200,7 +200,7 @@ def conformance_preview(schema: "SchemaConfig") -> ConformancePreview:
     Example::
 
         import misata
-        from misata import conformance_preview, OutcomeCurveBuilder
+        from misata.experimental import conformance_preview, OutcomeCurveBuilder
 
         curve = (
             OutcomeCurveBuilder("orders", column="amount", time_column="order_date")

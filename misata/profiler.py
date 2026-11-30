@@ -6,7 +6,7 @@ rare values and small groups can come back as they were.
 
 Usage::
 
-    from misata import mimic
+    from misata.experimental import mimic
     tables = mimic("customers.csv", rows=50_000)
 
     # or multi-table from a folder
@@ -459,7 +459,12 @@ def _detect_correlations(
 class DataProfiler:
     """
     Analyzes a DataFrame and produces a Misata ``SchemaConfig`` that mirrors
-    its statistical properties — without retaining any real values.
+    its statistical properties.
+
+    The schema carries values from the data: category labels verbatim with
+    their frequencies, numeric ranges, and quantiles of a downsampled
+    empirical CDF. Generated rows can therefore repeat real values, so a
+    profile is not anonymous.
 
     The profiler:
     - Detects column types (numeric, categorical, date, boolean, text)
@@ -673,21 +678,21 @@ def mimic(
     Basic usage::
 
         import misata
-        tables = misata.mimic("customers.csv")
+        tables = misata.experimental.mimic("customers.csv")
 
     Scale up to 100 k rows::
 
-        tables = misata.mimic("customers.csv", rows=100_000)
+        tables = misata.experimental.mimic("customers.csv", rows=100_000)
 
     Mimic a DataFrame you already have in memory::
 
         import pandas as pd
         df = pd.read_csv("orders.csv")
-        synthetic = misata.mimic(df, rows=50_000)
+        synthetic = misata.experimental.mimic(df, rows=50_000)
 
     Multi-table — keeps relationships implicit::
 
-        tables = misata.mimic(["customers.csv", "orders.csv"])
+        tables = misata.experimental.mimic(["customers.csv", "orders.csv"])
         # tables["customers"], tables["orders"]
     """
     from misata.simulator import DataSimulator

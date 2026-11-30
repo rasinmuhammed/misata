@@ -19,6 +19,7 @@ def schema_from_db(
     default_rows: int = 1000,
     include_tables: Optional[List[str]] = None,
 ) -> SchemaConfig:
+    """A schema read from a live SQLite or PostgreSQL database: its tables, columns, keys and constraints."""
     from misata.db import _connect  # type: ignore
 
     dialect, conn = _connect(db_url)
@@ -469,6 +470,7 @@ def schema_from_sqlalchemy(
     *,
     default_rows: int = 1000,
 ) -> SchemaConfig:
+    """A schema built from SQLAlchemy models, a declarative base or a ``MetaData``."""
     metadata = _extract_metadata(sqlalchemy_obj)
     if metadata is None:
         raise ValueError("Could not extract SQLAlchemy MetaData from object.")

@@ -8,7 +8,7 @@ schema written twice::
     import django; django.setup()
     import misata
 
-    schema = misata.from_django(app_labels=["shop"], default_rows=500)
+    schema = misata.experimental.from_django(app_labels=["shop"], default_rows=500)
     misata.seed_database(schema, "postgresql://localhost/shop_dev")
 
 Mapping:

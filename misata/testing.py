@@ -171,7 +171,7 @@ if _PYTEST_AVAILABLE:
 
     @pytest.fixture
     def misata_preview():
-        """Pytest fixture providing ``misata.preview`` for DetectionReport tests.
+        """Pytest fixture providing ``misata.experimental.preview`` for DetectionReport tests.
 
         Example::
 
@@ -180,5 +180,5 @@ if _PYTEST_AVAILABLE:
                 assert report.domain == "fintech"
                 assert report.domain_confidence in ("high", "low")
         """
-        import misata
-        return misata.preview
+        from misata.experimental import preview
+        return preview

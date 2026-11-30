@@ -146,27 +146,11 @@ def _run_simulation(
     custom_generators: "Optional[Dict[str, Dict[str, Any]]]" = None,
     strict: bool = True,
 ) -> "Dict[str, Any]":
+    from misata._shared import collect_batches
     from misata.simulator import DataSimulator
 
     sim = DataSimulator(schema, custom_generators=custom_generators, strict=strict)
-    return _collect_batches(sim.generate_all())
-
-
-def _collect_batches(batches) -> "Dict[str, Any]":
-    """Assemble ``(table, batch)`` pairs into whole tables.
-
-    Batches are collected and concatenated once per table: concatenating on
-    every batch copied the growing table each time, which made a 10M-row
-    in-memory build quadratic (154 s, against 15 s streamed).
-    """
-    import pandas as pd
-
-    parts: Dict[str, list] = {}
-    for name, batch in batches:
-        parts.setdefault(name, []).append(batch)
-    return {name: (chunks[0] if len(chunks) == 1
-                   else pd.concat(chunks, ignore_index=True))
-            for name, chunks in parts.items()}
+    return collect_batches(sim.generate_all())
 
 
 # (col_a_keywords, col_b_keywords, pearson_r)
@@ -323,15 +307,6 @@ def _warn_measured_downgrades(parsed: "interpretation.Interpretation",
                  f"{after.reason}.", MisataInterpretationWarning)
 
 
-def _attach_capsule(schema: "SchemaConfig", capsule_path: str) -> None:
-    """Point the schema's realism config at a capsule file (see misata.capsules)."""
-    from misata.schema import RealismConfig
-
-    if schema.realism is None:
-        object.__setattr__(schema, "realism", RealismConfig())
-    object.__setattr__(schema.realism, "capsule_file", str(capsule_path))
-
-
 def generate_from_schema(
     schema: "SchemaConfig",
     custom_generators: "Optional[Dict[str, Dict[str, Any]]]" = None,
@@ -404,7 +379,8 @@ def generate_from_schema(
         _infer_correlations(schema)
 
     if capsule is not None:
-        _attach_capsule(schema, capsule)
+        from misata._shared import attach_capsule
+        attach_capsule(schema, capsule)
 
     def _verified(tables: "Dict[str, Any]") -> "Dict[str, Any]":
         if verify:
@@ -491,6 +467,12 @@ _MOVED: Dict[str, Tuple[str, str, str]] = {
        for name, (module, attribute) in INTERNAL.items()},
 }
 
+#: Private helpers earlier releases defined here -> their name in misata._shared.
+_SHARED: Dict[str, str] = {
+    "_attach_capsule": "attach_capsule",
+    "_collect_batches": "collect_batches",
+}
+
 #: Moved names already warned about in this process.
 _WARNED: Set[str] = set()
 
@@ -530,13 +512,15 @@ def _load_moved(name: str) -> Any:
 
 
 def __getattr__(name: str) -> Any:
-    """Import a public name, a moved name or a submodule the first time it is read."""
+    """Import a public name, a moved name, a shared helper or a submodule on first read."""
     target = _LAZY.get(name)
     if target is not None:
         module, attribute = target
         value = getattr(importlib.import_module(module), attribute)
     elif name in _MOVED:
         value = _load_moved(name)
+    elif name in _SHARED:
+        value = getattr(importlib.import_module("misata._shared"), _SHARED[name])
     elif (name.isidentifier() and not name.startswith("__")
           and importlib.util.find_spec(f"{__name__}.{name}") is not None):
         value = importlib.import_module(f"{__name__}.{name}")

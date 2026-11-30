@@ -59,7 +59,7 @@ mx.to_parquet(tables, "out/")
 | Name | Purpose |
 |---|---|
 | `seed_database` | Seed a database from a SchemaConfig. |
-| `schema_from_db` | A `SchemaConfig` read from a live database's tables, columns, keys and constraints. |
+| `schema_from_db` | A schema read from a live SQLite or PostgreSQL database: its tables, columns, keys and constraints. |
 
 ### Verify
 
@@ -87,8 +87,8 @@ mx.to_parquet(tables, "out/")
 | `CheckReport` | The outcome of `check`: one `RuleOutcome` per bound rule, in binding order. |
 | `RealismReport` | Every applicable tell check, with an overall score. |
 | `CoherenceReport` | Advisory coherence report over a generated dataset. |
-| `SeedReport` | What `seed_database` wrote: rows per table, tables created or emptied, and the time taken. |
-| `GenContext` | What a registered generator receives: its table and column, the batch's rows, a seeded RNG, its parameters and the tables generated so far. |
+| `SeedReport` | What `seed_database` wrote: rows per table, tables created or truncated, time taken. |
+| `GenContext` | What a custom generator sees for one batch: the rows so far, a seeded RNG and its params. |
 
 ### Errors
 
@@ -140,7 +140,7 @@ mx.to_parquet(tables, "out/")
 | `validate_csv` | `misata.validation` | Profile a CSV file (or DataFrame) and optionally check it against a schema. |
 | `CsvValidationReport` | `misata.validation` | Per-column profile of a CSV/DataFrame with optional schema conformance check. |
 | `validate_domain` | `misata.validator` | Run domain validation over generated tables. |
-| `ValidationReport` | `misata.validator` | The findings of `validate_domain` for one domain. |
+| `ValidationReport` | `misata.validator` | Domain plausibility findings for a set of tables; `passed` when none is an error. |
 | `verify_integrity` | `misata.compat` | Verify referential integrity across all FK relationships. |
 | `IntegrityReport` | `misata.compat` | Result of a referential integrity check across FK relationships. |
 | `story_audit` | `misata.coherence` | Grade a generated multi-table dataset against the full invariant catalog: everything `coherence_audit` checks, plus the relationship-level story checks (FK orphans, cross-table temporal causality, roll-up agreement) that need the schema. |
@@ -167,7 +167,7 @@ mx.to_parquet(tables, "out/")
 | `decode_json_columns` | `misata.export` | A copy of `df` with JSON text columns parsed into dicts and lists. |
 | `seed_database_sqlalchemy` | `misata.db` | Seed a database using a SQLAlchemy engine. |
 | `seed_from_sqlalchemy_models` | `misata.db` | Build a schema from SQLAlchemy models/metadata and seed the database. |
-| `schema_from_sqlalchemy` | `misata.introspect` | A `SchemaConfig` from SQLAlchemy models or metadata. |
+| `schema_from_sqlalchemy` | `misata.introspect` | A schema built from SQLAlchemy models, a declarative base or a `MetaData`. |
 | `HubRelease` | `misata.publish` | Everything one publish uploads, checked and ready to send. |
 | `prepare_hub_release` | `misata.publish` | Verify a dataset directory and assemble what publishing it uploads. |
 | `publish_to_hub` | `misata.publish` | Create the dataset repository if needed and upload the release in one commit. |
@@ -192,7 +192,7 @@ its module gives it.
 | `GenerationResult` | `from misata.simulator import GenerationResult` | Collected generation output with validation and advisory reports. |
 | `FactEngine` | `from misata.engines import FactEngine` | Generates fact rows that satisfy exact period-level targets. |
 | `StoryParser` | `from misata.story_parser import StoryParser` | Parses natural language stories into SchemaConfig objects. |
-| `DataProfiler` | `from misata.profiler import DataProfiler` | Analyzes a DataFrame and produces a Misata `SchemaConfig` that mirrors its statistical properties — without retaining any real values. |
+| `DataProfiler` | `from misata.profiler import DataProfiler` | Analyzes a DataFrame and produces a Misata `SchemaConfig` that mirrors its statistical properties. |
 | `PRESETS` | `from misata.presets import PRESETS` | The use-case presets by name, each with a one-line description. |
 | `GenerationContext` | `from misata.context import GenerationContext` | Manages state across multi-table data generation. |
 | `ColumnGenerationError` | `from misata.errors import ColumnGenerationError` | Raised when column generation fails. |
@@ -264,8 +264,8 @@ its module gives it.
 | `validate_vocabulary` | `from misata.vocab_validator import validate_vocabulary` | Filter a candidate vocabulary down to values safe to generate from. |
 | `ValidationResult` | `from misata.vocab_validator import ValidationResult` | Accepted values plus the rejects and why, for review/reporting. |
 | `install_capsule` | `from misata.capsule_registry import install_capsule` | Copy a registry capsule into the user's capsule directory for editing. |
-| `load_registry_capsule` | `from misata.capsule_registry import load_registry_capsule` | A domain capsule from the shipped registry, by name. |
-| `registry_names` | `from misata.capsule_registry import registry_names` | The names of the domain capsules in the shipped registry. |
+| `load_registry_capsule` | `from misata.capsule_registry import load_registry_capsule` | Load a bundled capsule by name (see `registry_names`). |
+| `registry_names` | `from misata.capsule_registry import registry_names` | Names of the capsules bundled with Misata, sorted. |
 | `load_template` | `from misata.templates.library import load_template` | Load a pre-built schema template. |
 | `list_templates` | `from misata.templates.library import list_templates` | List all available built-in templates. |
 | `enrich_from_kaggle` | `from misata.kaggle_integration import enrich_from_kaggle` | Download Kaggle vocabulary assets for a domain and persist them locally. |
@@ -280,4 +280,4 @@ its module gives it.
 | `get_locale_pack` | `from misata.locales import get_locale_pack` | Return the `LocalePack` for *locale*, falling back to `en_US`. |
 | `LocaleRegistry` | `from misata.locales import LocaleRegistry` | Thread-safe cache of Faker instances keyed by locale code. |
 | `LOCALE_PACKS` | `from misata.locales import LOCALE_PACKS` | Every built-in locale pack, keyed by locale code. |
-| `LocalePack` | `from misata.locales.packs import LocalePack` | The country facts for one locale: Faker locale, currency, salary curve, formats and names. |
+| `LocalePack` | `from misata.locales.packs import LocalePack` | A locale's conventions for generated data: Faker locale, currency, number format and salary ranges. |

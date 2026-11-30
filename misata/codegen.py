@@ -66,7 +66,8 @@ class ScriptGenerator:
     def _generate_imports(self, include_db: bool = False) -> str:
         """Generate import statements."""
         base = """import os
-from misata import DataSimulator, SchemaConfig
+from misata import SchemaConfig
+from misata.simulator import DataSimulator
 """
         if include_db:
             base += "from misata.db import seed_database\n"

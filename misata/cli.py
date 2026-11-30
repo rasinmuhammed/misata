@@ -21,7 +21,9 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table as RichTable
 
-from misata import DataSimulator, SchemaConfig, __version__
+from misata import SchemaConfig, __version__
+from misata._shared import attach_capsule, collect_batches
+from misata._shared import prune_config_for_skip as _prune_config_for_skip
 from misata.cli_interpretation import SentenceCheck, parsed_interpretation
 from misata.cli_output import (
     EXIT_FAILED,
@@ -34,6 +36,7 @@ from misata.cli_output import (
     json_mode,
 )
 from misata.audit import AuditLogger
+from misata.simulator import DataSimulator
 from misata.yaml_schema import MISATA_YAML_TEMPLATE, load_yaml_schema, save_yaml_schema
 from misata.codegen import ScriptGenerator
 from misata.db import load_tables_from_db, seed_database
@@ -641,8 +644,7 @@ def generate(
 
     # Attach capsule file: its vocabularies beat built-in pools
     if capsule:
-        from misata import _attach_capsule
-        _attach_capsule(schema_config, capsule)
+        attach_capsule(schema_config, capsule)
         console.print(f"💊 Using capsule: [cyan]{capsule}[/cyan]")
 
     # Inject locale: --locale flag overrides auto-detected locale from story parser
@@ -1958,8 +1960,7 @@ def dbt_seed_cmd(
 
     # Attach capsule
     if capsule:
-        from misata import _attach_capsule
-        _attach_capsule(schema_config, capsule)
+        attach_capsule(schema_config, capsule)
         console.print(f"[dim]Capsule:[/dim] [cyan]{capsule}[/cyan]")
 
     # ── Generate data ────────────────────────────────────────────────────
@@ -1968,8 +1969,7 @@ def dbt_seed_cmd(
     console.print(f"\n⚙️  Generating {len(schema_config.tables)} table(s)...")
 
     sim = DataSimulator(schema_config)
-    from misata import _collect_batches
-    tables: dict = _collect_batches(sim.generate_all())
+    tables: dict = collect_batches(sim.generate_all())
 
     # ── Write seeds with size intelligence ───────────────────────────────
     if from_project:
@@ -2178,8 +2178,7 @@ def prisma_seed_cmd(
 
     console.print(f"\n⚙️  Generating {len(schema_config.tables)} table(s)...")
     sim = DataSimulator(schema_config)
-    from misata import _collect_batches
-    tables: dict = _collect_batches(sim.generate_all())
+    tables: dict = collect_batches(sim.generate_all())
 
     out = Path(out_dir)
     written, skipped, _ = write_seeds_with_report(tables, out, force=force)
@@ -2193,41 +2192,6 @@ def prisma_seed_cmd(
     if written:
         console.print("\n[bold green]✓ Done.[/bold green] Load the CSVs in your "
                       "seed script, or import them with your database tool.")
-
-
-def _prune_config_for_skip(config, skip: set):
-    """Remove skipped tables from a SchemaConfig, transitively skipping any
-    kept child whose parent was skipped (its FK could not resolve, and
-    referencing existing parent rows is append-mode, not yet supported).
-
-    Returns (pruned_config, effective_skip) where effective_skip includes the
-    cascaded children so the caller can explain what happened.
-    """
-    from misata.schema import SchemaConfig
-
-    effective = set(skip)
-    changed = True
-    while changed:
-        changed = False
-        for rel in config.relationships:
-            if rel.parent_table in effective and rel.child_table not in effective:
-                effective.add(rel.child_table)
-                changed = True
-
-    kept = [t for t in config.tables if t.name not in effective]
-    kept_names = {t.name for t in kept}
-    pruned = SchemaConfig(
-        name=config.name,
-        description=getattr(config, "description", ""),
-        tables=kept,
-        columns={k: v for k, v in config.columns.items() if k in kept_names},
-        relationships=[
-            r for r in config.relationships
-            if r.parent_table in kept_names and r.child_table in kept_names
-        ],
-        seed=getattr(config, "seed", 42),
-    )
-    return pruned, effective
 
 
 @main.command("seed")

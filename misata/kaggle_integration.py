@@ -9,21 +9,21 @@ LLM calls.
 
 Usage::
 
-    import misata
+    from misata.kaggle_integration import enrich_from_kaggle, ingest_csv, kaggle_status
 
     # One-time: download & index vocabulary for a domain
-    result = misata.enrich_from_kaggle("ecommerce")
+    result = enrich_from_kaggle("ecommerce")
     print(result)
     # EnrichmentResult(domain='ecommerce', assets_added=4, datasets_ingested=1)
 
     # See what's already downloaded
-    misata.kaggle_status()
+    kaggle_status()
     # AssetStore status (5 domains, 23 vocabulary assets):
     #   ecommerce/global : company_name (1240 values), product_name (843 values) ...
     #   saas/global      : person_name (3100 values) ...
 
     # Provide your own CSV if you already have the file
-    misata.ingest_csv(
+    ingest_csv(
         csv_path="~/Downloads/companies.csv",
         domain="fintech",
         column_map={"Name": "company_name", "City": "city"},
@@ -333,7 +333,7 @@ def enrich_from_kaggle(
 
     Example::
 
-        result = misata.enrich_from_kaggle("ecommerce")
+        result = enrich_from_kaggle("ecommerce")
         print(result)
         # EnrichmentResult(domain='ecommerce', datasets_ingested=1, assets_added=3, status='ok')
 
@@ -484,7 +484,7 @@ def ingest_csv(
 
     Example::
 
-        result = misata.ingest_csv(
+        result = ingest_csv(
             "~/data/companies.csv",
             domain="fintech",
             column_map={"CompanyName": "company_name", "City": "city"},
@@ -528,7 +528,7 @@ def kaggle_status(asset_store_dir: Optional[str] = None) -> str:
 
     Example::
 
-        print(misata.kaggle_status())
+        print(kaggle_status())
         # AssetStore status (2 domains, 7 vocabulary assets):
         #   ecommerce / global
         #     company_name  :  1 240 values
@@ -541,7 +541,7 @@ def kaggle_status(asset_store_dir: Optional[str] = None) -> str:
     root = store.root
 
     if not root.exists():
-        return "AssetStore is empty — run misata.enrich_from_kaggle(domain) to populate."
+        return "AssetStore is empty — run misata.kaggle_integration.enrich_from_kaggle(domain) to populate."
 
     total_domains = 0
     total_assets = 0
@@ -569,7 +569,7 @@ def kaggle_status(asset_store_dir: Optional[str] = None) -> str:
                     lines.append(f"    {jf.stem} (unreadable)")
 
     if not lines:
-        return "AssetStore is empty — run misata.enrich_from_kaggle(domain) to populate."
+        return "AssetStore is empty — run misata.kaggle_integration.enrich_from_kaggle(domain) to populate."
 
     header = f"AssetStore status ({total_domains} scope(s), {total_assets} vocabulary asset(s)):"
     return "\n".join([header] + lines)
@@ -594,7 +594,7 @@ def kaggle_find(domain: str, max_results: int = 5) -> List[KaggleDatasetDescript
 
     Example::
 
-        for ds in misata.kaggle_find("healthcare"):
+        for ds in kaggle_find("healthcare"):
             print(ds.dataset_ref, ds.license_name)
     """
     policy = LicensePolicy()

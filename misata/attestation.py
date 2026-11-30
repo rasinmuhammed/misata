@@ -1791,7 +1791,7 @@ def attest(
         script_name: File name for the verifier, for directories that already
                      have a ``verify.py``.
         extra_invariants: Checks beyond what the schema implies, appended after
-                     the derived ones; :func:`misata.solve` adds its solved
+                     the derived ones; :func:`misata.experimental.solve` adds its solved
                      targets here.
         rules:       Domain rules bound to the data beyond those the schema
                      binds. The schema's own bindings (joins completed from

@@ -99,6 +99,8 @@ def load_plugins(modules) -> None:
 
 @dataclass
 class GenContext:
+    """What a custom generator sees for one batch: the rows so far, a seeded RNG and its params."""
+
     table: str
     column: str
     size: int
