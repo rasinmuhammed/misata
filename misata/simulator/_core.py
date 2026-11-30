@@ -574,14 +574,11 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         return [column for column in needed_cols if column in df.columns]
 
     def _update_context(self, table_name: str, df: pd.DataFrame) -> None:
-        """
-        Update the context with key columns from the generated batch.
+        """Keep the columns later tables read from this batch.
 
-        Smart Context Logic:
-        1. Store Primary Key ('id')
-        2. Store columns used as foreign keys by children (parent_key)
-        3. Store columns used in Relationship filters (Logic Gap fix)
-        4. Store columns used in 'relative_to' date constraints (Time Travel fix)
+        Those are the primary key, each column a child references as its
+        ``parent_key``, the columns relationship filters match on, and the
+        columns ``relative_to`` date constraints anchor to.
         """
         cols_to_store = self._collect_context_columns(table_name, df)
         if not cols_to_store:

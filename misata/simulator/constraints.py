@@ -654,17 +654,8 @@ class ConstraintsMixin(SimulatorHost):
         if not formula_cols:
             return df
 
-        # FormulaEngine now needs context, not full data
-        # BUT FormulaEngine expects full DataFrames in tables dict for lookups
-        # Our self.context IS a Dict[str, pd.DataFrame], just restricted columns
-        # So it should work if the formulas only ref columns in context (like id, price)
-        # Note: We need to make sure context has columns needed for formulas!
-        # Current _update_context only saves PK/FKs.
-        # TODO: Analyze formulas to find required context columns?
-        # For now, simplistic approach: formulas usually look up 'price', 'cost' etc.
-        # We might need to store more in context.
-        # Let's trust user or update _update_context to be smarter later.
-
+        # Cross-table formula lookups resolve against ``self.context``, which
+        # holds only earlier tables' key, relationship and date-anchor columns.
         # Merge context with the live local df so same-table column references
         # in formulas (e.g. profit = revenue - cost) resolve correctly.
         tables_for_engine = {**self.context, table_name: df}
