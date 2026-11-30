@@ -55,7 +55,7 @@ HELP_ORDER = (
 )
 
 COMMAND_MODULES = (
-    "_common", "generate", "recipe", "verify", "database", "dbt", "rules", "capsule",
+    "_common", "generation", "recipes", "verify", "database", "dbt", "rules", "capsule",
     "publish", "servers",
 )
 
