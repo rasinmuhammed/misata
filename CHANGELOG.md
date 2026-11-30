@@ -309,6 +309,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Changed
 
+- `misata.generate` reports every word no reader understood as not honoured;
+  `strict=True` refuses on it. Each run of such words is an `unrecognized`
+  claim with its span ("purple elephants" in "A SaaS company with 500 users
+  and purple elephants"). Function words, words that only frame the request,
+  the phrase naming the business a sentence opens with, and words naming a
+  table, a column, a label, the domain, the locale, a rate, a measure or a
+  period are accounted for and not reported.
 - `MisataInterpretationWarning` subclasses `MisataWarning`, as
   `ConformanceWarning` does, and is its sibling: a filter on
   `ConformanceWarning` does not catch it.

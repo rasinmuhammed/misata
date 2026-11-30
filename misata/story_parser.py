@@ -29,6 +29,7 @@ from misata.story_curve_claims import (
     CurveAnchor, CurveMultiplier, CurveReading, CurveShape, aligned, curve_claims, month_name, months_period,
 )
 from misata.story_defaults import cascade_clause, collect_defaults
+from misata.story_lexicon import record_unread_words, schema_vocabulary
 from misata.story_numbers import Canonical, canonical_sentence
 from misata.story_claims import (
     NUMBER_TOKEN,
@@ -2115,6 +2116,8 @@ class StoryParser:
         self._record_missing_entities(story, schema)
         record_unrecognised_numbers(story, self._ledger)
         self._record_unhandled_fragments(story, schema)
+        record_unread_words(story, self._ledger,
+                            schema_vocabulary(schema, self.detected_domain, self.detected_locale))
 
     def _warn_not_honoured(self) -> None:
         """One warning per claim that had no effect on the data."""

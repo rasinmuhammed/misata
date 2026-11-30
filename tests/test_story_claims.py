@@ -12,6 +12,7 @@ import pytest
 from misata.exceptions import ConformanceWarning, MisataInterpretationWarning
 from misata.interpretation import Interpretation
 from misata.story_claims import NUMBER_TOKEN, ClaimLedger
+from misata.story_lexicon import NOT_UNDERSTOOD_REASON
 from misata.interpretation import Claim
 from misata.story_parser import StoryParser
 
@@ -122,8 +123,7 @@ def test_an_unrecognised_clause_stops_before_the_next_claim():
 def test_a_thousands_separator_does_not_end_the_clause():
     sentence = "SaaS startup with 500 users and 7% discounts of 1,250 dollars, mostly in winter"
     p, _, _ = _parse(sentence)
-    [c] = p.interpretation().not_honored
-    assert c.text == "7% discounts of 1,250 dollars"
+    assert [c.text for c in p.interpretation().not_honored] == ["7% discounts of 1,250 dollars", "mostly", "winter"]
 
 
 # ── extractors record what they consumed ──────────────────────────────────
@@ -206,7 +206,7 @@ def test_a_missing_entity_is_an_unrecognised_claim_naming_the_built_tables():
 def test_unsupported_jargon_is_a_not_honoured_claim():
     sentence = "An HR dataset with 5000 employees where age correlates with salary"
     p, _, _ = _parse(sentence)
-    [c] = p.interpretation().not_honored
+    [c] = [c for c in p.interpretation().not_honored if c.reason != NOT_UNDERSTOOD_REASON]
     assert "correlat" in c.text and sentence[c.span[0]:c.span[1]] == c.text
 
 
@@ -335,7 +335,7 @@ def test_a_written_date_is_one_period_claim(period):
     p, _, _ = _parse(sentence)
     [claim] = [c for c in p.interpretation().claims if c.kind == "period"]
     assert claim.text == period
-    assert [c.text for c in p.interpretation().not_honored] == [period]
+    assert [c.text for c in p.interpretation().not_honored] == ["since", period]
     assert p._ledger.uncovered_numbers(sentence) == []
 
 
@@ -1136,7 +1136,8 @@ def test_words_before_a_list_are_not_its_members(sentence, table, column, labels
 
 def test_a_list_qualifier_is_not_a_member():
     p, _, _ = _parse("A SaaS company with 500 users, mostly US and UK users")
-    assert "mostly" not in {c.text for c in p.interpretation().claims}
+    [mostly] = [c for c in p.interpretation().claims if c.text == "mostly"]
+    assert mostly.reason == NOT_UNDERSTOOD_REASON
 
 
 def test_a_count_before_one_label_counts_the_table_and_binds_the_label():
@@ -1429,7 +1430,8 @@ def test_a_multiplier_comparing_two_things_is_reported_not_applied(sentence, phr
 
 def test_a_multiplier_word_naming_a_thing_is_not_a_trend():
     parser, _, _ = _parse("A hotel booking platform with 500 bookings of double rooms")
-    assert not [c for c in parser.interpretation().claims if "double" in c.text]
+    assert [(c.text, c.reason) for c in parser.interpretation().claims if "double" in c.text] == [
+        ("double", NOT_UNDERSTOOD_REASON)]
 
 
 # ── zero rates, percent words and growth percentages ──────────────────────
