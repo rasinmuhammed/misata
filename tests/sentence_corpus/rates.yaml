@@ -1,0 +1,297 @@
+# Rates and single-label shares. A rate on a boolean column is an exact
+# incidence; a rate on a label ("returned", "cancelled", "refunded") or a
+# share of one label ("20% premium players", "40% on the pro plan", "35%
+# paid with PayPal", "25% of appointments are telehealth") is a flat rate
+# curve over its table. A rate no column can carry is refused with the
+# phrase that states it.
+category: rates
+entries:
+  - id: rates-001
+    sentence: "An ecommerce store with 2000 orders and a 7% return rate"
+    domain: ecommerce
+    counts: {orders: 2000}
+    rates: {orders.status=returned: 0.07}
+
+  - id: rates-002
+    sentence: "A SaaS company with 1000 users, 30% on the premium plan"
+    domain: saas
+    counts: {users: 1000}
+    refused: ["30% on the premium plan"]
+    note: "SaaS plans are free, starter, pro and enterprise; no premium plan carries the share"
+
+  - id: rates-003
+    sentence: "A fintech with 1000 customers where 2 percent of transactions are fraudulent"
+    domain: fintech
+    counts: {customers: 1000}
+    rates: {transactions.is_fraud: 0.02}
+
+  - id: rates-004
+    sentence: "An ecommerce store with 1000 orders, 60% paid by card and 40% by PayPal"
+    domain: ecommerce
+    counts: {orders: 1000}
+    refused: ["60% paid by card", "40% by PayPal"]
+    note: "a split over payment methods is a category split, refused share by share"
+
+  - id: rates-005
+    sentence: "A SaaS company with 3000 users and 9% churn"
+    domain: saas
+    counts: {users: 3000}
+    rates: {users.churned: 0.09}
+
+  - id: rates-006
+    sentence: "A streaming service with 6000 subscribers and a 14% churn rate"
+    domain: streaming
+    counts: {subscribers: 6000}
+    rates: {subscribers.is_churned: 0.14}
+
+  - id: rates-007
+    sentence: "A fintech with 5000 customers and a 0.5% fraud rate"
+    domain: fintech
+    counts: {customers: 5000}
+    rates: {transactions.is_fraud: 0.005}
+
+  - id: rates-008
+    sentence: "An insurance company with 1500 claims and an 8% fraud rate"
+    domain: insurance
+    counts: {claims: 1500}
+    rates: {claims.is_fraudulent: 0.08}
+
+  - id: rates-009
+    sentence: "An ecommerce store with 4000 orders where 6% of orders are cancelled"
+    domain: ecommerce
+    counts: {orders: 4000}
+    rates: {orders.status=cancelled: 0.06}
+
+  - id: rates-010
+    sentence: "A hospital with 5000 appointments and a 9% cancellation rate"
+    domain: healthcare
+    counts: {appointments: 5000}
+    rates: {appointments.status=cancelled: 0.09}
+
+  - id: rates-011
+    sentence: "A marketplace with 8000 orders and a 3% cancellation rate"
+    domain: marketplace
+    counts: {orders: 8000}
+    rates: {orders.status=cancelled: 0.03}
+
+  - id: rates-012
+    sentence: "A food delivery app with 10000 orders and 2% cancelled orders"
+    domain: fooddelivery
+    counts: {orders: 10000}
+    rates: {orders.status=cancelled: 0.02}
+
+  - id: rates-013
+    sentence: "A travel site with 3000 bookings and 11% cancellations"
+    domain: travel
+    counts: {bookings: 3000}
+    rates: {bookings.status=cancelled: 0.11}
+
+  - id: rates-014
+    sentence: "An insurance company with 2000 policies and 7% cancelled policies"
+    domain: insurance
+    counts: {policies: 2000}
+    rates: {policies.status=cancelled: 0.07}
+
+  - id: rates-015
+    sentence: "A logistics company with 6000 shipments and a 4% return rate"
+    domain: logistics
+    counts: {shipments: 6000}
+    rates: {shipments.status=returned: 0.04}
+
+  - id: rates-016
+    sentence: "An ecommerce store with 3000 orders and 12% returned orders"
+    domain: ecommerce
+    counts: {orders: 3000}
+    rates: {orders.status=returned: 0.12}
+
+  - id: rates-017
+    sentence: "A marketplace with 5000 orders and a 4% refund rate"
+    domain: marketplace
+    counts: {orders: 5000}
+    rates: {orders.status=refunded: 0.04}
+
+  - id: rates-018
+    sentence: "A food delivery app with 7000 orders where 3% of orders are refunded"
+    domain: fooddelivery
+    counts: {orders: 7000}
+    rates: {orders.status=refunded: 0.03}
+
+  - id: rates-019
+    sentence: "A travel site with 2500 bookings and 5% refunded bookings"
+    domain: travel
+    counts: {bookings: 2500}
+    rates: {bookings.status=refunded: 0.05}
+
+  - id: rates-020
+    sentence: "An insurance company with 9000 payments and 2% refunds"
+    domain: insurance
+    counts: {payments: 9000}
+    rates: {payments.status=refunded: 0.02}
+
+  - id: rates-021
+    sentence: "A social media app with 8000 users and 65% active users"
+    domain: social
+    counts: {users: 8000}
+    rates: {users.is_active: 0.65}
+
+  - id: rates-022
+    sentence: "A SaaS company with 1000 users where 80% of subscriptions are active"
+    domain: saas
+    counts: {users: 1000}
+    rates: {subscriptions.status=active: 0.8}
+
+  - id: rates-023
+    sentence: "An edtech platform with 4000 enrollments where 55% of enrollments are active"
+    domain: edtech
+    counts: {enrollments: 4000}
+    rates: {enrollments.status=active: 0.55}
+
+  - id: rates-024
+    sentence: "A gaming platform with 5000 players and 20% premium players"
+    domain: gaming
+    counts: {players: 5000}
+    rates: {players.account_type=premium: 0.2}
+
+  - id: rates-025
+    sentence: "A streaming service with 4000 subscribers and 25% premium subscribers"
+    domain: streaming
+    counts: {subscribers: 4000}
+    rates: {subscribers.plan=premium: 0.25}
+
+  - id: rates-026
+    sentence: "A SaaS company with 2000 users and 35% annual subscriptions"
+    domain: saas
+    counts: {users: 2000}
+    rates: {subscriptions.billing_cycle=annual: 0.35}
+
+  - id: rates-027
+    sentence: "A SaaS company with 1500 users and 10% enterprise subscriptions"
+    domain: saas
+    counts: {users: 1500}
+    rates: {subscriptions.plan=enterprise: 0.1}
+
+  - id: rates-028
+    sentence: "A SaaS company with 1000 users, 40% on the pro plan"
+    domain: saas
+    counts: {users: 1000}
+    rates: {subscriptions.plan=pro: 0.4}
+
+  - id: rates-029
+    sentence: "A streaming service with 5000 subscribers, 30% on the family plan"
+    domain: streaming
+    counts: {subscribers: 5000}
+    rates: {subscribers.plan=family: 0.3}
+
+  - id: rates-030
+    sentence: "An ecommerce store with 5000 orders, 35% paid with PayPal"
+    domain: ecommerce
+    counts: {orders: 5000}
+    rates: {orders.payment_method=paypal: 0.35}
+
+  - id: rates-031
+    sentence: "An ecommerce store with 2000 orders where 20% pay via bank transfer"
+    domain: ecommerce
+    counts: {orders: 2000}
+    rates: {orders.payment_method=bank_transfer: 0.2}
+
+  - id: rates-032
+    sentence: "A food delivery app with 6000 orders, 10% paid with cash"
+    domain: fooddelivery
+    counts: {orders: 6000}
+    rates: {orders.payment_method=cash: 0.1}
+
+  - id: rates-033
+    sentence: "An ecommerce store with 3000 orders, 15% paid by Apple Pay"
+    domain: ecommerce
+    counts: {orders: 3000}
+    rates: {orders.payment_method=apple_pay: 0.15}
+
+  - id: rates-034
+    sentence: "An insurance company with 4000 payments, 12% paid by check"
+    domain: insurance
+    counts: {payments: 4000}
+    rates: {payments.method=check: 0.12}
+
+  - id: rates-035
+    sentence: "A gaming platform with 3000 players where 40% of matches are ranked"
+    domain: gaming
+    counts: {players: 3000}
+    rates: {matches.game_mode=ranked: 0.4}
+
+  - id: rates-036
+    sentence: "An edtech platform with 300 courses where 30% of courses are beginner"
+    domain: edtech
+    counts: {courses: 300}
+    rates: {courses.level=beginner: 0.3}
+
+  - id: rates-037
+    sentence: "A hospital with 4000 appointments where 25% of appointments are telehealth"
+    domain: healthcare
+    counts: {appointments: 4000}
+    rates: {appointments.type=telehealth: 0.25}
+
+  - id: rates-038
+    sentence: "A CRM with 2000 deals where 22% of deals are closed won"
+    domain: crm
+    counts: {deals: 2000}
+    rates: {deals.stage=closed_won: 0.22}
+
+  - id: rates-039
+    sentence: "An insurance company with 3000 policies, 40% auto policies"
+    domain: insurance
+    counts: {policies: 3000}
+    rates: {policies.policy_type=auto: 0.4}
+
+  - id: rates-040
+    sentence: "A travel site with 500 flights where 20% of flights are premium economy"
+    domain: travel
+    counts: {flights: 500}
+    rates: {flights.cabin=premium_economy: 0.2}
+
+  - id: rates-041
+    sentence: "A fintech with 3000 customers and 1.5% fraudulent transactions"
+    domain: fintech
+    counts: {customers: 3000}
+    rates: {transactions.is_fraud: 0.015}
+
+  - id: rates-042
+    sentence: "A SaaS company with 2500 users and 12.5% churn"
+    domain: saas
+    counts: {users: 2500}
+    rates: {users.churned: 0.125}
+
+  - id: rates-043
+    sentence: "A streaming service with 9000 subscribers where 11% of subscribers churned"
+    domain: streaming
+    counts: {subscribers: 9000}
+    rates: {subscribers.is_churned: 0.11}
+
+  - id: rates-044
+    sentence: "A fintech with 2000 customers and a fraud rate of 2.5%"
+    domain: fintech
+    counts: {customers: 2000}
+    rates: {transactions.is_fraud: 0.025}
+
+  - id: rates-045
+    sentence: "A logistics company with 3000 shipments where 5% of shipments are returned"
+    domain: logistics
+    counts: {shipments: 3000}
+    rates: {shipments.status=returned: 0.05}
+
+  - id: rates-046
+    sentence: "A SaaS company with 1800 users, 15% churn and 30% annual subscriptions"
+    domain: saas
+    counts: {users: 1800}
+    rates: {users.churned: 0.15, subscriptions.billing_cycle=annual: 0.3}
+
+  - id: rates-047
+    sentence: "A gaming platform with 4000 players and 8% vip players"
+    domain: gaming
+    counts: {players: 4000}
+    rates: {players.account_type=vip: 0.08}
+
+  - id: rates-048
+    sentence: "A food delivery app with 9000 orders, 25% paid by debit card"
+    domain: fooddelivery
+    counts: {orders: 9000}
+    rates: {orders.payment_method=debit_card: 0.25}

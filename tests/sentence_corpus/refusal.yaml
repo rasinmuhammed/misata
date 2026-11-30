@@ -1,0 +1,210 @@
+# Facts the sentence path cannot hold, each refused with the phrase that
+# states it: rates no column carries, per-period rates, splits over several
+# labels of one column, shares on a table with no time column, conflicting
+# statements, negated tables, figures with no table and words no reader
+# understands. Everything else in the sentence still holds.
+category: refusal
+entries:
+  - id: refusal-001
+    sentence: "A SaaS company with 800 users and a 5% refund rate"
+    domain: saas
+    counts: {users: 800}
+    refused: ["5% refund rate"]
+
+  - id: refusal-002
+    sentence: "An ecommerce store with 1000 orders and a 7% refund rate"
+    domain: ecommerce
+    counts: {orders: 1000}
+    refused: ["7% refund rate"]
+    note: "ecommerce orders have no refunded status"
+
+  - id: refusal-003
+    sentence: "A SaaS company with 1000 users and 3% monthly churn"
+    domain: saas
+    counts: {users: 1000}
+    refused: ["3% monthly churn"]
+
+  - id: refusal-004
+    sentence: "A SaaS company with 2000 users and 2% churn per month"
+    domain: saas
+    counts: {users: 2000}
+    refused: ["2% churn per month"]
+
+  - id: refusal-005
+    sentence: "A streaming service with 4000 subscribers and 5% weekly churn"
+    domain: streaming
+    counts: {subscribers: 4000}
+    refused: ["5% weekly churn"]
+
+  - id: refusal-006
+    sentence: "An insurance company with 3000 policies and 2% of policies cancelled each month"
+    domain: insurance
+    counts: {policies: 3000}
+    refused: ["2% of policies cancelled each month"]
+
+  - id: refusal-007
+    sentence: "A gaming platform with 2000 players, 30% premium players and 10% vip players"
+    domain: gaming
+    counts: {players: 2000}
+    refused: ["30% premium", "10% vip"]
+
+  - id: refusal-008
+    sentence: "A SaaS company with 1000 users, 60% monthly and 40% annual subscriptions"
+    domain: saas
+    counts: {users: 1000}
+    refused: ["60% monthly", "40% annual"]
+
+  - id: refusal-009
+    sentence: "A streaming service with 3000 subscribers, 50% basic and 20% premium subscribers"
+    domain: streaming
+    counts: {subscribers: 3000}
+    refused: ["50% basic", "20% premium"]
+
+  - id: refusal-010
+    sentence: "A marketplace with 2000 orders, 70% shipped and 30% pending orders"
+    domain: marketplace
+    counts: {orders: 2000}
+    refused: ["70% shipped", "30% pending"]
+
+  - id: refusal-011
+    sentence: "A logistics company with 100 vehicles and 30% van vehicles"
+    domain: logistics
+    counts: {vehicles: 100}
+    refused: ["30% van"]
+    note: "vehicles have no date column to place a share in"
+
+  - id: refusal-012
+    sentence: "Eine SaaS-Firma mit 500 Nutzern"
+    refused: ["Eine SaaS-Firma mit", "500 Nutzern"]
+
+  - id: refusal-013
+    sentence: "Une boutique en ligne avec 300 clients"
+    domain: generic
+    refused: ["Une boutique en ligne avec", "300 clients"]
+
+  - id: refusal-014
+    sentence: "A SaaS company with 1000 users and no subscriptions"
+    domain: saas
+    counts: {users: 1000}
+    refused: ["no subscriptions"]
+
+  - id: refusal-015
+    sentence: "A CRM with 300 companies and no deals"
+    domain: crm
+    counts: {companies: 300}
+    refused: ["no deals"]
+
+  - id: refusal-016
+    sentence: "A SaaS company with 500 users and purple elephants"
+    domain: saas
+    counts: {users: 500}
+    refused: ["purple elephants"]
+
+  - id: refusal-017
+    sentence: "A SaaS company with 500 users and two thousand widgets"
+    domain: saas
+    counts: {users: 500}
+    refused: ["two thousand widgets"]
+
+  - id: refusal-018
+    sentence: "An ecommerce store with 1000 customers who mostly live in Ohio"
+    domain: ecommerce
+    counts: {customers: 1000}
+    refused: ["mostly live", "Ohio"]
+
+  - id: refusal-019
+    sentence: "A fintech with 5000 customers and a 3% default rate"
+    domain: fintech
+    counts: {customers: 5000}
+    refused: ["3% default rate"]
+
+  - id: refusal-020
+    sentence: "An ecommerce store with 800 products and 2% defective products"
+    domain: ecommerce
+    counts: {products: 800}
+    refused: ["2% defective products"]
+
+  - id: refusal-021
+    sentence: "A logistics company with 3000 shipments and 8% late shipments"
+    domain: logistics
+    counts: {shipments: 3000}
+    refused: ["8% late shipments"]
+
+  - id: refusal-022
+    sentence: "A SaaS company with 1000 users, 10% churn and 20% churn"
+    domain: saas
+    counts: {users: 1000}
+    refused: ["10% churn", "20% churn"]
+
+  - id: refusal-023
+    sentence: "A SaaS company with 1000 users, 5% churn and no churn"
+    domain: saas
+    counts: {users: 1000}
+    refused: ["5% churn", "no churn"]
+
+  - id: refusal-024
+    sentence: "A SaaS company with 1000 users and 120% churn"
+    domain: saas
+    counts: {users: 1000}
+    refused: ["120% churn"]
+
+  - id: refusal-025
+    sentence: "A SaaS company with 1000 users growing 5% month over month"
+    domain: saas
+    counts: {users: 1000}
+    refused: ["growing 5%"]
+    note: "a growth percentage of 100% or less may be per period or overall"
+
+  - id: refusal-026
+    sentence: "A fintech with 1000 customers in 12 countries"
+    domain: fintech
+    counts: {customers: 1000}
+    refused: ["12 countries"]
+
+  - id: refusal-027
+    sentence: "A SaaS company with 1000 users and NPS of 45"
+    domain: saas
+    counts: {users: 1000}
+    refused: ["NPS", "45"]
+
+  - id: refusal-028
+    sentence: "A fintech with 4000 customers and 2% chargebacks"
+    domain: fintech
+    counts: {customers: 4000}
+    refused: ["2% chargebacks"]
+
+  - id: refusal-029
+    sentence: "An ecommerce store with 1000 orders, 50% paid with PayPal and 30% with Apple Pay"
+    domain: ecommerce
+    counts: {orders: 1000}
+    refused: ["50% paid with PayPal", "30% with Apple Pay"]
+
+  - id: refusal-030
+    sentence: "A gaming platform with 2000 players, 40% ranked matches and 35% casual matches"
+    domain: gaming
+    counts: {players: 2000}
+    refused: ["40% ranked", "35% casual"]
+
+  - id: refusal-031
+    sentence: "A hospital with 200 patients and no appointments"
+    domain: healthcare
+    counts: {patients: 200}
+    refused: ["no appointments"]
+
+  - id: refusal-032
+    sentence: "An ecommerce store with 600 customers and 40 warehouses"
+    domain: ecommerce
+    counts: {customers: 600}
+    refused: ["40 warehouses"]
+
+  - id: refusal-033
+    sentence: "A SaaS company with 900 users and 3% daily churn"
+    domain: saas
+    counts: {users: 900}
+    refused: ["3% daily churn"]
+
+  - id: refusal-034
+    sentence: "A fintech with 2000 customers and 1% fraud per week"
+    domain: fintech
+    counts: {customers: 2000}
+    refused: ["1% fraud per week"]

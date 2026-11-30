@@ -1,0 +1,318 @@
+# Children per parent. A range ("3-5", "between 1 and 3", "2 to 6") bounds
+# every parent's children and sizes the child table at the middle of the
+# range; an exact figure ("exactly 2", "a single", "one") fixes it; a mean
+# ("an average of 4", "about 20", "6 orders per customer") sizes the child
+# table at mean x parents. A per-parent figure is never a table total. It
+# is refused, with the phrase from "each"/"every"/"an average of" to the
+# child noun, when the schema has no direct relationship between the two
+# tables or when a stated child total contradicts it.
+category: relationships
+entries:
+  - id: relationships-001
+    sentence: "An ecommerce store with 1000 customers where each customer has 3-5 orders"
+    domain: ecommerce
+    counts: {customers: 1000, orders: 4000}
+    relationships:
+      - {parent: customers, child: orders, min: 3, max: 5}
+
+  - id: relationships-002
+    sentence: "A SaaS company with 500 users, each user has between 1 and 3 subscriptions"
+    domain: saas
+    counts: {users: 500, subscriptions: 1000}
+    relationships:
+      - {parent: users, child: subscriptions, min: 1, max: 3}
+
+  - id: relationships-003
+    sentence: "A hospital with 50 doctors; every doctor sees about 20 patients"
+    domain: healthcare
+    counts: {doctors: 50}
+    refused: ["every doctor sees about 20 patients"]
+    note: "doctors reach patients only through appointments and encounters"
+
+  - id: relationships-004
+    sentence: "An ecommerce store with 200 customers and an average of 4 orders per customer"
+    domain: ecommerce
+    counts: {customers: 200, orders: 800}
+    relationships:
+      - {parent: customers, child: orders, mean: 4}
+
+  - id: relationships-005
+    sentence: "A CRM with 300 companies, each with 2 to 6 contacts"
+    domain: crm
+    counts: {companies: 300, contacts: 1200}
+    relationships:
+      - {parent: companies, child: contacts, min: 2, max: 6}
+
+  - id: relationships-006
+    sentence: "A SaaS company with 800 users where each user has exactly 2 subscriptions"
+    domain: saas
+    counts: {users: 800, subscriptions: 1600}
+    relationships:
+      - {parent: users, child: subscriptions, min: 2, max: 2}
+
+  - id: relationships-007
+    sentence: "A fintech with 1500 customers, each with 1 to 3 accounts"
+    domain: fintech
+    counts: {customers: 1500, accounts: 3000}
+    relationships:
+      - {parent: customers, child: accounts, min: 1, max: 3}
+
+  - id: relationships-008
+    sentence: "A fintech with 2000 accounts and an average of 25 transactions per account"
+    domain: fintech
+    counts: {accounts: 2000, transactions: 50000}
+    relationships:
+      - {parent: accounts, child: transactions, mean: 25}
+
+  - id: relationships-009
+    sentence: "An HR system with 15 departments, each with 10 to 40 employees"
+    domain: hr
+    counts: {departments: 15, employees: 375}
+    relationships:
+      - {parent: departments, child: employees, min: 10, max: 40}
+
+  - id: relationships-010
+    sentence: "A social media app with 5000 users and an average of 8 posts per user"
+    domain: social
+    counts: {users: 5000, posts: 40000}
+    relationships:
+      - {parent: users, child: posts, mean: 8}
+
+  - id: relationships-011
+    sentence: "A social media app with 2000 posts, each with 1 to 12 comments"
+    domain: social
+    counts: {posts: 2000, comments: 13000}
+    relationships:
+      - {parent: posts, child: comments, min: 1, max: 12}
+
+  - id: relationships-012
+    sentence: "A real estate agency with 40 agents, each with 15-30 properties"
+    domain: realestate
+    counts: {agents: 40, properties: 900}
+    relationships:
+      - {parent: agents, child: properties, min: 15, max: 30}
+
+  - id: relationships-013
+    sentence: "A food delivery app with 3000 orders and an average of 3 order items per order"
+    domain: fooddelivery
+    counts: {orders: 3000, order_items: 9000}
+    relationships:
+      - {parent: orders, child: order_items, mean: 3}
+
+  - id: relationships-014
+    sentence: "An edtech platform with 2000 students where each student has 1-4 enrollments"
+    domain: edtech
+    counts: {students: 2000, enrollments: 5000}
+    relationships:
+      - {parent: students, child: enrollments, min: 1, max: 4}
+
+  - id: relationships-015
+    sentence: "An edtech platform with 40 instructors, each with 2 to 5 courses"
+    domain: edtech
+    counts: {instructors: 40, courses: 140}
+    relationships:
+      - {parent: instructors, child: courses, min: 2, max: 5}
+
+  - id: relationships-016
+    sentence: "A gaming platform with 3000 players and an average of 12 matches per player"
+    domain: gaming
+    counts: {players: 3000, matches: 36000}
+    relationships:
+      - {parent: players, child: matches, mean: 12}
+
+  - id: relationships-017
+    sentence: "A gaming platform with 1000 players where every player has 5 achievements"
+    domain: gaming
+    counts: {players: 1000, achievements: 5000}
+    relationships:
+      - {parent: players, child: achievements, min: 5, max: 5}
+
+  - id: relationships-018
+    sentence: "A CRM with 600 contacts where each contact has 1-2 deals"
+    domain: crm
+    counts: {contacts: 600, deals: 900}
+    relationships:
+      - {parent: contacts, child: deals, min: 1, max: 2}
+
+  - id: relationships-019
+    sentence: "A CRM with 500 deals and an average of 6 activities per deal"
+    domain: crm
+    counts: {deals: 500, activities: 3000}
+    relationships:
+      - {parent: deals, child: activities, mean: 6}
+
+  - id: relationships-020
+    sentence: "A crypto exchange with 2500 wallets, each with 3 to 9 transactions"
+    domain: crypto
+    counts: {wallets: 2500, transactions: 15000}
+    relationships:
+      - {parent: wallets, child: transactions, min: 3, max: 9}
+
+  - id: relationships-021
+    sentence: "An insurance company with 1200 customers, each with 1 to 3 policies"
+    domain: insurance
+    counts: {customers: 1200, policies: 2400}
+    relationships:
+      - {parent: customers, child: policies, min: 1, max: 3}
+
+  - id: relationships-022
+    sentence: "An insurance company with 2000 policies where each policy has 12 payments"
+    domain: insurance
+    counts: {policies: 2000, payments: 24000}
+    relationships:
+      - {parent: policies, child: payments, min: 12, max: 12}
+
+  - id: relationships-023
+    sentence: "A travel site with 1500 users and an average of 2.5 bookings per user"
+    domain: travel
+    counts: {users: 1500, bookings: 3750}
+    relationships:
+      - {parent: users, child: bookings, mean: 2.5}
+
+  - id: relationships-024
+    sentence: "A streaming service with 800 subscribers where every subscriber has 10-30 ratings"
+    domain: streaming
+    counts: {subscribers: 800, ratings: 16000}
+    relationships:
+      - {parent: subscribers, child: ratings, min: 10, max: 30}
+
+  - id: relationships-025
+    sentence: "A logistics company with 80 drivers where each driver has a single vehicle"
+    domain: logistics
+    counts: {drivers: 80, vehicles: 80}
+    relationships:
+      - {parent: drivers, child: vehicles, min: 1, max: 1}
+
+  - id: relationships-026
+    sentence: "A logistics company with 50 drivers and an average of 40 shipments per driver"
+    domain: logistics
+    counts: {drivers: 50, shipments: 2000}
+    relationships:
+      - {parent: drivers, child: shipments, mean: 40}
+
+  - id: relationships-027
+    sentence: "A marketplace with 400 sellers, each with 5 to 15 listings"
+    domain: marketplace
+    counts: {sellers: 400, listings: 4000}
+    relationships:
+      - {parent: sellers, child: listings, min: 5, max: 15}
+
+  - id: relationships-028
+    sentence: "A marketplace with 3000 buyers where each buyer places 1-6 orders"
+    domain: marketplace
+    counts: {buyers: 3000, orders: 10500}
+    relationships:
+      - {parent: buyers, child: orders, min: 1, max: 6}
+
+  - id: relationships-029
+    sentence: "A hospital with 900 patients where each patient has 2-4 appointments"
+    domain: healthcare
+    counts: {patients: 900, appointments: 2700}
+    relationships:
+      - {parent: patients, child: appointments, min: 2, max: 4}
+
+  - id: relationships-030
+    sentence: "A hospital with 30 doctors and 100 appointments per doctor"
+    domain: healthcare
+    counts: {doctors: 30, appointments: 3000}
+    relationships:
+      - {parent: doctors, child: appointments, mean: 100}
+
+  - id: relationships-031
+    sentence: "An ecommerce store with 500 customers and 6 orders per customer"
+    domain: ecommerce
+    counts: {customers: 500, orders: 3000}
+    relationships:
+      - {parent: customers, child: orders, mean: 6}
+
+  - id: relationships-032
+    sentence: "An ecommerce store with 2000 customers where every customer places about 3 orders"
+    domain: ecommerce
+    counts: {customers: 2000, orders: 6000}
+    relationships:
+      - {parent: customers, child: orders, mean: 3}
+    note: "an inexact mean is interpreted, not refused"
+
+  - id: relationships-033
+    sentence: "A SaaS company with 1200 users, each with one subscription"
+    domain: saas
+    counts: {users: 1200, subscriptions: 1200}
+    relationships:
+      - {parent: users, child: subscriptions, min: 1, max: 1}
+
+  - id: relationships-034
+    sentence: "A fintech with 500 customers and roughly 2 accounts per customer"
+    domain: fintech
+    counts: {customers: 500, accounts: 1000}
+    relationships:
+      - {parent: customers, child: accounts, mean: 2}
+
+  - id: relationships-035
+    sentence: "An ecommerce store with 750 customers and on average 5 orders per customer"
+    domain: ecommerce
+    counts: {customers: 750, orders: 3750}
+    relationships:
+      - {parent: customers, child: orders, mean: 5}
+
+  - id: relationships-036
+    sentence: "An ecommerce store with 1000 customers and 2000 orders, each customer has 3-5 orders"
+    domain: ecommerce
+    counts: {customers: 1000, orders: 2000}
+    refused: ["each customer has 3-5 orders"]
+    note: "2000 orders cannot give each of 1000 customers 3 to 5"
+
+  - id: relationships-037
+    sentence: "An ecommerce store with 1000 customers and 4500 orders, where each customer has 3-5 orders"
+    domain: ecommerce
+    counts: {customers: 1000, orders: 4500}
+    relationships:
+      - {parent: customers, child: orders, min: 3, max: 5}
+    note: "the stated total lies within 3000..5000, so it stands"
+
+  - id: relationships-038
+    sentence: "A SaaS company with 400 users and 2000 subscriptions, an average of 3 subscriptions per user"
+    domain: saas
+    counts: {users: 400, subscriptions: 2000}
+    refused: ["an average of 3 subscriptions per user"]
+
+  - id: relationships-039
+    sentence: "A healthcare clinic with 40 doctors where each doctor has 30-50 patients"
+    domain: healthcare
+    counts: {doctors: 40}
+    refused: ["each doctor has 30-50 patients"]
+
+  - id: relationships-040
+    sentence: "An edtech platform with 100 courses, each with 20 to 60 students"
+    domain: edtech
+    counts: {courses: 100}
+    refused: ["each with 20 to 60 students"]
+    note: "courses reach students only through enrollments"
+
+  - id: relationships-041
+    sentence: "A crypto exchange with 20 tokens and 365 token prices per token"
+    domain: crypto
+    counts: {tokens: 20, token_prices: 7300}
+    relationships:
+      - {parent: tokens, child: token_prices, mean: 365}
+
+  - id: relationships-042
+    sentence: "A food delivery app with 200 restaurants and an average of 30 orders per restaurant"
+    domain: fooddelivery
+    counts: {restaurants: 200, orders: 6000}
+    relationships:
+      - {parent: restaurants, child: orders, mean: 30}
+
+  - id: relationships-043
+    sentence: "A social media app with 3000 users where each user makes 2 to 6 posts"
+    domain: social
+    counts: {users: 3000, posts: 12000}
+    relationships:
+      - {parent: users, child: posts, min: 2, max: 6}
+
+  - id: relationships-044
+    sentence: "A CRM with 301 companies, each with 2 to 5 contacts"
+    domain: crm
+    counts: {companies: 301, contacts: 1054}
+    relationships:
+      - {parent: companies, child: contacts, min: 2, max: 5}
+    note: "301 x 3.5 = 1053.5, rounded half up"

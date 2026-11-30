@@ -1,0 +1,289 @@
+# Which template a sentence selects, or that it composes a schema of its
+# own. A template is chosen by a word that names it ("hospital", "esports",
+# "airline", "insurer"), never by a generic word alone ("sessions",
+# "deliveries", "store", "drivers"). The business a sentence opens with
+# ("A gym", "A law firm", "A coffee shop chain") names the domain, so it is
+# accounted for even when no template matches it; other words that state a
+# fact no reader holds (a cadence, a place no locale knows, a product with
+# no table) are refused.
+category: domains
+entries:
+  - id: domains-001
+    sentence: "A dental clinic with 400 patients and 1500 appointments"
+    domain: healthcare
+    counts: {patients: 400, appointments: 1500}
+
+  - id: domains-002
+    sentence: "A library lending books to 2000 members"
+    domain: composed
+    counts: {members: 2000}
+
+  - id: domains-003
+    sentence: "A gym with 800 members and 30 trainers"
+    domain: composed
+    tables: [members, trainers]
+    counts: {members: 800, trainers: 30}
+
+  - id: domains-004
+    sentence: "A car rental company with 150 cars and 2000 rentals"
+    domain: composed
+    tables: [cars, rentals]
+    counts: {cars: 150, rentals: 2000}
+    relationships:
+      - {parent: cars, child: rentals}
+
+  - id: domains-005
+    sentence: "A veterinary practice with 600 pets and their owners"
+    domain: composed
+    tables: [pets, owners]
+    counts: {pets: 600}
+    relationships:
+      - {parent: owners, child: pets}
+
+  - id: domains-006
+    sentence: "A university with 5000 students, 300 professors and 800 courses"
+    counts: {students: 5000, courses: 800}
+
+  - id: domains-007
+    sentence: "A brewery that sells beer to 120 bars"
+    domain: generic
+    refused: ["beer", "120 bars"]
+    note: "one entity composes no schema; beer names a product no table holds"
+
+  - id: domains-008
+    sentence: "A parking garage with 500 spots and 20000 parking sessions"
+    domain: composed
+    counts: {spots: 500, parking_sessions: 20000}
+
+  - id: domains-009
+    sentence: "A wind farm with 40 turbines reporting hourly sensor readings"
+    domain: composed
+    counts: {turbines: 40}
+    refused: ["hourly"]
+    note: "no reader declares a reading cadence"
+
+  - id: domains-010
+    sentence: "A church with 300 congregants and weekly donations"
+    domain: composed
+    tables: [congregants, donations]
+    counts: {congregants: 300}
+    refused: ["weekly"]
+
+  - id: domains-011
+    sentence: "A law firm with 50 lawyers, 400 clients and 900 cases"
+    domain: composed
+    tables: [lawyers, clients, cases]
+    counts: {lawyers: 50, clients: 400, cases: 900}
+    relationships:
+      - {parent: lawyers, child: cases}
+      - {parent: clients, child: cases}
+
+  - id: domains-012
+    sentence: "A hotel chain with 20 hotels and 10000 bookings"
+    domain: travel
+    counts: {hotels: 20, bookings: 10000}
+
+  - id: domains-013
+    sentence: "A coffee shop chain with 12 stores and 50000 sales"
+    domain: composed
+    tables: [stores, sales]
+    counts: {stores: 12, sales: 50000}
+
+  - id: domains-014
+    sentence: "A drone fleet with 30 drones making deliveries"
+    domain: composed
+    tables: [drones, deliveries]
+    counts: {drones: 30}
+
+  - id: domains-015
+    sentence: "A bakery in Paris with 200 customers"
+    domain: generic
+    refused: ["200 customers"]
+    note: "one entity composes no schema, so no customers table is built"
+
+  - id: domains-016
+    sentence: "A gaming cafe in Indiana with 300 customers"
+    domain: gaming
+    counts: {players: 300}
+    refused: ["Indiana"]
+    note: "no locale is known for Indiana"
+
+  - id: domains-017
+    sentence: "A clinical trial with 200 patients across 5 sites"
+    domain: healthcare
+    counts: {patients: 200}
+    refused: ["5 sites"]
+
+  - id: domains-018
+    sentence: "An airline loyalty program with 10000 members"
+    domain: travel
+    counts: {users: 10000}
+
+  - id: domains-019
+    sentence: "A recruiting agency matching 500 candidates to 80 jobs"
+    domain: composed
+    tables: [candidates, jobs]
+    counts: {candidates: 500, jobs: 80}
+    relationships:
+      - {parent: candidates, child: jobs}
+
+  - id: domains-020
+    sentence: "A retail chain with 400 products and 9000 orders"
+    domain: ecommerce
+    counts: {products: 400, orders: 9000}
+
+  - id: domains-021
+    sentence: "A telemedicine provider with 700 doctors and 20000 patients"
+    domain: healthcare
+    counts: {doctors: 700, patients: 20000}
+
+  - id: domains-022
+    sentence: "An Etsy-style marketplace with 900 sellers"
+    domain: marketplace
+    counts: {sellers: 900}
+
+  - id: domains-023
+    sentence: "A freight logistics company with 70 drivers"
+    domain: logistics
+    counts: {drivers: 70}
+
+  - id: domains-024
+    sentence: "A payroll platform for 3000 employees"
+    domain: hr
+    counts: {employees: 3000}
+
+  - id: domains-025
+    sentence: "A creator economy app with 6000 users and 30000 posts"
+    domain: social
+    counts: {users: 6000, posts: 30000}
+
+  - id: domains-026
+    sentence: "A property listing site with 1500 properties"
+    domain: realestate
+    counts: {properties: 1500}
+
+  - id: domains-027
+    sentence: "A meal delivery app with 300 restaurants"
+    domain: fooddelivery
+    counts: {restaurants: 300}
+
+  - id: domains-028
+    sentence: "An online learning platform with 4000 students"
+    domain: edtech
+    counts: {students: 4000}
+
+  - id: domains-029
+    sentence: "An esports league with 3000 players"
+    domain: gaming
+    counts: {players: 3000}
+
+  - id: domains-030
+    sentence: "A sales pipeline tool with 600 companies and 2000 deals"
+    domain: crm
+    counts: {companies: 600, deals: 2000}
+
+  - id: domains-031
+    sentence: "A DeFi protocol with 5000 wallets"
+    domain: crypto
+    counts: {wallets: 5000}
+
+  - id: domains-032
+    sentence: "An insurer with 2500 customers and 300 claims"
+    domain: insurance
+    counts: {customers: 2500, claims: 300}
+
+  - id: domains-033
+    sentence: "An airline with 400 flights and 9000 bookings"
+    domain: travel
+    counts: {flights: 400, bookings: 9000}
+
+  - id: domains-034
+    sentence: "A video streaming platform with 8000 subscribers"
+    domain: streaming
+    counts: {subscribers: 8000}
+
+  - id: domains-035
+    sentence: "A clinical research organisation with 80 employees and 6000 timesheets"
+    domain: pharma
+    counts: {employees: 80, timesheets: 6000}
+
+  - id: domains-036
+    sentence: "A ride-hailing app with 300 drivers and 20000 rides"
+    domain: composed
+    tables: [drivers, rides]
+    counts: {drivers: 300, rides: 20000}
+
+  - id: domains-037
+    sentence: "A bike sharing service with 500 bikes, 60 stations and 30000 rides"
+    domain: composed
+    tables: [bikes, stations, rides]
+    counts: {bikes: 500, stations: 60, rides: 30000}
+
+  - id: domains-038
+    sentence: "A museum with 4000 visitors and 120 exhibits"
+    domain: composed
+    tables: [visitors, exhibits]
+    counts: {visitors: 4000, exhibits: 120}
+
+  - id: domains-039
+    sentence: "An animal shelter with 250 animals and 180 adoptions"
+    domain: composed
+    tables: [animals, adoptions]
+    counts: {animals: 250, adoptions: 180}
+
+  - id: domains-040
+    sentence: "A coworking space with 150 members and 40 desks"
+    domain: composed
+    tables: [members, desks]
+    counts: {members: 150, desks: 40}
+
+  - id: domains-041
+    sentence: "A yoga studio with 200 members and 1500 sessions"
+    domain: composed
+    tables: [members, sessions]
+    counts: {members: 200, sessions: 1500}
+
+  - id: domains-042
+    sentence: "A dog walking business with 90 walkers, 400 dogs and 6000 walks"
+    domain: composed
+    tables: [walkers, dogs, walks]
+    counts: {walkers: 90, dogs: 400, walks: 6000}
+
+  - id: domains-043
+    sentence: "A food bank with 60 volunteers and 2000 donations"
+    domain: composed
+    tables: [volunteers, donations]
+    counts: {volunteers: 60, donations: 2000}
+
+  - id: domains-044
+    sentence: "A wedding planner with 80 weddings and 3000 guests"
+    domain: composed
+    tables: [weddings, guests]
+    counts: {weddings: 80, guests: 3000}
+
+  - id: domains-045
+    sentence: "A solar installer with 40 technicians and 900 installations"
+    domain: composed
+    tables: [technicians, installations]
+    counts: {technicians: 40, installations: 900}
+
+  - id: domains-046
+    sentence: "A school district with 30 schools, 900 teachers and 15000 pupils"
+    domain: composed
+    tables: [schools, teachers, pupils]
+    counts: {schools: 30, teachers: 900, pupils: 15000}
+
+  - id: domains-047
+    sentence: "A healthcare startup with 1200 patients"
+    domain: healthcare
+    counts: {patients: 1200}
+
+  - id: domains-048
+    sentence: "A logistics startup with 500 vehicles"
+    domain: logistics
+    counts: {vehicles: 500}
+
+  - id: domains-049
+    sentence: "A digital bank with 5000 customers and their transactions"
+    domain: fintech
+    counts: {customers: 5000}

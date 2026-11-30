@@ -1,0 +1,275 @@
+# Row counts written with digits, separators or a k suffix, and the nouns
+# people use for a template's tables ("shoppers" for customers, "visits"
+# for appointments, "staff" for employees). Each count sizes the table its
+# noun names; nothing in these sentences is refused.
+category: counts
+entries:
+  - id: counts-001
+    sentence: "A SaaS company with 2500 users"
+    domain: saas
+    tables: [users, subscriptions]
+    counts: {users: 2500}
+
+  - id: counts-002
+    sentence: "A SaaS startup with 12,000 users and 15,000 subscriptions"
+    domain: saas
+    counts: {users: 12000, subscriptions: 15000}
+
+  - id: counts-003
+    sentence: "An ecommerce store with 750 customers, 120 products and 6000 orders"
+    domain: ecommerce
+    tables: [customers, products, orders]
+    counts: {customers: 750, products: 120, orders: 6000}
+
+  - id: counts-004
+    sentence: "A fintech app with 4000 customers and 60000 transactions"
+    domain: fintech
+    counts: {customers: 4000, transactions: 60000}
+
+  - id: counts-005
+    sentence: "A hospital with 80 doctors and 2400 patients"
+    domain: healthcare
+    counts: {doctors: 80, patients: 2400}
+
+  - id: counts-006
+    sentence: "A medical clinic with 1500 patients and 9000 appointments"
+    domain: healthcare
+    counts: {patients: 1500, appointments: 9000}
+
+  - id: counts-007
+    sentence: "A freelance marketplace with 300 sellers, 4500 buyers and 12000 orders"
+    domain: marketplace
+    tables: [sellers, buyers, listings, orders]
+    counts: {sellers: 300, buyers: 4500, orders: 12000}
+
+  - id: counts-008
+    sentence: "A logistics company with 45 drivers, 60 vehicles and 8000 shipments"
+    domain: logistics
+    tables: [drivers, vehicles, routes, shipments]
+    counts: {drivers: 45, vehicles: 60, shipments: 8000}
+
+  - id: counts-009
+    sentence: "An HR system with 350 employees across 12 departments"
+    domain: hr
+    tables: [departments, employees, payroll]
+    counts: {employees: 350, departments: 12}
+
+  - id: counts-010
+    sentence: "A social media app with 20,000 users and 150,000 posts"
+    domain: social
+    counts: {users: 20000, posts: 150000}
+
+  - id: counts-011
+    sentence: "A real estate agency with 35 agents and 1200 properties"
+    domain: realestate
+    tables: [agents, properties, transactions]
+    counts: {agents: 35, properties: 1200}
+
+  - id: counts-012
+    sentence: "A food delivery app with 120 restaurants, 40 couriers and 15,000 orders"
+    domain: fooddelivery
+    tables: [restaurants, customers, couriers, orders, order_items]
+    counts: {restaurants: 120, couriers: 40, orders: 15000}
+
+  - id: counts-013
+    sentence: "An edtech platform with 25 instructors, 90 courses and 3000 students"
+    domain: edtech
+    tables: [instructors, courses, students, enrollments, quiz_attempts]
+    counts: {instructors: 25, courses: 90, students: 3000}
+
+  - id: counts-014
+    sentence: "A gaming company with 8000 players and 40000 matches"
+    domain: gaming
+    tables: [players, matches, sessions, achievements]
+    counts: {players: 8000, matches: 40000}
+
+  - id: counts-015
+    sentence: "A CRM with 250 companies, 1800 contacts and 900 deals"
+    domain: crm
+    tables: [companies, contacts, deals, activities]
+    counts: {companies: 250, contacts: 1800, deals: 900}
+
+  - id: counts-016
+    sentence: "A crypto exchange with 6000 wallets and 25 tokens"
+    domain: crypto
+    tables: [wallets, tokens, transactions, token_prices]
+    counts: {wallets: 6000, tokens: 25}
+
+  - id: counts-017
+    sentence: "An insurance company with 3000 customers and 4200 policies"
+    domain: insurance
+    tables: [customers, policies, claims, payments]
+    counts: {customers: 3000, policies: 4200}
+
+  - id: counts-018
+    sentence: "A travel booking site with 2000 users, 80 hotels and 300 flights"
+    domain: travel
+    tables: [users, hotels, flights, bookings, reviews]
+    counts: {users: 2000, hotels: 80, flights: 300}
+
+  - id: counts-019
+    sentence: "A streaming service with 15,000 subscribers and 40,000 ratings"
+    domain: streaming
+    tables: [subscribers, content, watch_history, ratings]
+    counts: {subscribers: 15000, ratings: 40000}
+
+  - id: counts-020
+    sentence: "A pharma research company with 60 employees and 5000 timesheets"
+    domain: pharma
+    tables: [clients, employees, research_projects, timesheets]
+    counts: {employees: 60, timesheets: 5000}
+
+  - id: counts-021
+    sentence: "An insurance company with 1500 claims"
+    domain: insurance
+    counts: {claims: 1500}
+
+  - id: counts-022
+    sentence: "Fintech startup with 900 customers and 1100 accounts"
+    domain: fintech
+    counts: {customers: 900, accounts: 1100}
+
+  - id: counts-023
+    sentence: "An online marketplace with 2000 listings"
+    domain: marketplace
+    counts: {listings: 2000}
+
+  - id: counts-024
+    sentence: "A CRM tracking 400 companies and 12000 activities"
+    domain: crm
+    counts: {companies: 400, activities: 12000}
+
+  - id: counts-025
+    sentence: "A logistics business with 150 routes and 90 drivers"
+    domain: logistics
+    counts: {routes: 150, drivers: 90}
+
+  - id: counts-026
+    sentence: "A food delivery service with 8000 customers"
+    domain: fooddelivery
+    counts: {customers: 8000}
+
+  - id: counts-027
+    sentence: "A SaaS business with 1200 customers"
+    domain: saas
+    counts: {users: 1200}
+    note: "SaaS customers are its users"
+
+  - id: counts-028
+    sentence: "An ecommerce store with 3000 shoppers"
+    domain: ecommerce
+    counts: {customers: 3000}
+
+  - id: counts-029
+    sentence: "An ecommerce shop with 500 clients and 4000 purchases"
+    domain: ecommerce
+    counts: {customers: 500, orders: 4000}
+
+  - id: counts-030
+    sentence: "An online store with 1500 buyers"
+    domain: ecommerce
+    counts: {customers: 1500}
+
+  - id: counts-031
+    sentence: "A fintech with 700 clients"
+    domain: fintech
+    counts: {customers: 700}
+
+  - id: counts-032
+    sentence: "A hospital with 600 patients and 3500 visits"
+    domain: healthcare
+    counts: {patients: 600, appointments: 3500}
+
+  - id: counts-033
+    sentence: "An ecommerce store with 200 SKUs and 5000 orders"
+    domain: ecommerce
+    counts: {products: 200, orders: 5000}
+
+  - id: counts-034
+    sentence: "A retail store with 2500 sales"
+    domain: ecommerce
+    counts: {orders: 2500}
+
+  - id: counts-035
+    sentence: "A gaming platform with 4000 players and 20000 sessions"
+    domain: gaming
+    counts: {players: 4000, sessions: 20000}
+
+  - id: counts-036
+    sentence: "An edtech platform with 6000 students and 15000 enrollments"
+    domain: edtech
+    counts: {students: 6000, enrollments: 15000}
+
+  - id: counts-037
+    sentence: "A streaming platform with 2500 subscribers and 12000 ratings"
+    domain: streaming
+    counts: {subscribers: 2500, ratings: 12000}
+
+  - id: counts-038
+    sentence: "A SaaS company with 1,250 users"
+    domain: saas
+    counts: {users: 1250}
+
+  - id: counts-039
+    sentence: "A marketplace with 1500 sellers and 30000 buyers"
+    domain: marketplace
+    counts: {sellers: 1500, buyers: 30000}
+
+  - id: counts-040
+    sentence: "A hotel booking site with 120 hotels and 7000 bookings"
+    domain: travel
+    counts: {hotels: 120, bookings: 7000}
+
+  - id: counts-041
+    sentence: "A dental practice with 900 patients"
+    domain: healthcare
+    counts: {patients: 900}
+
+  - id: counts-042
+    sentence: "An online store with 2000 shoppers and 9000 purchases"
+    domain: ecommerce
+    tables: [customers, products, orders]
+    counts: {customers: 2000, orders: 9000}
+
+  - id: counts-043
+    sentence: "A webshop with 1000 clients"
+    rows: 5000
+    domain: ecommerce
+    counts: {customers: 1000}
+
+  - id: counts-044
+    sentence: "A retail business with 400 buyers and 3000 sales"
+    domain: ecommerce
+    counts: {customers: 400, orders: 3000}
+
+  - id: counts-045
+    sentence: "A subscription business with 800 accounts"
+    domain: saas
+    counts: {users: 800}
+    note: "a subscription business's accounts are its users"
+
+  - id: counts-046
+    sentence: "A hospital with 300 patients, 40 physicians and 2000 visits"
+    domain: healthcare
+    counts: {patients: 300, doctors: 40, appointments: 2000}
+
+  - id: counts-047
+    sentence: "An HR system with 600 staff"
+    domain: hr
+    counts: {employees: 600}
+
+  - id: counts-048
+    sentence: "A school with 1200 pupils and 60 teachers"
+    domain: composed
+    tables: [pupils, teachers]
+    counts: {pupils: 1200, teachers: 60}
+
+  - id: counts-049
+    sentence: "A crypto trading platform with 800 wallets and 40000 transactions"
+    domain: crypto
+    counts: {wallets: 800, transactions: 40000}
+
+  - id: counts-050
+    sentence: "An insurance company with 2500 policies and 15000 payments"
+    domain: insurance
+    counts: {policies: 2500, payments: 15000}

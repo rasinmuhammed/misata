@@ -1,0 +1,320 @@
+# Figures written in words, with suffixes or decimals, as vague quantities,
+# and as fractions or ratios. A count sizes its table at the value written;
+# a vague quantity ("a few hundred") sizes it at its stated reading and is
+# reported as interpreted, never refused. A fraction is a rate. Digits that
+# are part of a name ("B2B", "Web3", "Q3") are not quantities.
+category: numbers
+entries:
+  - id: numbers-001
+    sentence: "A SaaS company with two thousand users"
+    domain: saas
+    counts: {users: 2000}
+
+  - id: numbers-002
+    sentence: "A SaaS company with five hundred customers and 12% churn"
+    domain: saas
+    counts: {users: 500}
+    rates: {users.churned: 0.12}
+
+  - id: numbers-003
+    sentence: "An ecommerce store with 5k customers and 1.2M orders"
+    domain: ecommerce
+    counts: {customers: 5000, orders: 1200000}
+
+  - id: numbers-004
+    sentence: "An ecommerce store with 2.5k customers"
+    domain: ecommerce
+    counts: {customers: 2500}
+
+  - id: numbers-005
+    sentence: "An ecommerce store with 3,500 customers and twenty thousand orders"
+    domain: ecommerce
+    counts: {customers: 3500, orders: 20000}
+
+  - id: numbers-006
+    sentence: "A fintech with a dozen thousand customers"
+    domain: fintech
+    counts: {customers: 12000}
+
+  - id: numbers-007
+    sentence: "A SaaS company with 1.5 million users"
+    domain: saas
+    counts: {users: 1500000}
+
+  - id: numbers-008
+    sentence: "A SaaS company with 10K users"
+    domain: saas
+    counts: {users: 10000}
+
+  - id: numbers-009
+    sentence: "An online shop with ~800 customers"
+    domain: ecommerce
+    counts: {customers: 800}
+
+  - id: numbers-010
+    sentence: "A gaming platform with 50,000 players"
+    domain: gaming
+    counts: {players: 50000}
+
+  - id: numbers-011
+    sentence: "A SaaS company with three thousand users"
+    domain: saas
+    counts: {users: 3000}
+
+  - id: numbers-012
+    sentence: "A fintech with forty thousand transactions"
+    domain: fintech
+    counts: {transactions: 40000}
+
+  - id: numbers-013
+    sentence: "A hospital with sixty doctors and nine hundred patients"
+    domain: healthcare
+    counts: {doctors: 60, patients: 900}
+
+  - id: numbers-014
+    sentence: "A marketplace with two hundred and fifty sellers"
+    domain: marketplace
+    counts: {sellers: 250}
+
+  - id: numbers-015
+    sentence: "A logistics company with eighty-five drivers"
+    domain: logistics
+    counts: {drivers: 85}
+
+  - id: numbers-016
+    sentence: "A gaming platform with one million players"
+    domain: gaming
+    counts: {players: 1000000}
+
+  - id: numbers-017
+    sentence: "A CRM with seven hundred companies"
+    domain: crm
+    counts: {companies: 700}
+
+  - id: numbers-018
+    sentence: "A social media app with 2.5 million users"
+    domain: social
+    counts: {users: 2500000}
+
+  - id: numbers-019
+    sentence: "An edtech platform with 1.2k students"
+    domain: edtech
+    counts: {students: 1200}
+
+  - id: numbers-020
+    sentence: "A streaming service with 3.75k subscribers"
+    domain: streaming
+    counts: {subscribers: 3750}
+
+  - id: numbers-021
+    sentence: "A crypto exchange with 4.5K wallets"
+    domain: crypto
+    counts: {wallets: 4500}
+
+  - id: numbers-022
+    sentence: "A fintech with 1bn transactions"
+    domain: fintech
+    counts: {transactions: 1000000000}
+
+  - id: numbers-023
+    sentence: "An ecommerce store with 1.5M orders"
+    domain: ecommerce
+    counts: {orders: 1500000}
+
+  - id: numbers-024
+    sentence: "A SaaS company with 25k users and 40k subscriptions"
+    domain: saas
+    counts: {users: 25000, subscriptions: 40000}
+
+  - id: numbers-025
+    sentence: "An insurance company with 12,500 policies"
+    domain: insurance
+    counts: {policies: 12500}
+
+  - id: numbers-026
+    sentence: "A food delivery app with ninety restaurants"
+    domain: fooddelivery
+    counts: {restaurants: 90}
+
+  - id: numbers-027
+    sentence: "A travel site with forty-two hotels"
+    domain: travel
+    counts: {hotels: 42}
+
+  - id: numbers-028
+    sentence: "An HR system with one hundred and twenty employees"
+    domain: hr
+    counts: {employees: 120}
+
+  - id: numbers-029
+    sentence: "A CRM with a dozen companies"
+    domain: crm
+    counts: {companies: 12}
+
+  - id: numbers-030
+    sentence: "A logistics company with a dozen drivers and two thousand shipments"
+    domain: logistics
+    counts: {drivers: 12, shipments: 2000}
+
+  - id: numbers-031
+    sentence: "A SaaS company with a few hundred users"
+    domain: saas
+    counts: {users: 300}
+    note: "vague; read as 300 and reported as interpreted"
+
+  - id: numbers-032
+    sentence: "An ecommerce store with several thousand customers"
+    domain: ecommerce
+    counts: {customers: 5000}
+
+  - id: numbers-033
+    sentence: "A marketplace with a few thousand buyers"
+    domain: marketplace
+    counts: {buyers: 3000}
+
+  - id: numbers-034
+    sentence: "A gaming platform with hundreds of players"
+    domain: gaming
+    counts: {players: 300}
+
+  - id: numbers-035
+    sentence: "A fintech with thousands of customers"
+    domain: fintech
+    counts: {customers: 3000}
+
+  - id: numbers-036
+    sentence: "An edtech platform with dozens of courses"
+    domain: edtech
+    counts: {courses: 36}
+
+  - id: numbers-037
+    sentence: "A healthcare clinic with several hundred patients"
+    domain: healthcare
+    counts: {patients: 500}
+
+  - id: numbers-038
+    sentence: "An ecommerce store with a thousand customers"
+    rows: 5000
+    domain: ecommerce
+    counts: {customers: 1000}
+
+  - id: numbers-039
+    sentence: "A real estate agency with fifty agents and three thousand properties"
+    domain: realestate
+    counts: {agents: 50, properties: 3000}
+
+  - id: numbers-040
+    sentence: "A SaaS company with 1000 users where one in ten users churned"
+    domain: saas
+    counts: {users: 1000}
+    rates: {users.churned: 0.1}
+
+  - id: numbers-041
+    sentence: "An ecommerce store with 600 orders where a third of orders are returned"
+    domain: ecommerce
+    counts: {orders: 600}
+    rates: {orders.status=returned: 0.333333}
+
+  - id: numbers-042
+    sentence: "A travel site with 900 bookings where half of bookings are cancelled"
+    domain: travel
+    counts: {bookings: 900}
+    rates: {bookings.status=cancelled: 0.5}
+
+  - id: numbers-043
+    sentence: "A SaaS company with 2000 users where three quarters of subscriptions are active"
+    domain: saas
+    counts: {users: 2000}
+    rates: {subscriptions.status=active: 0.75}
+
+  - id: numbers-044
+    sentence: "A hospital with 1200 appointments where a quarter of appointments are cancelled"
+    domain: healthcare
+    counts: {appointments: 1200}
+    rates: {appointments.status=cancelled: 0.25}
+
+  - id: numbers-045
+    sentence: "A logistics company with 4000 shipments and one out of every 20 shipments returned"
+    domain: logistics
+    counts: {shipments: 4000}
+    rates: {shipments.status=returned: 0.05}
+
+  - id: numbers-046
+    sentence: "A fintech with 3000 customers where one in fifty transactions is fraudulent"
+    domain: fintech
+    counts: {customers: 3000}
+    rates: {transactions.is_fraud: 0.02}
+
+  - id: numbers-047
+    sentence: "A streaming service with 5000 subscribers where one in five subscribers churned"
+    domain: streaming
+    counts: {subscribers: 5000}
+    rates: {subscribers.is_churned: 0.2}
+
+  - id: numbers-048
+    sentence: "An insurance company with 2000 claims where one in twenty claims is fraudulent"
+    domain: insurance
+    counts: {claims: 2000}
+    rates: {claims.is_fraudulent: 0.05}
+
+  - id: numbers-049
+    sentence: "A SaaS company with 1000 users and a churn rate of one in ten"
+    domain: saas
+    counts: {users: 1000}
+    rates: {users.churned: 0.1}
+
+  - id: numbers-050
+    sentence: "A B2B SaaS company with 900 users"
+    domain: saas
+    counts: {users: 900}
+
+  - id: numbers-051
+    sentence: "A Web3 crypto exchange with 3000 wallets"
+    domain: crypto
+    counts: {wallets: 3000}
+
+  - id: numbers-052
+    sentence: "A fintech with nineteen thousand five hundred transactions"
+    domain: fintech
+    counts: {transactions: 19500}
+
+  - id: numbers-053
+    sentence: "A SaaS company with twenty-five thousand users"
+    domain: saas
+    counts: {users: 25000}
+
+  - id: numbers-054
+    sentence: "A food delivery app with 2.5K customers and 30K orders"
+    domain: fooddelivery
+    counts: {customers: 2500, orders: 30000}
+
+  - id: numbers-055
+    sentence: "A marketplace with 1,200 sellers and 48,000 orders"
+    domain: marketplace
+    counts: {sellers: 1200, orders: 48000}
+
+  - id: numbers-056
+    sentence: "A gaming platform with 0.5M players"
+    domain: gaming
+    counts: {players: 500000}
+
+  - id: numbers-057
+    sentence: "A CRM with fifteen hundred contacts"
+    domain: crm
+    counts: {contacts: 1500}
+
+  - id: numbers-058
+    sentence: "A SaaS company with 4000 users where two thirds of subscriptions are monthly"
+    domain: saas
+    counts: {users: 4000}
+    rates: {subscriptions.billing_cycle=monthly: 0.666667}
+
+  - id: numbers-059
+    sentence: "A social media app with 12 thousand users"
+    domain: social
+    counts: {users: 12000}
+
+  - id: numbers-060
+    sentence: "An edtech platform with 3 thousand students and 4.5 thousand enrollments"
+    domain: edtech
+    counts: {students: 3000, enrollments: 4500}
