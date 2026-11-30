@@ -356,5 +356,8 @@ def schema_vocabulary(schema: SchemaConfig, domain: str | None, locale: str | No
 
     ``domain`` and ``locale`` are what the detectors chose: only their
     keywords count, and a rate noun counts only when a column can carry it.
+    A word of :data:`READER_WORDS` counts only when it names something in
+    the schema; anywhere else it is read only inside a claim.
     """
-    return _reader_words() | _schema_names(schema) | _chosen_keywords(domain, locale) | _carried_rate_words(schema)
+    read = _reader_words() | _chosen_keywords(domain, locale) | _carried_rate_words(schema)
+    return (read - READER_WORDS - {singularize(w) for w in READER_WORDS}) | _schema_names(schema)
