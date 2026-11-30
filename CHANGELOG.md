@@ -625,6 +625,29 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   before they were ignored. Shares of several labels listed together ("60%
   monthly and 40% annual subscriptions") are all refused; before, the last
   share was declared and the others ignored.
+- Sentence-built text follows its table. Edtech `courses.title` holds
+  course titles that teach the row's category at its level ("Swift in
+  Practice: Build a CLI Tool", "Your First Steps in Music Theory") and
+  streaming `content.title` holds film and series titles that follow the
+  row's genre and type ("Winter in Darwin", "The Bakery: A Year in the
+  Life"); both held product names ("Rechargeable Wireless Charger"). Travel
+  `hotels.name` holds hotel names, in the row's city where it has one
+  ("Canal Inn & Suites", "Excelsior San Jose"), where it held company names;
+  travel `reviews.title` and `reviews.body` review a stay (room, staff,
+  location, breakfast and more) with a tone that follows the rating and a
+  body that opens on the title's subject, where they reviewed a product.
+  Social `comments.body` has a comment grammar of its own: 6,400 comments
+  hold 5,623 distinct texts, where they held 147. Crypto `wallets.address`
+  is an EVM address, `0x` and 40 lowercase hex digits, where it held a
+  username. Composed vehicles (cars, vans, trucks) carry a `make` and a
+  `model` of that make ("Honda", "Accord") where they carried "Car B-300";
+  other composed assets take models from two product lines ("Quanta 200")
+  rather than their own noun ("Sensor X2"); and a composed reading with no
+  named quantity is in `celsius`, `percent` or `kpa`, each value within
+  its unit's range, where its unit was the word "unit". The text types are
+  new (`course_title`, `show_title`, `lodging_name`, `lodging_review`,
+  `lodging_review_title`, `social_comment`, `wallet_address`), so a dict or
+  YAML schema generates the same rows unless it declares one.
 - A relationship `filters` or `min_children_when` value whose type differs
   from the parent column's now matches the parents holding it: `"1"` on an
   integer column, and `1` on a categorical column with `choices: [0, 1]`,

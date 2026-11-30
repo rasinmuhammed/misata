@@ -10,8 +10,8 @@
     },
     "crypto": {
       "fingerprints": {
-        "42": "1d5880d7983c1809",
-        "7": "03bef8e39f2e6738"
+        "42": "8db225f5b10980b6",
+        "7": "97af1fe30d7ad3ed"
       },
       "sentence": "A crypto exchange with wallets, tokens and on-chain trades"
     },
@@ -24,8 +24,8 @@
     },
     "edtech": {
       "fingerprints": {
-        "42": "a108e82bbe707ec8",
-        "7": "81f9c90db39f1a41"
+        "42": "98a22820addaa22f",
+        "7": "2e36563aad373f36"
       },
       "sentence": "An edtech learning platform with courses, students and enrollments"
     },
@@ -108,22 +108,22 @@
     },
     "social": {
       "fingerprints": {
-        "42": "d4c5354f7ecd5c1f",
-        "7": "edda51d892e6a349"
+        "42": "3a5fb359801d4d1c",
+        "7": "ae238309be56b7ff"
       },
       "sentence": "A social media network with followers, likes and a feed"
     },
     "streaming": {
       "fingerprints": {
-        "42": "53347877d20b35b1",
-        "7": "b245f23de009d8f6"
+        "42": "a7cc1997664fe0e1",
+        "7": "a39ddcaf4910c6ab"
       },
       "sentence": "A streaming service with subscribers, episodes and watch history"
     },
     "travel": {
       "fingerprints": {
-        "42": "e2bf9a91d56c336a",
-        "7": "d71aefd09dcc3432"
+        "42": "b3f8c83d30a271af",
+        "7": "05e8ceac2e23538d"
       },
       "sentence": "A travel site with hotel bookings, flights and reservations"
     }

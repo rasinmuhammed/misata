@@ -2554,34 +2554,24 @@ class StoryParser:
             ))
 
     def _enrich_schema_text_types(self, schema: "SchemaConfig") -> "SchemaConfig":
-        """Post-processing: set text_type for any text column whose name
-        matches an unambiguous semantic pattern but has no text_type yet.
-        Only fires on text columns without an existing text_type to avoid
-        overriding intentional domain-specific text_types from templates."""
-        from misata.compat import _TEXT_TYPE_HINTS
+        """Set the text type of each text column the domain or the column name settles.
 
-        _EXACT_MAP: Dict[str, str] = _TEXT_TYPE_HINTS  # type: ignore[assignment]
+        A column the detected domain gives text of its own (``story_text``)
+        takes that type, replacing the template's generic one. Any other text
+        column without a ``text_type`` takes the one its name unambiguously
+        names; a template's own ``text_type`` is never overridden by a name.
+        """
         changed = False
         new_columns: Dict[str, list] = {}
 
         for table in schema.tables:
-            cols = list(schema.columns.get(table.name, []))
             updated: list = []
-            for col in cols:
-                if col.type == "text":
-                    params = dict(col.distribution_params or {})
-                    if "text_type" not in params:
-                        n = col.name.lower().replace(" ", "_")
-                        inferred = _EXACT_MAP.get(n)
-                        if inferred is None:
-                            for hint_key, tt in _EXACT_MAP.items():
-                                if hint_key in n:
-                                    inferred = tt
-                                    break
-                        if inferred:
-                            params["text_type"] = inferred
-                            col = col.model_copy(update={"distribution_params": params})
-                            changed = True
+            for col in schema.columns.get(table.name, []):
+                text_type = self._column_text_type(table.name, col)
+                if text_type is not None:
+                    params = dict(col.distribution_params or {}, text_type=text_type)
+                    col = col.model_copy(update={"distribution_params": params})
+                    changed = True
                 updated.append(col)
             new_columns[table.name] = updated
 
@@ -2594,6 +2584,25 @@ class StoryParser:
         except AttributeError:
             object.__setattr__(schema, "columns", new_columns)
         return schema
+
+    def _column_text_type(self, table: str, col: Column) -> Optional[str]:
+        """The text type to stamp on ``table.col``, or None to leave the column as built."""
+        from misata.compat import _TEXT_TYPE_HINTS
+        from misata.story_text import story_text_type
+
+        if col.type != "text":
+            return None
+        params = col.distribution_params or {}
+        own = story_text_type(self.detected_domain, table, col.name)
+        if own is not None:
+            return None if params.get("text_type") == own else own
+        if "text_type" in params:
+            return None
+        hints: Dict[str, str] = _TEXT_TYPE_HINTS  # type: ignore[assignment]
+        name = col.name.lower().replace(" ", "_")
+        if name in hints:
+            return hints[name]
+        return next((tt for key, tt in hints.items() if key in name), None)
 
     def detection_report(self) -> "DetectionReport":
         """Return a structured account of what was detected by the most recent ``parse()``.
@@ -4072,7 +4081,7 @@ class StoryParser:
         columns = {
             "wallets": [
                 Column(name="wallet_id",    type="int", unique=True, distribution_params={"min": 1, "max": num_wallets + 1}),
-                Column(name="address",      type="text", distribution_params={"text_type": "username"}),
+                Column(name="address",      type="text", distribution_params={"text_type": "wallet_address"}),
                 Column(name="chain",        type="categorical", distribution_params={
                     "choices": ["ethereum", "solana", "polygon", "bnb_chain", "avalanche", "arbitrum", "optimism"],
                     "probabilities": [0.35, 0.20, 0.15, 0.12, 0.08, 0.06, 0.04],

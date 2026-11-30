@@ -2201,6 +2201,13 @@
             "latitude",
             "longitude",
             "postal_code",
+            "course_title",
+            "show_title",
+            "lodging_name",
+            "lodging_review",
+            "lodging_review_title",
+            "social_comment",
+            "wallet_address",
             "sentence",
             "word"
           ]

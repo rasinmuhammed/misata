@@ -32,6 +32,7 @@ grammar. Structure from the sentence, realism from the engine.
 from __future__ import annotations
 
 import re
+import zlib
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -442,6 +443,43 @@ def _measure_column(name: str, unit: str, lo: float, hi: float) -> Column:
     )
 
 
+#: Assets that are road vehicles: they carry a make and a model of that make.
+VEHICLE_WORDS = frozenset({"car", "vehicle", "truck", "van", "taxi", "suv", "cab", "minivan"})
+
+#: Product-line names a composed asset's models are drawn from.
+_MODEL_LINES = ("Atlas", "Vega", "Orion", "Kestrel", "Nova", "Helix", "Summit", "Apex", "Falcon",
+                "Pulse", "Vertex", "Aurora", "Titan", "Zephyr", "Nimbus", "Quanta", "Sierra", "Ember")
+_MODEL_TIERS = ("100", "200", "300", "S", "X", "Pro", "Lite", "Max")
+
+#: What a reading measures when the sentence names no quantity.
+_DEFAULT_READINGS = ("temperature", "humidity", "pressure")
+
+
+def _model_columns(head: str) -> List[Column]:
+    """An asset's make and model: a real make and one of its models for vehicles,
+    otherwise models from two product lines of the asset's own."""
+    if head in VEHICLE_WORDS:
+        return [Column(name="make", type="text", distribution_params={"text_type": "vehicle_make"}),
+                Column(name="model", type="text", distribution_params={"text_type": "vehicle_model"})]
+    start = zlib.crc32(head.encode("utf-8")) % len(_MODEL_LINES)
+    lines = (_MODEL_LINES[start], _MODEL_LINES[(start + 7) % len(_MODEL_LINES)])
+    models = [f"{line} {tier}" for line in lines for tier in _MODEL_TIERS[:5]]
+    return [Column(name="model", type="categorical", distribution_params={"choices": models})]
+
+
+def _reading_columns() -> List[Column]:
+    """A reading's value and the unit it is in, each value within its unit's range."""
+    quantities = [(MEASURABLE_QUANTITIES[q][0], MEASURABLE_QUANTITIES[q][1]) for q in _DEFAULT_READINGS]
+    mapping = {unit: {"distribution": "normal", "mean": (lo + hi) / 2.0, "std": (hi - lo) / 6.0,
+                      "min": lo, "max": hi, "decimals": 2}
+               for unit, (lo, hi) in quantities}
+    return [
+        Column(name="value", type="float", distribution_params={"depends_on": "unit", "mapping": mapping}),
+        Column(name="unit", type="categorical",
+               distribution_params={"choices": [unit for unit, _ in quantities]}),
+    ]
+
+
 def _columns_for(
     entity: ComposedEntity,
     rows: int,
@@ -465,10 +503,7 @@ def _columns_for(
             }),
         ]
     elif entity.archetype == "asset":
-        models = [f"{head.title()} {suffix}" for suffix in
-                  ("A-100", "A-200", "B-300", "X1", "X2", "Pro", "Mini", "Max")]
-        cols += [
-            Column(name="model", type="categorical", distribution_params={"choices": models}),
+        cols += _model_columns(head) + [
             Column(name="status", type="categorical", distribution_params={
                 "choices": ["available", "in_use", "maintenance", "retired"],
             }),
@@ -499,17 +534,7 @@ def _columns_for(
         # Prefer the quantities the story actually named; otherwise a generic
         # value + unit so the table is never an empty measurement.
         if head in MEASURED_EVENTS:
-            if measures:
-                cols += [_measure_column(*m) for m in measures]
-            else:
-                cols += [
-                    Column(name="value", type="float", distribution_params={
-                        "distribution": "normal", "mean": 50.0, "std": 15.0,
-                        "min": 0.0, "decimals": 2,
-                    }),
-                    Column(name="unit", type="categorical",
-                           distribution_params={"choices": ["unit"]}),
-                ]
+            cols += [_measure_column(*m) for m in measures] if measures else _reading_columns()
         elif head in SCORED_EVENTS:
             cols.append(Column(name="score", type="float", distribution_params={
                 "distribution": "normal", "mean": 72.0, "std": 15.0,
