@@ -10,7 +10,8 @@ same rows on any calendar day.
 :func:`bound_dates` holds every event date of a schema inside a window, or
 by the reference date when the sentence states none. A date that is not an
 event (a birth date, an expiry, a maturity, a due date, a term's end) keeps
-its range.
+its range, and an event date that follows one (a hire date its birth date)
+is held only by a window on its own event ("hired in 2022").
 """
 
 from __future__ import annotations
@@ -26,6 +27,8 @@ from misata.interpretation import Claim
 from misata.story_numbers import canonical_sentence
 
 if TYPE_CHECKING:
+    from typing_extensions import Self
+
     from misata.schema import Column, SchemaConfig
 
 Span = tuple[int, int]
@@ -38,7 +41,11 @@ REFERENCE_DATE: date = date(2024, 12, 31)
 EXEMPT_DATE_WORDS: tuple[str, ...] = ("birth", "dob", "expir", "valid_until", "maturity", "due_date",
                                       "end_date")
 
+#: The column-name words of the date an event verb records, where the verb's own stem is not enough.
+_EVENT_COLUMN_WORDS: dict[str, tuple[str, ...]] = {"joined": ("join", "hire")}
+
 MANY_WINDOWS_REASON = "the sentence states more than one time window"
+NO_DATE_REASON = "no event date of the sentence's tables can be held in it"
 CURVE_OUTSIDE_WINDOW_REASON = "the outcome or rate curve's periods fall outside {start}..{end}"
 
 FIRST_YEAR, LAST_YEAR = 1990, 2099
@@ -50,13 +57,16 @@ class Window:
 
     ``span`` is in the coordinates of the text :func:`find_windows` read.
     ``relative`` marks a window measured back from today ("the last 18
-    months", "since 2023", "this year", "last year").
+    months", "since 2023", "this year", "last year"). ``event`` is the verb
+    that dates the rows the window holds ("hired", "signed up"), or None
+    when the window stands on its own ("payroll in 2022").
     """
 
     start: date
     end: date
     span: Span
     relative: bool
+    event: str | None = None
 
 
 def parse_today(value: date | str | None) -> date:
@@ -83,8 +93,8 @@ _MONTH = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|
           r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?")
 _YEAR = r"(?:19|20)\d\d(?![\w%]|[.,/-]\d)"
 # A verb dating the rows the window holds ("users who signed up in 2023").
-_EVENT = (r"(?:(?:signed|sign)\s+up|joined|registered|enrolled|subscribed|hired|opened|placed|booked"
-          r"|created|filed|made)\s+")
+_EVENT = (r"(?:(?P<event>(?:signed|sign)\s+up|joined|registered|enrolled|subscribed|hired|opened"
+          r"|placed|booked|created|filed|made)\s+)")
 _PREP = r"(?:in|during|throughout|for|within|across|over)\s+"
 
 _SPAN = re.compile(
@@ -196,14 +206,19 @@ def _counts_things(text: str, end: int) -> bool:
     return after is not None and after.group(1).lower() not in _NOT_COUNTED
 
 
-def _candidates(text: str, today: date) -> Iterator[tuple[Span, date, date, bool]]:
+def _event(m: re.Match[str]) -> str | None:
+    """The verb dating the window's rows, lowercased with single spaces, or None."""
+    return " ".join(m["event"].lower().split()) if m["event"] else None
+
+
+def _candidates(text: str, today: date) -> Iterator[tuple[Span, date, date, bool, str | None]]:
     for pattern, read in _READERS:
         for m in pattern.finditer(text):
             if not _years_in_range(m) or _counts_things(text, m.end()):
                 continue
             read_as = read(m, today)
             if read_as is not None and read_as[0] <= read_as[1]:
-                yield (m.span(), *read_as)
+                yield (m.span(), *read_as, _event(m))
 
 
 def _overlaps(span: Span, others: Sequence[Span]) -> bool:
@@ -222,12 +237,12 @@ def find_windows(text: str, today: date, excluded: Sequence[Span] = ()) -> tuple
     found: list[Window] = []
     taken: list[Span] = list(excluded)
     ordered = sorted(_candidates(canonical.text, today), key=lambda c: (c[0][0], c[0][0] - c[0][1]))
-    for span, start, end, relative in ordered:
+    for span, start, end, relative, event in ordered:
         written = canonical.written_span(span)
         if _overlaps(written, taken):
             continue
         taken.append(written)
-        found.append(Window(start=start, end=end, span=written, relative=relative))
+        found.append(Window(start=start, end=end, span=written, relative=relative, event=event))
     return tuple(sorted(found, key=lambda w: w.span))
 
 
@@ -332,6 +347,47 @@ def _bound_column(table: str, column: Column, end: date, start: date | None) -> 
     return not is_exempt(base[1])
 
 
+def records(event: str | None, column: str) -> bool:
+    """Whether the date column ``column`` records the event the verb ``event`` names.
+
+    A column records its verb's event when its name starts with the verb's
+    stem ("hired" and ``hire_date``, "signed up" and ``signup_at``);
+    "joined" also names a hire.
+    """
+    if event is None:
+        return False
+    name = column.lower()
+    return any(name.startswith(word)
+               for word in _EVENT_COLUMN_WORDS.get(event, (event.replace(" ", "")[:4],)))
+
+
+def _follows_non_event(params: dict[str, Any]) -> bool:
+    """Whether a date follows a same-row date that is not an event (a hire date its birth date)."""
+    return bool(params.get("after_column")) and is_exempt(str(params["after_column"]))
+
+
+def _draw_in_window(schema: SchemaConfig, table: str, column: Column, start: date, end: date) -> None:
+    """Draw an event date that follows a non-event inside the window, and derive its base from it.
+
+    A hire date follows the birth date by an age at hire. Held in a window,
+    the hire date is drawn from the window and the birth date goes back from
+    it by the same gap, so every age at hire stays inside the declared one.
+    The base moves after the event in the table's columns, so it is drawn
+    once the event exists.
+    """
+    params = column.distribution_params
+    base_name = str(params["after_column"])
+    low, high = int(params.get("min_delta_days", 1)), int(params.get("max_delta_days", 30))
+    for key in ("after_column", "min_delta_days", "max_delta_days", "delta_shape", "latest", "max_date"):
+        params.pop(key, None)
+    params["start"], params["end"] = start.isoformat(), end.isoformat()
+    columns = schema.columns[table]
+    base = next(c for c in columns if c.name == base_name)
+    base.distribution_params.update(after_column=column.name, min_delta_days=-high, max_delta_days=-low)
+    columns.remove(base)
+    columns.insert(columns.index(column) + 1, base)
+
+
 def _leave_room_for_gaps(schema: SchemaConfig) -> None:
     """End each base column early enough that the time following it keeps its minimum gap."""
     columns = {(t, c.name): c for t, cols in (schema.columns or {}).items() for c in cols}
@@ -378,7 +434,25 @@ def _end_parents_first(schema: SchemaConfig) -> None:
             return
 
 
-def bound_dates(schema: SchemaConfig, end: date, start: date | None = None) -> tuple[tuple[str, str], ...]:
+class HeldDates(tuple[tuple[str, str], ...]):
+    """The ``(table, column)`` dates a window holds, as a tuple.
+
+    ``left`` lists the event dates it leaves to their base: a date that
+    follows a same-row date which is not an event (a hire date its birth
+    date) is held only by a window on its own event ("hired in 2023").
+    """
+
+    left: tuple[tuple[str, str], ...]
+
+    def __new__(cls, held: Sequence[tuple[str, str]],
+                left: Sequence[tuple[str, str]] = ()) -> Self:
+        dates = super().__new__(cls, held)
+        dates.left = tuple(left)
+        return dates
+
+
+def bound_dates(schema: SchemaConfig, end: date, start: date | None = None, *,
+                event: str | None = None) -> HeldDates:
     """Hold every event date of ``schema`` in ``start``..``end``, or by ``end`` when no start is given.
 
     A literal range becomes the window, or ends by ``end``; a time derived
@@ -387,13 +461,21 @@ def bound_dates(schema: SchemaConfig, end: date, start: date | None = None) -> t
     time as not yet happened reads from it. A column ``date_diff_to`` a date
     measures to ``end`` (``as_of``). Columns named for something other than
     an event keep their range. Raises :class:`MisataError` naming a column
-    whose range starts after ``end``. Returns the ``(table, column)`` pairs
-    whose every value then lies in the window.
+    whose range starts after ``end``.
+
+    ``event`` is the verb the window dates (:attr:`Window.event`). A date
+    that follows a non-event (a hire date its birth date) is drawn in the
+    window only when it records that event (see :func:`records`); staff on
+    a 2022 payroll may have been hired years before, while staff hired in
+    2022 were not. Otherwise it keeps following its base, ends by ``end``,
+    and is listed in the result's ``left``. Returns the ``(table, column)``
+    pairs whose every value then lies in the window.
     """
     owned = _bound_lifecycles(schema, end) | _bound_rules(schema, end)
     held: list[tuple[str, str]] = []
+    left: list[tuple[str, str]] = []
     for table, columns in (schema.columns or {}).items():
-        for column in columns:
+        for column in list(columns):
             params = column.distribution_params
             if column.type == "float" and "date_diff_to" in params:
                 params["as_of"] = end.isoformat()
@@ -402,11 +484,16 @@ def bound_dates(schema: SchemaConfig, end: date, start: date | None = None) -> t
             if (table, column.name) in owned:
                 _clamp_range(f"{table}.{column.name}", params, end, start)
                 held.append((table, column.name))
+            elif start is not None and _follows_non_event(params) and records(event, column.name):
+                _draw_in_window(schema, table, column, start, end)
+                held.append((table, column.name))
             elif _bound_column(table, column, end, start):
                 held.append((table, column.name))
+            elif _follows_non_event(params):
+                left.append((table, column.name))
     _leave_room_for_gaps(schema)
     _end_parents_first(schema)
-    return tuple(held)
+    return HeldDates(held, left)
 
 
 # --- curves and claims ---------------------------------------------------------------
@@ -435,19 +522,30 @@ def curve_outside(schema: SchemaConfig, window: Window) -> bool:
 
 def window_claim(text: str, window: Window, held: Sequence[tuple[str, str]], today: date,
                  today_given: bool) -> Claim:
-    """The claim for a window bounding the dates in ``held``.
+    """The claim for a window bounding the dates in ``held``, named in its declaration.
 
     A relative window measured from the default reference date is
-    interpreted, since the sentence did not say which day is today.
+    interpreted, since the sentence did not say which day is today. A window
+    on an event ("hired over the last 18 months") whose own date ``held``
+    leaves to its base (see :class:`HeldDates`) is interpreted too, with the
+    dates it does not hold named in the reason. A window that holds no date
+    is not honoured.
     """
+    if not held:
+        return refused_window(text, window, NO_DATE_REASON)
     start, end = window.start.isoformat(), window.end.isoformat()
-    params = {"start": start, "end": end, "columns": [f"{t}.{c}" for t, c in held]}
-    if window.relative and not today_given:
-        return Claim(text=text, span=window.span, kind="window", status="interpreted",
-                     declaration=f"every date in {start}..{end} (today taken as {today.isoformat()})",
-                     params=params)
-    return Claim(text=text, span=window.span, kind="window", status="honored",
-                 declaration=f"every date in {start}..{end}", params=params)
+    columns = [f"{t}.{c}" for t, c in held]
+    declaration = f"{', '.join(columns)} in {start}..{end}"
+    guessed_today = window.relative and not today_given
+    if guessed_today:
+        declaration += f" (today taken as {today.isoformat()})"
+    unheld = [f"{t}.{c}" for t, c in getattr(held, "left", ()) if records(window.event, c)]
+    reason = (f"{', '.join(unheld)} follows a date that is not an event and is not held in the window"
+              if unheld else None)
+    return Claim(text=text, span=window.span, kind="window",
+                 status="interpreted" if guessed_today or unheld else "honored",
+                 declaration=declaration, reason=reason,
+                 params={"start": start, "end": end, "columns": columns})
 
 
 def refused_window(text: str, window: Window, reason: str) -> Claim:
