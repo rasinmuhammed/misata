@@ -537,7 +537,7 @@ def _print_table(results: Mapping[str, list[EntryResult]], baseline: Mapping[str
         totals = [a + b for a, b in zip(totals, row, strict=True)]
     print(f"{'all':<16}{totals[0]:>8}{totals[1]:>8}{totals[2]:>10}{totals[3]:>9}")
     parse_only = sorted(r.id for entries in results.values() for r in entries if r.measured == "parse")
-    if parse_only:
+    if parse_only and totals[3]:
         print(f"judged on the parse alone: {', '.join(parse_only)}")
 
 
