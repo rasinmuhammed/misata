@@ -4451,7 +4451,9 @@ class StoryParser:
         }
         relationships = [
             Relationship(parent_table="users",    child_table="bookings", parent_key="user_id",    child_key="user_id"),
-            Relationship(parent_table="bookings", child_table="reviews",  parent_key="booking_id", child_key="booking_id"),
+            # A review is of a stay: only hotel and package bookings have one.
+            Relationship(parent_table="bookings", child_table="reviews",  parent_key="booking_id", child_key="booking_id",
+                         filters={"booking_type": ["hotel", "package"]}),
         ]
         return SchemaConfig(
             name="Travel Dataset", description=f"Generated from story: {story}",

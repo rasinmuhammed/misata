@@ -189,3 +189,20 @@ def test_grammars_leave_no_markup(method):
     values = getattr(MicrotextGenerator(np.random.default_rng(4)), method)(2000)
     leaks = [v for v in values if re.search(r"\(\(|\)\)|\[\[|\]\]|[{}]|  ", v)]
     assert not leaks, leaks[:3]
+
+
+def test_reviews_name_no_city_or_hotel():
+    from misata.domain_text import _cities
+    t = _generate(HOTEL)
+    text = " ".join(t["reviews"]["body"]) + " " + " ".join(t["reviews"]["title"])
+    text = re.sub(r"\b[A-Z]\w+ (?:Street|Road|Lane|Avenue)\b", "", text)  # street names are not cities
+    named = {c for c in _cities() if c != "Nice" and re.search(rf"\b{re.escape(c)}\b", text)}
+    assert not named, sorted(named)[:5]
+    hotel_names = re.findall(r"\b[A-Z][a-z]+ (?:Hotel|Inn|Lodge|Suites|Arms|House|Residences|Retreat)\b", text)
+    assert not hotel_names, hotel_names[:5]
+
+
+def test_reviews_follow_stays_only():
+    t = _generate(HOTEL)
+    kinds = t["reviews"]["booking_id"].map(t["bookings"].set_index("booking_id")["booking_type"])
+    assert set(kinds) <= {"hotel", "package"}

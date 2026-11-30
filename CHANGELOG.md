@@ -636,6 +636,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   travel `reviews.title` and `reviews.body` review a stay (room, staff,
   location, breakfast and more) with a tone that follows the rating and a
   body that opens on the title's subject, where they reviewed a product.
+  A review names no hotel or city, since nothing links it to one, and
+  reviews belong to hotel and package bookings only; before, about two in
+  five reviewed a flight booking.
   Social `comments.body` has a comment grammar of its own: 6,400 comments
   hold 5,623 distinct texts, where they held 147. Crypto `wallets.address`
   is an EVM address, `0x` and 40 lowercase hex digits, where it held a
