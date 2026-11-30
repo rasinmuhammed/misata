@@ -8,8 +8,7 @@ every lookup resolves on the simulator itself.
 """
 
 import re
-from collections.abc import Callable
-from typing import Any, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -23,6 +22,12 @@ from misata.realism import EntityCoherenceEngine, RealisticTextGenerator
 from misata.schema import SchemaConfig
 from misata.simulator._helpers import _ParentSpans, _Pins
 from misata.workflows import WorkflowEngine
+
+
+if TYPE_CHECKING:
+    from misata.exceptions import MisataError
+    from misata.schema import Column, Relationship, ScenarioEvent
+    from misata.simulator._helpers import _Eligibility
 
 
 class SimulatorHost:
@@ -73,33 +78,156 @@ class SimulatorHost:
     workflow_engine: WorkflowEngine
     _skip_tables: set
 
-    # Methods one group calls on another
-    _after_column_times: Callable[..., Any]
-    _call_custom_generator: Callable[..., Any]
-    _capsule_conditional_for_column: Callable[..., Any]
-    _capsule_price_band_for_column: Callable[..., Any]
-    _capsule_vocab_for_column: Callable[..., Any]
-    _declared_columns: Callable[..., Any]
-    _ensure_min_children: Callable[..., Any]
-    _first_child_unplaced: Callable[..., Any]
-    _fk_popularity_weights: Callable[..., Any]
-    _generate_column_with_profiles: Callable[..., Any]
-    _generate_dependent: Callable[..., Any]
-    _generate_nested: Callable[..., Any]
-    _generate_self_referential_fk: Callable[..., Any]
-    _generate_template_text: Callable[..., Any]
-    _generate_unique_text: Callable[..., Any]
-    _get_parent_ids: Callable[..., Any]
-    _get_smart_gen: Callable[..., Any]
-    _parent_relative_times: Callable[..., Any]
-    _parent_text_context: Callable[..., Any]
-    _partitioned_fk: Callable[..., Any]
-    _place_first_children: Callable[..., Any]
-    _planned_row_count: Callable[..., Any]
-    _quantize_numeric: Callable[..., Any]
-    _random_uuids: Callable[..., Any]
-    _sample_unique_ints: Callable[..., Any]
-    _shape_activity_times: Callable[..., Any]
-    _temporal_eligible_fk: Callable[..., Any]
-    _text_strategy_for: Callable[..., Any]
-    _unique_fk: Callable[..., Any]
+    # Methods one group calls on another, with the signatures their owners define
+    if TYPE_CHECKING:
+
+        def _after_column_times(
+            self,
+            params: dict[str, Any],
+            table_data: Optional[pd.DataFrame],
+            size: int,
+            table_name: str,
+            column: Column,
+            *,
+            date_only: bool,
+        ) -> Optional[np.ndarray]: ...
+        def _apply_correlations(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame: ...
+        def _apply_formula_columns(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame: ...
+        def _apply_null_rates(
+            self, df: pd.DataFrame, table_name: str, extra_protected: set[str] | None = None
+        ) -> pd.DataFrame: ...
+        def _batch_plan(self, key: tuple, table_name: str, rate: float) -> Dict[int, int]: ...
+        def _call_custom_generator(
+            self, fn, table_name: str, column: Column, size: int, table_data: Optional[pd.DataFrame]
+        ) -> np.ndarray: ...
+        def _capsule_conditional_for_column(self, column_name: str, table_data, size: int): ...
+        def _capsule_price_band_for_column(
+            self, column_name: str, table_data, size: int, params: Dict[str, Any]
+        ): ...
+        def _capsule_vocab_for_column(self, column_name: str): ...
+        def _declared_columns(self, table_name: str) -> dict[str, Any]: ...
+        @staticmethod
+        def _dependency_order(columns, follows: dict[str, str] | None = None): ...
+        def _eligibility_follows(self, table_name: str) -> dict[str, str]: ...
+        def _ensure_min_children(
+            self,
+            values: np.ndarray,
+            parent_ids: np.ndarray,
+            relationship: Any,
+            eligibility: Optional["_Eligibility"] = None,
+            partition: Optional[Tuple[Dict[Any, Any], np.ndarray]] = None,
+        ) -> np.ndarray: ...
+        @staticmethod
+        def _first_child_unplaced(relationship: Any, table_name: str) -> MisataError: ...
+        def _fix_correlated_columns(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame: ...
+        def _fix_cross_table_temporal(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame: ...
+        def _fix_denormalized_parent_columns(
+            self, df: pd.DataFrame, table_name: str
+        ) -> pd.DataFrame: ...
+        def _fix_self_referential_temporal(
+            self, df: pd.DataFrame, table_name: str
+        ) -> pd.DataFrame: ...
+        def _fk_popularity_weights(
+            self,
+            relationship: Relationship,
+            parent_ids: np.ndarray,
+            sampling: str,
+            params: Dict[str, Any],
+        ) -> np.ndarray: ...
+        def _generate_column_with_profiles(
+            self,
+            column: Column,
+            profiles: list,
+            base_params: dict,
+            table_data: pd.DataFrame,
+            size: int,
+        ) -> np.ndarray: ...
+        def _generate_dependent(
+            self,
+            table_name: str,
+            column: Column,
+            size: int,
+            table_data: pd.DataFrame,
+            params: Dict[str, Any],
+        ) -> Optional[Any]: ...
+        def _generate_nested(
+            self, table_name: str, column: Column, size: int, table_data: Optional[pd.DataFrame]
+        ) -> list: ...
+        def _generate_self_referential_fk(
+            self, relationship: Relationship, table_data: Optional[pd.DataFrame], size: int
+        ) -> np.ndarray: ...
+        def _generate_template_text(self, column, params, table_data, size: int) -> np.ndarray: ...
+        def _generate_unique_text(self, text_type: str, size: int) -> np.ndarray: ...
+        def _get_column_params(self, table_name: str, column_name: str) -> Dict[str, Any]: ...
+        def _get_parent_ids(self, relationship: Relationship) -> np.ndarray: ...
+        def _get_smart_gen(self): ...
+        def _parent_relative_times(
+            self,
+            params: dict[str, Any],
+            table_data: pd.DataFrame | None,
+            size: int,
+            table_name: str,
+            column: Column,
+            *,
+            date_only: bool,
+        ) -> np.ndarray | None: ...
+        def _parent_text_context(self, table_name: str, table_data, size: int): ...
+        def _partitioned_fk(
+            self,
+            relationship: Any,
+            table_data: Optional[pd.DataFrame],
+            parent_ids: np.ndarray,
+            size: int,
+        ) -> Optional[
+            Tuple[np.ndarray, Optional[_Eligibility], Tuple[Dict[Any, Any], np.ndarray]]
+        ]: ...
+        def _place_first_children(
+            self,
+            table_name: str,
+            relationship: Any,
+            values: np.ndarray,
+            eligibility: Optional["_Eligibility"],
+        ) -> np.ndarray: ...
+        def _planned_row_count(self, table_name: str, fallback: int) -> int: ...
+        def _prose_last(self, table_name: str, columns): ...
+        def _quantize_numeric(
+            self, values: np.ndarray, table_name: str, column: Column, params: Dict[str, Any]
+        ) -> np.ndarray: ...
+        def _random_uuids(self, column: Column, size: int) -> np.ndarray: ...
+        def _sample_unique_ints(self, low: int, high: int, count: int) -> np.ndarray: ...
+        def _shape_activity_times(
+            self,
+            values: pd.DatetimeIndex,
+            table_name: str,
+            column: Column,
+            start: pd.Timestamp,
+            end: pd.Timestamp,
+            *,
+            date_only: bool,
+        ) -> pd.DatetimeIndex: ...
+        def _temporal_eligible_fk(
+            self,
+            relationship: Any,
+            table_data: Optional[pd.DataFrame],
+            parent_ids: np.ndarray,
+            size: int,
+            popularity: Optional[np.ndarray] = None,
+        ) -> Optional[Tuple[np.ndarray, "_Eligibility"]]: ...
+        def _text_strategy_for(self, table_name: str, column_name: str) -> Optional[str]: ...
+        def _unique_fk(
+            self,
+            table_name: str,
+            column_name: str,
+            relationship: Any,
+            parent_ids: np.ndarray,
+            size: int,
+        ) -> np.ndarray: ...
+        def apply_constraints(self, df: pd.DataFrame, table: Any) -> pd.DataFrame: ...
+        def apply_event(self, df: pd.DataFrame, event: ScenarioEvent) -> pd.DataFrame: ...
+        def generate_column(
+            self,
+            table_name: str,
+            column: Column,
+            size: int,
+            table_data: Optional[pd.DataFrame] = None,
+        ) -> np.ndarray: ...
