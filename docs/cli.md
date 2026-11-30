@@ -523,7 +523,7 @@ and which reports to write. `recipe init` writes a starter recipe
 `audit_report.json` as the recipe asks.
 
 ```bash
-misata recipe init --name nightly --story "An ecommerce store with 5K orders" --seed 42
+misata recipe init --name nightly --story "An ecommerce store with 2000 customers and 10000 orders" --seed 42
 misata recipe init --schema-config saas.yaml --db-url sqlite:///dev.db --output seed.recipe.yaml
 misata recipe run --config recipe.yaml
 ```
@@ -617,9 +617,9 @@ it afterwards is offline and deterministic.
   `~/.misata/capsules` for editing, and exits 2 for an unknown name.
 
 ```bash
-misata capsule create --domain veterinary --from-csv ./samples/
-misata capsule show veterinary.capsule.json
-misata generate --story "A vet clinic with 300 visits" --capsule veterinary.capsule.json
+misata capsule create --domain coffee --from-csv ./samples/
+misata capsule show coffee.capsule.json
+misata generate --story "An ecommerce store with customers, products, and orders" --capsule coffee.capsule.json
 misata capsule registry
 misata capsule install aircraft
 ```
