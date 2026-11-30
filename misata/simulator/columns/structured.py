@@ -6,10 +6,10 @@ import numpy as np
 import pandas as pd
 
 from misata.schema import Column
-from misata.simulator.columns._host import ColumnHost
+from misata.simulator._host import SimulatorHost
 
 
-class StructuredColumns(ColumnHost):
+class StructuredColumns(SimulatorHost):
     """Identifiers and nested values."""
 
     def _random_uuids(self, column: Column, size: int) -> np.ndarray:

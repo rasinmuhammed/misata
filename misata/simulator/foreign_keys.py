@@ -8,7 +8,6 @@ the key stores that :class:`~misata.simulator.DataSimulator` fills as it
 generates each parent table.
 """
 
-import re
 import zlib
 from collections.abc import Callable
 from typing import Any, Dict, Iterable, Optional, Tuple
@@ -19,7 +18,8 @@ import pandas as pd
 from misata.dynamics import NS_PER_DAY
 from misata.exceptions import ConformanceWarning, MisataError, warn
 from misata.intervals import end_is_whole_day
-from misata.schema import Relationship, SchemaConfig
+from misata.schema import Relationship
+from misata.simulator._host import SimulatorHost
 from misata.simulator._helpers import (
     _Eligibility,
     _end_map,
@@ -37,28 +37,8 @@ from misata.simulator._helpers import (
 )
 
 
-class ForeignKeysMixin:
-    """Parent selection for :class:`~misata.simulator.DataSimulator`.
-
-    The annotations below name the simulator state and the methods of the
-    simulator this mixin relies on; ``DataSimulator.__init__`` sets them.
-    """
-
-    config: SchemaConfig
-    strict: bool
-    rng: np.random.Generator
-    context: Dict[str, pd.DataFrame]
-    _pk_store: Dict[str, np.ndarray]
-    _key_store: Dict[Tuple[str, str], np.ndarray]
-    _coverage_store: dict[tuple[str, str, str, str], np.ndarray]
-    _first_child_parents: dict[tuple[str, str, str, str], set]
-    _span_cache: dict[tuple[str, str, str, str], _ParentSpans]
-    _owed_cache: dict[tuple[str, str, str, str], tuple]
-    _batch_pins: dict[str, _Pins]
-    _unique_fk_used: Dict[Tuple[str, str], np.ndarray]
-    _PERSON_TABLE_RE: re.Pattern
-    _planned_row_count: Callable[[str, int], int]
-    _declared_columns: Callable[[str], dict[str, Any]]
+class ForeignKeysMixin(SimulatorHost):
+    """Parent selection for :class:`~misata.simulator.DataSimulator`."""
 
     def _eligibility_follows(self, table_name: str) -> dict[str, str]:
         """Columns that must be drawn after another, mapped to it.

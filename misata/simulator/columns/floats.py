@@ -7,7 +7,7 @@ import pandas as pd
 
 from misata.schema import Column
 from misata.simulator._helpers import _draw_right_skewed, _is_monetary_name, _lognormal_mu_sigma
-from misata.simulator.columns._host import ColumnHost
+from misata.simulator._host import SimulatorHost
 
 # Shape parameters that, when declared, switch off the statistical priors.
 _SHAPE_KEYS = ("mean", "std", "mu", "sigma", "choices")
@@ -71,7 +71,7 @@ def _default_normal(distribution: Any, params: Dict[str, Any], lo: Any,
     return 100.0, 20.0
 
 
-class FloatColumns(ColumnHost):
+class FloatColumns(SimulatorHost):
     """Float columns."""
 
     def _generate_float(self, table_name: str, column: Column, size: int,

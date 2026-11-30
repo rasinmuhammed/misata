@@ -8,7 +8,7 @@ import pandas as pd
 
 from misata.schema import Column
 from misata.simulator._helpers import _REFERENCE_TABLE_RE, _boolean_base_rate
-from misata.simulator.columns._host import ColumnHost
+from misata.simulator._host import SimulatorHost
 
 
 def _normalised(probabilities: Any, choices: int) -> Optional[np.ndarray]:
@@ -20,7 +20,7 @@ def _normalised(probabilities: Any, choices: int) -> Optional[np.ndarray]:
     return probabilities / prob_sum if prob_sum > 0 else None
 
 
-class CategoricalColumns(ColumnHost):
+class CategoricalColumns(SimulatorHost):
     """Draws from declared choices, and booleans."""
 
     def _generate_categorical(self, table_name: str, column: Column, size: int,

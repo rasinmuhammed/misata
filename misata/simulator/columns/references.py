@@ -7,7 +7,7 @@ import pandas as pd
 
 from misata.exceptions import ConformanceWarning, warn
 from misata.schema import Column, Relationship
-from misata.simulator.columns._host import ColumnHost
+from misata.simulator._host import SimulatorHost
 
 
 def _coerce_key(key: Any, parent_values: Any) -> Any:
@@ -55,7 +55,7 @@ def _safe_str(v: Any) -> str:
     return str(int(v)) if isinstance(v, (float, np.floating)) and not np.isnan(v) else str(v)
 
 
-class ReferenceColumns(ColumnHost):
+class ReferenceColumns(SimulatorHost):
     """``depends_on`` columns and foreign keys."""
 
     # ------------------------------------------------------------ depends_on

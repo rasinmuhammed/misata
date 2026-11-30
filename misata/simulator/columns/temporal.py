@@ -8,10 +8,10 @@ import pandas as pd
 from misata.curve_inheritance import resolve_inherits_curve_from
 from misata.schema import Column
 from misata.simulator._helpers import _datetime_range_ns
-from misata.simulator.columns._host import ColumnHost
+from misata.simulator._host import SimulatorHost
 
 
-class TemporalColumns(ColumnHost):
+class TemporalColumns(SimulatorHost):
     """Calendar dates, timestamps and times of day."""
 
     def _generate_date(self, table_name: str, column: Column, size: int,

@@ -8,7 +8,7 @@ import pandas as pd
 
 from misata.exceptions import ConformanceWarning, warn
 from misata.schema import Column
-from misata.simulator.columns._host import ColumnHost
+from misata.simulator._host import SimulatorHost
 
 # Simulator text_type -> RealisticTextGenerator semantic type. The realistic
 # generator draws from the domain capsule (vocab seeds and the Kaggle-enriched
@@ -97,7 +97,7 @@ def _declared_semantic(column: Column, params: Dict[str, Any]) -> Tuple[Any, Any
     return explicit, declared
 
 
-class TextColumns(ColumnHost):
+class TextColumns(SimulatorHost):
     """Text columns."""
 
     def _generate_text(self, table_name: str, column: Column, size: int,

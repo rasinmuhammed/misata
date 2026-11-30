@@ -8,13 +8,13 @@ import pandas as pd
 from misata.exceptions import ConformanceWarning, warn
 from misata.schema import Column
 from misata.simulator._helpers import _is_count_name, _lognormal_mu_sigma
-from misata.simulator.columns._host import ColumnHost
+from misata.simulator._host import SimulatorHost
 
 # Shape parameters that, when declared, switch off the statistical priors.
 _SHAPE_KEYS = ("mean", "std", "mu", "sigma", "choices")
 
 
-class IntColumns(ColumnHost):
+class IntColumns(SimulatorHost):
     """Integer columns."""
 
     def _generate_int(self, table_name: str, column: Column, size: int,
