@@ -1550,13 +1550,18 @@ class StoryParser:
 
     def _rate_flat_points(self, noun: str, noun_alt: str,
                           story_lower: str) -> list[tuple[bool, str, list[dict[str, Any]], Span]]:
-        """Every flat rate with no period: "2% fraud rate" / "fraud rate of 2%".
+        """Every flat rate with no period: "2% fraud rate", "fraud rate of 2%", "churn is 8%".
 
-        The two phrasings can read the same figure; it is one statement.
+        The noun-first phrasing may link the noun to its figure with "is",
+        "was" or "stands at", so a rate stated as its own clause ("Our churn
+        rate is 6%.") reads like any other; a linked figure that is a share of
+        something else ("the return is 20% of revenue") is not a rate. The
+        phrasings can read the same figure; it is one statement.
         """
         patterns = (
             rf"(\d+(?:\.\d+)?)%\s*(?:[\w]{{0,15}}\s*){{0,3}}?{noun_alt}",
             rf"{noun_alt}\s+(?:rate\s+)?(?:of\s+)?(\d+(?:\.\d+)?)%",
+            rf"{noun_alt}\s+(?:rate\s+)?(?:is|was|stands\s+at|stood\s+at)\s+(\d+(?:\.\d+)?)%(?!\s*of\b)",
         )
         by_figure: dict[int, tuple[bool, str, list[dict[str, Any]], Span]] = {}
         for pattern in patterns:
@@ -2051,7 +2056,7 @@ class StoryParser:
         stated = {table.name: n for table, n, _ in self._explicit_count_matches(story, schema)}
         return declare_per_parent(schema, self._per_parent, noun_table, stated)
 
-    _EXPLICIT_COUNT_RE = re.compile(r"(?<![\d.])(\d[\d,]*)\s+([a-z][a-z_]+)(?:\s+([a-z][a-z_]+))?")
+    _EXPLICIT_COUNT_RE = re.compile(r"(?<![\d.])(\d[\d,]*)\s+([a-z][a-z_]+(?:-[a-z]+)*)(?:\s+([a-z][a-z_]+))?")
 
     def _noun_table(self, noun: str, by_name: Dict[str, Table]) -> Optional[Table]:
         """The table a story noun names, by its plural, singular or a synonym."""
@@ -2068,12 +2073,13 @@ class StoryParser:
 
         A two-word noun ("order items") is tried before its first word, and
         the span ends at whichever word named the table. A choice label
-        between the count and the noun ("500 US users"), or a list opening
-        with one ("500 free and premium users"), is skipped, unless two or
-        more labels of its column carry their own counts, which asks for a
-        split by category instead. A four-digit number in the calendar
-        range followed by a table's noun ("2000 students") is a count like
-        any other. A figure inside a children-per-parent statement is not a count.
+        between the count and the noun ("500 US users", "3000 follow-up
+        appointments"), or a list opening with one ("500 free and premium
+        users"), is skipped, unless two or more labels of its column carry
+        their own counts, which asks for a split by category instead. A
+        four-digit number in the calendar range followed by a table's noun
+        ("2000 students") is a count like any other. A figure inside a
+        children-per-parent statement is not a count.
         """
         if not story or not schema.tables:
             return []

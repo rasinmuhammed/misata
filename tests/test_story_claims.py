@@ -437,6 +437,30 @@ def test_a_repeated_rate_is_one_declaration():
     assert col.distribution_params["exact_incidence"] == {"mode": "exact", "rate": 0.12}
 
 
+@pytest.mark.parametrize("sentence, phrase, column, rate", [
+    ("A SaaS company with 1000 users. Churn is 8%.", "Churn is 8%", "users.churned", 0.08),
+    ("A SaaS company with 1000 users. The churn rate is 4%.", "churn rate is 4%", "users.churned", 0.04),
+    ("A SaaS company with 1000 users. Our churn rate was 6%.", "churn rate was 6%", "users.churned", 0.06),
+    ("A SaaS company with 1000 users. Churn stands at 5%.", "Churn stands at 5%", "users.churned", 0.05),
+    ("A fintech company with 4000 customers. Fraud is 1.5%.", "Fraud is 1.5%", "transactions.is_fraud", 0.015),
+])
+def test_a_rate_stated_as_its_own_clause_is_exact(sentence, phrase, column, rate):
+    p, _, _ = _parse(sentence)
+    [claim] = [c for c in p.interpretation().claims if c.kind == "rate"]
+    assert (claim.status, claim.text, claim.stated) == ("honored", phrase, rate)
+    assert claim.declaration == f"{column} exact_incidence rate={rate:g}"
+    assert p.interpretation().not_honored == ()
+
+
+@pytest.mark.parametrize("sentence", ["A SaaS company with 1000 users. Growth is 20%.",
+                                      "An ecommerce store with 1000 orders. The return is 20% of revenue."])
+def test_a_linked_figure_that_is_not_a_rate_is_reported(sentence):
+    p, schema, _ = _parse(sentence)
+    assert not [c for c in p.interpretation().claims if c.kind == "rate"]
+    assert [c.text for c in p.interpretation().not_honored][0].startswith("20%")
+    assert not schema.rate_curves
+
+
 def test_period_anchored_rate_stays_a_rate_curve():
     schema = StoryParser().parse("A fintech with 2000 customers and 3% fraud in Q1 rising to 8% by Q4")
     assert any(rc.column == "is_fraud" and rc.interpolate for rc in schema.rate_curves)
@@ -1159,6 +1183,17 @@ def test_a_count_before_one_label_counts_the_table_and_binds_the_label():
     assert next(t for t in schema.tables if t.name == "users").row_count == 500
     [label] = _attribute_claims(p)
     assert (label.text, label.status, label.declaration) == ("US", "honored", "users.country = US")
+    assert p.interpretation().not_honored == ()
+
+
+def test_a_count_before_a_hyphenated_label_counts_the_table_and_binds_the_label():
+    p, schema, _ = _parse("A hospital with 3000 follow-up appointments")
+    [count] = [c for c in p.interpretation().claims if c.kind == "count"]
+    assert (count.text, count.table, count.stated, count.status) == (
+        "3000 follow-up appointments", "appointments", 3000, "honored")
+    assert next(t for t in schema.tables if t.name == "appointments").row_count == 3000
+    [label] = _attribute_claims(p)
+    assert (label.text, label.status) == ("follow-up", "honored")
     assert p.interpretation().not_honored == ()
 
 

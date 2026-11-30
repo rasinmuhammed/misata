@@ -341,6 +341,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   that would leave a curve's or a dated rate's months outside it. A month
   or quarter a curve or a rate reads ("$120k in December 2024", "20% churn
   in Q3 2023") is not a window.
+- Sentences state a rate as its own clause: "Churn is 8%.", "Our churn rate
+  is 6%.", "Fraud was 1.5%." and "Churn stands at 5%." read like "8% churn":
+  a flat rate on a boolean column is exact on the rows. "Growth is 20%" is not
+  a rate and is reported as not honoured.
+- A count before a hyphenated label sizes its table: "3000 follow-up
+  appointments" sets `appointments` to 3000 rows and binds the label.
 - A float column declared `date_diff_to` takes an optional `as_of` ISO date
   to measure to; without it, it measures to the generation date, as before.
 
@@ -353,7 +359,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   the phrase naming the business a sentence opens with, and words naming a
   table, a column, a label, a measure or a period are accounted for. A domain
   or locale keyword counts only for the template and locale the detectors
-  chose, a rate noun only when a column can carry it, and a region no locale
+  chose, a rate noun only when a column can carry it, a cadence ("weekly",
+  "annual") only when a column's choices carry it, and a region no locale
   covers ("Australian", "global") is reported wherever it stands. The domain
   pages' regional examples now name a locale Misata detects, and their
   comments say only what that locale changes.
@@ -536,6 +543,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- A sentence stating a rate as its own clause ("A SaaS company with 1000
+  users. Churn is 8%.") declares the rate exactly; the column kept its
+  template distribution before. Sentences without such a clause generate the
+  same rows.
 - Sentence-built tables no longer read the clock: every event date ends by
   the reference date, 2024-12-31 (or `today=`), so a seed gives the same rows
   on any day. HR `hire_date` ran up to the day of generation and `tenure_years`

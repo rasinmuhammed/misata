@@ -278,7 +278,7 @@ EXAMPLES: dict[str, Expect] = {
         Expect(counts={'patients': 500, 'doctors': 50}),
     'A tech company with 1000 employees and 4 departments':
         Expect(counts={'employees': 1000, 'departments': 4}),
-    'A tech company with 1000 employees, monthly payroll, engineering and sales departments':
+    'A tech company with 1000 employees, payroll, engineering and sales departments':
         Expect(counts={'employees': 1000}, attributes={('departments', 'name'): {'Engineering', 'Sales'}}),
     'Indian software services company with 500 employees':
         Expect(counts={'employees': 500}),
@@ -382,7 +382,7 @@ EXAMPLES: dict[str, Expect] = {
         Expect(directions=[('Q3', '<', 'Q2')]),
     'Ecommerce store with 10k customers: Black Friday spike, Christmas peak, Q1 slump':
         Expect(counts={'customers': 10000}, directions=[('Nov', '>', 'Oct'), ('Dec', '>', 'Oct'), ('Q1', '<', 'Q2')]),
-    'A tech company with 1000 employees, monthly payroll, and 4 departments':
+    'A tech company with 1000 employees, payroll, and 4 departments':
         Expect(counts={'employees': 1000, 'departments': 4}),
     'A gaming platform with 10k players, matches, and leaderboards':
         Expect(counts={'players': 10000}),

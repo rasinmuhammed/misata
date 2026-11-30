@@ -43,7 +43,7 @@ Three tables: `departments` → `employees` → `payroll`. Every employee belong
 import misata
 
 tables = misata.generate(
-    "A tech company with 1000 employees, monthly payroll, engineering and sales departments",
+    "A tech company with 1000 employees, payroll, engineering and sales departments",
     rows=1000,
     seed=42,
 )

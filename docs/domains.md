@@ -184,7 +184,7 @@ tables = misata.generate("A logistics company with 200 drivers and 50k shipments
 
 ```python
 tables = misata.generate(
-    "A tech company with 1000 employees, monthly payroll, and 4 departments",
+    "A tech company with 1000 employees, payroll, and 4 departments",
     rows=1000, seed=42
 )
 # tenure_years derived from hire_date: no employees have negative tenure

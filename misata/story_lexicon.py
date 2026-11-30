@@ -63,7 +63,9 @@ log logs logging recording report reporting emit emits emitting
 
 #: Words the readers of rates, measures, periods and growth match on, and
 #: the verbs the attribute reader attaches a label with. They state facts, so
-#: they are vocabulary rather than framing.
+#: they are vocabulary rather than framing. A cadence ("weekly", "annual") is
+#: absent: it is read only when a column's choices carry it, as a billing
+#: cycle does, or when a claim covers it.
 READER_WORDS: frozenset[str] = frozenset("""
 rate rates ratio share shares percentage percent split mix
 revenue revenues sales gmv mrr arr volume traffic demand spend spending usage activity bookings
@@ -71,8 +73,8 @@ signups sign-ups value
 grow grows grew grown growing growth rise rises rose rising increase increases increased climb
 climbs climbed jump jumps jumped curve seasonality seasonal
 billed bill bills renew renews renewed charge charges charged pay pays
-day days week weeks month months quarter quarters year years daily weekly monthly quarterly yearly
-annual annually start end beginning season seasons hour hours minute minutes
+day days week weeks month months quarter quarters year years
+start end beginning season seasons hour hours minute minutes
 """.split())
 
 #: Regions, and countries without a locale of their own. No reader acts on

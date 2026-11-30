@@ -37,6 +37,7 @@
       "attributes-034",
       "attributes-035",
       "attributes-036",
+      "attributes-037",
       "attributes-038",
       "attributes-039"
     ],
@@ -108,6 +109,7 @@
       "domains-007",
       "domains-008",
       "domains-009",
+      "domains-010",
       "domains-011",
       "domains-012",
       "domains-013",
@@ -152,11 +154,14 @@
   },
   "multi_sentence": {
     "passing": [
+      "multi_sentence-001",
       "multi_sentence-002",
       "multi_sentence-003",
+      "multi_sentence-004",
       "multi_sentence-005",
       "multi_sentence-006",
       "multi_sentence-007",
+      "multi_sentence-008",
       "multi_sentence-009",
       "multi_sentence-010",
       "multi_sentence-011",
@@ -175,7 +180,8 @@
       "multi_sentence-024",
       "multi_sentence-025",
       "multi_sentence-026",
-      "multi_sentence-027"
+      "multi_sentence-027",
+      "multi_sentence-028"
     ],
     "total": 28
   },

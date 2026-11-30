@@ -126,6 +126,14 @@ def test_rate_noun_with_no_column_to_carry_it_is_reported():
     assert _unread("A crypto exchange with 5000 transactions and fraud detection") == ["fraud detection"]
 
 
+def test_cadence_word_no_reader_acts_on_is_reported():
+    assert _unread("A church with 300 congregants and weekly donations") == ["weekly"]
+
+
+def test_cadence_word_a_column_carries_is_read():
+    assert _unread("A SaaS company with 1500 users and monthly subscriptions") == []
+
+
 def test_rate_noun_a_column_carries_is_read():
     assert _unread("A fintech with 2000 transactions, some fraudulent") == []
 
