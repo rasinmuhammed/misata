@@ -155,3 +155,23 @@ def test_foreign_keys_live_in_their_mixin():
         assert name in vars(ForeignKeysMixin), name
         assert name not in vars(simulator.DataSimulator), name
         assert getattr(simulator.DataSimulator, name) is getattr(ForeignKeysMixin, name)
+
+
+def _complexity_findings(path: Path) -> list:
+    """Functions under ``path`` whose cyclomatic complexity exceeds 15, as ruff reports them."""
+    import subprocess
+    import sys
+
+    pytest.importorskip("ruff")
+    done = subprocess.run(
+        [sys.executable, "-m", "ruff", "check", str(path), "--isolated",
+         "--select", "C901", "--config", "lint.mccabe.max-complexity=15",
+         "--output-format", "json", "--exit-zero"],
+        capture_output=True, text=True, check=True)
+    return [f["message"] for f in json.loads(done.stdout or "[]")]
+
+
+def test_column_generation_is_split_into_simple_functions():
+    package = Path(simulator.__file__).parent
+    assert _complexity_findings(package / "columns") == []
+    assert not [m for m in _complexity_findings(package) if "`_generate_column_raw`" in m]
