@@ -17,6 +17,7 @@ from misata.simulator.columns.categorical import CategoricalColumns
 from misata.simulator.columns.floats import FloatColumns
 from misata.simulator.columns.ints import IntColumns
 from misata.simulator.columns.references import ReferenceColumns
+from misata.simulator.columns.shared import SharedColumns
 from misata.simulator.columns.structured import StructuredColumns
 from misata.simulator.columns.temporal import TemporalColumns
 from misata.simulator.columns.text import TextColumns
@@ -38,8 +39,8 @@ _GENERATORS = {
 }
 
 
-class ColumnsMixin(CategoricalColumns, IntColumns, FloatColumns, TemporalColumns,
-                   ReferenceColumns, StructuredColumns, TextColumns):
+class ColumnsMixin(SharedColumns, CategoricalColumns, IntColumns, FloatColumns,
+                   TemporalColumns, ReferenceColumns, StructuredColumns, TextColumns):
     """Per-column value generation for :class:`~misata.simulator.DataSimulator`."""
 
     def _generate_column_raw(

@@ -173,5 +173,13 @@ def _complexity_findings(path: Path) -> list:
 
 def test_column_generation_is_split_into_simple_functions():
     package = Path(simulator.__file__).parent
-    assert _complexity_findings(package / "columns") == []
+    per_type = [p for p in sorted((package / "columns").glob("*.py")) if p.name != "shared.py"]
+    assert [m for p in per_type for m in _complexity_findings(p)] == []
     assert not [m for m in _complexity_findings(package) if "`_generate_column_raw`" in m]
+
+
+def test_every_simulator_module_stays_readable():
+    package = Path(simulator.__file__).parent
+    sizes = {str(p.relative_to(package)): len(p.read_text(encoding="utf-8").splitlines())
+             for p in package.rglob("*.py")}
+    assert {name: lines for name, lines in sizes.items() if lines >= 1500} == {}

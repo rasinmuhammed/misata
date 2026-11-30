@@ -8,6 +8,7 @@ the key stores that :class:`~misata.simulator.DataSimulator` fills as it
 generates each parent table.
 """
 
+import re
 import zlib
 from collections.abc import Callable
 from typing import Any, Dict, Iterable, Optional, Tuple
@@ -39,6 +40,10 @@ from misata.simulator._helpers import (
 
 class ForeignKeysMixin(SimulatorHost):
     """Parent selection for :class:`~misata.simulator.DataSimulator`."""
+
+    _PERSON_TABLE_RE = re.compile(
+        r"(customer|user|buyer|client|guest|member|account|patient|shopper|passenger)",
+        re.I)
 
     def _eligibility_follows(self, table_name: str) -> dict[str, str]:
         """Columns that must be drawn after another, mapped to it.

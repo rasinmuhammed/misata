@@ -7,7 +7,6 @@ another. It holds annotations only: nothing here exists at runtime, so
 every lookup resolves on the simulator itself.
 """
 
-import re
 from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 import numpy as np
@@ -36,7 +35,6 @@ class SimulatorHost:
 
     # Class-level settings
     TEXT_POOL_SIZE: int
-    _PERSON_TABLE_RE: re.Pattern
 
     # Instance state, set by DataSimulator.__init__
     config: SchemaConfig
@@ -143,6 +141,13 @@ class SimulatorHost:
             sampling: str,
             params: Dict[str, Any],
         ) -> np.ndarray: ...
+        def _generate_column_raw(
+            self,
+            table_name: str,
+            column: Column,
+            size: int,
+            table_data: Optional[pd.DataFrame] = None,
+        ) -> np.ndarray: ...
         def _generate_column_with_profiles(
             self,
             column: Column,
@@ -173,6 +178,7 @@ class SimulatorHost:
         def _get_protected_generation_columns(self, table_name: str, table: Any) -> set[str]: ...
         def _get_realism_config(self) -> Any: ...
         def _get_smart_gen(self): ...
+        def _lifecycle_timestamps(self, table_name: str) -> set: ...
         def _parent_relative_times(
             self,
             params: dict[str, Any],

@@ -4,9 +4,18 @@
 dependencies, generates each in batches and enforces keys, constraints and
 declared curves as it goes. The package splits the class by responsibility:
 
-- ``_core``: the class itself, its state and the generation pipeline;
-- ``foreign_keys``: :class:`ForeignKeysMixin`, which chooses each child
-  row's parent;
+- ``_core``: the class itself, its state, table ordering and the batch
+  pipeline;
+- ``columns``: values for each column type;
+- ``foreign_keys``: which parent each child row points at;
+- ``curves``: exact outcome curves, rate curves and fact tables;
+- ``temporal``: time order within rows, across tables and through the day;
+- ``constraints``: declared row rules, ledgers, state machines and formulas;
+- ``noise``: declared noise, correlations and missingness;
+- ``tables``: passes that need whole tables (roll-ups, stock flows);
+- ``text``: capsule vocabularies and template text;
+- ``events``: scenario events;
+- ``_host``: the state and cross-mixin methods each mixin may rely on;
 - ``_helpers``: module-level functions and small records that read no
   simulator state.
 
@@ -15,9 +24,9 @@ and functions defined here report ``misata.simulator`` as their module, so
 imports, reprs and pickles do not depend on which file holds them.
 """
 
-# Every import below is a re-export: the package namespace holds every name
-# the simulator modules import, standard-library and dependency names
-# included, so any of them imported from ``misata.simulator`` resolves.
+# Every import below is a re-export: the package namespace keeps every name
+# ``misata.simulator`` has offered as a module, standard-library and
+# dependency names included, so any of them imported from here resolves.
 # ruff: noqa: F401
 
 import math
