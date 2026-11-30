@@ -7,8 +7,8 @@ from typing import Optional
 import click
 import pandas as pd
 
-from misata.cli_output import EXIT_USAGE, fail
 from misata.cli._common import console, main
+from misata.cli_output import EXIT_USAGE, fail
 
 
 @main.group("capsule")

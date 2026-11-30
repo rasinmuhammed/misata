@@ -19,8 +19,8 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from misata import SchemaConfig, __version__
 from misata.cli_interpretation import SentenceCheck
 from misata.cli_output import EXIT_USAGE, MisataGroup, emit, fail
-from misata.simulator import DataSimulator
 from misata.schema import ScenarioEvent
+from misata.simulator import DataSimulator
 
 if TYPE_CHECKING:
     from misata.sinks import Sink

@@ -13,9 +13,9 @@ import pandas as pd
 from rich.table import Table as RichTable
 
 from misata._shared import attach_capsule, collect_batches
+from misata.cli._common import console, main, print_banner
 from misata.cli_output import EXIT_FAILED, EXIT_OK, EXIT_USAGE, emit, fail
 from misata.yaml_schema import load_yaml_schema
-from misata.cli._common import console, main, print_banner
 
 
 @main.command("dbt-seed")
@@ -299,8 +299,15 @@ def dbt_unit_test_cmd(
     print_banner()
 
     from misata.dbt_unit import (
-        ManifestError, build_plan, coverage, find_manifest, fixture_csv,
-        generate_fixtures, load_catalog, load_manifest, render_unit_test_yaml,
+        ManifestError,
+        build_plan,
+        coverage,
+        find_manifest,
+        fixture_csv,
+        generate_fixtures,
+        load_catalog,
+        load_manifest,
+        render_unit_test_yaml,
     )
 
     try:
@@ -620,9 +627,15 @@ def dbt_mutate_cmd(
       misata dbt-mutate --select customers
       misata dbt-mutate --report-json report.json --fail-under 60
     """
-    from misata.dbt_unit import find_manifest, load_manifest, ManifestError
-    from misata.mutate import (RULES, RULES_BY_KEY, DbtRunner, MutationReport,
-                               model_sql_path, mutate_model)
+    from misata.dbt_unit import ManifestError, find_manifest, load_manifest
+    from misata.mutate import (
+        RULES,
+        RULES_BY_KEY,
+        DbtRunner,
+        MutationReport,
+        model_sql_path,
+        mutate_model,
+    )
 
     print_banner()
     try:

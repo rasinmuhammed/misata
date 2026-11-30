@@ -54,10 +54,15 @@ from misata.noise import NoiseInjector
 from misata.planning import GenerationPlanner
 from misata.realism import EntityCoherenceEngine, RealisticTextGenerator, apply_realism_rules
 from misata.reporting import ReservoirTableSampler, build_generation_report_bundle
-from misata.schema import (Column, Relationship, ScenarioEvent, SchemaConfig, StockFlowFee,
-                           StockFlowIdentity)
+from misata.schema import (
+    Column,
+    Relationship,
+    ScenarioEvent,
+    SchemaConfig,
+    StockFlowFee,
+    StockFlowIdentity,
+)
 from misata.simulator._core import DataSimulator
-from misata.simulator.foreign_keys import ForeignKeysMixin
 from misata.simulator._helpers import (
     _BOOL_COMMON_TRUE,
     _BOOL_LOW_TRUE,
@@ -97,6 +102,7 @@ from misata.simulator._helpers import (
     largest_remainder_split,
     round_half_up,
 )
+from misata.simulator.foreign_keys import ForeignKeysMixin
 from misata.validation import StreamingDataValidator
 from misata.vocabulary import SemanticVocabularyGenerator
 from misata.workflows import WorkflowEngine

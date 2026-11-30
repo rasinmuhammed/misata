@@ -5,8 +5,8 @@
 
 import click
 
-from misata.cli_output import EXIT_FAILED, fail
 from misata.cli._common import console, main, print_banner
+from misata.cli_output import EXIT_FAILED, fail
 
 
 @main.command(json_output=False)
@@ -31,6 +31,7 @@ def serve(port: int, host: str) -> None:
 
     try:
         import uvicorn
+
         from misata.api import app
     except ImportError as e:
         fail(f"{e}. Install API support with: pip install \"misata[api]\"", EXIT_FAILED)

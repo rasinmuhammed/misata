@@ -20,22 +20,22 @@ from misata.dynamics import NS_PER_DAY
 from misata.exceptions import ConformanceWarning, MisataError, warn
 from misata.intervals import end_is_whole_day
 from misata.schema import Relationship
-from misata.simulator._host import SimulatorHost
 from misata.simulator._helpers import (
+    _MISSING,
+    _NAT,
+    _UNDATED,
     _Eligibility,
     _end_map,
     _first_ns,
     _in_force,
-    _MISSING,
-    _NAT,
     _ns_of,
     _parent_match,
     _ParentSpans,
     _Pins,
     _prefix_draw,
     _reachable_first,
-    _UNDATED,
 )
+from misata.simulator._host import SimulatorHost
 
 
 class ForeignKeysMixin(SimulatorHost):
@@ -544,8 +544,11 @@ class ForeignKeysMixin(SimulatorHost):
             return values
         if eligibility is None:
             raise self._first_child_unplaced(relationship, table_name)
-        from misata.feasibility import (first_child_time_problem, first_child_value_problem,
-                                        first_child_values)
+        from misata.feasibility import (
+            first_child_time_problem,
+            first_child_value_problem,
+            first_child_values,
+        )
         rel_key = self._relationship_key(relationship)
         if rel_key not in self._first_child_parents:
             time_problem = first_child_time_problem(self.config, relationship)

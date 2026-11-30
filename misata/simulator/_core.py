@@ -20,6 +20,7 @@ import pandas as pd
 from misata.assets import AssetStore
 from misata.curve_inheritance import TemporalDensityMap
 from misata.engines import FactEngine
+
 # Use the original generators.py TextGenerator which supports seed
 from misata.generators_legacy import TextGenerator
 from misata.noise import NoiseInjector
@@ -27,9 +28,6 @@ from misata.planning import GenerationPlanner
 from misata.realism import EntityCoherenceEngine, RealisticTextGenerator
 from misata.reporting import ReservoirTableSampler, build_generation_report_bundle
 from misata.schema import SchemaConfig
-from misata.validation import StreamingDataValidator
-from misata.vocabulary import SemanticVocabularyGenerator
-from misata.workflows import WorkflowEngine
 from misata.simulator._helpers import (
     _PARENT_OWNED_ATTRS,
     GenerationResult,
@@ -48,6 +46,9 @@ from misata.simulator.noise import NoiseMixin
 from misata.simulator.tables import TablesMixin
 from misata.simulator.temporal import TemporalMixin
 from misata.simulator.text import TextMixin
+from misata.validation import StreamingDataValidator
+from misata.vocabulary import SemanticVocabularyGenerator
+from misata.workflows import WorkflowEngine
 
 
 class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
@@ -91,7 +92,7 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
                 :class:`~misata.feasibility.InfeasibleSchema` before the first
                 row is generated. False keeps the warn-and-resolve behaviour.
         """
-        from misata.validation import validate_schema, repair_curve_time_columns
+        from misata.validation import repair_curve_time_columns, validate_schema
         # Repair before validating, not after: a curve's time_column can
         # arrive pointing at a plain categorical column (an LLM or a
         # compositional parser naming it "month" rather than typing it as a

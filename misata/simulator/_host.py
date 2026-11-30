@@ -22,12 +22,12 @@ from misata.schema import SchemaConfig
 from misata.simulator._helpers import _ParentSpans, _Pins
 from misata.workflows import WorkflowEngine
 
-
 if TYPE_CHECKING:
+    from typing import List
+
     from misata.exceptions import MisataError
     from misata.schema import Column, Relationship, ScenarioEvent
     from misata.simulator._helpers import _Eligibility
-    from typing import List
 
 
 class SimulatorHost:

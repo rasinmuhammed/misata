@@ -27,23 +27,67 @@ from misata import SchemaConfig
 from misata.audit import AuditLogger
 from misata.cli._common import (
     _apply_scenario_file as _apply_scenario_file,
+)
+from misata.cli._common import (
     _attestation_data as _attestation_data,
+)
+from misata.cli._common import (
     _generate_tables as _generate_tables,
+)
+from misata.cli._common import (
     _load_schema as _load_schema,
+)
+from misata.cli._common import (
     _load_yaml_or_json as _load_yaml_or_json,
+)
+from misata.cli._common import (
     _open_sink as _open_sink,
+)
+from misata.cli._common import (
     _serialize_quality_report as _serialize_quality_report,
+)
+from misata.cli._common import (
     _serialize_validation_report as _serialize_validation_report,
+)
+from misata.cli._common import (
     _write_json as _write_json,
+)
+from misata.cli._common import (
     console,
     main,
     print_banner,
 )
+from misata.cli.capsule import (
+    capsule_create,
+    capsule_group,
+    capsule_install,
+    capsule_registry_list,
+    capsule_show,
+)
+from misata.cli.database import (
+    _prune_config_for_skip as _prune_config_for_skip,
+)
+from misata.cli.database import (
+    prisma_seed_cmd,
+    sandbox_cmd,
+    schema_cmd,
+    seed_cmd,
+    synth_import_cmd,
+)
+from misata.cli.dbt import dbt_fixture_cmd, dbt_mutate_cmd, dbt_seed_cmd, dbt_unit_test_cmd
 from misata.cli.generation import (
     _require_sentence_for_strict as _require_sentence_for_strict,
+)
+from misata.cli.generation import (
     _seed_generated as _seed_generated,
+)
+from misata.cli.generation import (
     _show_interpretation as _show_interpretation,
+)
+from misata.cli.generation import (
     _studio_hint as _studio_hint,
+)
+from misata.cli.generation import (
     examples,
     generate,
     graph,
@@ -53,14 +97,33 @@ from misata.cli.generation import (
     template,
     templates_list,
 )
+from misata.cli.publish import evalpack_cmd, publish_cmd, solve_cmd
 from misata.cli.recipes import (
     _resolve_recipe_schema as _resolve_recipe_schema,
+)
+from misata.cli.recipes import (
     recipe,
     recipe_init,
     recipe_run,
 )
+from misata.cli.rules import (
+    SUGGESTION_HEADER,
+    rules_group,
+    rules_list,
+    rules_suggest,
+    rules_validate,
+)
+from misata.cli.rules import (
+    _role_text as _role_text,
+)
+from misata.cli.rules import (
+    _rule_pack_source as _rule_pack_source,
+)
+from misata.cli.servers import mcp_group, mcp_install, mcp_run, mcp_status, serve, studio
 from misata.cli.verify import (
     _run_check as _run_check,
+)
+from misata.cli.verify import (
     attest_cmd,
     audit_cmd,
     check_cmd,
@@ -72,33 +135,6 @@ from misata.cli.verify import (
     validate_cmd,
     validate_data_cmd,
 )
-from misata.cli.database import (
-    _prune_config_for_skip as _prune_config_for_skip,
-    prisma_seed_cmd,
-    sandbox_cmd,
-    schema_cmd,
-    seed_cmd,
-    synth_import_cmd,
-)
-from misata.cli.dbt import dbt_fixture_cmd, dbt_mutate_cmd, dbt_seed_cmd, dbt_unit_test_cmd
-from misata.cli.capsule import (
-    capsule_create,
-    capsule_group,
-    capsule_install,
-    capsule_registry_list,
-    capsule_show,
-)
-from misata.cli.rules import (
-    SUGGESTION_HEADER,
-    _role_text as _role_text,
-    _rule_pack_source as _rule_pack_source,
-    rules_group,
-    rules_list,
-    rules_suggest,
-    rules_validate,
-)
-from misata.cli.publish import evalpack_cmd, publish_cmd, solve_cmd
-from misata.cli.servers import mcp_group, mcp_install, mcp_run, mcp_status, serve, studio
 from misata.cli_interpretation import SentenceCheck, parsed_interpretation
 from misata.cli_output import (
     EXIT_FAILED,

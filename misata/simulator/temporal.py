@@ -16,7 +16,7 @@ import pandas as pd
 from misata.exceptions import ConformanceWarning, warn
 from misata.intervals import gap_followers
 from misata.schema import Column
-from misata.simulator._helpers import _causal_start, _PARENT_OWNED_ATTRS, _warn_latest_misses
+from misata.simulator._helpers import _PARENT_OWNED_ATTRS, _causal_start, _warn_latest_misses
 from misata.simulator._host import SimulatorHost
 
 
@@ -266,7 +266,11 @@ class TemporalMixin(SimulatorHost):
         from dataclasses import replace
 
         from misata.temporal_profiles import (
-            HUMAN_ACTION, apply_temporal_profile, classify_temporal, damp_weekends)
+            HUMAN_ACTION,
+            apply_temporal_profile,
+            classify_temporal,
+            damp_weekends,
+        )
 
         params = column.distribution_params or {}
         if params.get("time_profile") == "uniform" or len(values) == 0:

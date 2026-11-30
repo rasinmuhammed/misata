@@ -344,8 +344,12 @@ class TablesMixin(SimulatorHost):
         is left alone; one whose sources or entity the target holds is
         refused, since those rows are not in this run.
         """
-        from misata.stockflow import (derive_stock_flow, post_fees, sourced_tables,
-                                      write_entity_balance)
+        from misata.stockflow import (
+            derive_stock_flow,
+            post_fees,
+            sourced_tables,
+            write_entity_balance,
+        )
 
         if spec.table in self._skip_tables:
             return

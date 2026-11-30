@@ -16,9 +16,9 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table as RichTable
 
 from misata import SchemaConfig, __version__
+from misata.cli._common import _attestation_data, _load_schema, console, main, print_banner
 from misata.cli_output import EXIT_FAILED, EXIT_OK, EXIT_USAGE, emit, fail
 from misata.yaml_schema import load_yaml_schema
-from misata.cli._common import _attestation_data, _load_schema, console, main, print_banner
 
 
 @main.command("validate-data")
@@ -64,6 +64,7 @@ def validate_data_cmd(data_dir: Optional[str], db_url: Optional[str], config: Op
     print_banner()
 
     import pandas as pd
+
     from misata.validation import validate_data
 
     if not data_dir and not db_url:
@@ -147,6 +148,7 @@ def quality_cmd(data_dir: Optional[str], db_url: Optional[str], config: Optional
         schema_config = SchemaConfig(**config_dict)
 
     import pandas as pd
+
     from misata.quality import DataQualityChecker
 
     if data_dir:
@@ -661,6 +663,7 @@ def provenance_cmd(data_dir: Optional[str]) -> None:
         misata provenance ./generated_data/
     """
     import hashlib
+
     from misata.publish import FITTED_MARKER
 
     statement = [

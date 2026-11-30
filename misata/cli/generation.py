@@ -16,14 +16,6 @@ from rich.table import Table as RichTable
 
 from misata import SchemaConfig
 from misata._shared import attach_capsule
-from misata.cli_interpretation import SentenceCheck, parsed_interpretation
-from misata.cli_output import EXIT_FAILED, EXIT_USAGE, emit, fail, json_mode
-from misata.simulator import DataSimulator
-from misata.yaml_schema import MISATA_YAML_TEMPLATE, save_yaml_schema
-from misata.codegen import ScriptGenerator
-from misata.db import load_tables_from_db, seed_database
-from misata.reporting import build_oracle_report
-from misata.story_parser import StoryParser
 from misata.cli._common import (
     _apply_scenario_file,
     _attestation_data,
@@ -34,6 +26,14 @@ from misata.cli._common import (
     main,
     print_banner,
 )
+from misata.cli_interpretation import SentenceCheck, parsed_interpretation
+from misata.cli_output import EXIT_FAILED, EXIT_USAGE, emit, fail, json_mode
+from misata.codegen import ScriptGenerator
+from misata.db import load_tables_from_db, seed_database
+from misata.reporting import build_oracle_report
+from misata.simulator import DataSimulator
+from misata.story_parser import StoryParser
+from misata.yaml_schema import MISATA_YAML_TEMPLATE, save_yaml_schema
 
 
 @main.command("init")
@@ -898,7 +898,7 @@ def template(template_name: str, output_dir: str, scale: float, validate: bool) 
     print_banner()
 
     try:
-        from misata.templates import template_to_schema, list_templates
+        from misata.templates import list_templates, template_to_schema
 
         available = list_templates()
         if template_name not in available:
@@ -965,8 +965,10 @@ def template(template_name: str, output_dir: str, scale: float, validate: bool) 
                 # Validate by reading back files (or sample)
                 # For now, let's read the full files, assuming they fit in memory for small template demos
                 # In production, validation should support streaming or sampling
-                import pandas as pd
                 from pathlib import Path
+
+                import pandas as pd
+
                 from misata.validation import validate_data
 
                 tables = {}

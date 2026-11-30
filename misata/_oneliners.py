@@ -74,6 +74,7 @@ def generate_more(
     import copy
 
     import pandas as pd
+
     from misata.simulator import DataSimulator
 
     # Build a fresh schema with the desired row counts, offset seed
@@ -209,6 +210,7 @@ def generate_diff(
     import copy
 
     import pandas as pd
+
     from misata.simulator import DataSimulator
 
     existing_dir = Path(existing_dir)

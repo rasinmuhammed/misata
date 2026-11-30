@@ -12,8 +12,8 @@ from rich.table import Table as RichTable
 
 from misata._shared import collect_batches
 from misata._shared import prune_config_for_skip as _prune_config_for_skip
-from misata.codegen import ScriptGenerator
 from misata.cli._common import _load_schema, console, main, print_banner
+from misata.codegen import ScriptGenerator
 
 
 @main.command("schema")
@@ -245,11 +245,15 @@ def seed_cmd(
     """
     print_banner()
 
-    from misata.introspect import schema_from_db
     from misata.db import (
-        seed_database, table_row_counts, verify_referential_integrity,
-        _topological_sort, mask_db_url, find_database_url,
+        _topological_sort,
+        find_database_url,
+        mask_db_url,
+        seed_database,
+        table_row_counts,
+        verify_referential_integrity,
     )
+    from misata.introspect import schema_from_db
 
     include = [t.strip() for t in table_filter.split(",")] if table_filter else None
     skip = {t.strip() for t in (skip_tables.split(",") if skip_tables else [])}
@@ -330,8 +334,8 @@ def seed_cmd(
     if dry_run:
         if sql_out:
             console.print(f"\n⚙️  Generating data and writing SQL seed script to [cyan]{sql_out}[/cyan]...")
-            from misata.simulator import DataSimulator
             from misata.export import to_seed_sql
+            from misata.simulator import DataSimulator
             config.seed = seed_value
             sim = DataSimulator(config, smart_mode=False, use_llm=False)
             tables_dict: dict = {}

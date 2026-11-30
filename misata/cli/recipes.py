@@ -9,12 +9,6 @@ import click
 
 from misata import SchemaConfig, __version__
 from misata.audit import AuditLogger
-from misata.db import load_tables_from_db, seed_database
-from misata.quality import check_quality
-from misata.recipes import RecipeSpec, RunManifest, load_recipe, save_recipe, utc_now
-from misata.reporting import build_oracle_report
-from misata.story_parser import StoryParser
-from misata.validation import validate_data
 from misata.cli._common import (
     _generate_tables,
     _load_yaml_or_json,
@@ -25,6 +19,12 @@ from misata.cli._common import (
     main,
     print_banner,
 )
+from misata.db import load_tables_from_db, seed_database
+from misata.quality import check_quality
+from misata.recipes import RecipeSpec, RunManifest, load_recipe, save_recipe, utc_now
+from misata.reporting import build_oracle_report
+from misata.story_parser import StoryParser
+from misata.validation import validate_data
 
 
 def _resolve_recipe_schema(recipe: RecipeSpec, rows: int) -> SchemaConfig:

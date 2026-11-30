@@ -8,8 +8,8 @@ from typing import Optional
 
 import click
 
-from misata.cli_output import EXIT_FAILED, EXIT_REFUSED, EXIT_USAGE, emit, fail
 from misata.cli._common import _attestation_data, _load_schema, console, main, print_banner
+from misata.cli_output import EXIT_FAILED, EXIT_REFUSED, EXIT_USAGE, emit, fail
 
 
 @main.command("evalpack")

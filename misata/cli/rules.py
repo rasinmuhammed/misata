@@ -8,8 +8,8 @@ from typing import Any, Dict, Optional, Tuple
 import click
 import yaml
 
-from misata.cli_output import EXIT_USAGE, emit, fail
 from misata.cli._common import console, main
+from misata.cli_output import EXIT_USAGE, emit, fail
 
 
 @main.group("rules")
