@@ -78,17 +78,6 @@ from misata.simulator import DataSimulator
         config_dict = declared_fields(self.config)
         return f"CONFIG = {json.dumps(config_dict, indent=2)}"
 
-    def _generate_simulator_class(self) -> str:
-        """Generate the DataSimulator class code."""
-        # Read the simulator.py file and extract the class
-        simulator_path = Path(__file__).parent / "simulator.py"
-        with open(simulator_path, "r") as f:
-            content = f.read()
-
-        # Extract just the class definition (simplified - in production use AST)
-        # For now, include the entire simulator module
-        return content.replace("from misata.schema import", "# from misata.schema import")
-
     def generate(
         self,
         output_path: str,
