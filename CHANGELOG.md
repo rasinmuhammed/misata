@@ -310,11 +310,17 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   and with `min_children` bounds them to a range ("each customer has 3 to 5
   orders"). Rows past the bound move to parents below it, drawn with the
   relationship's popularity weights, across every batch of a streamed child
-  table and with temporal eligibility kept. A child table larger than
+  table. Under temporal eligibility the rows are settled in time order, so
+  the bound and the minimum hold whenever the rows' moments allow any
+  assignment; a row whose moment precedes every parent with room (or every
+  parent still owed a child) goes to the earliest such parent and its time
+  moves into that parent's span. A child table larger than
   `max_children` × parents is refused as `max_children_exceeds_capacity`, a
-  bound below `min_children` fails validation, and a bound combined with
-  `filters`, `partition_by`, `min_children_when` or a self-reference is
-  refused as `max_children_scope`. `misata attest` re-checks it as the
+  bound below `min_children` fails validation, a bound combined with
+  `filters`, `partition_by`, `min_children_when`, a self-reference or
+  temporal eligibility read on another table (`child_time_table`) is
+  refused as `max_children_scope`, and one whose parents can start after
+  the child time's window ends is refused as `max_children_out_of_reach`. `misata attest` re-checks it as the
   `max_children` invariant. A schema that does not declare it generates the
   same rows and digests to the same spec hash.
 - Sentences state children per parent: "each customer has 3-5 orders",
