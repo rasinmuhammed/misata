@@ -308,6 +308,18 @@ def test_multi_label_split_is_refused_whole(sentence, refused):
     assert not schema.rate_curves
 
 
+@pytest.mark.parametrize("sentence, phrase", [
+    ("A SaaS company with 2000 users where three quarters of subscriptions are active",
+     "three quarters of subscriptions are active"),
+    ("A SaaS company with 2000 users and 10% paused subscriptions", "10% paused"),
+])
+def test_share_of_a_column_a_cascade_rewrites_is_refused(sentence, phrase):
+    parser, schema = _parse(sentence)
+    assert not [rc for rc in schema.rate_curves or [] if (rc.table, rc.column) == ("subscriptions", "status")]
+    [claim] = [c for c in parser.interpretation().not_honored if c.text == phrase]
+    assert "users.churned" in claim.reason and "cancelled" in claim.reason
+
+
 # --- generated rows ------------------------------------------------------------
 
 @pytest.mark.slow

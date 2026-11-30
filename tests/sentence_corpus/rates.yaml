@@ -138,7 +138,8 @@ entries:
     sentence: "A SaaS company with 1000 users where 80% of subscriptions are active"
     domain: saas
     counts: {users: 1000}
-    rates: {subscriptions.status=active: 0.8}
+    refused: ["80% of subscriptions are active"]
+    note: "churned users' subscriptions are set to cancelled after the share is drawn, so it cannot hold"
 
   - id: rates-023
     sentence: "An edtech platform with 4000 enrollments where 55% of enrollments are active"

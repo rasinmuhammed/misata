@@ -225,7 +225,8 @@ entries:
     sentence: "A SaaS company with 2000 users where three quarters of subscriptions are active"
     domain: saas
     counts: {users: 2000}
-    rates: {subscriptions.status=active: 0.75}
+    refused: ["three quarters of subscriptions are active"]
+    note: "churned users' subscriptions are set to cancelled after the share is drawn, so it cannot hold"
 
   - id: numbers-044
     sentence: "A hospital with 1200 appointments where a quarter of appointments are cancelled"

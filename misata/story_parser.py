@@ -1612,7 +1612,9 @@ class StoryParser:
         rate stays a rate curve. A flat rate qualified by a period unit is a
         per-period hazard, which no declaration expresses, and statements of
         one quantity with different values contradict each other; both are
-        refused and the column keeps its template distribution.
+        refused and the column keeps its template distribution. A share of
+        one label on a column an event rewrites for other rows is refused too,
+        since the rewrite changes the share.
         """
         resolution = _RateResolution()
         groups: dict[tuple[str, str, Any], list[tuple[RateCurve, Span]]] = {}
@@ -1632,11 +1634,25 @@ class StoryParser:
                     story, per_period, curve, "not_honored", reason=_PER_PERIOD_REASON))
                 continue
             category = None if self._is_boolean(schema, curve) else curve.true_value
+            rewriting = self._rewriting_event(schema, curve) if category is not None else None
+            if rewriting is not None:
+                resolution.claims.append(self._rate_claim(story, span, curve, "not_honored", reason=rewriting))
+                continue
             groups.setdefault((curve.table, curve.column, category), []).append((curve, span))
         for members in groups.values():
             members = self._defer_to_stated(story, schema, members, resolution)
             self._resolve_rate_group(story, schema, members, resolution)
         return resolution
+
+    @staticmethod
+    def _rewriting_event(schema: SchemaConfig, curve: RateCurve) -> str | None:
+        """Why an event that sets ``curve``'s column to another value keeps its share from holding, if one does."""
+        for event in schema.events or []:
+            value = (event.propagate_to or {}).get(curve.table, {}).get(curve.column)
+            if event.modifier_type == "set" and value is not None and value != curve.true_value:
+                return (f"the {curve.table} of rows flagged by {event.table}.{event.column} have "
+                        f"{curve.column} set to {value}, which changes the share of {curve.true_value}")
+        return None
 
     def _defer_to_stated(self, story: str, schema: SchemaConfig,
                          members: list[tuple[RateCurve, Span]], resolution: _RateResolution,
