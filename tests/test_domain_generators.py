@@ -45,7 +45,7 @@ def _insurance(seed: int) -> tuple[misata.SchemaConfig, dict]:
 
 @pytest.mark.parametrize("kind", ["date", "datetime"])
 def test_after_column_holds_on_its_own(kind):
-    df = misata.generate_from_schema(misata.from_dict_schema(_after_only(kind)))["t"]
+    df = misata.generate_from_schema(misata.compat.from_dict_schema(_after_only(kind)))["t"]
     filed, resolved = pd.to_datetime(df.filed_at), pd.to_datetime(df.resolved_at)
     gap = resolved - filed
     assert (resolved < filed).sum() == 0
@@ -59,7 +59,7 @@ def test_after_column_keeps_its_gap_when_the_row_moves_after_its_parent(kind):
     schema["p"] = {"__rows__": 200, "id": {"type": "int", "unique": True},
                    "start_date": {"type": "date", "start": "2015-01-01", "end": "2024-12-31"}}
     schema["t"]["p_id"] = {"type": "foreign_key", "references": "p.id"}
-    df = misata.generate_from_schema(misata.from_dict_schema(schema))["t"]
+    df = misata.generate_from_schema(misata.compat.from_dict_schema(schema))["t"]
     gap = pd.to_datetime(df.resolved_at) - pd.to_datetime(df.filed_at)
     assert gap.min() >= pd.Timedelta(days=7) and gap.max() <= pd.Timedelta(days=180)
 
@@ -81,7 +81,7 @@ def test_a_date_after_a_moment_is_its_base_s_day_plus_the_declared_gap(follow, l
     else:
         # relative_to excludes its max_delta_days.
         schema["t"]["on"].update(relative_to="p.at", max_delta_days=high + 1)
-    tables = misata.generate_from_schema(misata.from_dict_schema(schema))
+    tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema))
     t = tables["t"]
     base = (pd.to_datetime(t["at"]) if follow == "after_column"
             else pd.to_datetime(t.p_id.map(tables["p"].set_index("id")["at"])))
@@ -107,7 +107,7 @@ def test_a_date_keeps_its_calendar_gap_when_containment_moves_its_base(seed):
         "relationships": [{"parent_table": "p", "child_table": "c", "parent_key": "pid",
                            "child_key": "pid", "parent_time": "start_at",
                            "parent_end": "end_at", "child_time": "at"}]}
-    child = misata.generate_from_schema(misata.from_dict_schema(spec))["c"]
+    child = misata.generate_from_schema(misata.compat.from_dict_schema(spec))["c"]
     gap = pd.to_datetime(child["on"]) - pd.to_datetime(child["at"]).dt.normalize()
     assert (gap == pd.Timedelta(days=1)).all()
 
@@ -123,7 +123,7 @@ def test_latest_bounds_a_time_after_a_column_of_its_row(kind):
     schema = _after_only(kind)
     schema["t"]["resolved_at"]["latest"] = "2024-06-30"
     schema["t"]["filed_at"]["end"] = "2024-06-29"
-    df = misata.generate_from_schema(misata.from_dict_schema(schema))["t"]
+    df = misata.generate_from_schema(misata.compat.from_dict_schema(schema))["t"]
     filed, resolved = pd.to_datetime(df.filed_at), pd.to_datetime(df.resolved_at)
     assert resolved.max() <= pd.Timestamp("2024-06-30") and (resolved >= filed).all()
     settled = filed < pd.Timestamp("2024-06-30") - pd.Timedelta(days=181)
@@ -157,7 +157,7 @@ def test_template_gaps_keep_their_declared_minimum(sentence, table, column, base
 
 
 def test_a_derived_timestamp_keeps_a_time_of_day_of_its_own():
-    df = misata.generate_from_schema(misata.from_dict_schema(_after_only("datetime")))["t"]
+    df = misata.generate_from_schema(misata.compat.from_dict_schema(_after_only("datetime")))["t"]
     filed, resolved = pd.to_datetime(df.filed_at), pd.to_datetime(df.resolved_at)
     assert (resolved.dt.time != filed.dt.time).mean() > 0.9
     assert resolved.dt.hour.nunique() > 12
@@ -223,7 +223,7 @@ def _contained(kind: str, seed: int) -> dict:
 
 @pytest.mark.parametrize("kind", ["date", "datetime"])
 def test_a_contained_time_carries_its_declared_followers(kind):
-    config = misata.from_dict_schema(_contained(kind, 3))
+    config = misata.compat.from_dict_schema(_contained(kind, 3))
     tables = misata.generate_from_schema(config)
     c, p = tables["claims"], tables["policies"]
     joined = c.merge(p, on="policy_id")
@@ -232,7 +232,7 @@ def test_a_contained_time_carries_its_declared_followers(kind):
     assert (filed.dt.normalize() > pd.to_datetime(joined.end_date)).sum() == 0
     gap = pd.to_datetime(c.resolved_at) - pd.to_datetime(c.filed_at)
     assert gap.min() >= pd.Timedelta(days=7) and gap.max() <= pd.Timedelta(days=30)
-    again = misata.generate_from_schema(misata.from_dict_schema(_contained(kind, 3)))
+    again = misata.generate_from_schema(misata.compat.from_dict_schema(_contained(kind, 3)))
     assert misata.fingerprint(again)["__all__"] == misata.fingerprint(tables)["__all__"]
 
 
@@ -275,7 +275,7 @@ def _uniform_probe(seed: int) -> dict:
 
 @pytest.mark.parametrize("seed", [42, 7])
 def test_a_contained_time_keeps_its_declared_distribution(seed):
-    tables = misata.generate_from_schema(misata.from_dict_schema(_uniform_probe(seed)))
+    tables = misata.generate_from_schema(misata.compat.from_dict_schema(_uniform_probe(seed)))
     c, p = tables["claims"], tables["policies"]
     per_year = pd.to_datetime(c.filed_at).dt.year.value_counts()
     assert set(per_year.index) == set(range(2016, 2025))
@@ -321,7 +321,7 @@ def test_a_key_reached_through_another_table_follows_that_key():
              "parent_time": "created_at", "child_time": "ordered_at",
              "child_time_table": "orders"}],
     }
-    tables = misata.generate_from_schema(misata.from_dict_schema(schema))
+    tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema))
     lines = tables["lines"]
     assert list(lines.columns) == ["line_id", "user_id", "order_id"]
     when = lines.order_id.map(tables["orders"].set_index("order_id").ordered_at)
@@ -338,7 +338,7 @@ def test_a_contained_follower_carries_its_base(kind):
     claims["closed_at"] = {"type": kind, "after_column": "reported_at",
                            "min_delta_days": 7, "max_delta_days": 30}
     schema["relationships"][0]["child_time"] = "reported_at"
-    tables = misata.generate_from_schema(misata.from_dict_schema(schema))
+    tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema))
     c, p = tables["claims"], tables["policies"]
     joined = c.merge(p, on="policy_id")
     reported = pd.to_datetime(joined.reported_at)
@@ -391,7 +391,7 @@ def _chain_holds(tables: dict, filed: tuple[str, str]) -> None:
 
 def test_a_contained_chain_stays_inside_its_head_window_when_the_spans_cover_it(tmp_path):
     filed = ("2020-01-01", "2020-12-31")
-    config = misata.from_dict_schema(_chain_spec(("2018-01-01", "2020-12-15"), (30, 120), filed))
+    config = misata.compat.from_dict_schema(_chain_spec(("2018-01-01", "2020-12-15"), (30, 120), filed))
     tables = misata.generate_from_schema(config)
     _chain_holds(tables, filed)
     assert _outside_span(tables) == 0
@@ -400,7 +400,7 @@ def test_a_contained_chain_stays_inside_its_head_window_when_the_spans_cover_it(
 
 def test_rows_whose_span_misses_the_window_keep_the_window_and_are_reported(tmp_path):
     filed = ("2020-01-01", "2020-12-31")
-    config = misata.from_dict_schema(_chain_spec(("2015-01-01", "2020-03-31"), (30, 60), filed))
+    config = misata.compat.from_dict_schema(_chain_spec(("2015-01-01", "2020-03-31"), (30, 60), filed))
     with pytest.warns(ConformanceWarning, match=r"\d+ row\(s\) have a parent span that does not meet"):
         tables = misata.generate_from_schema(config)
     _chain_holds(tables, filed)
@@ -412,7 +412,7 @@ def test_rows_whose_span_misses_the_window_keep_the_window_and_are_reported(tmp_
 
 
 def test_a_window_that_starts_after_every_span_ends_is_refused():
-    config = misata.from_dict_schema(
+    config = misata.compat.from_dict_schema(
         _chain_spec(("2015-01-01", "2016-12-31"), (30, 60), ("2020-01-01", "2020-12-31")))
     with pytest.raises(InfeasibleSchema) as refused:
         misata.generate_from_schema(config)
@@ -428,7 +428,7 @@ def test_coverage_gives_rows_only_to_parents_in_force(coverage):
         "type": "categorical", "choices": ["gold", "basic"], "probabilities": [0.4, 0.6]}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        tables = misata.generate_from_schema(misata.from_dict_schema(spec))
+        tables = misata.generate_from_schema(misata.compat.from_dict_schema(spec))
     _chain_holds(tables, filed)
     assert _outside_span(tables) == 0
 
@@ -458,14 +458,14 @@ def test_a_time_reached_through_two_keys_is_refused():
              "child_time_table": "orders"}],
     }
     with pytest.raises(InfeasibleSchema) as refused:
-        misata.generate_from_schema(misata.from_dict_schema(spec))
+        misata.generate_from_schema(misata.compat.from_dict_schema(spec))
     conflict = next(c for c in refused.value.conflicts if c.kind == "eligibility_via_ambiguous")
     assert "order_id" in conflict.arithmetic and "return_id" in conflict.arithmetic
 
 
 def test_a_plain_contained_time_keeps_its_own_window(tmp_path):
     filed = ("2020-01-01", "2020-12-31")
-    config = misata.from_dict_schema(_chain_spec(("2015-01-01", "2020-03-31"), (30, 60), filed,
+    config = misata.compat.from_dict_schema(_chain_spec(("2015-01-01", "2020-03-31"), (30, 60), filed,
                                                  child_time="filed_at"))
     with pytest.warns(ConformanceWarning, match="does not meet the declared window of filed_at"):
         tables = misata.generate_from_schema(config)
@@ -477,7 +477,7 @@ def test_causality_is_measured_from_the_declared_child_time():
     # A parent may start after a claim was filed so long as the claim was
     # reported inside the policy: the filed time keeps its own window.
     filed = ("2020-01-01", "2020-12-31")
-    config = misata.from_dict_schema(
+    config = misata.compat.from_dict_schema(
         _chain_spec(("2015-01-01", "2024-12-31"), (30, 400), filed, seed=2))
     with warnings.catch_warnings():
         warnings.simplefilter("error", ConformanceWarning)
@@ -572,8 +572,8 @@ def test_fintech_template_streams_as_it_generates(fintech):
 def test_fintech_yaml_round_trips(fintech, tmp_path):
     config, tables = fintech
     path = tmp_path / "fintech.yaml"
-    misata.save_yaml_schema(config, path)
-    again = misata.generate_from_schema(misata.load_yaml_schema(path))
+    misata.experimental.save_yaml_schema(config, path)
+    again = misata.generate_from_schema(misata.yaml_schema.load_yaml_schema(path))
     assert misata.fingerprint(again)["__all__"] == misata.fingerprint(tables)["__all__"]
 
 
@@ -773,8 +773,8 @@ def test_hospital_template_streams_as_it_generates(hospital):
 def test_hospital_yaml_round_trips(hospital, tmp_path):
     config, tables = hospital
     path = tmp_path / "hospital.yaml"
-    misata.save_yaml_schema(config, path)
-    again = misata.generate_from_schema(misata.load_yaml_schema(path))
+    misata.experimental.save_yaml_schema(config, path)
+    again = misata.generate_from_schema(misata.yaml_schema.load_yaml_schema(path))
     assert misata.fingerprint(again)["__all__"] == misata.fingerprint(tables)["__all__"]
 
 
@@ -862,7 +862,7 @@ def _latest_spec(**child: object) -> dict:
 
 def test_a_time_bounded_by_latest_never_passes_it_and_never_precedes_its_parent():
     end = pd.Timestamp("2024-12-31 23:59:59")
-    tables = misata.generate_from_schema(misata.from_dict_schema(
+    tables = misata.generate_from_schema(misata.compat.from_dict_schema(
         _latest_spec(latest="2024-12-31T23:59:59")))
     j = tables["bills"].merge(tables["stays"], on="stay_id")
     billed, ended = pd.to_datetime(j.billed_at), pd.to_datetime(j.ended_at)
@@ -878,7 +878,7 @@ def test_rows_whose_gap_latest_shortens_are_counted_in_a_warning(kind):
     spec = _latest_spec(latest="2024-12-31T23:59:59")
     spec["tables"]["bills"]["columns"]["billed_at"]["type"] = kind
     with pytest.warns(misata.ConformanceWarning) as record:
-        tables = misata.generate_from_schema(misata.from_dict_schema(spec))
+        tables = misata.generate_from_schema(misata.compat.from_dict_schema(spec))
     j = tables["bills"].merge(tables["stays"], on="stay_id")
     ended, billed = pd.to_datetime(j.ended_at), pd.to_datetime(j.billed_at)
     if kind == "date":
@@ -894,7 +894,7 @@ def test_no_warning_when_latest_shortens_no_gap():
     spec["tables"]["stays"]["columns"]["ended_at"]["end"] = "2024-12-26"
     with warnings.catch_warnings():
         warnings.simplefilter("error", misata.ConformanceWarning)
-        misata.generate_from_schema(misata.from_dict_schema(spec))
+        misata.generate_from_schema(misata.compat.from_dict_schema(spec))
 
 
 def test_rows_whose_parent_is_already_past_latest_are_counted_in_a_warning():
@@ -902,7 +902,7 @@ def test_rows_whose_parent_is_already_past_latest_are_counted_in_a_warning():
     with pytest.warns(misata.ConformanceWarning,
                       match=r"bills\.billed_at: \d+ row\(s\) follow a time in stays\.ended_at "
                             r"already past latest"):
-        tables = misata.generate_from_schema(misata.from_dict_schema(spec))
+        tables = misata.generate_from_schema(misata.compat.from_dict_schema(spec))
     j = tables["bills"].merge(tables["stays"], on="stay_id")
     late = pd.to_datetime(j.ended_at) > pd.Timestamp("2024-12-25")
     assert late.any()
@@ -913,7 +913,7 @@ def test_a_date_bounded_by_latest_holds_for_a_parent_on_the_last_day():
     spec = _latest_spec(latest="2024-12-31")
     spec["tables"]["bills"]["columns"]["billed_at"]["type"] = "date"
     spec["tables"]["stays"]["columns"]["ended_at"]["start"] = "2024-12-31"
-    tables = misata.generate_from_schema(misata.from_dict_schema(spec))
+    tables = misata.generate_from_schema(misata.compat.from_dict_schema(spec))
     billed = pd.to_datetime(tables["bills"].billed_at)
     assert (billed == pd.Timestamp("2024-12-31")).all()
 
@@ -923,7 +923,7 @@ def test_a_date_bounded_by_latest_holds_for_a_parent_on_the_last_day():
 ])
 def test_latest_must_be_an_instant(bad, message):
     with pytest.raises(ValueError, match=message):
-        misata.from_dict_schema(_latest_spec(**bad))
+        misata.compat.from_dict_schema(_latest_spec(**bad))
 
 
 def test_latest_needs_a_parent_time():
@@ -1113,7 +1113,7 @@ ACCOUNTING_RULES = ["accounting.first_statement_opening", "accounting.journal_ba
 
 @pytest.fixture(scope="module")
 def statements_example() -> tuple[misata.SchemaConfig, dict]:
-    config = misata.load_yaml_schema(ROOT / "examples" / "accounting_statements.yaml")
+    config = misata.yaml_schema.load_yaml_schema(ROOT / "examples" / "accounting_statements.yaml")
     return config, misata.generate_from_schema(config)
 
 
@@ -1184,8 +1184,8 @@ def test_the_statements_example_streams_and_round_trips(statements_example, tmp_
     whole = misata.fingerprint(tables)["__all__"]
     assert misata.fingerprint(streamed)["__all__"] == whole
     path = tmp_path / "statements.yaml"
-    misata.save_yaml_schema(config, path)
-    again = misata.generate_from_schema(misata.load_yaml_schema(path))
+    misata.experimental.save_yaml_schema(config, path)
+    again = misata.generate_from_schema(misata.yaml_schema.load_yaml_schema(path))
     assert misata.fingerprint(again)["__all__"] == whole
 
 
@@ -1193,7 +1193,7 @@ def _yaml_schema(spec: dict, directory: Path) -> misata.SchemaConfig:
     import yaml
     path = directory / "schema.yaml"
     path.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
-    return misata.load_yaml_schema(path)
+    return misata.yaml_schema.load_yaml_schema(path)
 
 
 def _numbered_lines(directory: Path) -> misata.SchemaConfig:

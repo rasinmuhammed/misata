@@ -169,7 +169,7 @@ SPEC = {
         "paid": {"type": "float", "min": 0, "max": 100},
         "claimed": {"type": "float", "min": 0, "max": 100}}}},
 }
-SCHEMA = misata.from_dict_schema(
+SCHEMA = misata.compat.from_dict_schema(
     {"claims": {"__rows__": 2, "claim_id": {"type": "integer", "unique": True},
                 "paid": {"type": "float"}, "claimed": {"type": "float"}}}, seed=3)
 PAID_LE_CLAIMED = "rule.insurance.paid_le_claimed@1[claims]"
@@ -284,7 +284,7 @@ def test_one_rule_bound_twice_to_a_table_gets_distinct_ids(tmp_path):
 
 
 def test_rules_alone_are_something_to_attest(tmp_path):
-    bare = misata.from_dict_schema({"claims": {"__rows__": 2, "paid": {"type": "float"},
+    bare = misata.compat.from_dict_schema({"claims": {"__rows__": 2, "paid": {"type": "float"},
                                                "claimed": {"type": "float"}}}, seed=1)
     pd.DataFrame({"paid": [1.0], "claimed": [2.0]}).to_csv(tmp_path / "claims.csv", index=False)
     with pytest.raises(AttestationError, match="nothing to attest"):
@@ -416,7 +416,7 @@ def _verdict(result) -> tuple:
 
 
 def test_csv_and_parquet_attest_to_the_same_verdict(tmp_path):
-    schema = misata.load_yaml_schema(_paid_schema(tmp_path))
+    schema = misata.yaml_schema.load_yaml_schema(_paid_schema(tmp_path))
     csv = attest(_unpaid_claims(tmp_path / "csv", ".csv"), schema)
     parquet = attest(_unpaid_claims(tmp_path / "pq", ".parquet"), schema)
     assert csv.passed and _verdict(csv) == _verdict(parquet)
@@ -462,7 +462,7 @@ def _verify_script(directory: Path) -> subprocess.CompletedProcess:
 
 
 def test_an_unparsable_value_leaves_a_column_read_as_detected(tmp_path):
-    schema = misata.from_dict_schema({"claims": {
+    schema = misata.compat.from_dict_schema({"claims": {
         "__rows__": 3, "claim_id": {"type": "integer", "unique": True},
         "amount": {"type": "float"}}}, seed=3)
     (tmp_path / "claims.csv").write_text("claim_id,amount\n1,1.5\n2,N/A\n3,2\n",
@@ -479,7 +479,7 @@ def test_a_bound_value_that_does_not_convert_fails_the_certificate(tmp_path):
     data.mkdir()
     (data / "claims.csv").write_text(
         "claim_id,amount_paid,amount_claimed\n1,1,2\n2,abc,2\n", encoding="utf-8")
-    result = attest(data, misata.load_yaml_schema(_paid_schema(tmp_path)))
+    result = attest(data, misata.yaml_schema.load_yaml_schema(_paid_schema(tmp_path)))
     (entry,) = result.rules
     assert entry["status"] == "failed"
     assert entry["reason"] == "1 value of claims.amount_paid is not finite DOUBLE"
@@ -534,7 +534,7 @@ TEXT_CHOICES = {
 
 @pytest.mark.parametrize("fmt", ["csv", "parquet"])
 def test_text_choices_a_reader_would_read_as_booleans_attest_as_declared(tmp_path, fmt):
-    config = misata.from_dict_schema(TEXT_CHOICES)
+    config = misata.compat.from_dict_schema(TEXT_CHOICES)
     frame = misata.generate_from_schema(config)["readings"]
     getattr(frame, f"to_{fmt}")(tmp_path / f"readings.{fmt}", index=False)
     result = attest(tmp_path, config)
@@ -550,7 +550,7 @@ def test_text_choices_a_reader_would_read_as_booleans_attest_as_declared(tmp_pat
 
 
 def test_v1_reader_verifies_a_certificate_carrying_text_column_types(tmp_path):
-    config = misata.from_dict_schema({"codes": {
+    config = misata.compat.from_dict_schema({"codes": {
         "__rows__": 30, "code_id": {"type": "int", "unique": True, "min": 1, "max": 30},
         "branch": {"type": "categorical", "choices": ["10", "20", "30"]}}}, seed=2)
     misata.generate_from_schema(config)["codes"].to_csv(tmp_path / "codes.csv", index=False)

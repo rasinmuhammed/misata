@@ -88,11 +88,11 @@ class TestTaxCalculator:
     @pytest.fixture(scope="class")
     def result(self):
         pytest.importorskip("taxcalc")
-        schema = misata.from_dict_schema(_filing_units(wages=16_000_000.0))
-        target = misata.Target("iitax", "filing_units.wage_unit", {f"{TAX_YEAR}-01": 2_450_000.0})
+        schema = misata.compat.from_dict_schema(_filing_units(wages=16_000_000.0))
+        target = misata.experimental.Target("iitax", "filing_units.wage_unit", {f"{TAX_YEAR}-01": 2_450_000.0})
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            return misata.solve(schema, misata.PythonRunner(federal_income_tax), [target],
+            return misata.experimental.solve(schema, misata.experimental.PythonRunner(federal_income_tax), [target],
                                 tolerance="0.5%", max_iterations=20)
 
     def test_converges_on_the_declared_liability(self, result):

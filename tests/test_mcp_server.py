@@ -664,7 +664,7 @@ group_shares:
 
         path = pathlib.Path(tempfile.mkdtemp()) / "s.yaml"
         path.write_text(self.IMPOSSIBLE)
-        schema = misata.load_yaml_schema(path)
+        schema = misata.yaml_schema.load_yaml_schema(path)
 
         with pytest.raises(InfeasibleSchema):
             misata.generate_from_schema(schema)

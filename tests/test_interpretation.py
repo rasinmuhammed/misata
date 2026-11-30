@@ -332,11 +332,11 @@ def test_measure_reports_the_share_a_complement_rate_names():
 
 def test_measure_checks_a_rate_curve_in_its_anchored_period():
     schema = misata.SchemaConfig(
-        name="s", tables=[misata.Table(name="orders", row_count=6)],
-        columns={"orders": [misata.Column(name="status", type="categorical",
+        name="s", tables=[misata.experimental.Table(name="orders", row_count=6)],
+        columns={"orders": [misata.experimental.Column(name="status", type="categorical",
                                           distribution_params={"choices": ["ok", "returned"]}),
-                            misata.Column(name="order_date", type="date")]},
-        rate_curves=[misata.RateCurve(table="orders", column="status", time_column="order_date",
+                            misata.experimental.Column(name="order_date", type="date")]},
+        rate_curves=[misata.experimental.RateCurve(table="orders", column="status", time_column="order_date",
                                       true_value="returned",
                                       rate_points=[{"period": "2024-01", "rate": 0.5}])],
     )
@@ -387,11 +387,11 @@ def test_measure_attribute_compares_whole_number_floats_as_integers():
 
 def test_measure_leaves_a_rate_curve_with_no_placeable_anchor_alone():
     schema = misata.SchemaConfig(
-        name="s", tables=[misata.Table(name="orders", row_count=2)],
-        columns={"orders": [misata.Column(name="status", type="categorical",
+        name="s", tables=[misata.experimental.Table(name="orders", row_count=2)],
+        columns={"orders": [misata.experimental.Column(name="status", type="categorical",
                                           distribution_params={"choices": ["ok", "returned"]}),
-                            misata.Column(name="order_date", type="date")]},
-        rate_curves=[misata.RateCurve(table="orders", column="status", time_column="order_date",
+                            misata.experimental.Column(name="order_date", type="date")]},
+        rate_curves=[misata.experimental.RateCurve(table="orders", column="status", time_column="order_date",
                                       true_value="returned",
                                       rate_points=[{"period": "2025-03", "rate": 0.5}])],
     )
@@ -407,11 +407,11 @@ def test_measure_leaves_a_rate_curve_with_no_placeable_anchor_alone():
 def _monthly_schema(targets, value_mode="absolute"):
     points = [{"month": m, "target_value": v} for m, v in enumerate(targets, start=1)]
     return misata.SchemaConfig(
-        name="s", tables=[misata.Table(name="orders", row_count=len(targets))],
-        columns={"orders": [misata.Column(name="amount", type="float"),
-                            misata.Column(name="order_date", type="date",
+        name="s", tables=[misata.experimental.Table(name="orders", row_count=len(targets))],
+        columns={"orders": [misata.experimental.Column(name="amount", type="float"),
+                            misata.experimental.Column(name="order_date", type="date",
                                           distribution_params={"start": "2024-01-01", "end": "2024-12-31"})]},
-        outcome_curves=[misata.OutcomeCurve(table="orders", column="amount", time_column="order_date",
+        outcome_curves=[misata.experimental.OutcomeCurve(table="orders", column="amount", time_column="order_date",
                                             value_mode=value_mode, curve_points=points)],
     )
 
@@ -567,11 +567,11 @@ def test_unmeasured_summary_is_marked_and_measured_summary_is_not():
 
 def test_measure_checks_a_calendar_month_anchor_in_every_year():
     schema = misata.SchemaConfig(
-        name="s", tables=[misata.Table(name="orders", row_count=4)],
-        columns={"orders": [misata.Column(name="status", type="categorical",
+        name="s", tables=[misata.experimental.Table(name="orders", row_count=4)],
+        columns={"orders": [misata.experimental.Column(name="status", type="categorical",
                                           distribution_params={"choices": ["ok", "returned"]}),
-                            misata.Column(name="order_date", type="date")]},
-        rate_curves=[misata.RateCurve(table="orders", column="status", time_column="order_date",
+                            misata.experimental.Column(name="order_date", type="date")]},
+        rate_curves=[misata.experimental.RateCurve(table="orders", column="status", time_column="order_date",
                                       true_value="returned", rate_points=[{"period": "7", "rate": 0.5}])],
     )
     orders = pd.DataFrame({"status": ["returned", "ok", "returned", "returned"],

@@ -47,6 +47,7 @@ import numpy as np
 import pandas as pd
 
 import misata
+from misata.compat import from_dict_schema
 
 RNG_SEED = 13
 
@@ -128,7 +129,7 @@ def build(n_hosts: int = 500, n_flows: int = 20_000, seed: int = RNG_SEED):
                              "weights": list(ATTACK_WEIGHTS.values())},
         },
     }
-    tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=seed))
+    tables = misata.generate_from_schema(from_dict_schema(schema, seed=seed))
     return _reconcile(tables, seed)
 
 

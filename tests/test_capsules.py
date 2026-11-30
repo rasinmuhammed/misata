@@ -89,7 +89,7 @@ class TestRoundTrip:
 
 class TestGenerationHookup:
     def _schema(self):
-        return misata.from_dict_schema({
+        return misata.compat.from_dict_schema({
             "animals": {
                 "id": {"type": "integer", "primary_key": True},
                 "species": {"type": "string"},

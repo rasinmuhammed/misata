@@ -271,7 +271,7 @@ def _flat(events: pd.DataFrame) -> pd.DataFrame:
 
 
 def misata_mimic(ds: Dataset, n: int, seed: int, train: pd.DataFrame):
-    out = misata.mimic(_flat(train), rows=n, seed=seed)
+    out = misata.experimental.mimic(_flat(train), rows=n, seed=seed)
     syn = next(iter(out.values())) if isinstance(out, dict) else out
     ev = pd.DataFrame({"amount": syn["amount"].to_numpy(float),
                        "ts": pd.to_datetime(syn["ts"], errors="coerce").to_numpy(),

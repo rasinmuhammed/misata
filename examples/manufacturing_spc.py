@@ -43,6 +43,7 @@ import numpy as np
 import pandas as pd
 
 import misata
+from misata.compat import from_dict_schema
 
 RNG_SEED = 19
 SUBGROUP_SIZE = 5          # the standard Xbar-R subgroup size
@@ -100,7 +101,7 @@ def build(seed: int = RNG_SEED):
             "subgroup_id": {"type": "integer", "foreign_key": {"table": "subgroups", "column": "subgroup_id"}},
         },
     }
-    tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=seed))
+    tables = misata.generate_from_schema(from_dict_schema(schema, seed=seed))
     return _reconcile(tables, seed)
 
 

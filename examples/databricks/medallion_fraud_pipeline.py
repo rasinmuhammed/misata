@@ -157,7 +157,7 @@ SCHEMA_SPEC = {
 # COMMAND ----------
 
 import misata
-from misata import from_dict_schema
+from misata.compat import from_dict_schema
 from misata import spark as mspark
 
 # Build the schema and generate once so we can both inspect it and write it.

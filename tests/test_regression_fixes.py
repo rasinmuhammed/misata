@@ -16,7 +16,7 @@ import pandas as pd
 import pytest
 
 import misata
-from misata import from_dict_schema
+from misata.compat import from_dict_schema
 from misata.schema import Column, SchemaConfig, Table, Relationship
 from misata.simulator import DataSimulator
 
@@ -249,7 +249,7 @@ def test_h4_generate_diff_fk_offset():
         for name, df in initial.items():
             df.to_csv(os.path.join(tmpdir, f"{name}.csv"), index=False)
 
-        new_rows = misata.generate_diff(
+        new_rows = misata.experimental.generate_diff(
             schema, tmpdir, new_rows={"parents": 5, "children": 10}
         )
 
@@ -920,7 +920,7 @@ def test_verify_integrity_runs_and_reports_per_relationship():
                                     child_key="customer_id")],
     )
     tables = misata.generate_from_schema(schema)
-    report = misata.verify_integrity(tables, schema)
+    report = misata.experimental.verify_integrity(tables, schema)
     assert report.ok
     d = report.to_dict()
     assert d["ok"] is True

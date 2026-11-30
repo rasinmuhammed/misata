@@ -38,7 +38,7 @@ def test_mimic_preserves_strong_correlations():
     real = _correlated_frame()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        syn = misata.mimic(real, rows=len(real), seed=42)["table"]
+        syn = misata.experimental.mimic(real, rows=len(real), seed=42)["table"]
 
     real_r = real["age"].corr(real["salary"])
     syn_r = syn["age"].corr(syn["salary"])
@@ -53,7 +53,7 @@ def test_mimic_keeps_independent_columns_independent():
     real = _correlated_frame()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        syn = misata.mimic(real, rows=len(real), seed=42)["table"]
+        syn = misata.experimental.mimic(real, rows=len(real), seed=42)["table"]
 
     syn_r = abs(syn["age"].corr(syn["lucky"]))
     assert syn_r < 0.15, f"independent column gained spurious correlation: {syn_r:.2f}"
@@ -76,7 +76,7 @@ def test_mimic_no_real_row_leakage():
     real = _correlated_frame(n=1500)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        syn = misata.mimic(real, rows=len(real), seed=42)["table"]
+        syn = misata.experimental.mimic(real, rows=len(real), seed=42)["table"]
     leaks = real.merge(syn, how="inner")
     assert len(leaks) == 0, f"{len(leaks)} real rows leaked into the synthetic copy"
 
@@ -88,7 +88,7 @@ def test_mimic_no_real_row_leakage():
 def test_fidelity_identical_data_scores_near_one():
     """A frame compared with itself must score ~1.0 on marginals and correlations."""
     real = _correlated_frame()
-    rep = misata.fidelity_report(real, real, ml_efficacy=False)
+    rep = misata.experimental.fidelity_report(real, real, ml_efficacy=False)
     assert rep.marginal_score > 0.99
     assert rep.correlation_score is not None and rep.correlation_score > 0.99
     assert rep.overall_score > 0.99
@@ -99,7 +99,7 @@ def test_fidelity_detects_marginal_mismatch():
     real = _correlated_frame()
     wrong = real.copy()
     wrong["salary"] = wrong["salary"] * 5 + 100000   # very different distribution
-    rep = misata.fidelity_report(wrong, real, ml_efficacy=False)
+    rep = misata.experimental.fidelity_report(wrong, real, ml_efficacy=False)
     assert rep.marginal_score < 0.95, "fidelity failed to flag a shifted column"
 
 
@@ -108,8 +108,8 @@ def test_fidelity_detects_broken_correlations():
     real = _correlated_frame()
     broken = real.copy()
     broken["salary"] = broken["salary"].sample(frac=1.0, random_state=1).values
-    rep_good = misata.fidelity_report(real, real, ml_efficacy=False)
-    rep_bad = misata.fidelity_report(broken, real, ml_efficacy=False)
+    rep_good = misata.experimental.fidelity_report(real, real, ml_efficacy=False)
+    rep_bad = misata.experimental.fidelity_report(broken, real, ml_efficacy=False)
     assert rep_bad.correlation_score < rep_good.correlation_score - 0.1
 
 
@@ -118,22 +118,22 @@ def test_fidelity_mimic_twin_scores_high():
     real = _correlated_frame()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        syn = misata.mimic(real, rows=len(real), seed=42)["table"]
-    rep = misata.fidelity_report(syn, real, ml_efficacy=False)
+        syn = misata.experimental.mimic(real, rows=len(real), seed=42)["table"]
+    rep = misata.experimental.fidelity_report(syn, real, ml_efficacy=False)
     assert rep.overall_score > 0.85, f"twin fidelity unexpectedly low: {rep.overall_score}"
 
 
 def test_fidelity_no_target_skips_ml():
     """Without a target column, ml_efficacy must be None."""
     real = _correlated_frame()
-    rep = misata.fidelity_report(real, real)
+    rep = misata.experimental.fidelity_report(real, real)
     assert rep.ml_efficacy is None
 
 
 def test_fidelity_summary_renders():
     """summary() must produce a non-empty string."""
     real = _correlated_frame()
-    rep = misata.fidelity_report(real, real, ml_efficacy=False)
+    rep = misata.experimental.fidelity_report(real, real, ml_efficacy=False)
     text = rep.summary()
     assert "Overall fidelity" in text and len(text) > 0
 
@@ -152,9 +152,9 @@ def test_mimic_small_magnitude_column_not_blown_up():
     real = pd.DataFrame({"err": np.abs(rng.normal(0, 0.012, 4000)).round(5)})
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        syn = misata.mimic(real, rows=4000, seed=1)["table"]
+        syn = misata.experimental.mimic(real, rows=4000, seed=1)["table"]
     assert syn["err"].max() < 0.1, f"range blew up: max={syn['err'].max()}"
-    rep = misata.fidelity_report(syn, real, ml_efficacy=False)
+    rep = misata.experimental.fidelity_report(syn, real, ml_efficacy=False)
     assert rep.marginal_score > 0.9, f"small-magnitude column fidelity low: {rep.marginal_score}"
 
 
@@ -165,8 +165,8 @@ def test_mimic_empirical_fallback_for_bimodal():
     real = pd.DataFrame({"x": bimodal.round(2)})
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        syn = misata.mimic(real, rows=4000, seed=1)["table"]
-    rep = misata.fidelity_report(syn, real, ml_efficacy=False)
+        syn = misata.experimental.mimic(real, rows=4000, seed=1)["table"]
+    rep = misata.experimental.fidelity_report(syn, real, ml_efficacy=False)
     # A single normal/lognormal cannot capture two modes; empirical should.
     assert rep.marginal_score > 0.9, f"bimodal fidelity low: {rep.marginal_score}"
 
@@ -194,7 +194,7 @@ def test_constant_column_stays_constant():
     real = pd.DataFrame({"k": [7.5] * 500, "x": np.random.default_rng(0).normal(0, 1, 500)})
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        syn = misata.mimic(real, rows=500, seed=1)["table"]
+        syn = misata.experimental.mimic(real, rows=500, seed=1)["table"]
     assert syn["k"].nunique() == 1 and syn["k"].iloc[0] == 7.5
 
 
@@ -215,7 +215,7 @@ def test_mimic_preserves_category_driven_numeric():
     real = _category_driven_frame()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        syn = misata.mimic(real, rows=len(real), seed=7)["table"]
+        syn = misata.experimental.mimic(real, rows=len(real), seed=7)["table"]
     real_means = real.groupby("plan")["income"].mean()
     syn_means = syn.groupby("plan")["income"].mean()
     for plan in real_means.index:
@@ -236,7 +236,7 @@ def test_mimic_conditional_coexists_with_correlation():
                          "plan": plan, "income": income.round(0)})
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        syn = misata.mimic(real, rows=n, seed=7)["table"]
+        syn = misata.experimental.mimic(real, rows=n, seed=7)["table"]
     assert abs(syn["age"].corr(syn["salary"]) - real["age"].corr(real["salary"])) < 0.15
     syn_means = syn.groupby("plan")["income"].mean()
     assert syn_means["e"] > syn_means["p"] > syn_means["s"], "plan ordering lost"
@@ -252,7 +252,7 @@ def test_mimic_generates_exact_row_count_above_batch(rows):
     real = pd.DataFrame({"x": np.random.default_rng(0).normal(50, 10, 300)})
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        syn = misata.mimic(real, rows=rows, seed=1)["table"]
+        syn = misata.experimental.mimic(real, rows=rows, seed=1)["table"]
     assert len(syn) == rows, f"requested {rows}, got {len(syn)}"
 
 
@@ -261,7 +261,7 @@ def test_mimic_scale_preserves_patterns():
     real = _correlated_frame(n=400)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        big = misata.mimic(real, rows=20000, seed=7)["table"]
+        big = misata.experimental.mimic(real, rows=20000, seed=7)["table"]
     assert len(big) == 20000
     assert abs(big["age"].corr(big["salary"]) - real["age"].corr(real["salary"])) < 0.15
 
@@ -275,8 +275,8 @@ def test_privacy_report_twin_is_safe():
     real = _correlated_frame()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        syn = misata.mimic(real, rows=len(real), seed=7)["table"]
-    rep = misata.privacy_report(syn, real)
+        syn = misata.experimental.mimic(real, rows=len(real), seed=7)["table"]
+    rep = misata.experimental.privacy_report(syn, real)
     assert rep.exact_match_rate == 0.0
     assert rep.dcr_ratio >= 0.8
     assert rep.safe
@@ -285,7 +285,7 @@ def test_privacy_report_twin_is_safe():
 def test_privacy_report_flags_real_copy():
     """Comparing the real data with itself must flag total leakage."""
     real = _correlated_frame()
-    rep = misata.privacy_report(real, real)
+    rep = misata.experimental.privacy_report(real, real)
     assert rep.exact_match_rate == 1.0
     assert rep.dcr_ratio < 0.5
     assert not rep.safe
@@ -295,8 +295,8 @@ def test_privacy_report_summary_renders():
     real = _correlated_frame()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        syn = misata.mimic(real, rows=len(real), seed=7)["table"]
-    text = misata.privacy_report(syn, real).summary()
+        syn = misata.experimental.mimic(real, rows=len(real), seed=7)["table"]
+    text = misata.experimental.privacy_report(syn, real).summary()
     assert "Privacy" in text and "DCR" in text
 
 
@@ -312,8 +312,8 @@ def test_fidelity_ml_efficacy_runs_when_sklearn_present():
     real["high_earner"] = (real["salary"] > real["salary"].median()).astype(int)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        syn = misata.mimic(real, rows=len(real), seed=42)["table"]
-    rep = misata.fidelity_report(syn, real, target_column="high_earner")
+        syn = misata.experimental.mimic(real, rows=len(real), seed=42)["table"]
+    rep = misata.experimental.fidelity_report(syn, real, target_column="high_earner")
     assert rep.ml_efficacy is not None and rep.ml_efficacy.get("available")
     assert 0.0 <= rep.ml_efficacy["efficacy_ratio"] <= 1.0
 
@@ -338,12 +338,12 @@ class TestIdentifiersAreNotPhones:
 
         import misata
 
-        out = misata.mimic(self._source("ssn"), seed=3, table_name="p")["p"]["ssn"]
+        out = misata.experimental.mimic(self._source("ssn"), seed=3, table_name="p")["p"]["ssn"]
         assert out.str.fullmatch(r"[1-8]\d{2}-[1-9]\d-[1-9]\d{3}").all(), out.head().tolist()
         assert not out.str.contains(re.escape("+1")).any()
 
     def test_an_unnamed_dashed_identifier_keeps_its_shape(self):
         import misata
 
-        out = misata.mimic(self._source("member_ref"), seed=3, table_name="p")["p"]["member_ref"]
+        out = misata.experimental.mimic(self._source("member_ref"), seed=3, table_name="p")["p"]["member_ref"]
         assert out.str.fullmatch(r"\d{3}-\d{2}-\d{4}").all(), out.head().tolist()

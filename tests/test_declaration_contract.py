@@ -95,7 +95,7 @@ class TestParseTimeRefusalReallyRefuses:
 
         assert registry.BY_KEY["noise"].refusal == registry.AT_PARSE
         with pytest.raises(ValueError, match="noise"):
-            misata.from_dict_schema(
+            misata.compat.from_dict_schema(
                 {"r": {"__rows__": 500, "v": {"type": "float"}},
                  "__noise__": {"null_rate": 10}}, seed=1)
 

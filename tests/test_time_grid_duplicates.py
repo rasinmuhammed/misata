@@ -280,7 +280,7 @@ class TestDuplicatesPreserveIdentity:
         }
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            config = misata.from_dict_schema(schema, seed=42)
+            config = misata.compat.from_dict_schema(schema, seed=42)
             tables = misata.generate_from_schema(config)
         from misata.compat import verify_integrity
         report = verify_integrity(tables, config)

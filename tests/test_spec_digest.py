@@ -79,7 +79,7 @@ DEGRADATION_DIGEST = "d5b49d277ac6b2dd35ab5bf3d3f73ac93d0aeb215ebf6fc3770427ff6c
 
 
 def test_a_degradation_digest_is_unchanged_without_sensor_bounds():
-    from misata import from_dict_schema
+    from misata.compat import from_dict_schema
 
     assert _digest(from_dict_schema(DEGRADATION)) == DEGRADATION_DIGEST
 
@@ -87,7 +87,7 @@ def test_a_degradation_digest_is_unchanged_without_sensor_bounds():
 def test_a_sensor_floor_is_part_of_the_digest():
     import copy
 
-    from misata import from_dict_schema
+    from misata.compat import from_dict_schema
 
     spec = copy.deepcopy(DEGRADATION)
     spec["degradations"][0]["responses"][0]["floor"] = 0.0

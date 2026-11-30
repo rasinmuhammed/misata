@@ -127,7 +127,7 @@ class TestEnterpriseViaDict:
     """The whole chain must work from a plain dict (LLM / non-Python entry point)."""
 
     def test_full_chain_from_dict(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "employees": {
                 "employee_id": {"type": "integer", "primary_key": True},
                 "hourly_rate": {"type": "float", "distribution": "normal",
@@ -201,7 +201,7 @@ class TestDeepCustomSchema:
     Proves there is no table-count limit and the chain holds across more hops."""
 
     def _energy(self):
-        return misata.from_dict_schema({
+        return misata.compat.from_dict_schema({
             "regions": {"rows": 4, "region_id": {"type": "integer", "primary_key": True}},
             "contracts": {"rows": 30, "contract_id": {"type": "integer", "primary_key": True}},
             "sites": {"rows": 50,
@@ -258,7 +258,7 @@ class TestDictSchemaTextPassthrough:
     gap where 0.8.0.3 shipped pattern codes but from_dict_schema dropped them."""
 
     def _schema(self):
-        return misata.from_dict_schema({
+        return misata.compat.from_dict_schema({
             "orders": {
                 "rows": 200,
                 "order_id": {"type": "integer", "primary_key": True},
@@ -283,7 +283,7 @@ class TestDictSchemaOutcomeCurves:
     directives — the contract the Studio curve designer and MCP agents send."""
 
     def test_absolute_curve_hits_targets_exactly(self):
-        config = misata.from_dict_schema({
+        config = misata.compat.from_dict_schema({
             "__outcome_curves__": [{
                 "table": "orders",
                 "column": "amount",
@@ -322,7 +322,7 @@ class TestDictSchemaOutcomeCurves:
         import warnings
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
-            config = misata.from_dict_schema({
+            config = misata.compat.from_dict_schema({
                 "__outcome_curves__": [{"column": "amount"}],  # missing table → skipped
                 "orders": {"order_id": {"type": "integer", "primary_key": True}},
             })
@@ -331,7 +331,7 @@ class TestDictSchemaOutcomeCurves:
         assert any("__outcome_curves__" in str(x.message) for x in w)
 
     def test_directive_keys_are_not_tables(self):
-        config = misata.from_dict_schema({
+        config = misata.compat.from_dict_schema({
             "__outcome_curves__": [],
             "orders": {"order_id": {"type": "integer", "primary_key": True}},
         })

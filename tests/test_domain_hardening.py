@@ -135,9 +135,9 @@ def test_domain_yaml_roundtrip(domain, story, tmp_path):
     """Save → reload → re-validate. The reloaded schema must match column counts."""
     schema = misata.parse(story, rows=100)
     yaml_path = tmp_path / f"{domain}.yaml"
-    misata.save_yaml_schema(schema, yaml_path)
+    misata.experimental.save_yaml_schema(schema, yaml_path)
 
-    reloaded = misata.load_yaml_schema(yaml_path)
+    reloaded = misata.yaml_schema.load_yaml_schema(yaml_path)
     validate_schema(reloaded)
 
     original_table_names = {t.name for t in schema.tables}

@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 import misata
-from misata import from_dict_schema
+from misata.compat import from_dict_schema
 
 
 def gen(schema, seed=42):

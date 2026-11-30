@@ -78,7 +78,7 @@ _SETTINGS = settings(
 def test_p1_tables_preserved(schema_dict):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        config = misata.from_dict_schema(schema_dict, seed=1)
+        config = misata.compat.from_dict_schema(schema_dict, seed=1)
     assert sorted(t.name for t in config.tables) == sorted(schema_dict)
 
 
@@ -87,7 +87,7 @@ def test_p1_tables_preserved(schema_dict):
 def test_p2_row_counts_honoured(schema_dict):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        tables = misata.generate_from_schema(misata.from_dict_schema(schema_dict, seed=2))
+        tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema_dict, seed=2))
     for tname, tdef in schema_dict.items():
         assert len(tables[tname]) == tdef["__rows__"], tname
 
@@ -98,7 +98,7 @@ def test_p5_determinism(schema_dict, seed):
     def run():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            return misata.generate_from_schema(misata.from_dict_schema(schema_dict, seed=seed))
+            return misata.generate_from_schema(misata.compat.from_dict_schema(schema_dict, seed=seed))
     a, b = run(), run()
     for k in a:
         pd.testing.assert_frame_equal(a[k], b[k])
@@ -109,7 +109,7 @@ def test_p5_determinism(schema_dict, seed):
 def test_p4_numeric_bounds_hold(schema_dict):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        tables = misata.generate_from_schema(misata.from_dict_schema(schema_dict, seed=3))
+        tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema_dict, seed=3))
     for tname, tdef in schema_dict.items():
         df = tables[tname]
         for cname, cdef in tdef.items():
@@ -138,7 +138,7 @@ def test_p3_fk_never_orphans(schema_dict, fanout):
     schema_dict = {**schema_dict, "child_fuzz": child_def}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        tables = misata.generate_from_schema(misata.from_dict_schema(schema_dict, seed=4))
+        tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema_dict, seed=4))
     child, par = tables["child_fuzz"], tables[parent]
     orphans = ~child["parent_ref"].isin(par["id"])
     assert int(orphans.sum()) == 0
@@ -159,8 +159,8 @@ def test_p6_envelope_equivalent_to_flat(schema_dict):
     }
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        flat_cfg = misata.from_dict_schema(schema_dict, seed=5)
-        env_cfg = misata.from_dict_schema(envelope, seed=5)
+        flat_cfg = misata.compat.from_dict_schema(schema_dict, seed=5)
+        env_cfg = misata.compat.from_dict_schema(envelope, seed=5)
     assert sorted(t.name for t in env_cfg.tables) == sorted(t.name for t in flat_cfg.tables)
     for t in flat_cfg.tables:
         flat_cols = sorted(c.name for c in flat_cfg.get_columns(t.name))

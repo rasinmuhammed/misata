@@ -54,7 +54,7 @@ SCHEMA = {
 def schema():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return misata.from_dict_schema(SCHEMA, seed=5)
+        return misata.compat.from_dict_schema(SCHEMA, seed=5)
 
 
 @pytest.fixture(scope="module")
@@ -154,7 +154,7 @@ def test_missing_table_file_is_refused(tables, schema, tmp_path):
 
 
 def test_a_schema_with_nothing_to_check_is_refused(tmp_path):
-    bare = misata.from_dict_schema({"notes": {"__rows__": 5, "body": {"type": "string"}}}, seed=1)
+    bare = misata.compat.from_dict_schema({"notes": {"__rows__": 5, "body": {"type": "string"}}}, seed=1)
     pd.DataFrame({"body": ["a", "b"]}).to_csv(tmp_path / "notes.csv", index=False)
     with pytest.raises(AttestationError, match="nothing to attest"):
         attest(tmp_path, bare)
@@ -353,7 +353,7 @@ class TestRowRules:
         assert "t.b.not_null" in ids and "t.a.not_null" not in ids
 
     def test_columns_dirt_is_declared_on_are_left_out(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "__typos__": [{"table": "t", "column": "status", "count": 3}],
             "t": {"__rows__": 50, "status": {"type": "categorical", "choices": ["a", "b"]},
                   "kind": {"type": "categorical", "choices": ["x", "y"]}}})
@@ -399,7 +399,7 @@ class TestGraphs:
 
     @pytest.fixture()
     def graph_dir(self, tmp_path):
-        schema = misata.from_dict_schema(GRAPH, seed=13)
+        schema = misata.compat.from_dict_schema(GRAPH, seed=13)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             _write(misata.generate_from_schema(schema), tmp_path, "csv")
@@ -423,7 +423,7 @@ class TestGraphs:
     def test_planned_counts_match_every_seed(self, seed):
         from misata.graphs import planned_motif_edges
 
-        schema = misata.from_dict_schema(GRAPH, seed=seed)
+        schema = misata.compat.from_dict_schema(GRAPH, seed=seed)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             edges = misata.generate_from_schema(schema)["transfers"]
@@ -452,7 +452,7 @@ class TestLedgerAcrossBatches:
 
     @pytest.fixture()
     def books(self, tmp_path):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "entries": {"__rows__": 3_000,
                         "entry_id": {"type": "integer", "unique": True, "min": 1, "max": 3_000}},
             "lines": {"__rows__": 13_000,
@@ -497,7 +497,7 @@ class TestLedgerAcrossBatches:
 
 
 def test_a_partitioned_relationship_is_attested_and_a_leak_fails(tmp_path):
-    schema = misata.from_dict_schema({
+    schema = misata.compat.from_dict_schema({
         "workspaces": {"__rows__": 6, "workspace_id": {"type": "integer", "unique": True,
                                                        "min": 1, "max": 6}},
         "users": {"__rows__": 40, "user_id": {"type": "integer", "unique": True,
@@ -553,7 +553,7 @@ class TestLifecycles:
 
     @pytest.fixture()
     def orders_dir(self, tmp_path):
-        schema = misata.from_dict_schema(self.ORDERS, seed=21)
+        schema = misata.compat.from_dict_schema(self.ORDERS, seed=21)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             _write(misata.generate_from_schema(schema), tmp_path, "csv")
@@ -583,7 +583,7 @@ class TestLifecycles:
     def test_every_route_to_a_state_is_a_legal_history(self, tmp_path):
         spec = copy.deepcopy(self.ORDERS)
         spec["orders"]["__lifecycles__"][0]["transitions"].append(["paid", "cancelled"])
-        schema = misata.from_dict_schema(spec, seed=21)
+        schema = misata.compat.from_dict_schema(spec, seed=21)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             tables = misata.generate_from_schema(schema)

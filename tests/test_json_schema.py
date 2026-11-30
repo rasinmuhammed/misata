@@ -26,22 +26,22 @@ from jsonschema import Draft202012Validator
 
 
 def test_json_schema_loads():
-    schema = misata.json_schema()
+    schema = misata.experimental.json_schema()
     assert schema["$schema"].startswith("https://json-schema.org/")
     assert "title" in schema
     assert "tables" in schema["properties"]
 
 
 def test_json_schema_is_self_valid_against_meta_schema():
-    schema = misata.json_schema()
+    schema = misata.experimental.json_schema()
     # Will raise if our schema is itself malformed
     Draft202012Validator.check_schema(schema)
 
 
 def test_template_validates_clean():
     """The bundled misata.yaml template must always validate."""
-    schema = misata.json_schema()
-    template = yaml.safe_load(misata.MISATA_YAML_TEMPLATE)
+    schema = misata.experimental.json_schema()
+    template = yaml.safe_load(misata.yaml_schema.MISATA_YAML_TEMPLATE)
     errors = list(Draft202012Validator(schema).iter_errors(template))
     assert errors == [], "\n".join(str(e) for e in errors)
 
@@ -50,7 +50,7 @@ def test_domain_enum_matches_story_parser():
     """Every domain the StoryParser detects must be listed in the JSON Schema."""
     from misata.story_parser import StoryParser
 
-    schema = misata.json_schema()
+    schema = misata.experimental.json_schema()
     schema_domains = set(schema["properties"]["domain"]["enum"])
     parser_domains = set(StoryParser.DOMAIN_KEYWORDS.keys()) | {"generic"}
 
@@ -98,10 +98,10 @@ def test_each_domain_yaml_validates(domain, story, tmp_path):
     """
     schema = misata.parse(story)
     path = tmp_path / f"{domain}.yaml"
-    misata.save_yaml_schema(schema, path)
+    misata.experimental.save_yaml_schema(schema, path)
 
     yaml_doc = yaml.safe_load(path.read_text(encoding="utf-8"))
-    json_schema = misata.json_schema()
+    json_schema = misata.experimental.json_schema()
 
     errors = sorted(
         Draft202012Validator(json_schema).iter_errors(yaml_doc),
@@ -124,7 +124,7 @@ class TestTableNestedDirectivesValidate:
     generates correctly."""
 
     def test_group_shares_nested_in_its_table_validates(self):
-        schema = misata.json_schema()
+        schema = misata.experimental.json_schema()
         doc = {
             "name": "nested_test",
             "tables": {
@@ -145,7 +145,7 @@ class TestTableNestedDirectivesValidate:
         assert errors == [], "\n".join(str(e) for e in errors)
 
     def test_lifecycles_nested_in_its_table_validates(self):
-        schema = misata.json_schema()
+        schema = misata.experimental.json_schema()
         doc = {
             "name": "nested_test",
             "tables": {
@@ -178,7 +178,7 @@ def test_every_model_field_is_published(definition, model):
     """A field the engine reads but the schema omits fails validation in the IDE."""
     import misata.schema as models
 
-    published = set(misata.json_schema()["$defs"][definition]["properties"])
+    published = set(misata.experimental.json_schema()["$defs"][definition]["properties"])
     missing = set(getattr(models, model).model_fields) - published
     assert not missing, f"$defs/{definition} lacks {sorted(missing)}"
 
@@ -186,7 +186,7 @@ def test_every_model_field_is_published(definition, model):
 def test_every_relationship_field_is_published():
     import misata.schema as models
 
-    full_form = misata.json_schema()["$defs"]["relationship"]["oneOf"][1]["properties"]
+    full_form = misata.experimental.json_schema()["$defs"]["relationship"]["oneOf"][1]["properties"]
     missing = set(models.Relationship.model_fields) - set(full_form)
     assert not missing, f"$defs/relationship lacks {sorted(missing)}"
 
@@ -196,5 +196,5 @@ def test_every_constraint_type_is_published():
 
     import misata.schema as models
 
-    published = set(misata.json_schema()["$defs"]["constraint"]["properties"]["type"]["enum"])
+    published = set(misata.experimental.json_schema()["$defs"]["constraint"]["properties"]["type"]["enum"])
     assert set(get_args(models.Constraint.model_fields["type"].annotation)) == published

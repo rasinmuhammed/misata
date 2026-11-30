@@ -168,7 +168,7 @@ class TestStoryAudit:
     def test_clean_on_honest_data(self):
         schema = _schema(months=6, row_count=3000)
         tables = _generate(schema)
-        report = misata.story_audit(tables, schema)
+        report = misata.experimental.story_audit(tables, schema)
         kinds = [f.kind for f in report.findings]
         assert "group_share_mismatch" not in kinds
 
@@ -178,7 +178,7 @@ class TestStoryAudit:
         sab = {k: v.copy() for k, v in tables.items()}
         mask = sab["orders"]["category"] == "Electronics"
         sab["orders"].loc[mask, "revenue"] *= 1.3
-        report = misata.story_audit(sab, schema)
+        report = misata.experimental.story_audit(sab, schema)
         findings = [f for f in report.findings
                     if f.kind == "group_share_mismatch"]
         assert findings and findings[0].severity == "high"
@@ -189,7 +189,7 @@ class TestStoryAudit:
         sab = {k: v.copy() for k, v in tables.items()}
         # Relabel rows without touching the measure: shares now wrong.
         sab["orders"]["category"] = "Electronics"
-        report = misata.story_audit(sab, schema)
+        report = misata.experimental.story_audit(sab, schema)
         findings = [f for f in report.findings
                     if f.kind == "group_share_mismatch"]
         assert findings
@@ -252,7 +252,7 @@ class TestDictEnvelope:
                 "group_column": "category", "shares": SHARES,
             }],
         }
-        schema = misata.from_dict_schema(schema_dict, row_count=1500, seed=7)
+        schema = misata.compat.from_dict_schema(schema_dict, row_count=1500, seed=7)
         assert len(schema.group_shares) == 1
         tables = misata.generate_from_schema(schema)
         df = tables["orders"].copy()

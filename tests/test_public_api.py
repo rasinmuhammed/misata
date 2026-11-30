@@ -97,18 +97,18 @@ class TestSchemaValidationErrorExport:
 
 class TestValidateSchemaExport:
     def test_validate_schema_importable(self):
-        assert callable(misata.validate_schema)
+        assert callable(misata.experimental.validate_schema)
 
     def test_valid_schema_does_not_raise(self):
         schema = misata.parse("A SaaS company with 100 users", rows=100)
-        misata.validate_schema(schema)  # must not raise
+        misata.experimental.validate_schema(schema)  # must not raise
 
 
 class TestStoryParserExport:
     def test_story_parser_importable(self):
-        assert hasattr(misata, "StoryParser")
+        assert hasattr(misata.story_parser, "StoryParser")
 
     def test_story_parser_usable(self):
-        parser = misata.StoryParser()
+        parser = misata.story_parser.StoryParser()
         schema = parser.parse("A logistics company with drivers", default_rows=50)
         assert schema.domain == "logistics"

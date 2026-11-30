@@ -80,12 +80,12 @@ class TestMultiTenantWaterfalls:
 
     def test_audit_isolates_the_sabotaged_tenant(self, generated):
         schema, tables = generated
-        assert misata.story_audit(tables, schema).clean
+        assert misata.experimental.story_audit(tables, schema).clean
         sab = {k: v.copy() for k, v in tables.items()}
         d = sab["mrr_movements"]
         i = d[(d["tenant"] == "acme") & (d["movement_type"] == "new")].index[0]
         d.loc[i, "amount"] = float(d.loc[i, "amount"]) + 7000.0
-        findings = [f for f in misata.story_audit(sab, schema).findings
+        findings = [f for f in misata.experimental.story_audit(sab, schema).findings
                     if f.kind == "waterfall_mismatch"]
         assert len(findings) == 1
 
@@ -171,7 +171,7 @@ class TestSCD2:
 
     def test_audit_two_sided(self, generated):
         schema, tables = generated
-        assert not [f for f in misata.story_audit(tables, schema).findings
+        assert not [f for f in misata.experimental.story_audit(tables, schema).findings
                     if f.kind.startswith("scd2")]
         sab = {k: v.copy() for k, v in tables.items()}
         d = sab["dim_customer"]
@@ -180,7 +180,7 @@ class TestSCD2:
         rows = d[d["customer_id"] == victim].sort_values("valid_from")
         d.loc[rows.index[0], "valid_to"] = pd.Timestamp("2099-01-01")
         d.loc[rows.index[1], "is_current"] = True
-        kinds = {f.kind for f in misata.story_audit(sab, schema).findings}
+        kinds = {f.kind for f in misata.experimental.story_audit(sab, schema).findings}
         assert "scd2_tiling" in kinds and "scd2_current_flag" in kinds
 
     def test_yaml_round_trip(self, tmp_path):
@@ -252,16 +252,16 @@ class TestStockFlow:
 
     def test_audit_two_sided(self, generated):
         schema, tables = generated
-        assert not [f for f in misata.story_audit(tables, schema).findings
+        assert not [f for f in misata.experimental.story_audit(tables, schema).findings
                     if f.kind.startswith("stock_flow")]
         sab = {k: v.copy() for k, v in tables.items()}
         sab["stock_levels"].loc[sab["stock_levels"].index[3],
                                 "closing_stock"] += 40
-        kinds = {f.kind for f in misata.story_audit(sab, schema).findings}
+        kinds = {f.kind for f in misata.experimental.story_audit(sab, schema).findings}
         assert "stock_flow_arithmetic" in kinds
 
     def test_dict_envelope_parses(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "name": "env", "tables": {
                 "stock_levels": {"columns": {
                     "row_id": {"type": "integer", "primary_key": True},
@@ -305,7 +305,7 @@ class TestProvenanceCLI:
     def test_the_attested_inputs_are_reported(self, tmp_path):
         import json, subprocess, sys
         import misata
-        schema = misata.from_dict_schema(
+        schema = misata.compat.from_dict_schema(
             {"t": {"__rows__": 20, "id": {"type": "integer", "unique": True}}}, seed=11)
         misata.generate_from_schema(schema)["t"].to_csv(tmp_path / "t.csv", index=False)
         misata.attest(tmp_path, schema)

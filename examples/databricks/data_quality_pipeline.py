@@ -99,7 +99,7 @@ import warnings
 warnings.filterwarnings("ignore", message="SDV not installed")
 
 import misata
-from misata import from_dict_schema
+from misata.compat import from_dict_schema
 from misata import spark as mspark
 
 # 5000 clean rows in, ~5200 out once 4% duplicates are injected.

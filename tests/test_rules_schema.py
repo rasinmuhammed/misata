@@ -62,11 +62,11 @@ def _with_rules(spec: dict, *bindings: dict) -> dict:
 
 
 def _kinds(spec: dict) -> list:
-    return [c.kind for c in find_conflicts(misata.from_dict_schema(spec))]
+    return [c.kind for c in find_conflicts(misata.compat.from_dict_schema(spec))]
 
 
 def test_rules_survive_the_dict_and_yaml_paths(tmp_path):
-    config = misata.from_dict_schema(SPEC)
+    config = misata.compat.from_dict_schema(SPEC)
     assert config.rules == [RuleBinding(rule="insurance.paid_le_claimed", roles=ROLES)]
     path = save_yaml_schema(config, tmp_path / "m.yaml")
     assert yaml.safe_load(path.read_text())["rules"] == SPEC["rules"]
@@ -78,7 +78,7 @@ def test_a_join_binding_and_its_source_round_trip(tmp_path):
                "roles": {"claims": "claims", "filed": "filed_at", "policies": "policies",
                          "start": "start_date", "end": "end_date",
                          "policy": {"keys": [["policy_id", "policy_id"]]}}}
-    config = misata.from_dict_schema(_with_rules(SPEC, binding))
+    config = misata.compat.from_dict_schema(_with_rules(SPEC, binding))
     assert config.rules[0].roles["policy"] == JoinBinding(keys=[("policy_id", "policy_id")])
     path = save_yaml_schema(config, tmp_path / "m.yaml")
     assert yaml.safe_load(path.read_text())["rules"] == [binding]
@@ -89,12 +89,12 @@ def test_the_dunder_spelling_is_accepted():
     flat = {"claims": {"__rows__": 5, "amount_paid": {"type": "float"},
                        "amount_claimed": {"type": "float"}},
             "__rules__": SPEC["rules"]}
-    assert misata.from_dict_schema(flat).rules[0].roles == ROLES
+    assert misata.compat.from_dict_schema(flat).rules[0].roles == ROLES
 
 
 def test_rules_key_lints_clean():
     jsonschema = pytest.importorskip("jsonschema")
-    validator = jsonschema.Draft202012Validator(misata.json_schema())
+    validator = jsonschema.Draft202012Validator(misata.experimental.json_schema())
     assert list(validator.iter_errors(SPEC)) == []
     join = {"rule": "insurance.filed_within_policy", "source": "template",
             "roles": {"policy": {"keys": [["policy_id", "policy_id"]]}}}
@@ -111,13 +111,13 @@ def test_rules_key_lints_clean():
 ])
 def test_the_published_schema_refuses_a_malformed_binding(binding):
     jsonschema = pytest.importorskip("jsonschema")
-    validator = jsonschema.Draft202012Validator(misata.json_schema())
+    validator = jsonschema.Draft202012Validator(misata.experimental.json_schema())
     assert list(validator.iter_errors(_with_rules(SPEC, binding)))
 
 
 def test_a_malformed_binding_is_refused_not_skipped():
     with pytest.warns(Warning):
-        config = misata.from_dict_schema(_with_rules(SPEC, {"rule": "insurance.paid_le_claimed",
+        config = misata.compat.from_dict_schema(_with_rules(SPEC, {"rule": "insurance.paid_le_claimed",
                                                             "role": ROLES}))
     assert [c.kind for c in find_conflicts(config)] == ["declaration_rejected"]
 
@@ -131,7 +131,7 @@ def test_a_malformed_binding_in_yaml_is_refused(tmp_path):
 
 
 def test_a_valid_binding_generates_and_audits_clean():
-    config = misata.from_dict_schema(SPEC)
+    config = misata.compat.from_dict_schema(SPEC)
     assert find_conflicts(config) == []
     tables = misata.generate_from_schema(config)
     findings = coherence_audit(tables, schema=config).findings
@@ -141,7 +141,7 @@ def test_a_valid_binding_generates_and_audits_clean():
 def test_unknown_rule_is_refused_by_name():
     bad = _with_rules(SPEC, {"rule": "insurance.nope", "roles": {}})
     with pytest.raises(InfeasibleSchema) as e:
-        misata.generate_from_schema(misata.from_dict_schema(bad))
+        misata.generate_from_schema(misata.compat.from_dict_schema(bad))
     conflict = e.value.conflicts[0]
     assert conflict.kind == "rule_unknown" and "insurance.nope" in str(e.value)
     assert conflict.declarations == ["rules: insurance.nope"]
@@ -149,7 +149,7 @@ def test_unknown_rule_is_refused_by_name():
 
 def test_binding_version_mismatch_is_refused():
     bad = _with_rules(SPEC, {**SPEC["rules"][0], "version": 2})
-    conflicts = find_conflicts(misata.from_dict_schema(bad))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(bad))
     assert [c.kind for c in conflicts] == ["rule_version_mismatch"]
     assert "version 2" in conflicts[0].arithmetic and "version 1" in conflicts[0].arithmetic
     assert conflicts[0].where == "claims"
@@ -158,7 +158,7 @@ def test_binding_version_mismatch_is_refused():
 def test_role_bound_to_a_missing_column_is_refused():
     bad = _with_rules(SPEC, {"rule": "insurance.paid_le_claimed",
                              "roles": {**ROLES, "paid": "amount_payd"}})
-    conflicts = find_conflicts(misata.from_dict_schema(bad))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(bad))
     assert [c.kind for c in conflicts] == ["rule_role_unbound"]
     assert conflicts[0].where == "claims"
     assert conflicts[0].declarations == ["rules: insurance.paid_le_claimed@1"]
@@ -173,7 +173,7 @@ def test_role_bound_to_a_missing_column_is_refused():
 ])
 def test_every_role_must_be_bound_to_something_the_schema_has(roles, named):
     bad = _with_rules(SPEC, {"rule": "insurance.paid_le_claimed", "roles": roles})
-    conflicts = find_conflicts(misata.from_dict_schema(bad))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(bad))
     assert [c.kind for c in conflicts] == ["rule_role_unbound"]
     assert named in conflicts[0].arithmetic
 
@@ -191,7 +191,7 @@ def test_a_join_role_names_columns_both_tables_have():
              "start": "start_date", "end": "end_date",
              "policy": {"keys": [["policy_id", "policy_ref"]]}}
     binding = {"rule": "insurance.filed_within_policy", "roles": roles}
-    conflicts = find_conflicts(misata.from_dict_schema(_with_rules(spec, binding)))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(_with_rules(spec, binding)))
     assert [c.kind for c in conflicts] == ["rule_role_unbound"]
     assert "policies.policy_ref" in conflicts[0].arithmetic
 
@@ -202,7 +202,7 @@ def test_a_join_role_names_columns_both_tables_have():
 def test_a_param_the_rule_refuses_is_refused():
     assert _kinds(_with_rules(TELEMETRY, RUNNING)) == ["rule_unenforceable"]
     bad = _with_rules(TELEMETRY, {**RUNNING, "params": {"running_values": "running"}})
-    conflicts = find_conflicts(misata.from_dict_schema(bad))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(bad))
     assert [c.kind for c in conflicts] == ["rule_param_invalid"]
     assert "running_values" in conflicts[0].arithmetic
     assert _kinds(_with_rules(TELEMETRY, {**RUNNING, "params": {"speed": 1}})) == [
@@ -218,7 +218,7 @@ def test_a_derived_role_requires_a_formula(packs_dir):  # noqa: F811
         "balance": {"type": "float", "min": 1, "max": 9}}}},
         "rules": [{"rule": "derived.balance_matches",
                    "roles": {"rows": "rows", "amount": "amount", "balance": "balance"}}]}
-    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(spec))
     assert [c.kind for c in conflicts] == ["rule_role_unbound"]
     assert "formula" in conflicts[0].remedy and "rows.balance" in conflicts[0].remedy
 
@@ -227,7 +227,7 @@ def test_a_derived_role_requires_a_formula(packs_dir):  # noqa: F811
 
 
 def test_coherence_audit_reports_a_violated_rule():
-    config = misata.from_dict_schema(SPEC)
+    config = misata.compat.from_dict_schema(SPEC)
     tables = {"claims": pd.DataFrame({"claim_id": [1, 2, 3],
                                       "amount_claimed": [100.0, 200.0, 300.0],
                                       "amount_paid": [50.0, 250.0, 300.0]})}
@@ -240,7 +240,7 @@ def test_coherence_audit_reports_a_violated_rule():
 
 
 def test_coherence_audit_is_silent_on_a_rule_it_cannot_run():
-    config = misata.from_dict_schema(_with_rules(SPEC, {"rule": "insurance.nope", "roles": {}}))
+    config = misata.compat.from_dict_schema(_with_rules(SPEC, {"rule": "insurance.nope", "roles": {}}))
     tables = {"claims": pd.DataFrame({"amount_claimed": [1.0], "amount_paid": [2.0]})}
     assert not [f for f in coherence_audit(tables, schema=config).findings
                 if f.kind == "domain_rule_violation"]
@@ -249,7 +249,7 @@ def test_coherence_audit_is_silent_on_a_rule_it_cannot_run():
 def test_an_implied_binding_cannot_be_declared_in_a_dict():
     implied = {**SPEC["rules"][0], "source": "implied"}
     with pytest.warns(Warning, match="implied bindings are computed, not declared"):
-        config = misata.from_dict_schema(_with_rules(SPEC, implied))
+        config = misata.compat.from_dict_schema(_with_rules(SPEC, implied))
     conflicts = find_conflicts(config)
     assert [c.kind for c in conflicts] == ["declaration_rejected"]
     assert "implied bindings are computed, not declared" in conflicts[0].arithmetic
@@ -286,7 +286,7 @@ def test_an_implied_binding_cannot_be_built_into_a_schema():
 def test_an_implied_binding_added_after_validation_is_refused(smuggle):
     from misata.rules.enforce import compile_rules
 
-    config = misata.from_dict_schema(SPEC)
+    config = misata.compat.from_dict_schema(SPEC)
     implied = RuleBinding(rule="insurance.paid_le_claimed", roles=ROLES, source="implied")
     if smuggle == "model_copy":
         config = config.model_copy(update={"rules": [implied]})
@@ -323,7 +323,7 @@ SIGN_SPEC = {
 
 
 def test_banking_sign_precondition_is_named():
-    conflicts = find_conflicts(misata.from_dict_schema(SIGN_SPEC))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(SIGN_SPEC))
     assert [c.kind for c in conflicts] == ["rule_role_unbound"]
     assert "formula" in conflicts[0].remedy
     assert "transactions.signed_amount" in conflicts[0].remedy
@@ -333,7 +333,7 @@ def test_a_signed_formula_lets_the_sign_rule_hold(tmp_path):
     spec = copy.deepcopy(SIGN_SPEC)
     spec["tables"]["transactions"]["columns"]["signed_amount"] = {
         "type": "float", "formula": "where(direction == 'credit', amount, -amount)"}
-    config = misata.from_dict_schema(spec)
+    config = misata.compat.from_dict_schema(spec)
     assert find_conflicts(config) == []
     tables = misata.generate_from_schema(config)
     salary = tables["transactions"]["category"] == "salary"
@@ -359,7 +359,7 @@ def _signed_spec(**category) -> dict:
 def test_an_uncategorised_transaction_makes_no_direction_claim(tmp_path):
     from misata.attestation import attest
 
-    config = misata.from_dict_schema(_signed_spec(nullable=True, null_rate=0.2))
+    config = misata.compat.from_dict_schema(_signed_spec(nullable=True, null_rate=0.2))
     tables = misata.generate_from_schema(config)
     transactions = tables["transactions"]
     assert transactions["category"].isna().sum() > 0

@@ -55,7 +55,7 @@ def _spec(**relationship) -> dict:
 def _generate(spec: dict, **kwargs) -> dict:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return misata.generate_from_schema(misata.from_dict_schema(spec), **kwargs)
+        return misata.generate_from_schema(misata.compat.from_dict_schema(spec), **kwargs)
 
 
 def _per_parent(tables: dict) -> pd.Series:
@@ -76,7 +76,7 @@ def _write(tables: dict, directory: Path) -> Path:
 
 
 def _kinds(spec: dict) -> set:
-    return {c.kind for c in find_conflicts(misata.from_dict_schema(spec))}
+    return {c.kind for c in find_conflicts(misata.compat.from_dict_schema(spec))}
 
 
 # --------------------------------------------------------------------------- #
@@ -124,7 +124,7 @@ def test_filters_restrict_the_targets_and_the_condition_narrows_coverage():
 
 
 def test_coverage_holds_in_small_batches_and_streams_like_a_whole_run():
-    schema = misata.from_dict_schema(ENCOUNTER_CLAIMS)
+    schema = misata.compat.from_dict_schema(ENCOUNTER_CLAIMS)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         whole = misata.generate_from_schema(schema)
@@ -156,7 +156,7 @@ def test_matching_parents_beyond_the_context_cap_are_covered(monkeypatch):
 # --------------------------------------------------------------------------- #
 
 def test_conditional_coverage_is_attested(tmp_path):
-    schema = misata.from_dict_schema(ENCOUNTER_CLAIMS)
+    schema = misata.compat.from_dict_schema(ENCOUNTER_CLAIMS)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tables = misata.generate_from_schema(schema)
@@ -166,7 +166,7 @@ def test_conditional_coverage_is_attested(tmp_path):
 
 
 def test_an_uncovered_matching_parent_fails_the_certificate(tmp_path):
-    schema = misata.from_dict_schema(ENCOUNTER_CLAIMS)
+    schema = misata.compat.from_dict_schema(ENCOUNTER_CLAIMS)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tables = misata.generate_from_schema(schema)
@@ -178,7 +178,7 @@ def test_an_uncovered_matching_parent_fails_the_certificate(tmp_path):
 
 
 def test_an_uncovered_non_matching_parent_still_passes(tmp_path):
-    schema = misata.from_dict_schema(ENCOUNTER_CLAIMS)
+    schema = misata.compat.from_dict_schema(ENCOUNTER_CLAIMS)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tables = misata.generate_from_schema(schema)
@@ -193,7 +193,7 @@ def test_filters_are_part_of_the_certified_predicate(tmp_path):
     spec["encounters"]["status"] = {"type": "categorical", "choices": ["open", "closed"],
                                     "probabilities": [0.3, 0.7]}
     spec["__relationships__"][0]["filters"] = {"status": ["closed"]}
-    schema = misata.from_dict_schema(spec)
+    schema = misata.compat.from_dict_schema(spec)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tables = misata.generate_from_schema(schema)
@@ -206,7 +206,7 @@ def test_filters_are_part_of_the_certified_predicate(tmp_path):
 def test_a_boolean_condition_is_read_typed(tmp_path):
     spec = _spec(min_children_when={"is_inpatient": True})
     spec["encounters"]["is_inpatient"] = {"type": "boolean", "probability": 0.2}
-    schema = misata.from_dict_schema(spec)
+    schema = misata.compat.from_dict_schema(spec)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tables = misata.generate_from_schema(schema)
@@ -221,7 +221,7 @@ def test_a_relationship_with_filters_and_no_condition_is_not_certified_as_before
     spec["encounters"]["status"] = {"type": "categorical", "choices": ["open", "closed"]}
     spec["__relationships__"][0]["filters"] = {"status": "closed"}
     from misata.attestation import derive_invariants
-    ids = {i.id for i in derive_invariants(misata.from_dict_schema(spec))}
+    ids = {i.id for i in derive_invariants(misata.compat.from_dict_schema(spec))}
     assert INVARIANT not in ids
 
 
@@ -236,7 +236,7 @@ def test_conditional_coverage_beyond_capacity_is_refused():
     spec["encounters"]["encounter_type"]["probabilities"] = [0.05, 0.05, 0.9]
     spec["claims"]["__rows__"] = 10
     spec["claims"]["claim_id"]["max"] = 10
-    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(spec))
     capacity = [c for c in conflicts if c.kind == "min_children_exceeds_capacity"]
     assert capacity and "900" in capacity[0].arithmetic
     with pytest.raises(InfeasibleSchema):
@@ -257,7 +257,7 @@ def test_a_condition_on_a_missing_column_is_refused():
 
 
 def test_a_value_outside_the_declared_choices_is_refused():
-    conflicts = [c for c in find_conflicts(misata.from_dict_schema(
+    conflicts = [c for c in find_conflicts(misata.compat.from_dict_schema(
         _spec(min_children_when={"encounter_type": ["inpatient", "inpatinet"]})))
         if c.kind == "min_children_when_invalid"]
     assert conflicts and "inpatinet" in conflicts[0].arithmetic
@@ -270,7 +270,7 @@ def test_a_condition_without_a_minimum_is_refused():
 def test_a_condition_on_a_column_rewritten_after_the_key_is_refused():
     spec = _spec()
     spec["__typos__"] = [{"table": "encounters", "column": "encounter_type", "count": 5}]
-    conflicts = [c for c in find_conflicts(misata.from_dict_schema(spec))
+    conflicts = [c for c in find_conflicts(misata.compat.from_dict_schema(spec))
                  if c.kind == "min_children_when_invalid"]
     assert conflicts and "typos" in conflicts[0].arithmetic
 
@@ -287,7 +287,7 @@ def test_a_condition_on_a_lifecycle_state_reads_the_final_states(tmp_path):
         "states": [{"name": "open"},
                    {"name": "closed", "timestamp": "closed_at", "terminal": True}],
         "transitions": [["open", "closed"]], "weights": {"open": 0.6, "closed": 0.4}}]
-    schema = misata.from_dict_schema(spec)
+    schema = misata.compat.from_dict_schema(spec)
     assert "min_children_when_invalid" not in {c.kind for c in find_conflicts(schema)}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -318,10 +318,10 @@ def test_a_condition_on_a_self_reference_is_refused():
 # --------------------------------------------------------------------------- #
 
 def test_the_condition_is_left_out_of_the_digest_text_while_unset():
-    plain = misata.from_dict_schema(_spec(min_children_when=None))
+    plain = misata.compat.from_dict_schema(_spec(min_children_when=None))
     assert "min_children_when" not in plain.spec_json()
     assert '"min_children_when":{"encounter_type":"inpatient"}' in \
-        misata.from_dict_schema(ENCOUNTER_CLAIMS).spec_json().replace(" ", "")
+        misata.compat.from_dict_schema(ENCOUNTER_CLAIMS).spec_json().replace(" ", "")
 
 
 def test_inline_foreign_key_carries_the_condition():
@@ -330,7 +330,7 @@ def test_inline_foreign_key_carries_the_condition():
     spec["claims"]["encounter_id"] = {"type": "foreign_key", "foreign_key": {
         "table": "encounters", "column": "encounter_id", "min_children": 1,
         "min_children_when": {"encounter_type": "inpatient"}}}
-    rel = misata.from_dict_schema(spec).relationships[0]
+    rel = misata.compat.from_dict_schema(spec).relationships[0]
     assert rel.min_children_when == {"encounter_type": "inpatient"}
 
 
@@ -379,7 +379,7 @@ def test_appending_children_covers_the_matching_parents_already_stored(tmp_path)
 
     from misata.db import seed_database
 
-    schema = misata.from_dict_schema(ENCOUNTER_CLAIMS)
+    schema = misata.compat.from_dict_schema(ENCOUNTER_CLAIMS)
     url = f"sqlite:///{tmp_path / 'care.db'}"
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -401,7 +401,7 @@ def test_coverage_composes_with_temporal_eligibility(tmp_path):
                                          "end": "2025-06-30"}
     spec["claims"]["submitted_at"] = {"type": "datetime", "start": "2025-01-01",
                                       "end": "2025-12-31"}
-    schema = misata.from_dict_schema(spec)
+    schema = misata.compat.from_dict_schema(spec)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tables = misata.generate_from_schema(schema)
@@ -447,7 +447,7 @@ def test_matching_parents_beyond_the_child_rows_are_refused_or_all_covered():
 
 
 def test_lenient_generation_warns_instead_of_refusing_realised_capacity():
-    schema = misata.from_dict_schema(_near_capacity(next(
+    schema = misata.compat.from_dict_schema(_near_capacity(next(
         seed for seed in range(12) if _realised_inpatient(seed) > 150)))
     with pytest.warns(Warning, match="min_children=1 needs at least"):
         tables = misata.generate_from_schema(schema, strict=False)
@@ -482,7 +482,7 @@ def test_a_condition_value_is_read_as_the_column_type(tmp_path, column, declared
                                                       typed):
     spec = _spec(min_children_when={column: written})
     spec["encounters"][column] = declared
-    schema = misata.from_dict_schema(spec)
+    schema = misata.compat.from_dict_schema(spec)
     assert "min_children_when_invalid" not in {c.kind for c in find_conflicts(schema)}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -513,7 +513,7 @@ def test_a_text_column_reads_a_number_as_its_text():
 def test_a_condition_value_the_column_cannot_hold_is_refused(declared, written):
     spec = _spec(min_children_when={"extra": written})
     spec["encounters"]["extra"] = declared
-    conflicts = [c for c in find_conflicts(misata.from_dict_schema(spec))
+    conflicts = [c for c in find_conflicts(misata.compat.from_dict_schema(spec))
                  if c.kind == "min_children_when_invalid"]
     assert conflicts and "cannot be read as" in conflicts[0].arithmetic
 
@@ -528,7 +528,7 @@ def test_a_filter_value_the_column_cannot_hold_is_refused():
 def test_noise_on_a_condition_column_names_the_claim_as_skipped(tmp_path):
     spec = _spec()
     spec["__noise__"] = {"typo_rate": 0.01}
-    schema = misata.from_dict_schema(spec)
+    schema = misata.compat.from_dict_schema(spec)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tables = misata.generate_from_schema(schema)
@@ -543,7 +543,7 @@ def test_a_text_filter_value_on_an_integer_column_restricts_the_draw(tmp_path):
     spec = _spec()
     spec["encounters"]["region"] = {"type": "integer", "min": 1, "max": 3}
     spec["__relationships__"][0]["filters"] = {"region": "1"}
-    schema = misata.from_dict_schema(spec)
+    schema = misata.compat.from_dict_schema(spec)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tables = misata.generate_from_schema(schema)
@@ -575,7 +575,7 @@ def test_appending_children_reads_stored_dates_as_dates(tmp_path):
     spec = _spec(min_children_when={"seen_on": "2025-01-02"})
     spec["encounters"]["seen_on"] = {"type": "date", "start": "2025-01-01",
                                      "end": "2025-01-04"}
-    schema = misata.from_dict_schema(spec)
+    schema = misata.compat.from_dict_schema(spec)
     path = tmp_path / "care.db"
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -595,7 +595,7 @@ def test_noise_on_other_columns_keeps_the_claim(tmp_path):
     spec = _spec()
     spec["encounters"]["note"] = {"type": "categorical", "choices": ["a", "b"]}
     spec["__noise__"] = {"typo_rate": 0.05, "typo_columns": ["note"]}
-    schema = misata.from_dict_schema(spec)
+    schema = misata.compat.from_dict_schema(spec)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tables = misata.generate_from_schema(schema)
@@ -609,5 +609,5 @@ def test_noise_naming_the_condition_column_is_named_in_the_reason():
 
     spec = _spec()
     spec["__noise__"] = {"typo_rate": 0.05, "typo_columns": ["encounter_type"]}
-    skipped = [s for s in skipped_claims(misata.from_dict_schema(spec)) if s["id"] == INVARIANT]
+    skipped = [s for s in skipped_claims(misata.compat.from_dict_schema(spec)) if s["id"] == INVARIANT]
     assert skipped and "typo_columns ['encounter_type']" in skipped[0]["reason"]

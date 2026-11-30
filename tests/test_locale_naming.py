@@ -26,7 +26,7 @@ LOCALES = ["ja_JP", "de_DE", "fr_FR", "es_ES"]
 def _generate(schema, seed=4):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return misata.generate_from_schema(misata.from_dict_schema(schema, seed=seed))
+        return misata.generate_from_schema(misata.compat.from_dict_schema(schema, seed=seed))
 
 
 def _flat(locale):
@@ -90,7 +90,7 @@ class TestEverySchemaFormHonoursLocale:
     def test_the_flat_form_actually_builds_a_realism_config(self):
         """It used to return early and leave realism unset, so the declaration
         was accepted and discarded."""
-        schema = misata.from_dict_schema(_flat("de_DE"), seed=1)
+        schema = misata.compat.from_dict_schema(_flat("de_DE"), seed=1)
         assert getattr(schema, "realism", None) is not None
         assert schema.realism.locale == "de_DE"
 

@@ -13,7 +13,7 @@ import sys
 import pytest
 
 import misata
-from misata import OutcomeCurveBuilder, RateCurveBuilder
+from misata.experimental import OutcomeCurveBuilder, RateCurveBuilder
 from misata.evalpack import build_evalpack, _quote_ident
 from misata.schema import Column, Constraint, Relationship, SchemaConfig, Table
 

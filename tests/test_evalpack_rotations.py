@@ -16,7 +16,7 @@ duckdb = pytest.importorskip("duckdb")
 
 from click.testing import CliRunner
 
-from misata import OutcomeCurveBuilder
+from misata.experimental import OutcomeCurveBuilder
 from misata.cli import main
 from misata.evalpack import build_evalpack, near_misses
 from misata.evalpack_verify import check, load_candidates

@@ -123,7 +123,7 @@ class TestAudit:
     def test_clean_on_honest_data(self, capsule_file):
         schema = _schema(capsule_file)
         tables = misata.generate_from_schema(schema)
-        rep = misata.story_audit(tables, schema)
+        rep = misata.experimental.story_audit(tables, schema)
         assert not [f for f in rep.findings if f.kind == "price_band_violation"]
 
     def test_catches_500_dollar_honey(self, capsule_file):
@@ -132,7 +132,7 @@ class TestAudit:
         sab = {k: v.copy() for k, v in tables.items()}
         idx = sab["products"][sab["products"]["category"] == "Honey"].index[0]
         sab["products"].loc[idx, "price"] = 500.0
-        rep = misata.story_audit(sab, schema)
+        rep = misata.experimental.story_audit(sab, schema)
         findings = [f for f in rep.findings if f.kind == "price_band_violation"]
         assert findings and findings[0].severity == "high"
         assert findings[0].rows_affected == 1
@@ -155,7 +155,7 @@ class TestAudit:
             columns={"t": cols}, relationships=[],
         )
         tables = misata.generate_from_schema(schema)
-        rep = misata.story_audit(tables, schema)
+        rep = misata.experimental.story_audit(tables, schema)
         assert not [f for f in rep.findings if f.kind == "price_band_violation"]
 
 

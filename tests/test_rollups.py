@@ -192,8 +192,8 @@ class TestYamlRoundTrip:
             Column(name="spend", type="float", distribution_params={
                 "distribution": "lognormal", "mu": 4, "sigma": 0.5, "zero_inflate": 0.3}))
         p = str(tmp_path / "s.yaml")
-        misata.save_yaml_schema(schema, p)
-        loaded = misata.load_yaml_schema(p)
+        misata.experimental.save_yaml_schema(schema, p)
+        loaded = misata.yaml_schema.load_yaml_schema(p)
         rollup = next(c.distribution_params.get("rollup")
                       for c in loaded.get_columns("customers") if c.name == "total_spent")
         zi = next(c.distribution_params.get("zero_inflate")
@@ -203,8 +203,8 @@ class TestYamlRoundTrip:
 
     def test_loaded_schema_rollup_reconciles(self, tmp_path):
         p = str(tmp_path / "s.yaml")
-        misata.save_yaml_schema(_shop_schema(), p)
-        loaded = misata.load_yaml_schema(p)
+        misata.experimental.save_yaml_schema(_shop_schema(), p)
+        loaded = misata.yaml_schema.load_yaml_schema(p)
         t = misata.generate_from_schema(loaded)
         real = t["orders"].groupby("customer_id")["amount"].sum()
         m = t["customers"].set_index("customer_id")

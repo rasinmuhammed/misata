@@ -350,7 +350,7 @@ def _emptied_spec(changes: dict | None = None) -> dict:
 
 def _emptied_kinds(spec: dict | SchemaConfig) -> list[tuple[str, str]]:
     from misata.feasibility import find_conflicts
-    config = spec if isinstance(spec, SchemaConfig) else misata.from_dict_schema(spec)
+    config = spec if isinstance(spec, SchemaConfig) else misata.compat.from_dict_schema(spec)
     return [(c.kind, c.where) for c in find_conflicts(config)
             if c.kind == "not_null_column_emptied"]
 
@@ -366,7 +366,7 @@ def test_a_not_null_column_a_declaration_empties_is_refused(column, extra):
 
 
 def test_a_not_null_column_a_when_then_empties_is_refused():
-    config = misata.from_dict_schema(_emptied_spec({("orders", "amount"): {"nullable": False}}))
+    config = misata.compat.from_dict_schema(_emptied_spec({("orders", "amount"): {"nullable": False}}))
     config.get_table("orders").constraints.append(Constraint(
         name="no_amount_when_cancelled", type="when_then", when_column="status",
         when_op="==", when_value="cancelled", then_column="amount", then="null"))
@@ -374,7 +374,7 @@ def test_a_not_null_column_a_when_then_empties_is_refused():
 
 
 def test_a_not_null_column_with_a_null_choice_is_refused():
-    config = misata.from_dict_schema(_emptied_spec(
+    config = misata.compat.from_dict_schema(_emptied_spec(
         {("orders", "amount"): {"nullable": False}}))
     channel = Column(name="channel", type="categorical", nullable=False,
                      distribution_params={"choices": ["web", "store", None]})

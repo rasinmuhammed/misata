@@ -90,6 +90,6 @@ def test_story_and_kwarg_set_ar():
 
     assert _parse_timeseries_story("sensor readings with persistent noise").noise_ar == 0.9
     assert _parse_timeseries_story("daily revenue for a year").noise_ar == 0.0
-    ts = misata.generate_timeseries(periods=5000, freq="h", noise_ar=0.7, seed=1)
+    ts = misata.experimental.generate_timeseries(periods=5000, freq="h", noise_ar=0.7, seed=1)
     e = ts["value"].to_numpy() / 1000.0 - 1.0
     assert np.corrcoef(e[:-1], e[1:])[0, 1] == pytest.approx(0.7, abs=0.05)

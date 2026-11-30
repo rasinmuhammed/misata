@@ -470,7 +470,7 @@ def test_the_window_label_attests_by_name_on_a_real_schema(tmp_path):
     from misata.attestation import attest
     from misata.explain import explain
 
-    config = misata.from_dict_schema({
+    config = misata.compat.from_dict_schema({
         "name": "fleet", "seed": 3,
         "tables": {"readings": {"rows": 400, "columns": {
             "reading_id": {"type": "int", "unique": True, "min": 1, "max": 400},
@@ -601,7 +601,7 @@ def test_claims_bound_to_filed_within_policy_use_the_whole_last_day(tmp_path):
     import misata
     from misata.attestation import attest
 
-    config = misata.from_dict_schema({
+    config = misata.compat.from_dict_schema({
         "name": "cover", "seed": 11,
         "tables": {
             "policies": {"rows": 40, "columns": {
@@ -720,7 +720,7 @@ def bank_certificate(tmp_path_factory):
     import misata
     from misata.attestation import attest
 
-    config = misata.from_dict_schema(_bank_spec())
+    config = misata.compat.from_dict_schema(_bank_spec())
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tables = misata.generate_from_schema(config)
@@ -756,7 +756,7 @@ def _attested(spec: dict, tmp_path):
     import misata
     from misata.attestation import attest
 
-    config = misata.from_dict_schema(spec)
+    config = misata.compat.from_dict_schema(spec)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tables = misata.generate_from_schema(config)
@@ -880,7 +880,7 @@ def test_claims_that_may_attach_to_an_undischarged_stay_are_refused():
 
     spec = copy.deepcopy(HOSPITAL)
     spec["relationships"][0].pop("filters")
-    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(spec))
     assert [c.kind for c in conflicts] == ["rule_unenforceable"]
     (conflict,) = conflicts
     assert conflict.declarations == ["rules: healthcare.claim_after_discharge@1"]

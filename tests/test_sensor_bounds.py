@@ -140,7 +140,7 @@ def test_no_negative_zero_anywhere():
 
 
 def test_negative_zero_is_normalised_on_every_float_column():
-    cfg = misata.from_dict_schema({"name": "z", "seed": 5, "tables": {"t": {"rows": 50, "columns": {
+    cfg = misata.compat.from_dict_schema({"name": "z", "seed": 5, "tables": {"t": {"rows": 50, "columns": {
         "id": {"type": "int", "unique": True, "min": 1, "max": 50},
         "a": {"type": "float", "min": -1, "max": 1, "decimals": 2},
         "z": {"type": "float", "formula": "a * 0"}}}}})
@@ -168,8 +168,8 @@ def test_normalising_zeros_leaves_nan_and_other_columns_alone():
 
 
 def test_same_seed_same_fingerprint_with_a_floor():
-    a = misata.generate_from_schema(misata.from_dict_schema(_schema_with(WEAR)))
-    b = misata.generate_from_schema(misata.from_dict_schema(_schema_with(WEAR)))
+    a = misata.generate_from_schema(misata.compat.from_dict_schema(_schema_with(WEAR)))
+    b = misata.generate_from_schema(misata.compat.from_dict_schema(_schema_with(WEAR)))
     assert misata.fingerprint(a)["__all__"] == misata.fingerprint(b)["__all__"]
 
 
@@ -203,7 +203,7 @@ def test_bound_excluding_baseline_is_refused():
     spec = WEAR.model_copy(update={"responses": [
         SensorResponse(column="wear", baseline=0.0, at_failure=1.0, floor=0.5)]})
     with pytest.raises(InfeasibleSchema) as e:
-        misata.generate_from_schema(misata.from_dict_schema(_schema_with(spec)))
+        misata.generate_from_schema(misata.compat.from_dict_schema(_schema_with(spec)))
     (conflict,) = e.value.conflicts
     assert conflict.kind == "sensor_bound_excludes_baseline"
     assert conflict.where == "readings" and "wear" in conflict.arithmetic
@@ -212,7 +212,7 @@ def test_bound_excluding_baseline_is_refused():
 def test_bound_excluding_the_failure_reading_is_refused():
     spec = WEAR.model_copy(update={"responses": [
         SensorResponse(column="wear", baseline=0.0, at_failure=1.0, ceiling=0.8)]})
-    conflicts = find_conflicts(misata.from_dict_schema(_schema_with(spec)))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(_schema_with(spec)))
     assert [c.kind for c in conflicts] == ["sensor_bound_excludes_baseline"]
     assert "at_failure" in conflicts[0].arithmetic
 
@@ -233,7 +233,7 @@ degradations:
     responses:
       - {column: tool_wear_min, baseline: 0, at_failure: 200, noise: 4, decimals: 0, floor: 0, ceiling: 240}
 """)
-    schema = misata.load_yaml_schema(path)
+    schema = misata.yaml_schema.load_yaml_schema(path)
     (response,) = schema.degradations[0].responses
     assert (response.floor, response.ceiling) == (0.0, 240.0)
 
@@ -258,7 +258,7 @@ def test_the_json_schema_accepts_bounds():
 # --------------------------------------------------------------------------- #
 
 def test_floor_implies_non_negative_and_is_certified(tmp_path):
-    config = misata.from_dict_schema(_schema_with(WEAR))
+    config = misata.compat.from_dict_schema(_schema_with(WEAR))
     tables = misata.generate_from_schema(config)
     result = attest(_write(tables, tmp_path), config, write=False)
     assert [r["rule"] for r in result.rules] == ["physical.non_negative"]
@@ -270,16 +270,16 @@ def test_only_a_non_negative_floor_implies_the_rule():
     spec = WEAR.model_copy(update={"responses": [
         SensorResponse(column="delta_t", baseline=0.0, at_failure=-2.0, floor=-3.0),
         SensorResponse(column="wear", baseline=0.0, at_failure=1.0, floor=0.0)]})
-    (binding,) = implied_bindings(misata.from_dict_schema(_schema_with(spec)))
+    (binding,) = implied_bindings(misata.compat.from_dict_schema(_schema_with(spec)))
     assert binding.roles == {"table": "readings", "quantity": "wear"}
-    (implied,) = implied_rules(misata.from_dict_schema(_schema_with(spec)))
+    (implied,) = implied_rules(misata.compat.from_dict_schema(_schema_with(spec)))
     assert "wear" in implied.basis and "floor" in implied.basis
 
 
 def test_sensor_invariants_count_rows_outside_the_bounds():
     spec = WEAR.model_copy(update={"responses": [
         SensorResponse(column="wear", baseline=0.5, at_failure=1.0, floor=0.0, ceiling=2.0)]})
-    found = {i.id: i for i in derive_invariants(misata.from_dict_schema(_schema_with(spec)))}
+    found = {i.id: i for i in derive_invariants(misata.compat.from_dict_schema(_schema_with(spec)))}
     floor, ceiling = found["readings.wear.sensor_floor"], found["readings.wear.sensor_ceiling"]
     assert (floor.kind, ceiling.kind) == ("sensor_floor", "sensor_ceiling")
     assert floor.expected == "0" and '"wear" < 0' in floor.sql
@@ -287,7 +287,7 @@ def test_sensor_invariants_count_rows_outside_the_bounds():
 
 
 def test_a_floor_that_does_not_hold_fails_the_certificate(tmp_path):
-    config = misata.from_dict_schema(_schema_with(WEAR))
+    config = misata.compat.from_dict_schema(_schema_with(WEAR))
     tables = misata.generate_from_schema(config)
     tables["readings"].loc[0, "wear"] = -0.5
     result = attest(_write(tables, tmp_path), config, write=False)
@@ -299,7 +299,7 @@ def test_a_floor_that_does_not_hold_fails_the_certificate(tmp_path):
 def test_sensor_bound_enforce_entry_sets_the_floor():
     assert "sensor_bound" in COMPILERS
     spec = _schema_with(_unbounded(WEAR), rules=[NON_NEGATIVE])
-    config = misata.from_dict_schema(spec)
+    config = misata.compat.from_dict_schema(spec)
     compilation = compile_rules(config)
     assert compilation.conflicts == ()
     wear = compilation.schema.degradations[0].responses[0]
@@ -310,7 +310,7 @@ def test_sensor_bound_enforce_entry_sets_the_floor():
 
 
 def test_an_explicit_physical_rule_compiles_and_holds(tmp_path):
-    config = misata.from_dict_schema(_schema_with(_unbounded(WEAR), rules=[NON_NEGATIVE]))
+    config = misata.compat.from_dict_schema(_schema_with(_unbounded(WEAR), rules=[NON_NEGATIVE]))
     tables = misata.generate_from_schema(config)
     assert (tables["readings"]["wear"] < 0).sum() == 0
     result = attest(_write(tables, tmp_path), config, write=False)
@@ -324,7 +324,7 @@ def test_kelvin_rule_floors_a_temperature_above_absolute_zero():
         SensorResponse(column="temp_k", baseline=0.5, at_failure=3.0, noise=1.0, decimals=0)])
     rule = {"rule": "physical.kelvin_positive",
             "roles": {"table": "readings", "temperature": "temp_k"}}
-    config = misata.from_dict_schema(_schema_with(spec, rules=[rule]))
+    config = misata.compat.from_dict_schema(_schema_with(spec, rules=[rule]))
     assert compile_rules(config).schema.degradations[0].responses[0].floor == 0.001
     assert misata.generate_from_schema(config)["readings"]["temp_k"].min() >= 1
 
@@ -333,7 +333,7 @@ def test_sensor_bound_without_a_response_is_unenforceable():
     rule = {"rule": "physical.non_negative", "roles": {"table": "readings", "quantity": "rpm"}}
     spec = _schema_with(WEAR, rules=[rule])
     spec["tables"]["readings"]["columns"]["rpm"] = {"type": "float", "min": 0, "max": 9}
-    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(spec))
     assert [c.kind for c in conflicts] == ["rule_unenforceable"]
     assert "readings.rpm" in conflicts[0].arithmetic
 
@@ -341,7 +341,7 @@ def test_sensor_bound_without_a_response_is_unenforceable():
 def test_a_stricter_declared_floor_satisfies_the_rule():
     spec = WEAR.model_copy(update={"responses": [
         SensorResponse(column="wear", baseline=1.0, at_failure=2.0, floor=0.5)]})
-    compilation = compile_rules(misata.from_dict_schema(_schema_with(spec, rules=[NON_NEGATIVE])))
+    compilation = compile_rules(misata.compat.from_dict_schema(_schema_with(spec, rules=[NON_NEGATIVE])))
     assert compilation.conflicts == ()
     assert compilation.rules[0].satisfied == ("readings: sensor_bound column=wear, floor=0",)
     assert compilation.schema.degradations[0].responses[0].floor == 0.5
@@ -350,7 +350,7 @@ def test_a_stricter_declared_floor_satisfies_the_rule():
 def test_a_looser_declared_floor_conflicts_with_the_rule():
     spec = WEAR.model_copy(update={"responses": [
         SensorResponse(column="wear", baseline=1.0, at_failure=2.0, floor=-0.5)]})
-    conflicts = find_conflicts(misata.from_dict_schema(_schema_with(spec, rules=[NON_NEGATIVE])))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(_schema_with(spec, rules=[NON_NEGATIVE])))
     assert [c.kind for c in conflicts] == ["rule_enforcement_conflict"]
     assert "floor=-0.5" in conflicts[0].arithmetic
 
@@ -363,7 +363,7 @@ def test_a_kelvin_floor_is_compared_on_the_rounding_grid(floor, decimals, holds)
                        floor=floor)])
     rule = {"rule": "physical.kelvin_positive",
             "roles": {"table": "readings", "temperature": "temp_k"}}
-    conflicts = compile_rules(misata.from_dict_schema(_schema_with(spec, rules=[rule]))).conflicts
+    conflicts = compile_rules(misata.compat.from_dict_schema(_schema_with(spec, rules=[rule]))).conflicts
     assert [c.kind for c in conflicts] == ([] if holds else ["rule_enforcement_conflict"])
 
 
@@ -373,7 +373,7 @@ def test_a_declared_ceiling_holds_a_rule_ceiling_only_when_at_or_below_it():
     spec = WEAR.model_copy(update={"responses": [
         SensorResponse(column="wear", baseline=0.0, at_failure=1.0, ceiling=1.5)]})
     entry = {"table": "readings", "column": "wear", "ceiling": 2}
-    config = misata.from_dict_schema(_schema_with(spec))
+    config = misata.compat.from_dict_schema(_schema_with(spec))
     assert _compile_sensor_bound(config, entry)[0] == "satisfied"
     with pytest.raises(EnforcementConflict) as e:
         _compile_sensor_bound(config, {**entry, "ceiling": 1.2})
@@ -383,15 +383,15 @@ def test_a_declared_ceiling_holds_a_rule_ceiling_only_when_at_or_below_it():
 def test_a_rule_floor_that_excludes_the_baseline_is_refused():
     spec = WEAR.model_copy(update={"responses": [
         SensorResponse(column="wear", baseline=-1.0, at_failure=1.0)]})
-    conflicts = find_conflicts(misata.from_dict_schema(_schema_with(spec, rules=[NON_NEGATIVE])))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(_schema_with(spec, rules=[NON_NEGATIVE])))
     assert [c.kind for c in conflicts] == ["rule_enforcement_conflict"]
     assert "baseline" in conflicts[0].arithmetic
 
 
 def test_a_bound_column_written_only_by_a_degradation_fits_the_binding():
-    config = misata.from_dict_schema(_schema_with(WEAR, rules=[NON_NEGATIVE]))
+    config = misata.compat.from_dict_schema(_schema_with(WEAR, rules=[NON_NEGATIVE]))
     assert find_conflicts(config) == []
     missing = copy.deepcopy(NON_NEGATIVE)
     missing["roles"]["quantity"] = "wer"
-    conflicts = find_conflicts(misata.from_dict_schema(_schema_with(WEAR, rules=[missing])))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(_schema_with(WEAR, rules=[missing])))
     assert [c.kind for c in conflicts] == ["rule_role_unbound"]

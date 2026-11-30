@@ -255,7 +255,7 @@ class TestGenerationIntegratedConstraints:
                 "visit_date": {"type": "date", "min_date": "2023-01-01", "max_date": "2023-12-31"},
             }
         }
-        cfg = misata.from_dict_schema(schema, row_count=200, seed=7)
+        cfg = misata.compat.from_dict_schema(schema, row_count=200, seed=7)
         df = misata.generate_from_schema(cfg)["visits"]
         vd = pd.to_datetime(df["visit_date"])
         ed = pd.to_datetime(df["enroll_date"])
@@ -276,7 +276,7 @@ class TestGenerationIntegratedConstraints:
                 "visit_date": {"type": "date", "min_date": "2023-01-01", "max_date": "2023-12-31"},
             }
         }
-        cfg = misata.from_dict_schema(schema, row_count=200, seed=7)
+        cfg = misata.compat.from_dict_schema(schema, row_count=200, seed=7)
         df = misata.generate_from_schema(cfg)["visits"]
         vd = pd.to_datetime(df["visit_date"])
         ed = pd.to_datetime(df["enroll_date"])
@@ -298,7 +298,7 @@ class TestGenerationIntegratedConstraints:
                 "list_price": {"type": "float", "distribution": "normal", "mean": 120, "std": 15},
             }
         }
-        cfg = misata.from_dict_schema(schema, row_count=150, seed=3)
+        cfg = misata.compat.from_dict_schema(schema, row_count=150, seed=3)
         df = misata.generate_from_schema(cfg)["sales"]
         assert ((df["price"] >= df["cost"]) & (df["price"] <= df["list_price"])).all()
 
@@ -315,7 +315,7 @@ class TestGenerationIntegratedConstraints:
                 "b": {"type": "integer", "min": 1, "max": 5},
             }
         }
-        cfg = misata.from_dict_schema(schema, row_count=10, seed=1)
+        cfg = misata.compat.from_dict_schema(schema, row_count=10, seed=1)
         constraints = cfg.get_table("t").constraints
         assert len(constraints) == 1
         assert constraints[0].name  # auto-filled, non-empty
@@ -331,7 +331,7 @@ class TestGenerationIntegratedConstraints:
                 "sbp": {"type": "float", "distribution": "normal", "mean": 125, "std": 15},
             }
         }
-        cfg = misata.from_dict_schema(schema, row_count=200, seed=7)
+        cfg = misata.compat.from_dict_schema(schema, row_count=200, seed=7)
         assert cfg.get_table("people").correlations  # landed on the Table
         df = misata.generate_from_schema(cfg)["people"]
         r = float(df["bmi"].corr(df["sbp"]))

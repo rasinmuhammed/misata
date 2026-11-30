@@ -41,7 +41,7 @@ def _schema(curve, lo=20, hi=900, rows=30000):
 def _gen(schema, seed=1):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return misata.generate_from_schema(misata.from_dict_schema(schema, seed=seed))["t"]
+        return misata.generate_from_schema(misata.compat.from_dict_schema(schema, seed=seed))["t"]
 
 
 @pytest.mark.parametrize("curve", [False, True])
@@ -102,7 +102,7 @@ def test_an_unholdable_share_warns_instead_of_silently_leaving_the_bounds():
     s["__group_shares__"][0]["shares"] = {"Starter": 0.001, "Pro": 0.5, "Enterprise": 0.499}
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
-        misata.generate_from_schema(misata.from_dict_schema(s, seed=1))
+        misata.generate_from_schema(misata.compat.from_dict_schema(s, seed=1))
     assert any("cannot hold inside the column's declared bounds" in str(x.message) for x in w)
 
 

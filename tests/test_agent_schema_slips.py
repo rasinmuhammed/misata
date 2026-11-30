@@ -12,7 +12,7 @@ from misata.feasibility import find_conflicts
 
 
 def _build(schema, seed=7):
-    cfg = misata.from_dict_schema(schema, row_count=500, seed=seed)
+    cfg = misata.compat.from_dict_schema(schema, row_count=500, seed=seed)
     return cfg, misata.generate_from_schema(cfg)
 
 
@@ -92,7 +92,7 @@ def test_rate_curve_reads_curve_points():
     assert a[m == pd.Period("2024-11")].churned.mean() == pytest.approx(0.6, abs=0.03)
     assert a[m == pd.Period("2025-10")].churned.mean() == pytest.approx(0.1, abs=0.03)
     with pytest.warns(UserWarning, match="no rate_points"):
-        misata.from_dict_schema({**schema, "__rate_curves__": [{"table": "accounts", "column": "churned"}]}, row_count=10, seed=1)
+        misata.compat.from_dict_schema({**schema, "__rate_curves__": [{"table": "accounts", "column": "churned"}]}, row_count=10, seed=1)
 
 
 def test_curve_on_a_formula_column_is_refused():
@@ -107,7 +107,7 @@ def test_curve_on_a_formula_column_is_refused():
               "__outcome_curves__": [{"table": "lines", "column": "line_total", "time_column": "ordered_at", "time_unit": "month",
                                       "value_mode": "absolute", "start_date": "2025-01-01",
                                       "curve_points": [{"month": 1, "target_value": 5000}, {"month": 12, "target_value": 9000}]}]}
-    cfg = misata.from_dict_schema(schema, row_count=500, seed=7)
+    cfg = misata.compat.from_dict_schema(schema, row_count=500, seed=7)
     found = [c for c in find_conflicts(cfg) if c.kind == "curve_on_worked_out_column"]
     assert {c.where for c in found} == {"lines.line_total", "lines.ordered_at"}
     assert any("orders" in c.remedy for c in found if c.where == "lines.ordered_at")
@@ -115,7 +115,7 @@ def test_curve_on_a_formula_column_is_refused():
 
 def test_dates_outside_their_window_are_reported():
     from misata.coherence import _detect_declared_window_violation
-    cfg = misata.from_dict_schema({"e": {"__rows__": 10, "id": {"type": "integer", "primary_key": True},
+    cfg = misata.compat.from_dict_schema({"e": {"__rows__": 10, "id": {"type": "integer", "primary_key": True},
                                          "at": {"type": "date", "min": "2025-01-01", "max": "2025-12-31"}}}, row_count=10, seed=1)
     rows = {"e": pd.DataFrame({"id": range(4), "at": ["2025-02-01", "2019-05-05", "2025-12-31", "2026-01-02"]})}
     (f,) = _detect_declared_window_violation(rows, cfg)
