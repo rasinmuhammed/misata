@@ -284,3 +284,10 @@ def generate_diff(
             df.to_csv(out / f"{name}.csv", index=False)
 
     return new_tables
+
+
+# Published as misata.experimental.<name>: pickles and reprs name the public
+# home, and misata.experimental resolves each name back to these objects.
+for _function in (preview, generate_more, enrich_text, generate_diff):
+    _function.__module__ = "misata.experimental"
+del _function

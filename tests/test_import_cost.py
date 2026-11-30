@@ -66,11 +66,14 @@ def test_submodules_resolve_as_attributes():
 def test_exported_functions_outlive_their_submodule_import():
     # ``solve``, ``explain`` and ``fingerprint`` live in submodules of the same
     # name; importing the submodule first must not rebind the package name.
+    # ``solve`` is experimental and stays unbound, so its next read still warns.
     out = _run(
-        "import types, misata.solve, misata.explain, misata.fingerprint\n"
+        "import types, warnings, misata.solve, misata.explain, misata.fingerprint\n"
         "import misata\n"
+        "warnings.simplefilter('ignore')\n"
         "print(all(callable(misata.__dict__[n]) and not isinstance(misata.__dict__[n], types.ModuleType)"
-        " for n in ('solve', 'explain', 'fingerprint')))"
+        " for n in ('explain', 'fingerprint')) and 'solve' not in misata.__dict__"
+        " and callable(misata.solve) and not isinstance(misata.solve, types.ModuleType))"
     )
     assert out.strip() == "True"
 

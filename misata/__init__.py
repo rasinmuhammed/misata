@@ -362,7 +362,7 @@ def generate_from_schema(
         max_retries:       Maximum retry attempts when ``min_quality_score`` is set.
         smart_correlations: If True, automatically infer Pearson correlations
                             between semantically related numeric columns.
-        verify:            If True, run :func:`misata.story_audit` on the result
+        verify:            If True, run :func:`misata.experimental.story_audit` on the result
                            and emit a warning for every unrepaired finding, so a
                            dataset that contradicts itself never ships silently.
         strict:            When True (default), declarations that cannot all hold
@@ -486,7 +486,8 @@ _LAZY: Dict[str, Tuple[str, str]] = {
 _MOVED: Dict[str, Tuple[str, str, str]] = {
     **{name: (module, attribute, f"use misata.experimental.{name}")
        for name, (module, attribute) in EXPERIMENTAL.items() if module != __name__},
-    **{name: (module, attribute, f"import it from {module}")
+    **{name: (module, attribute,
+              f"import {'it' if attribute == name else attribute} from {module}")
        for name, (module, attribute) in INTERNAL.items()},
 }
 
@@ -519,10 +520,12 @@ def _load_moved(name: str) -> Any:
     module, attribute, remedy = _MOVED[name]
     value = getattr(importlib.import_module(module), attribute)
     if name not in _WARNED:
-        _WARNED.add(name)
         from misata.errors import MisataDeprecationWarning
         from misata.exceptions import warn
+        # Recorded only once the warning is through, so a filter that turns it
+        # into an error raises on every read rather than on the first alone.
         warn(f"misata.{name} is deprecated at the top level; {remedy}", MisataDeprecationWarning)
+        _WARNED.add(name)
     return value
 
 
@@ -544,17 +547,17 @@ def __getattr__(name: str) -> Any:
 
 
 def __dir__() -> List[str]:
-    """Core names, public submodules and module dunders.
+    """Core names, the ``experimental`` and ``errors`` namespaces, loaded submodules, dunders.
 
-    A submodule that shares its name with a moved function (``solve``) is
-    left out: reading it from the package returns the function.
+    Only submodules already imported are listed: ``inspect.getmembers`` and
+    ``pydoc`` read every listed name, and importing every submodule would pull
+    in optional extras (``misata.api`` needs FastAPI) and the whole engine.
     """
-    import pkgutil
-
-    submodules = {info.name for info in pkgutil.iter_modules(__path__)
-                  if not info.name.startswith("_") and info.name not in _MOVED}
+    loaded = {name for name, value in globals().items()
+              if isinstance(value, types.ModuleType) and not name.startswith("_")
+              and value.__name__ == f"{__name__}.{name}"}
     dunders = {name for name in globals() if name.startswith("__")}
-    return sorted(dunders | submodules | set(__all__))
+    return sorted(dunders | loaded | {"experimental", "errors"} | set(__all__))
 
 
 #: Every name the package resolves from a module, core or moved.
@@ -568,15 +571,18 @@ class _Package(types.ModuleType):
     """The ``misata`` module, keeping exported functions bound over same-named submodules.
 
     Importing a submodule binds it on its package under its own name, so a
-    plain ``import misata.solve`` anywhere would replace the exported ``solve``
-    function with the module. ``explain`` and ``fingerprint`` share the same
-    shape. A name the package resolves from a module keeps the object it
-    resolves to.
+    plain ``import misata.explain`` anywhere would replace the exported
+    ``explain`` function with the module; ``fingerprint`` shares the shape.
+    A core name binds the object it resolves to instead. A moved name
+    (``solve``) is not bound at all, so its next top-level read still goes
+    through ``__getattr__`` and warns.
     """
 
     def __setattr__(self, name: str, value: Any) -> None:
         target = _HOMES.get(name)
         if target is not None and isinstance(value, types.ModuleType) and value.__name__ == target[0]:
+            if name in _MOVED:
+                return
             value = getattr(value, target[1])
         super().__setattr__(name, value)
 
