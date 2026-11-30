@@ -1816,6 +1816,8 @@
       
         
       
+        
+      
     
     
     
@@ -1904,6 +1906,34 @@
     
   
     Certificate Predicate v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/domain-rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Rules
   
 
     
@@ -3748,6 +3778,8 @@
       
         
       
+        
+      
     
     
     
@@ -3900,6 +3932,261 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../rules/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rule Packs
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Rule Packs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/accounting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/banking/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Banking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/event_labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Labels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/healthcare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Healthcare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/insurance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insurance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/physical/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Physical
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -4474,6 +4761,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#domain-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Domain rules
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#realism-report" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4721,6 +5019,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#domain-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Domain rules
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#realism-report" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4927,6 +5236,13 @@ bug worth reporting.</p>
   the child column's minute grid but not the grid's hours window, and
   <code>parent_end</code> needs <code>child_time</code> on the child itself (the <code>child_time_table</code>
   form is only a lower bound).</li>
+<li><strong>A contained time stays inside its declared window, not always inside its
+  parent's span.</strong> A row whose parent span does not meet the window of its
+  time (or of the time it follows by a fixed gap) keeps its time, with a
+  warning that counts the rows, and the certificate's containment check fails
+  on them. Windows that can never meet a parent span are refused before
+  generation; overlapping ones are only partly covered when some parents'
+  spans fall outside the window.</li>
 <li><strong>A bound keeps outcome curves and group shares on its column, nothing
   else.</strong> The amount <code>lte_parent</code> or <code>sum_lte_parent</code> removes moves within the
   curve period and share group. A waterfall, joint distribution or roll-up
@@ -4934,6 +5250,30 @@ bug worth reporting.</p>
 <li><strong>A stock flow's movements scale with its opening level.</strong> With <code>opening</code>
   declared, a SKU that opens at 0 receives and ships a unit or two per period;
   the ledger still chains exactly.</li>
+<li><strong>A posted ledger's periods and a fee's days are UTC days.</strong> Each posting
+  is placed in its day or month, and counted against a fee's <code>max_per_day</code>, by
+  its UTC time; a naive timestamp is read as UTC. A timezone-aware local time
+  late in the evening can land on the next UTC day, so its daily balance and
+  fee cap are the next day's.</li>
+<li><strong>A posted ledger's tables have as many rows as the postings call for.</strong> The
+  ledger's declared row count and the fee table's are not used; <code>misata
+  explain</code> reports them as posted from sources and <code>misata lint</code> notes a
+  declared count.</li>
+<li><strong>A posted ledger never declines a debit.</strong> Postings are drawn before the
+  ledger runs, so a debit that takes an account below its floor still posts;
+  without <code>allow_negative</code> the ledger warns of such rows rather than declining
+  them, and the attestation fails them. An account that may not overdraw (a
+  savings account) can end below zero, and is kept rare only by its amounts
+  and opening balance. Only accounts matching the fee's <code>entity_where</code> are
+  charged a fee for it.</li>
+<li><strong>A posted ledger's rows run from each entity's first posting to its last.</strong>
+  An account's statements stop at the month of its last posting, not at the
+  end of the data, so a quiet account has no statements for the months after
+  it went quiet.</li>
+<li><strong>A posted ledger table holds only its six columns.</strong> Entity, period,
+  opening, received, shipped and closing are derived from the postings; any
+  other column on the ledger table is refused (<code>stock_flow_extra_columns</code>).
+  Keep descriptive columns on the entity table.</li>
 </ul>
 <h2 id="sentences">Sentences</h2>
 <ul>
@@ -4970,6 +5310,49 @@ bug worth reporting.</p>
 <li><strong>Only choices the template has columns for are recognised.</strong> A figure or
   phrase with no matching column ("7% refund rate" on SaaS) is reported as not
   honoured; Misata does not invent a column for it.</li>
+<li><strong>A fintech sentence's books are sparse per account.</strong> Five thousand
+  transactions over 650 accounts and three years average eight per account,
+  with no payday rhythm, so an account whose few postings are mostly debits
+  stays overdrawn: about one deposit account in twenty ends below zero, and
+  only checking accounts are charged for it.
+  Accounts close only after going quiet (active, dormant, closed), so every
+  closed account has an <code>inactive_since</code>. The overdraft economics are US: a
+  flat $35 fee, at most three a day, and Regulation E opt-in for card and ATM
+  transactions.</li>
+<li><strong>A fintech volume curve sets the amounts.</strong> With a stated curve ("volume
+  doubled over the year") the transactions fall in the curve's months and
+  their amounts are fitted to its totals, so a deposit is no larger than a
+  card purchase and weekends are not quieter; the books still reconcile.</li>
+<li><strong>A hospital sentence's charges do not follow the length of stay.</strong> A
+  claim's <code>amount_billed</code> is drawn by encounter type, so a ten-day inpatient
+  stay is not billed more than a two-day one. The economics are US: charges,
+  allowed shares and denial rates of a US payer.</li>
+<li><strong>A hospital sentence bills only after discharge.</strong> Every claim is
+  submitted after its encounter's discharge; interim billing of a long
+  inpatient stay while the patient is still admitted (Medicare type of bill
+  112 and 113) is not modelled.</li>
+<li><strong>Interest is an ordinary posting.</strong> In a fintech sentence and
+  <code>examples/accounting_statements.yaml</code>, interest arrives as ordinary
+  postings of the interest type at irregular times, with amounts drawn like
+  any other type's, not as a monthly accrual proportional to the balance. A busy
+  savings account can be credited several times in a month and a quiet one
+  in none.</li>
+</ul>
+<h2 id="domain-rules">Domain rules</h2>
+<ul>
+<li><strong>A rule certifies what its SQL checks, nothing more.</strong> A passing
+  <code>banking.reg_e_overdraft_opt_in</code> says the rows hold one consequence of
+  Regulation E; it does not say a bank's programme complies with the
+  regulation, and no rule certifies regulatory compliance.</li>
+<li><strong>A suggestion never certifies.</strong> <code>misata rules suggest</code> matches column
+  names and types, not meaning. A suggested binding certifies nothing until
+  it is written into a schema or bindings file and the data is checked.</li>
+<li><strong>A rule that applies to no row certifies nothing.</strong> It is listed as not
+  exercised and left out of the verdict; pass <code>--require-exercised</code> to fail
+  it.</li>
+<li><strong>Only shipped packs bind.</strong> A rule pack written elsewhere can be
+  validated with <code>misata rules validate</code>, but bindings resolve only against
+  the packs in <code>misata/rules/packs</code>.</li>
 </ul>
 <h2 id="realism-report">Realism report</h2>
 <ul>
@@ -4982,6 +5365,11 @@ bug worth reporting.</p>
 <li><strong>Column roles are guessed from names.</strong> A money column named <code>bewertung</code>
   or a timestamp named <code>when</code> gets no shape checks. Benford is applied only to
   transaction-style totals, not to prices or salaries, where it does not hold.</li>
+<li><strong>A table whose every row reconciles is read as a ledger.</strong> One opening and
+  one closing column with inflow and outflow columns (named like <code>credits</code>,
+  <code>debits</code>, <code>received</code>, <code>shipped</code>) that add up on every row are complete by
+  construction, so the <code>too_clean</code> check counts only the table's other
+  columns.</li>
 </ul>
 <h2 id="scale-and-memory">Scale and memory</h2>
 <ul>
@@ -5032,13 +5420,17 @@ bug worth reporting.</p>
   shape, which is wider than real fares; declare the distribution.</li>
 <li><strong>Name-derived emails need a Latin-script name.</strong> A name in another script
   keeps its generated email, which then does not match the name.</li>
+<li><strong>Rows depend on <code>batch_size</code>.</strong> The same schema and seed give the same
+  rows for the same <code>batch_size</code>, in memory or streamed; a different
+  <code>batch_size</code> can give different rows. Declared outcomes, rates and
+  identities hold at any batch size.</li>
 <li><strong>Determinism is per-version, and cross-platform within a version.</strong> CI
   regenerates a set of schemas on Linux, macOS and Windows and requires
   identical <code>misata.fingerprint</code> hashes; floats are hashed to 10 significant
   digits, so a last-bit libm difference does not count, but a value on a
   rounding boundary could. See <a href="../stability/">the stability policy</a> for the
-  cross-version contract. The same schema, seed, and misata version
-  reproduce byte-identical output. Upgrading may change the RNG stream (it did
+  cross-version contract. The same schema, seed, <code>batch_size</code> and misata
+  version reproduce byte-identical output. Upgrading may change the RNG stream (it did
   in 0.8.1.29 and 0.8.2): declared outcomes, identities, and integrity
   survive any upgrade, individual rows do not. Pin the version for
   bit-identical regeneration; evalpack manifests record version, seed, and

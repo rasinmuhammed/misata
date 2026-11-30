@@ -1814,6 +1814,8 @@
       
         
       
+        
+      
     
     
     
@@ -1902,6 +1904,34 @@
     
   
     Certificate Predicate v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/domain-rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Rules
   
 
     
@@ -3746,6 +3776,8 @@
       
         
       
+        
+      
     
     
     
@@ -3898,6 +3930,261 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../rules/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rule Packs
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Rule Packs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/accounting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/banking/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Banking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/event_labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Labels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/healthcare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Healthcare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/insurance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insurance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/physical/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Physical
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -4545,6 +4832,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#domain-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Domain rules
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deprecation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4664,6 +4962,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#domain-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Domain rules
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deprecation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4774,7 +5083,7 @@ across every MINOR and PATCH release of the same MAJOR:</p>
 <h2 id="what-may-change">What may change</h2>
 <ul>
 <li><strong>Individual rows.</strong> The same schema and seed produce byte-identical output
-  within one MINOR series (all 1.5.x). A MINOR release may change rows: new
+  within one MINOR series (all 1.5.x), at the same <code>batch_size</code>. A MINOR release may change rows: new
   realism defaults, better priors, fixed bugs. Pin the MINOR version
   (<code>misata~=1.5.0</code>) when exact bytes matter; record the version with any
   fixture you check in. <code>misata.fingerprint(tables)</code> gives one canonical
@@ -4812,6 +5121,35 @@ release. <code>SentenceResult</code>, <code>Interpretation</code>, <code>MisataI
 <code>MisataInterpretationError</code> are imported from <code>misata.interpretation</code> and
 <code>misata.exceptions</code>, not from the top-level <code>misata</code> namespace; which names are
 public at 1.0 is the checklist item below.</p>
+<h2 id="domain-rules">Domain rules</h2>
+<p>A domain rule is named <code>&lt;pack&gt;.&lt;name&gt;</code> and carries a <code>version</code>:</p>
+<ul>
+<li><strong>A rule id is never reused.</strong> A rule that is withdrawn keeps its id
+  retired; a new property gets a new id.</li>
+<li><strong>A change of meaning bumps the version.</strong> Any change to what a rule
+  accepts or refuses (its SQL, its roles, its param defaults) ships as the
+  next <code>version</code>; wording, hints and fixtures that leave its verdicts alone
+  do not.</li>
+<li><strong>Certificates and bindings name <code>id@version</code>.</strong> A certificate records the
+  version each rule was checked against (<code>rule.&lt;id&gt;@&lt;version&gt;[&lt;table&gt;]</code>), and
+  a binding may pin one with <code>version</code>.</li>
+<li><strong>A pinned version that no longer ships is refused.</strong> A binding that pins
+  a version the installed pack does not define is refused
+  (<code>rule_version_mismatch</code> before generation, an error from <code>misata check</code>
+  and <code>misata attest</code>), never checked under the newer meaning.</li>
+<li><strong>New certificate fields are additive.</strong> <code>rules</code>, <code>requireExercised</code>,
+  <code>skipped</code>, the <code>gt</code> comparator, a subject's <code>annotations.columnTypes</code> and
+  the <code>domain_rule</code>, <code>domain_rule_exercised</code> and <code>domain_rule_required</code>
+  invariant kinds were added within certificate predicate v1, with the other
+  invariant kinds listed in
+  <a href="../attestation/certificate-v1/#kinds">certificate-v1.md</a>. <code>rules</code>,
+  <code>gt</code> and the <code>domain_rule</code> kinds appear only when a rule is bound
+  (<code>domain_rule_required</code> only when <code>requireExercised</code> is set), <code>skipped</code>
+  only when a claim is skipped, <code>requireExercised</code> only when it is asked for
+  and <code>columnTypes</code> only on a file whose reader would mistype a column. The
+  <a href="../attestation/certificate-v1/#versioning">Versioning</a> section says
+  what a reader that ignores each one sees.</li>
+</ul>
 <h2 id="deprecation">Deprecation</h2>
 <p>A public name, CLI flag or schema key that is going away first emits a
 <code>DeprecationWarning</code> naming its replacement, for at least two MINOR releases,

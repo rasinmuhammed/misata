@@ -1816,6 +1816,8 @@
       
         
       
+        
+      
     
     
     
@@ -1904,6 +1906,34 @@
     
   
     Certificate Predicate v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/domain-rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Rules
   
 
     
@@ -3861,6 +3891,8 @@
       
         
       
+        
+      
     
     
     
@@ -4013,6 +4045,261 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../rules/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rule Packs
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Rule Packs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/accounting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/banking/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Banking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/event_labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Labels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/healthcare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Healthcare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/insurance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insurance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/physical/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Physical
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -4705,22 +4992,33 @@
 <a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate_from_schema</span><span class="p">(</span><span class="n">misata</span><span class="o">.</span><span class="n">from_dict_schema</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">))</span>
 <a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['doctors', 'patients', 'admissions']</span>
 </code></pre></div>
-<p>That is the minimal shape. The full five-table hospital, with diagnoses drawn from real ICD-10 codes and lab results checked against clinical reference ranges, is a working, runnable example: <a href="https://github.com/rasinmuhammed/misata/blob/main/examples/healthcare_hospital.py"><code>examples/healthcare_hospital.py</code></a> in the repo. Run it directly:</p>
+<p>That is the minimal shape. The full six-table hospital, with admissions that follow a lifecycle, claims billed after discharge and decided by the payer, diagnoses drawn from real ICD-10 codes and lab results checked against clinical reference ranges, is a working, runnable example: <a href="https://github.com/rasinmuhammed/misata/blob/main/examples/healthcare_hospital.py"><code>examples/healthcare_hospital.py</code></a> in the repo. Run it directly:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>python<span class="w"> </span>examples/healthcare_hospital.py
 </code></pre></div>
-<p>It prints every guarantee below, checked against the data it just generated, not asserted:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>[OK] admit precedes discharge on every row
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>[OK] length of stay reconciles on every row
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>[OK] every diagnosis/icd_code pair is a real, matched pair
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>[OK] a doctor's total_admissions equals its actual admission row count
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>[OK] Hemoglobin: result_flag matches the stated reference range
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>[OK] White Blood Cells: result_flag matches the stated reference range
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>[OK] Glucose: result_flag matches the stated reference range
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>...
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>ALL CHECKS PASSED
+<p>It prints the attestation of the three <code>healthcare</code> rules the schema binds, re-checked on the written files, then every guarantee below, checked against the data it just generated, not asserted:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>Attestation: PASSED  (37 of 37 invariants hold on the written files)
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>  Rule                                       Status     Rows
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>  healthcare.claim_after_discharge           passed    1,100
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>  healthcare.outcome_after_submission        passed    1,058
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>  healthcare.admitted_has_no_discharge       passed        6
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>[OK] an admitted patient has no discharge date
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>[OK] a discharged or transferred patient has one, after admission
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>[OK] length of stay reconciles on every finished stay
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>[OK] every finished stay is billed, and only finished stays are
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>[OK] every claim is submitted after discharge and by the end of the data
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>[OK] a decided claim is decided after submission; a pending one is not decided
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>[OK] the payer allows no more than was billed, and nothing on a denial
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>[OK] every diagnosis/icd_code pair is a real, matched pair
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>[OK] a doctor's total_admissions equals its actual admission row count
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>[OK] Hemoglobin: result_flag matches the stated reference range
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a>[OK] White Blood Cells: result_flag matches the stated reference range
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>[OK] Glucose: result_flag matches the stated reference range
+<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a>...
+<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a>ALL CHECKS PASSED
 </code></pre></div>
 <h2 id="what-the-full-example-generates">What the full example generates</h2>
-<p>Five tables, referentially intact.</p>
+<p>Six tables, referentially intact.</p>
 <table>
 <thead>
 <tr>
@@ -4739,7 +5037,11 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>admissions</code></td>
-<td style="text-align: left;"><code>admission_id</code>, <code>patient_id</code>, <code>doctor_id</code>, <code>admit_date</code>, <code>discharge_date</code>, <code>length_of_stay_days</code>, <code>status</code></td>
+<td style="text-align: left;"><code>admission_id</code>, <code>patient_id</code>, <code>doctor_id</code>, <code>admission_type</code>, <code>admit_date</code>, <code>status</code>, <code>discharge_date</code>, <code>length_of_stay_days</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>claims</code></td>
+<td style="text-align: left;"><code>claim_id</code>, <code>admission_id</code>, <code>submitted_at</code>, <code>decided_at</code>, <code>outcome</code>, <code>amount_billed</code>, <code>allowed_ratio</code>, <code>amount_allowed</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>diagnoses</code></td>
@@ -4753,11 +5055,12 @@
 </table>
 <h3 id="guarantees">Guarantees</h3>
 <ul>
-<li><strong>Admit date precedes discharge date on every row, length of stay reconciles.</strong> <code>discharge_date</code> is derived from <code>admit_date + length_of_stay_days</code>, so this holds by construction, not by chance.</li>
+<li><strong>A patient still in the hospital has no discharge date.</strong> An admission's <code>status</code> and <code>discharge_date</code> come from a lifecycle: each stay lasts a lognormal number of days by admission type (elective stays shortest), ends in <code>discharged</code> or <code>transferred</code> with its discharge date, and a stay still under way when the data ends stays <code>admitted</code>. Length of stay is counted in midnights from those dates, so it reconciles on every finished stay.</li>
+<li><strong>Every finished stay is billed after discharge, and the payer decides after submission.</strong> A claim is submitted one to thirty days after discharge, never after the data ends, and decided three to sixty days later; one the payer would decide after the data ends is <code>pending</code>, with no decision date and no allowed amount. A denied claim is allowed nothing and a paid one a share of the charges.</li>
 <li><strong>Diagnoses use real ICD-10 codes, correctly paired with their diagnosis name</strong>, never lorem ipsum, and never a code mismatched to the wrong condition.</li>
 <li><strong>A doctor's <code>total_admissions</code> equals the count of their actual admission rows.</strong> Checked with a <code>groupby</code> against the real admissions table after generation, not declared and left unverified.</li>
 <li><strong>Lab result flags (<code>low</code> / <code>normal</code> / <code>high</code>) match the stated clinical reference range</strong> for that specific test, for every row.</li>
-<li><strong>Zero orphaned foreign keys</strong> across <code>admissions</code>, <code>diagnoses</code>, and <code>lab_tests</code>.</li>
+<li><strong>Zero orphaned foreign keys</strong> across <code>admissions</code>, <code>claims</code>, <code>diagnoses</code>, and <code>lab_tests</code>.</li>
 <li><strong>No real patient data is sourced</strong>, so there is no PHI to protect.</li>
 </ul>
 <h2 id="comorbidity-clusters-and-severity-driven-length-of-stay">Comorbidity clusters and severity-driven length of stay</h2>
@@ -4798,9 +5101,9 @@
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A hospital with 500 patients and 50 doctors"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['doctors', 'patients', 'appointments']</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['doctors', 'patients', 'appointments', 'encounters', 'claims']</span>
 </code></pre></div>
-<p>This one-line, story-based form is the fastest way to get a plausible hospital dataset for prototyping, and it produces a simpler three-table shape (<code>doctors</code>, <code>patients</code>, <code>appointments</code>) rather than the full admissions/diagnoses/lab_tests structure above. For the complete hospital schema with reconciled length of stay, real ICD-10 codes, and lab reference ranges, use <code>generate_from_schema</code> with an explicit schema as shown above, or run <code>examples/healthcare_hospital.py</code> directly.</p>
+<p>This one-line, story-based form is the fastest way to get a plausible hospital dataset for prototyping. Encounters are outpatient, emergency or inpatient and last as long as that kind of encounter does; the patients still in the hospital when the data ends are <code>admitted</code>, with no discharge time. Claims bill every discharged encounter (about one in six twice) by the end of the data, are decided by the payer days to weeks after submission, and are priced by encounter type. The template binds the three <code>healthcare</code> rules, so <code>misata attest</code> certifies them by name. It has no diagnoses or lab tests. For the complete hospital schema with reconciled length of stay, real ICD-10 codes, and lab reference ranges, use <code>generate_from_schema</code> with an explicit schema as shown above, or run <code>examples/healthcare_hospital.py</code> directly.</p>
 
 
 

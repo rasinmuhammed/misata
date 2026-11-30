@@ -1816,6 +1816,8 @@
       
         
       
+        
+      
     
     
     
@@ -1904,6 +1906,34 @@
     
   
     Certificate Predicate v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/domain-rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Rules
   
 
     
@@ -3833,6 +3863,8 @@
       
         
       
+        
+      
     
     
     
@@ -3985,6 +4017,261 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../rules/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rule Packs
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Rule Packs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/accounting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/banking/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Banking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/event_labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Labels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/healthcare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Healthcare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/insurance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insurance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/physical/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Physical
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -4664,6 +4951,7 @@
 <p><strong>Motor current sidebands (MCSA).</strong> Bearing damage modulates load on the stator's magnetic field, producing current sidebands offset from the line frequency by each defect frequency. Set <code>line_frequency_hz</code> alongside <code>bearing_rpm</code> and every unit gets <code>mcsa_{defect}_upper_sideband_hz</code> (line frequency + defect frequency) and <code>mcsa_{defect}_lower_sideband_hz</code> (the absolute difference, the standard convention when a defect frequency exceeds the line frequency).</p>
 <p><strong>Acoustic emission burst rate.</strong> A struck defect produces one acoustic burst per rolling-element pass, so burst rate tracks the outer-race defect frequency (BPFO) directly, not a growth curve. <code>ae_burst_rate_hz</code> sits within a couple of percent of each unit's own BPFO across its life, with the kind of small per-reading jitter a real tachometer/AE sensor pairing would show.</p>
 <p><strong>Sideband amplitude and AE energy.</strong> Both grow with damage severity the same way vibration RMS does, so they are declared as ordinary sensor responses (<code>shape="exponential"</code>) rather than a second bespoke growth model. The example above does exactly this for <code>mcsa_sideband_amplitude_db</code> and <code>ae_energy_mv2s</code>.</p>
+<p><strong>Physical bounds.</strong> Measurement noise on a near-zero healthy reading would carry a wear depth or an acoustic energy below zero. A response declares <code>floor</code> (and <code>ceiling</code>) for a quantity that cannot cross it; the bound is applied after the noise and before rounding. A reading the noise carried past it is reflected back inside, so readings near the floor keep the density of their neighbours instead of piling onto it; a <code>monotonic</code> response is clipped instead, which keeps its order. Bounds are unset by default, because a signed sensor such as a temperature delta must keep its sign. A floor of zero or above certifies <code>physical.non_negative</code> for that column in <code>misata attest</code>, and binding that rule explicitly sets the floor unless a floor at least as strict is declared.</p>
 <p><strong>Bearing temperature.</strong> Rises due to increased friction as damage accumulates, typically lagging vibration as an indicator, modelled with <code>shape="sqrt"</code>, which moves early relative to the exponential vibration climb and then flattens.</p>
 <h2 id="maintenance-history">Maintenance history</h2>
 <p>Absent entirely before this. A fleet that only ever runs to failure has no maintenance history, and every real fleet is repaired.</p>

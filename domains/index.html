@@ -1816,6 +1816,8 @@
       
         
       
+        
+      
     
     
     
@@ -1904,6 +1906,34 @@
     
   
     Certificate Predicate v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/domain-rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Rules
   
 
     
@@ -4020,6 +4050,8 @@
       
         
       
+        
+      
     
     
     
@@ -4172,6 +4204,261 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../rules/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rule Packs
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Rule Packs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/accounting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/banking/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Banking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/event_labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Labels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/healthcare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Healthcare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/insurance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insurance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules/physical/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Physical
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -5076,7 +5363,7 @@
 <hr />
 <h2 id="fintech">Fintech</h2>
 <p><strong>Trigger keywords:</strong> <code>fintech</code>, <code>transactions</code>, <code>payments</code>, <code>wallet</code>, <code>banking</code>, <code>loans</code>, <code>credit</code>, <code>fraud</code></p>
-<p><strong>Tables:</strong> <code>customers</code>, <code>accounts</code>, <code>transactions</code></p>
+<p><strong>Tables:</strong> <code>customers</code>, <code>accounts</code>, <code>transactions</code>, <code>fees</code>, <code>daily_balances</code>, <code>statements</code></p>
 <table>
 <thead>
 <tr>
@@ -5087,19 +5374,32 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>customers</code></td>
-<td style="text-align: left;"><code>customer_id</code>, <code>name</code>, <code>email</code>, <code>date_of_birth</code>, <code>credit_score</code>, <code>kyc_status</code>, <code>country</code></td>
+<td style="text-align: left;"><code>customer_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>credit_score</code>, <code>country</code>, <code>created_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>accounts</code></td>
-<td style="text-align: left;"><code>account_id</code>, <code>customer_id</code>, <code>account_type</code>, <code>balance</code>, <code>currency</code>, <code>iban</code>, <code>opened_at</code></td>
+<td style="text-align: left;"><code>account_id</code>, <code>customer_id</code>, <code>account_type</code>, <code>opened_at</code>, <code>account_side</code>, <code>opening_balance</code>, <code>overdraft_opt_in</code>, <code>balance</code>, <code>status</code>, <code>inactive_since</code>, <code>closed_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>transactions</code></td>
-<td style="text-align: left;"><code>transaction_id</code>, <code>account_id</code>, <code>amount</code>, <code>type</code>, <code>status</code>, <code>is_fraud</code>, <code>transaction_date</code>, <code>merchant</code></td>
+<td style="text-align: left;"><code>transaction_id</code>, <code>transaction_date</code>, <code>account_id</code>, <code>account_type</code>, <code>account_side</code>, <code>transaction_type</code>, <code>amount</code>, <code>direction</code>, <code>channel</code>, <code>is_recurring</code>, <code>signed_amount</code>, <code>overdraft_eligible</code>, <code>status</code>, <code>is_fraud</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>fees</code></td>
+<td style="text-align: left;"><code>fee_id</code>, <code>account_id</code>, <code>transaction_id</code>, <code>fee_date</code>, <code>fee_type</code>, <code>amount</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>daily_balances</code></td>
+<td style="text-align: left;"><code>account_id</code>, <code>balance_date</code>, <code>opening_balance</code>, <code>credits</code>, <code>debits</code>, <code>closing_balance</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>statements</code></td>
+<td style="text-align: left;"><code>account_id</code>, <code>period</code>, <code>opening_balance</code>, <code>credits</code>, <code>debits</code>, <code>closing_balance</code></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Distributions:</strong> Credit scores lognormal centred on FICO mean (~700, σ=75). Fraud rate ~2% (configurable: <code>"3% fraud rate"</code>). Transaction amounts lognormal. IBAN format follows locale (DE: <code>DE##...</code>, BR: <code>BR##...</code>).</p>
+<p><strong>Distributions:</strong> Credit scores normal around 680 (σ=80). Fraud rate ~2% (configurable: <code>"3% fraud rate"</code>). Opening balances lognormal by account type; an account opened since 2022 starts from a first deposit. Transactions follow the account type: checking accounts buy by card, withdraw cash, transfer and receive deposits; savings accounts receive deposits and interest and transfer out; investment accounts transfer in and out; credit accounts buy and are paid down. Amounts are lognormal by type: card purchases in tens of dollars, deposits in the hundreds to thousands.</p>
+<p><strong>Books that reconcile:</strong> an account is <code>active</code>, goes quiet (<code>dormant</code>, <code>inactive_since</code>) and may then close (<code>closed_at</code>); it transacts only between <code>opened_at</code> and <code>inactive_since</code>. Every completed transaction posts its <code>signed_amount</code> (the amount with the sign its direction and account side give it) to <code>daily_balances</code> and <code>statements</code>, and <code>accounts.balance</code> is the opening balance plus everything posted. A debit that takes a checking account below zero is charged a $35 overdraft fee (at most three a day) when it is eligible: not a one-time card or ATM transaction, or the account opted in (Regulation E). The template binds the seven <code>banking</code> rules and the attestation certifies each by name, with <code>accounting.opening_equals_prior_closing</code> for both ledgers.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="s2">"Brazilian fintech with 2k customers, R$ transactions, CPF verification, 3</span><span class="si">% f</span><span class="s2">raud rate"</span><span class="p">,</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span>
@@ -5110,7 +5410,7 @@
 <hr />
 <h2 id="healthcare">Healthcare</h2>
 <p><strong>Trigger keywords:</strong> <code>healthcare</code>, <code>health</code>, <code>patients</code>, <code>doctors</code>, <code>hospital</code>, <code>clinic</code>, <code>appointments</code>, <code>medical</code></p>
-<p><strong>Tables:</strong> <code>doctors</code>, <code>patients</code>, <code>appointments</code></p>
+<p><strong>Tables:</strong> <code>doctors</code>, <code>patients</code>, <code>appointments</code>, <code>encounters</code>, <code>claims</code></p>
 <table>
 <thead>
 <tr>
@@ -5131,8 +5431,17 @@
 <td style="text-align: left;"><code>appointments</code></td>
 <td style="text-align: left;"><code>appointment_id</code>, <code>patient_id</code>, <code>doctor_id</code>, <code>scheduled_at</code>, <code>duration_minutes</code>, <code>status</code>, <code>notes</code></td>
 </tr>
+<tr>
+<td style="text-align: left;"><code>encounters</code></td>
+<td style="text-align: left;"><code>encounter_id</code>, <code>patient_id</code>, <code>doctor_id</code>, <code>encounter_type</code>, <code>admitted_at</code>, <code>status</code>, <code>discharged_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>claims</code></td>
+<td style="text-align: left;"><code>claim_id</code>, <code>encounter_id</code>, <code>encounter_type</code>, <code>submitted_at</code>, <code>decided_at</code>, <code>outcome</code>, <code>amount_billed</code>, <code>allowed_ratio</code>, <code>amount_allowed</code></td>
+</tr>
 </tbody>
 </table>
+<p>Encounters are outpatient (62%), emergency (23%) or inpatient (15%) and last as long as their type does: a median of an hour and a half, four and a half hours and three and a half days. A patient still in the hospital when the data ends is <code>admitted</code>, with no <code>discharged_at</code>. Encounters arrive at the hours their care is given (clinics in weekday office hours, the emergency department round the clock). Claims bill every discharged encounter, about one in six twice, one to thirty days after discharge and never after the data ends, are paid or denied three to sixty days later (inpatient claims are denied most often) or <code>pending</code> if that falls after the data ends, and are charged by type (a median of about $300, $3,200 and $42,000). The payer allows a share of the charges, nothing on a denial. The template binds <code>healthcare.claim_after_discharge</code>, <code>healthcare.outcome_after_submission</code> and <code>healthcare.admitted_has_no_discharge</code>.</p>
 <p><strong>Distributions:</strong> Blood types match real ABO/Rh frequencies (O+ 37.4%, A+ 35.7%, B+ 8.5%, …). Patient ages centred on chronic-care population (μ=52, σ=18). No-show rate ~15%. Doctor specialties drawn from realistic distribution (internal medicine, cardiology, orthopedics, …).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A hospital with 500 patients and 50 doctors"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"patients"</span><span class="p">][[</span><span class="s2">"blood_type"</span><span class="p">,</span> <span class="s2">"diagnosis"</span><span class="p">]]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">()</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>

@@ -1829,6 +1829,8 @@
       
         
       
+        
+      
     
     
     
@@ -1955,6 +1957,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#domain-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Domain rules
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-it-writes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2044,6 +2057,34 @@
     
   
     Certificate Predicate v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../domain-rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Rules
   
 
     
@@ -3897,6 +3938,8 @@
       
         
       
+        
+      
     
     
     
@@ -4049,6 +4092,261 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../rules/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rule Packs
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Rule Packs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/accounting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/banking/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Banking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/event_labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Labels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/healthcare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Healthcare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/insurance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insurance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules/physical/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Physical
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -4642,6 +4940,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#domain-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Domain rules
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-it-writes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4833,7 +5142,35 @@ disk.</p>
 </tr>
 <tr>
 <td><code>lifecycles</code></td>
-<td>every row's timestamps are one of its state's routes, in order and after the start; each state's count is within one row of its weight</td>
+<td>every row's timestamps are one of its state's routes, in order and after the start; each state's count is within one row of its weight, or, with <code>overrun: stop</code>, no state is entered after <code>end</code></td>
+</tr>
+<tr>
+<td><code>stock_flows</code></td>
+<td>closing equals opening plus received minus shipped on every row, and each period opens at the previous closing; a ledger posted from sources also recomputes each period's flows, each entity's first opening and final balance, and every fee</td>
+</tr>
+<tr>
+<td>a relationship's <code>parent_time</code>, <code>parent_end</code></td>
+<td>no child moment falls before its parent existed or after its span ended</td>
+</tr>
+<tr>
+<td>a relationship's <code>min_children_when</code></td>
+<td>no parent matching the condition has fewer children than declared</td>
+</tr>
+<tr>
+<td>a relationship's <code>first_child</code></td>
+<td>every parent with children has one at its own time holding the declared values</td>
+</tr>
+<tr>
+<td><code>window_labels</code></td>
+<td>every label equals its value recomputed from the event times</td>
+</tr>
+<tr>
+<td><code>degradations</code></td>
+<td>each unit's cycles run 1 to n, the failure label and mode mark the last cycle only, remaining life is 0 there and falls by one a cycle, monotonic responses never reverse, and no reading passes its <code>floor</code> or <code>ceiling</code></td>
+</tr>
+<tr>
+<td><code>rules</code></td>
+<td>each bound domain rule, by name; see below</td>
 </tr>
 </tbody>
 </table>
@@ -4850,6 +5187,30 @@ carries an attestation too, with its checker named <code>verify_attestation.py</
 <p>Expected and observed values are written as decimal strings at a fixed
 precision, so a sum that floats to <code>209999.99999999997</code> reads <code>210000.00</code>
 and equality never depends on how a number was printed.</p>
+<h2 id="domain-rules">Domain rules</h2>
+<p>A schema's bound <a href="../domain-rules/">domain rules</a> are certified by name:
+those it declares under <code>rules:</code>, those its template binds, and those its
+declarations imply, such as <code>accounting.opening_equals_prior_closing</code> for
+every ledger. <code>misata.attest(out, schema, rules=[...])</code> certifies further
+bindings beside the schema.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>Attestation: out
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>  result: PASSED
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>  files pinned: 4
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>  invariants held: 25 of 25
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>  rules: 5 passed, 0 failed, 0 not exercised
+</code></pre></div>
+<p>Each rule is <code>passed</code>, <code>failed</code> or <code>not_exercised</code>. A rule is not exercised
+when the data lacks a table or column it binds or no row falls under it;
+passing on no rows proves nothing, so it is listed as a warning and left out
+of the verdict. <code>--require-exercised</code> (<code>require_exercised=True</code>) fails it
+instead: the certificate records the requirement and a
+<code>domain_rule_required</code> invariant for the rule, so <code>verify.py</code>, and any
+reader that checks only the invariants, fails it too. The certificate's <code>rules</code> section is specified in
+<a href="../../attestation/certificate-v1/#rules">Certificate predicate v1</a>.</p>
+<p>A claim on a column another declaration rewrites after generation (a
+degradation response under <code>group_shares</code>, a <code>min_children_when</code> column
+that noise disturbs) is not certified: the certificate lists it under
+<code>skipped</code> with the reason, and <code>Attestation.summary()</code> prints it.</p>
 <h2 id="what-it-writes">What it writes</h2>
 <table>
 <thead>
@@ -4874,9 +5235,9 @@ and equality never depends on how a number was printed.</p>
 </tbody>
 </table>
 <p>Anyone with the folder can rerun the whole proof:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>python<span class="w"> </span>out/verify.py
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="c1"># ok    13 file(s) match their attested sha256</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="c1"># ok    103 of 103 invariant(s) hold</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>python<span class="w"> </span>out/verify.py
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="c1"># ok    13 file(s) match their attested sha256</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="c1"># ok    103 of 103 invariant(s) hold</span>
 </code></pre></div>
 <p>It exits 0 when every digest matches and every invariant holds, and 1
 otherwise. Change one byte of one file and both the digest and the
@@ -4888,44 +5249,44 @@ the schema declares nothing checkable).</p>
 <p>Misata does not sign anything itself. The Statement is the standard input of
 the signing tools, so use the one your organisation already trusts.</p>
 <p>With <a href="https://docs.sigstore.dev/cosign/verifying/attestation/">cosign</a>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>cosign<span class="w"> </span>attest-blob<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>--statement<span class="w"> </span>out/attestation.intoto.json<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span>--bundle<span class="w"> </span>out/attestation.sigstore.json<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span>out/orders.parquet
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>cosign<span class="w"> </span>attest-blob<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span>--statement<span class="w"> </span>out/attestation.intoto.json<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span>--bundle<span class="w"> </span>out/attestation.sigstore.json<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">  </span>out/orders.parquet
 </code></pre></div>
 <p>In GitHub Actions, with
 <a href="https://github.com/actions/attest"><code>actions/attest</code></a>, which signs through
 Sigstore with the workflow's own identity and stores the attestation on
 the repository:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">jobs</span><span class="p">:</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">fixtures</span><span class="p">:</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="nt">runs-on</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ubuntu-latest</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">    </span><span class="nt">permissions</span><span class="p">:</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">      </span><span class="nt">contents</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">read</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">      </span><span class="nt">id-token</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">write</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">      </span><span class="nt">attestations</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">write</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">      </span><span class="nt">artifact-metadata</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">write</span>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">    </span><span class="nt">steps</span><span class="p">:</span>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/checkout@v4</span>
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/setup-python@v5</span>
-<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="w">        </span><span class="nt">with</span><span class="p">:</span>
-<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="w">          </span><span class="nt">python-version</span><span class="p">:</span><span class="w"> </span><span class="s">"3.12"</span>
-<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pip install "misata[evalpack]"</span>
-<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">misata generate -c misata.yaml -o out --attest</span>
-<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">jq .predicate out/attestation.intoto.json &gt; out/predicate.json</span>
-<a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/attest@v4</span>
-<a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a><span class="w">        </span><span class="nt">with</span><span class="p">:</span>
-<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="w">          </span><span class="nt">subject-path</span><span class="p">:</span><span class="w"> </span><span class="s">"out/*.csv"</span>
-<a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a><span class="w">          </span><span class="nt">predicate-type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://misata.studio/attestation/certificate/v1</span>
-<a id="__codelineno-5-21" name="__codelineno-5-21" href="#__codelineno-5-21"></a><span class="w">          </span><span class="nt">predicate-path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">out/predicate.json</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nt">jobs</span><span class="p">:</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="nt">fixtures</span><span class="p">:</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span><span class="nt">runs-on</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ubuntu-latest</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span><span class="nt">permissions</span><span class="p">:</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">      </span><span class="nt">contents</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">read</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">      </span><span class="nt">id-token</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">write</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">      </span><span class="nt">attestations</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">write</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">      </span><span class="nt">artifact-metadata</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">write</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">    </span><span class="nt">steps</span><span class="p">:</span>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/checkout@v4</span>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/setup-python@v5</span>
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="w">        </span><span class="nt">with</span><span class="p">:</span>
+<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="w">          </span><span class="nt">python-version</span><span class="p">:</span><span class="w"> </span><span class="s">"3.12"</span>
+<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pip install "misata[evalpack]"</span>
+<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">misata generate -c misata.yaml -o out --attest</span>
+<a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">jq .predicate out/attestation.intoto.json &gt; out/predicate.json</span>
+<a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/attest@v4</span>
+<a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a><span class="w">        </span><span class="nt">with</span><span class="p">:</span>
+<a id="__codelineno-6-19" name="__codelineno-6-19" href="#__codelineno-6-19"></a><span class="w">          </span><span class="nt">subject-path</span><span class="p">:</span><span class="w"> </span><span class="s">"out/*.csv"</span>
+<a id="__codelineno-6-20" name="__codelineno-6-20" href="#__codelineno-6-20"></a><span class="w">          </span><span class="nt">predicate-type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://misata.studio/attestation/certificate/v1</span>
+<a id="__codelineno-6-21" name="__codelineno-6-21" href="#__codelineno-6-21"></a><span class="w">          </span><span class="nt">predicate-path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">out/predicate.json</span>
 </code></pre></div>
 <p>Anyone can then check a file against it:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="w"> </span>out/orders.csv<span class="w"> </span>--repo<span class="w"> </span>OWNER/REPO<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--predicate-type<span class="w"> </span>https://misata.studio/attestation/certificate/v1
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="w"> </span>out/orders.csv<span class="w"> </span>--repo<span class="w"> </span>OWNER/REPO<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>--predicate-type<span class="w"> </span>https://misata.studio/attestation/certificate/v1
 </code></pre></div>
 <h2 id="export-the-checks">Export the checks</h2>
 <p>The same invariants in the formats data platforms already read:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>misata<span class="w"> </span>attest<span class="w"> </span>out<span class="w"> </span>--schema<span class="w"> </span>misata.yaml<span class="w"> </span>--export<span class="w"> </span>odcs<span class="w"> </span>--export<span class="w"> </span>openlineage
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>misata<span class="w"> </span>attest<span class="w"> </span>out<span class="w"> </span>--schema<span class="w"> </span>misata.yaml<span class="w"> </span>--export<span class="w"> </span>odcs<span class="w"> </span>--export<span class="w"> </span>openlineage
 </code></pre></div>
 <ul>
 <li><strong><code>datacontract.odcs.yaml</code></strong> is an
@@ -4943,8 +5304,11 @@ the repository:</p>
 <h2 id="in-an-agent">In an agent</h2>
 <p>The MCP server's <code>attest_dataset</code> tool takes the folder and the same schema
 dict that <code>generate_from_schema</code> took, writes the three files, and returns
-the result with any failing invariants. Report <code>result</code> to the user:
-<code>PASSED</code> means every declared property holds in the files on disk.</p>
+the result with any failing invariants and every bound rule's outcome
+(<code>rules</code>, and the ids of unexercised ones in <code>rules_not_exercised</code>);
+<code>require_exercised</code> fails those. Report <code>result</code> to the user: <code>PASSED</code> means
+every declared property holds in the files on disk. <code>check_rules</code> runs rules
+over a folder that has no schema.</p>
 <h2 id="limits">Limits</h2>
 <ul>
 <li>An attestation proves the files match the declarations. It says nothing
