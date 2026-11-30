@@ -117,7 +117,7 @@ misata.seed_database(
 )
 
 # Or export to Parquet
-misata.to_parquet(tables, output_dir="./saas_data/")
+misata.experimental.to_parquet(tables, output_dir="./saas_data/")
 ```
 
 ## Related guides

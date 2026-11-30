@@ -99,7 +99,7 @@ optional baseline in `benchmarks/`.
 
 ## Fitting to real data is not anonymisation
 
-`misata.mimic()` and `CopulaGenerator.fit()` learn from real rows. Their
+`misata.experimental.mimic()` and `CopulaGenerator.fit()` learn from real rows. Their
 output reuses category values and the sample's quantiles, so it is not
 anonymous and carries no privacy guarantee; see [Mimic](guides/mimic.md).
 Everything generated from a schema or story, with no real rows given,

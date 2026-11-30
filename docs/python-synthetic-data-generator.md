@@ -113,7 +113,7 @@ Misata ships calibrated priors so you don't have to configure them:
 When the rule-based parser isn't specific enough, hand off to an LLM:
 
 ```python
-from misata import LLMSchemaGenerator
+from misata.experimental import LLMSchemaGenerator
 
 gen    = LLMSchemaGenerator(provider="groq")   # or "openai"
 schema = gen.generate_from_story("A B2B marketplace with vendor tiers, SLA contracts, and quarterly invoices")

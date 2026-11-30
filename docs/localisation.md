@@ -70,7 +70,9 @@ code.
 ## Inspect a locale pack
 
 ```python
-pack = misata.get_locale_pack("de_DE")
+from misata.locales import get_locale_pack
+
+pack = get_locale_pack("de_DE")
 
 print(pack.salary_median)        # 45000
 print(pack.currency_symbol)      # €
@@ -83,10 +85,12 @@ print(pack.national_id_label)    # Steuer-IdNr
 ## Detect from a story
 
 ```python
-locale = misata.detect_locale("South Korean company in Seoul with KRW salaries")
+from misata.locales import detect_locale
+
+locale = detect_locale("South Korean company in Seoul with KRW salaries")
 # → "ko_KR"
 
-locale = misata.detect_locale("A generic SaaS company")
+locale = detect_locale("A generic SaaS company")
 # → "en_US"  (default)
 ```
 

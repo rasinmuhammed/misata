@@ -142,7 +142,7 @@ def test_saas_domain(misata_parse):
 
 ### `misata_preview`
 
-Injects `misata.preview` for DetectionReport tests:
+Injects `misata.experimental.preview` for DetectionReport tests:
 
 ```python
 def test_detection_confidence(misata_preview):

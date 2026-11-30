@@ -50,7 +50,8 @@ Supported NL patterns include:
 Use `OutcomeCurveBuilder` when you need precise control, the primary target for the no-code UI backend:
 
 ```python
-from misata import OutcomeCurveBuilder, parse, generate_from_schema
+from misata import generate_from_schema, parse
+from misata.experimental import OutcomeCurveBuilder
 
 # Sparse anchors: the builder interpolates between them
 curve = (
@@ -149,7 +150,7 @@ misata generate   # → data/orders.csv with exact monthly sums
 ### SDK
 
 ```python
-from misata import OutcomeCurveBuilder
+from misata.experimental import OutcomeCurveBuilder
 
 # Fraud rate rising from 2% → 5% through the year
 fraud_curve = (
@@ -203,7 +204,8 @@ monthly_fraud = (
 Before generating rows, call `conformance_preview()` to see what the engine will produce, period targets, estimated row counts, and clamping warnings. This is what a no-code UI renders to the user before generation:
 
 ```python
-from misata import conformance_preview, OutcomeCurveBuilder, parse
+from misata import parse
+from misata.experimental import OutcomeCurveBuilder, conformance_preview
 
 curve = (
     OutcomeCurveBuilder("orders", column="amount", time_column="order_date")
@@ -286,7 +288,8 @@ Backend: generate_from_schema(schema) → download CSV / seed DB
 
 ```python
 # Backend handler (FastAPI / Flask / etc.)
-from misata import OutcomeCurveBuilder, conformance_preview, generate_from_schema
+from misata import generate_from_schema
+from misata.experimental import OutcomeCurveBuilder, conformance_preview
 
 def handle_preview(payload: dict, schema):
     curve = OutcomeCurveBuilder.from_dict(payload["curve"]).build()

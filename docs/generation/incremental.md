@@ -16,7 +16,7 @@ tables = misata.generate_from_schema(schema, seed=1)
 print(len(tables["customers"]))  # 1000
 
 # Add 1000 more rows later
-tables = misata.generate_more(tables, schema, n=1000, seed=2)
+tables = misata.experimental.generate_more(tables, schema, n=1000, seed=2)
 print(len(tables["customers"]))  # 2000
 ```
 

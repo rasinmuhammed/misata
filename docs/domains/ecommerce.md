@@ -113,7 +113,7 @@ schema.seed = 42
 misata.seed_database(schema, "postgresql://user:pass@localhost/shop_test")
 
 # Export to CSV for dbt seeds
-misata.to_parquet(tables, output_dir="./ecommerce_data/")
+misata.experimental.to_parquet(tables, output_dir="./ecommerce_data/")
 ```
 
 ## Related guides

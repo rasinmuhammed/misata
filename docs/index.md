@@ -54,10 +54,10 @@ pip install misata
 | A live Postgres or SQLite database | `misata seed postgresql://...`, or `schema_from_db(url)` then `seed_database(schema, url)` | [Seed a live database](guides/seed-a-live-database.md) |
 | A YAML or dict schema | `misata generate -c misata.yaml`, or `misata.generate_from_schema(schema)` | [YAML schema](generation/yaml.md) |
 | A sentence | `misata.generate("A SaaS company with 1,000 customers", seed=42)` | [Plain English](generation/story.md) |
-| Django models | `misata.from_django(app_labels=[...])` | [Django](guides/django.md) |
+| Django models | `misata.experimental.from_django(app_labels=[...])` | [Django](guides/django.md) |
 | More rows than fit in memory | `misata generate --format parquet`, or `misata.generate_stream(...)` | [Streaming](guides/streaming.md) |
 | A number a dbt or SQL pipeline must produce | `misata solve -c solve.yaml` | [Solve for a pipeline's output](guides/solve.md) |
-| Real rows to imitate | `misata.mimic(df_or_csv)` | [Mimic](guides/mimic.md). Fitted to real rows, so not anonymous |
+| Real rows to imitate | `misata.experimental.mimic(df_or_csv)` | [Mimic](guides/mimic.md). Fitted to real rows, so not anonymous |
 
 Always pass a seed (`--seed`, `seed:` in YAML, `__seed__` in a dict) so the
 result can be reproduced.
@@ -162,7 +162,7 @@ and every page here is also served as Markdown at its URL plus `.md`.
 
 No. Declared generation starts from a schema, DDL, a database's structure
 or a sentence, and no real row is read. The one exception is
-[`misata.mimic`](guides/mimic.md), which you point at a real file on
+[`misata.experimental.mimic`](guides/mimic.md), which you point at a real file on
 purpose.
 
 ### Is the output of `mimic` anonymous or privacy-safe?

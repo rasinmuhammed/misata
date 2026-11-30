@@ -85,7 +85,7 @@ in UI fixtures.
 Each threshold is a heuristic chosen to flag shapes real data almost never
 has. A clean report means none of the known tells is present. It does not
 mean the data is indistinguishable from production; for that you need real
-data to compare against (`misata.fidelity_report`).
+data to compare against (`misata.experimental.fidelity_report`).
 
 Some tells are legitimate in context. A randomized A/B assignment *is*
 balanced (columns named `variant`, `group`, `arm`, `cohort` and similar are

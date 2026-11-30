@@ -47,7 +47,7 @@ Three surfaces, one language. Pick whichever suits you.
 ```python
 import misata
 
-schema = misata.from_dict_schema({
+schema = misata.load_schema({
     "customers": {"__rows__": 500, "id": {"type": "integer", "primary_key": True}},
     "orders": {
         "__rows__": 5000,

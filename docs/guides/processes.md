@@ -45,7 +45,7 @@ YAML, dict schemas and the CLI alike.
 
 ## What is exact and what is drawn
 
-Exact, and re-checked from the rows by `misata.process_audit(events, spec,
+Exact, and re-checked from the rows by `misata.experimental.process_audit(events, spec,
 cases)`:
 
 - every case starts in `initial`, at or after its `start_column`;
@@ -69,7 +69,7 @@ Steps without one take lognormal(0, 1) hours.
 ## Export for process mining
 
 ```python
-misata.to_xes(tables["ticket_flow_events"], "tickets.xes", case_column="ticket_id")
+misata.experimental.to_xes(tables["ticket_flow_events"], "tickets.xes", case_column="ticket_id")
 ```
 
 writes IEEE 1849 XES, which ProM, PM4Py, Disco and Celonis import.

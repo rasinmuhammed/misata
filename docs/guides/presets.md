@@ -28,7 +28,7 @@ or in the schema itself: `preset: ml` in YAML, `"__preset__": "ml"` in a dict.
 A preset only fills in what the schema did not say: a declared `noise` block,
 row count or realism setting is kept. `demo` and `eval` leave dates alone when
 curves or processes carry their own, because moving the columns without them
-would break the declaration. `misata.apply_preset(schema, name)` returns the
+would break the declaration. `misata.experimental.apply_preset(schema, name)` returns the
 adjusted copy if you want to inspect it before generating.
 
 See [A demo tenant that tells a story](../usecases/demo-tenant.md) for

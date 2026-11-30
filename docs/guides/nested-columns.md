@@ -57,9 +57,9 @@ writer handles it: CSV cells parse with `json.loads`, and Postgres columns are
 created as `JSONB` and query with `->>`. To work with the values as objects:
 
 ```python
-misata.decode_json_columns(tables["users"])      # dicts and lists in pandas
-misata.to_jsonl(tables, "./out/")                # nested objects, one per line
-misata.to_polars(tables)["users"]                # Polars structs and lists
+misata.experimental.decode_json_columns(tables["users"])      # dicts and lists in pandas
+misata.experimental.to_jsonl(tables, "./out/")                # nested objects, one per line
+misata.experimental.to_polars(tables)["users"]                # Polars structs and lists
 ```
 
 A `json` column with no `fields` is refused rather than filled with a

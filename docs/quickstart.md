@@ -56,7 +56,7 @@ Use `preview()` to confirm what Misata understood before committing to a large g
 ```python
 import misata
 
-report = misata.preview(
+report = misata.experimental.preview(
     "A fintech startup with 10k customers, 3% fraud rate, and IBAN accounts"
 )
 
@@ -210,9 +210,9 @@ tables = misata.generate("A UK healthcare provider with 1k patients", seed=42)
 for name, df in tables.items():
     df.to_csv(f"data/{name}.csv", index=False)
 
-misata.to_parquet(tables, "data/")
-misata.to_duckdb(tables, "data/dataset.duckdb")
-misata.to_jsonl(tables, "data/")
+misata.experimental.to_parquet(tables, "data/")
+misata.experimental.to_duckdb(tables, "data/dataset.duckdb")
+misata.experimental.to_jsonl(tables, "data/")
 ```
 
 ---

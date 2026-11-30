@@ -64,7 +64,7 @@ If your project already uses SQLAlchemy ORM models, Misata can introspect them a
 seed against the existing schema:
 
 ```python
-from misata import seed_from_sqlalchemy_models
+from misata.experimental import seed_from_sqlalchemy_models
 from myapp.models import Base, engine
 
 report = seed_from_sqlalchemy_models(

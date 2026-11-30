@@ -28,7 +28,7 @@ schema = {
                           "min": 50_000, "max": 25_000_000, "decimals": 2},
     },
 }
-tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=11))
+tables = misata.generate_from_schema(misata.load_schema(schema, seed=11))
 print(list(tables.keys()))   # ['borrowers', 'loans']
 ```
 

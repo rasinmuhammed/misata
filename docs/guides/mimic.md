@@ -26,15 +26,15 @@ generate from a schema or story instead.
 import misata
 
 # From a CSV file
-tables = misata.mimic("customers.csv")
+tables = misata.experimental.mimic("customers.csv")
 
 # Scale to a different size
-tables = misata.mimic("customers.csv", rows=100_000)
+tables = misata.experimental.mimic("customers.csv", rows=100_000)
 
 # From a DataFrame you already have
 import pandas as pd
 df = pd.read_csv("orders.csv")
-synthetic = misata.mimic(df, rows=50_000)
+synthetic = misata.experimental.mimic(df, rows=50_000)
 ```
 
 ## CLI
@@ -55,7 +55,7 @@ misata mimic data.csv --seed 42
 Pass a list of files. Each becomes its own synthetic table, named after the file stem:
 
 ```python
-tables = misata.mimic(["customers.csv", "orders.csv", "products.csv"])
+tables = misata.experimental.mimic(["customers.csv", "orders.csv", "products.csv"])
 # tables["customers"], tables["orders"], tables["products"]
 ```
 
@@ -102,7 +102,7 @@ else:
 
 ```python
 # Same seed → identical output every run
-tables = misata.mimic("customers.csv", rows=10_000, seed=42)
+tables = misata.experimental.mimic("customers.csv", rows=10_000, seed=42)
 ```
 
 ## When to use mimic vs. `generate`
@@ -117,7 +117,7 @@ tables = misata.mimic("customers.csv", rows=10_000, seed=42)
 ## API reference
 
 ```python
-misata.mimic(
+misata.experimental.mimic(
     source,          # str | Path | pd.DataFrame | list of those
     rows=None,       # int, defaults to same count as source
     seed=None,       # int, for reproducibility

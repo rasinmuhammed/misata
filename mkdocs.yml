@@ -171,6 +171,7 @@ nav:
     - YAML Schema: generation/yaml.md
     - Declarations: reference/declarations.md
     - Python API: reference/python-api.md
+    - API Tiers: reference/api-tiers.md
     - Rule Packs:
       - rules/index.md
       - Accounting: rules/accounting.md

@@ -137,10 +137,10 @@ def net_revenue(tables):
     month = orders["ordered_at"].dt.to_period("M")
     return {"net_revenue": orders.groupby(month)["amount"].sum() * 0.97}
 
-result = misata.solve(
+result = misata.experimental.solve(
     schema,
     net_revenue,
-    [misata.Target("net_revenue", "orders.amount", {"2025-01": 70000, "2025-02": 65000})],
+    [misata.experimental.Target("net_revenue", "orders.amount", {"2025-01": 70000, "2025-02": 65000})],
     tolerance="0.5%",
 )
 print(result.summary())

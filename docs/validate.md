@@ -22,7 +22,7 @@ Misata provides three separate inspection tools, all of which produce no synthet
 ```python
 import misata
 
-report = misata.preview(
+report = misata.experimental.preview(
     "A SaaS company with 5k users, MRR from $50k in Jan to $200k in Dec"
 )
 
@@ -69,7 +69,7 @@ print(report.summary())
 ### Interpreting confidence levels
 
 ```python
-report = misata.preview("A platform with crypto wallets and subscription payments")
+report = misata.experimental.preview("A platform with crypto wallets and subscription payments")
 
 print(report.domain_confidence)  # "low", ambiguous
 print(report.near_misses)        # {"crypto": ["crypto", "wallet"], "saas": ["subscription"]}
@@ -77,7 +77,7 @@ print(report.warnings)
 # ["Domain 'fintech' matched on 1 keyword - consider naming the domain explicitly"]
 
 # Fix: name the domain so it earns the +5 literal bonus
-report2 = misata.preview("A fintech platform with crypto wallets and subscription payments")
+report2 = misata.experimental.preview("A fintech platform with crypto wallets and subscription payments")
 print(report2.domain_confidence)  # "high"
 print(report2.domain)             # "fintech"
 ```
@@ -96,7 +96,7 @@ import misata
 story = "A fintech with 5k customers, Black Friday spike"
 
 # Step 1: inspect for free
-report = misata.preview(story, rows=5000)
+report = misata.experimental.preview(story, rows=5000)
 if report.domain_confidence == "none":
     print("No domain detected:", report.warnings)
     exit()
@@ -162,19 +162,19 @@ Validating 'customers' — 5,000 rows × 8 columns
 import misata
 
 # Profile only
-report = misata.validate_csv("customers.csv")
+report = misata.experimental.validate_csv("customers.csv")
 print(report.score)         # 0–100
 print(report.issues)        # list of strings
 print(report)               # formatted table
 
 # With a YAML schema, checks types, required columns, value constraints
-schema = misata.load_yaml_schema("misata.yaml")
-report = misata.validate_csv("customers.csv", schema=schema, table_name="customers")
+schema = misata.load_schema("misata.yaml")
+report = misata.experimental.validate_csv("customers.csv", schema=schema, table_name="customers")
 
 # From a DataFrame directly
 import pandas as pd
 df = pd.read_csv("customers.csv")
-report = misata.validate_csv(df, table_name="customers")
+report = misata.experimental.validate_csv(df, table_name="customers")
 ```
 
 ### ValidationReport attributes
@@ -207,7 +207,7 @@ misata validate-schema misata.yaml
 ```python
 import misata
 
-result = misata.validate_schema("misata.yaml")
+result = misata.experimental.validate_schema("misata.yaml")
 
 if result.valid:
     print("Schema is valid")

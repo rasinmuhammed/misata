@@ -338,7 +338,7 @@ tables = misata.generate(
 Use `preview()` to verify the curve was detected before generating:
 
 ```python
-report = misata.preview(
+report = misata.experimental.preview(
     "SaaS mrr from $50k in Jan to $200k in Dec, Q3 slump, Black Friday spike"
 )
 print(report.temporal_events)

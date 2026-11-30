@@ -51,7 +51,7 @@ Every function calls `import pyspark` lazily and raises a clear error if it is m
 import misata
 from misata import spark as mspark
 
-schema = misata.from_dict_schema({
+schema = misata.load_schema({
     "customers": {
         "__rows__": 500,
         "id":      {"type": "integer", "primary_key": True},

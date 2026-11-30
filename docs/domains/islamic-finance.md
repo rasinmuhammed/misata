@@ -41,7 +41,7 @@ schema = {
                         "min": 8_000, "max": 2_000_000, "decimals": 2},
     },
 }
-tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=8))
+tables = misata.generate_from_schema(misata.load_schema(schema, seed=8))
 print(list(tables.keys()))   # ['murabahah_contracts']
 ```
 

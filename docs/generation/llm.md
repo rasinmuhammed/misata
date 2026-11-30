@@ -24,7 +24,7 @@ pip install "misata[llm]"
 ## Usage
 
 ```python
-from misata import LLMSchemaGenerator
+from misata.experimental import LLMSchemaGenerator
 
 gen = LLMSchemaGenerator(provider="groq")
 # gen = LLMSchemaGenerator(provider="anthropic")
@@ -50,5 +50,5 @@ tables = misata.generate_from_schema(schema)
 
     ```python
     schema = gen.generate_from_story("A logistics company …")
-    misata.save_yaml_schema(schema, "logistics.yaml")
+    misata.experimental.save_yaml_schema(schema, "logistics.yaml")
     ```

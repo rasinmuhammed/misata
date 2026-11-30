@@ -805,20 +805,20 @@ The server is a thin protocol shim over Misata's existing public API. Each tool 
 
 ```text
 list_domains          →  StoryParser.DOMAIN_KEYWORDS
-preview_story          →  misata.preview()
+preview_story          →  misata.experimental.preview()
 inspect_schema         →  misata.parse()
-generate_dataset       →  misata.generate() + coherence_audit() + to_csv()
-generate_from_schema   →  misata.from_dict_schema() + generate_from_schema()
-                          + verify_integrity() + coherence_audit()
+generate_dataset       →  misata.generate() + coherence_audit(), written as CSV
+generate_from_schema   →  misata.load_schema() + generate_from_schema()
+                          + misata.experimental.verify_integrity() + coherence_audit()
 audit_dataset          →  misata.coherence_audit()
 explain_schema         →  misata.explain()
-solve_outcome          →  misata.solve() with SQLRunner
+solve_outcome          →  misata.experimental.solve() with SQLRunner
 attest_dataset         →  misata.attest()
 list_rules             →  misata.rules.rule_catalog()
 check_rules            →  misata.check()
-validate_domain        →  misata.validate_domain()
+validate_domain        →  misata.experimental.validate_domain()
 validate_yaml          →  json_schema() + validate_schema() + check_feasibility()
-seed_database          →  misata.introspect + misata.db.seed_database()
+seed_database          →  misata.schema_from_db() + misata.seed_database()
 ```
 
 Because the MCP server is bundled inside the `misata` package itself, not a separate distribution, the server and library are always in sync. Update Misata, the MCP server updates automatically.
