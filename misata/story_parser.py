@@ -31,6 +31,7 @@ from misata.story_curve_claims import (
 from misata.story_defaults import cascade_clause, collect_defaults
 from misata.story_lexicon import record_unread_words, schema_vocabulary
 from misata.story_numbers import Canonical, canonical_sentence
+from misata.story_relationships import PerParent, declare_per_parent, find_per_parent, resize_table, within
 from misata.story_claims import (
     NUMBER_TOKEN,
     UNRECOGNISED_REASON,
@@ -471,10 +472,12 @@ class StoryParser:
         return winner
 
     def _scale_matches(self, story: str) -> List[Tuple[str, int, "re.Match[str]"]]:
-        """The first match of each scale pattern: entity, count and the match."""
+        """The first match of each scale pattern outside a per-parent figure: entity, count and the match."""
         found = []
+        per_parent = getattr(self, "_per_parent_spans", ())
         for pattern, entity_type in self.SCALE_PATTERNS.items():
-            match = re.search(pattern, story, re.IGNORECASE)
+            match = next((m for m in re.finditer(pattern, story, re.IGNORECASE)
+                          if not within(m.start(), per_parent)), None)
             if match:
                 found.append((entity_type, self._parse_number(match.group(1)), match))
         return found
@@ -1614,6 +1617,10 @@ class StoryParser:
         self._curve_target = None
         self._calendar_spans = set()
         self._defaults: tuple[Default, ...] = ()
+        self._per_parent: tuple[PerParent, ...] = ()
+        self._per_parent_spans: list[Span] = []
+        self._relationship_claims: list[Claim] = []
+        self._relationship_defaults: list[Default] = []
         if looks_like_spec(story):
             schema, report = parse_spec(story, default_rows=default_rows)
             # Untranslated rules are claims of their own and warn below, once each.
@@ -1629,6 +1636,9 @@ class StoryParser:
         self._canonical = canonical_sentence(written)
         story = self._canonical.text
         origin = list(self._canonical.origin)
+        # Children-per-parent figures are found first: none of them is a table total.
+        self._per_parent = find_per_parent(story, self._canonical.numbers)
+        self._per_parent_spans = [statement.span for statement in self._per_parent]
 
         # Extract information from story
         self.detected_domain = self._detect_domain(story)
@@ -1689,6 +1699,7 @@ class StoryParser:
 
         schema = self._enrich_schema_text_types(schema)
         self._apply_explicit_counts(story, schema)
+        self._relationship_claims, self._relationship_defaults = self._declare_per_parent(story, schema)
         self._timestamps_for_moments(schema)
         attributes = self._bind_attributes(story, schema, rates.claims)
 
@@ -1697,7 +1708,7 @@ class StoryParser:
         self._account_for_claims(story, schema, rates.claims + attributes)
         if story != written:
             self._ledger.relocate(written, origin)
-        self._defaults = self._collect_defaults(schema)
+        self._defaults = self._collect_defaults(schema) + tuple(self._relationship_defaults)
         self._warn_not_honoured()
 
         # Cache the produced schema so detection_report() can preview tables
@@ -1854,15 +1865,19 @@ class StoryParser:
         count are widened to fit the new one.
         """
         for table, n, _ in self._explicit_count_matches(story, schema):
-            if table.row_count == n:
-                continue
-            table.row_count = n
-            for col in (schema.columns or {}).get(table.name, []):
-                p = col.distribution_params or {}
-                if (col.unique and col.type == "int" and isinstance(p.get("min"), (int, float))
-                        and isinstance(p.get("max"), (int, float))
-                        and p["max"] - p["min"] + 1 < n):
-                    p["max"] = int(p["min"]) + n
+            if table.row_count != n:
+                resize_table(schema, table, n)
+
+    def _declare_per_parent(self, story: str, schema: "SchemaConfig") -> tuple[list[Claim], list[Default]]:
+        """Declare the sentence's children-per-parent figures; return their claims and defaults."""
+        by_name = {t.name.lower(): t for t in schema.tables}
+
+        def noun_table(noun: str) -> str | None:
+            table = self._noun_table(noun, by_name)
+            return table.name if table is not None else None
+
+        stated = {table.name: n for table, n, _ in self._explicit_count_matches(story, schema)}
+        return declare_per_parent(schema, self._per_parent, noun_table, stated)
 
     _EXPLICIT_COUNT_RE = re.compile(r"(?<![\d.])(\d[\d,]*)\s+([a-z][a-z_]+)(?:\s+([a-z][a-z_]+))?")
 
@@ -1886,10 +1901,11 @@ class StoryParser:
         more labels of its column carry their own counts, which asks for a
         split by category instead. A four-digit number in the calendar
         range followed by a table's noun ("2000 students") is a count like
-        any other.
+        any other. A figure inside a children-per-parent statement is not a count.
         """
         if not story or not schema.tables:
             return []
+        per_parent = getattr(self, "_per_parent_spans", ())
         by_name = {t.name.lower(): t for t in schema.tables}
         labels = choice_labels(schema)
 
@@ -1902,7 +1918,7 @@ class StoryParser:
         for m in self._EXPLICIT_COUNT_RE.finditer(lowered(story)):
             raw, w1, w2 = m.groups()
             n = int(raw.replace(",", ""))
-            if n <= 0:
+            if n <= 0 or within(m.start(), per_parent):
                 continue
             nouns = ([(f"{w1}_{w2}", m.end(3))] if w2 else []) + [(w1, m.end(2))]
             choices = labels.get(normalise(w1), [])
@@ -2081,7 +2097,7 @@ class StoryParser:
             table = self._noun_table(noun, by_name)
             return table.name if table is not None else None
 
-        excluded = [c.span for c in rate_claims + self._curve_claims]
+        excluded = [c.span for c in rate_claims + self._curve_claims] + self._per_parent_spans
         # Only a count's figure: a label between it and the noun ("500 US users") is still read.
         excluded += [(span[0], span[0] + len(raw.group(0))) for *_, span in self._explicit_count_matches(story, schema)
                      if (raw := NUMBER_TOKEN.match(story, span[0])) is not None]
@@ -2105,7 +2121,7 @@ class StoryParser:
     ) -> None:
         """Record every claim the story makes, honoured or not."""
         self._record_count_claims(story, schema)
-        for claim in rate_claims:
+        for claim in self._relationship_claims + rate_claims:
             self._ledger.record(claim)
         self._record_temporal_claims(story)
         self._record_curve_claims(schema)

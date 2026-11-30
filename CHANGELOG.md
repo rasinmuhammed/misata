@@ -20,7 +20,7 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - The report (`misata.interpretation.Interpretation`) has three parts. Its
   `claims` are each phrase the sentence made, with its character span, a
   `kind` (`count`, `rate`, `target`, `attribute`, `qualitative`, `period`,
-  `unrecognized`) and a status: `honored` (measured against the rows),
+  `relationship`, `unrecognized`) and a status: `honored` (measured against the rows),
   `interpreted` (a qualitative phrase, with the direction checked) or
   `not_honored` (with the reason). Any figure in the sentence that no
   extractor consumed is an `unrecognized` claim that was not honoured. Its
@@ -317,6 +317,17 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   refused as `max_children_scope`. `misata attest` re-checks it as the
   `max_children` invariant. A schema that does not declare it generates the
   same rows and digests to the same spec hash.
+- Sentences state children per parent: "each customer has 3-5 orders",
+  "every player has 5 achievements", "300 companies, each with 2 to 6
+  contacts", "an average of 4 orders per customer" and "roughly 2 accounts
+  per customer". Each is a `relationship` claim. A range or an exact figure
+  declares `min_children` and `max_children` on the relationship and is
+  measured on every parent's children; a mean sizes the child table and is
+  measured as child rows over parent rows, interpreted when hedged or when
+  no whole number of rows gives it exactly. A statement is refused with its
+  reason when no direct relationship joins the two tables ("every doctor
+  sees about 20 patients", where doctors reach patients only through
+  appointments) and when a child total the sentence states contradicts it.
 
 ### Changed
 
@@ -510,6 +521,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- A sentence stating children per parent sizes the child table from its
+  parents and, for a range or an exact figure, bounds every parent's
+  children. "each customer has 3-5 orders" with 1,000 customers builds
+  4,000 orders, 3 to 5 per customer, where before the figure was read as a
+  total of 5 orders; "an average of 4 orders per customer" with 200
+  customers builds 800 orders, where before it built 4; "each driver has a
+  single vehicle" builds one vehicle per driver, where before the vehicles
+  table kept its default. A figure inside such a statement no longer sizes
+  any table.
 - Sentences read figures in every common written form. A count written with
   a decimal and a suffix ("2.5k customers", "1.2k students") builds 2,500
   and 1,200 rows; before, the digits after the point were read alone, as
