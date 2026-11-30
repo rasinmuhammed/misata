@@ -40,7 +40,8 @@ MINIMUM_ENTRIES: dict[str, int] = {"counts": 45, "numbers": 55, "relationships":
 ENTRY_KEYS = frozenset({"id", "sentence", "rows", "today", "domain", "tables", "counts", "rates",
                         "labels", "relationships", "window", "refused", "note"})
 #: Date columns that describe something other than an event in the window: a
-#: birth, an expiry, a maturity, a due date or the end of a term.
+#: birth, an expiry, a maturity, a due date or the end of a term. Kept apart
+#: from ``misata.story_windows`` on purpose, so the scorer judges independently.
 EXEMPT_DATE_WORDS: tuple[str, ...] = ("birth", "dob", "expir", "valid_until", "maturity", "due_date",
                                       "end_date")
 
