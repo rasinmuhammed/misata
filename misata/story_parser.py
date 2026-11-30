@@ -1921,7 +1921,7 @@ class StoryParser:
         windows = find_windows(story, self._today, excluded)
         if len(windows) == 1 and not curve_outside(schema, windows[0]):
             [window] = windows
-            held = bound_dates(schema, window.end, window.start)
+            held = bound_dates(schema, window.end, window.start, event=window.event)
             return [window_claim(self._text(story, window.span), window, held, self._today, self._today_given)]
         bound_dates(schema, self._today)
         if len(windows) > 1:
