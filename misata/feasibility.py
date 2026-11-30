@@ -24,7 +24,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
-from misata.exceptions import SchemaValidationError
+from misata.errors import InfeasibleSchema
 
 
 @dataclass
@@ -43,27 +43,6 @@ class Conflict:
         return (f"[{self.where}] {decls}\n"
                 f"      {self.arithmetic}\n"
                 f"      → Suggestion: {self.remedy}")
-
-
-class InfeasibleSchema(SchemaValidationError):
-    """Raised when declarations cannot all hold at once.
-
-    Subclasses :class:`SchemaValidationError`, so callers already catching
-    schema problems keep working. ``.conflicts`` carries every conflict found,
-    not only the first, because fixing them one run at a time is miserable.
-    """
-
-    def __init__(self, conflicts: List[Conflict], *, headline: str | None = None):
-        """``headline`` replaces the opening line, which by default counts the clashing declarations."""
-        self.conflicts = conflicts
-        n = len(conflicts)
-        body = "\n".join(f"  {i}. {c}" for i, c in enumerate(conflicts, 1))
-        if headline is None:
-            headline = f"{n} declaration{'s' if n != 1 else ''} cannot be satisfied together"
-        super().__init__(f"{headline}:\n{body}")
-
-    def __str__(self) -> str:   # the base class prefixes with [field]; not wanted here
-        return self.message
 
 
 # --------------------------------------------------------------------------- #

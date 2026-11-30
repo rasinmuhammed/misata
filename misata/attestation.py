@@ -98,7 +98,7 @@ from misata.attestation_verify import (
     STATEMENT_TYPE,
     canonical_decimal,
 )
-from misata.exceptions import MisataError
+from misata.errors import AttestationError
 from misata.sqlutil import quote_ident, quote_literal
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -152,10 +152,6 @@ CertifiedRule = Tuple["RenderedRule", Dict[str, Any], Optional[Dict[str, Any]]]
 RuleObserver = Callable[[Any, List[CertifiedRule]], None]
 
 PathLike = Union[str, Path]
-
-
-class AttestationError(MisataError):
-    """The dataset cannot be attested: missing tables or nothing to check."""
 
 
 @dataclass(frozen=True)
