@@ -29,6 +29,7 @@ from misata.story_curve_claims import (
     CurveAnchor, CurveMultiplier, CurveReading, CurveShape, aligned, curve_claims, month_name, months_period,
 )
 from misata.story_defaults import cascade_clause, collect_defaults
+from misata.story_numbers import Canonical, canonical_sentence
 from misata.story_claims import (
     NUMBER_TOKEN,
     UNRECOGNISED_REASON,
@@ -38,7 +39,6 @@ from misata.story_claims import (
     lowered,
     record_unrecognised_numbers,
     spec_claims,
-    with_percent_signs,
 )
 
 Span = Tuple[int, int]
@@ -234,9 +234,9 @@ class StoryParser:
     """
 
     # Pattern definitions
-    # \d[\d,]* accepts thousands separators ("2,000 customers"); the comma is
-    # stripped in _parse_number. (?:\.\d+)? allows "1.5M users".
-    _NUM = r"(\d[\d,]*(?:\.\d+)?[KkMm]?)"
+    # Figures arrive in canonical digits; \d[\d,]* still accepts a thousands
+    # separator, which _parse_number strips.
+    _NUM = r"(\d[\d,]*)"
     SCALE_PATTERNS = {
         _NUM + r"\s*users": "users",
         _NUM + r"\s*customers": "users",
@@ -373,6 +373,7 @@ class StoryParser:
         self._detection_warnings: List[str] = []
         # Every claim the most recent parse() read, with what became of it.
         self._story = ""
+        self._canonical: Canonical = canonical_sentence("")
         self._ledger = ClaimLedger()
         # Spans of rates stated for a value the schema derives from a parent's
         # flag, with the derivation that carries them.
@@ -388,15 +389,8 @@ class StoryParser:
         self.detected_locale: Optional[str] = None
 
     def _parse_number(self, num_str: str) -> int:
-        """Parse number strings like '50K', '1.5M', '2,000' to integers."""
-        num_str = num_str.strip().upper().replace(",", "")
-
-        if num_str.endswith('K'):
-            return int(float(num_str[:-1]) * 1000)
-        elif num_str.endswith('M'):
-            return int(float(num_str[:-1]) * 1_000_000)
-        else:
-            return int(num_str)
+        """A canonical count such as '2000' or '2,000' as an integer."""
+        return int(num_str.strip().replace(",", ""))
 
     def _parse_numeric_value(self, raw_value: str) -> float:
         """Parse currency-like values such as $50k, 150,000, or 1.5M.
@@ -775,11 +769,30 @@ class StoryParser:
         """The first plausible calendar year the story names, as a match."""
         this_year = datetime.now().year
         for m in re.finditer(r"\b(20\d{2})\b", story):
-            if self._YEAR_COUNT_NOUN.match(story, m.end()):
+            if self._YEAR_COUNT_NOUN.match(story, m.end()) or self._rewritten_figure(story, m.span()):
                 continue
             if 2000 <= int(m.group(1)) <= this_year + 1:
                 return m
         return None
+
+    def _rewritten_figure(self, story: str, span: Span) -> bool:
+        """Whether ``span`` of the canonical sentence holds a figure written in another form.
+
+        "two thousand" reads as ``2000`` in the canonical sentence, but its
+        writer named a quantity, not a year.
+        """
+        if story != self._canonical.text:
+            return False
+        return any(n.canonical and n.span[0] <= span[0] and span[1] <= n.span[1]
+                   for n in self._canonical.numbers)
+
+    def _as_written(self, story: str, span: Span) -> str:
+        """The words of ``story[span]`` as the sentence wrote them, for quoting in a reason."""
+        if story != self._canonical.text:
+            return story[span[0]:span[1]]
+        start, end = self._canonical.written_span(span)
+        written: str = self._story
+        return written[start:end]
 
     def _extract_reference_year(self, story: str) -> int:
         """Concrete year for callers that need one; the current year when none is named."""
@@ -924,10 +937,10 @@ class StoryParser:
         if self.scale_params.get(table) or self.scale_params.get(f"{table}s"):
             avg_transaction_value = None
 
-        pinned = {m: (story[a.span[0]:a.span[1]], a.value) for m, a in sources.items()}
+        pinned = {m: (self._as_written(story, a.span), a.value) for m, a in sources.items()}
         if multiplier is not None and multiplier_applied:
             for m in (multiplier.start, multiplier.end):
-                pinned.setdefault(m, (story[multiplier.span[0]:multiplier.span[1]], anchors[m]))
+                pinned.setdefault(m, (self._as_written(story, multiplier.span), anchors[m]))
         shape = CurveShape(sources, readings, multiplier, multiplier_applied, modifiers, pinned)
         self._curve_claims = self._curve_sources_as_claims(story, (table, column), shape)
         return OutcomeCurve(
@@ -987,7 +1000,7 @@ class StoryParser:
         multiplier = shape.multiplier
         if multiplier is not None and calendar & {multiplier.start, multiplier.end}:
             self._calendar_spans.add(multiplier.span)
-        claims = curve_claims(story, where, shape)
+        claims = curve_claims(story, where, shape, quote=lambda span: self._as_written(story, span))
         period = self._PERIOD_COUNT_RE.search(story)
         if period:
             exact = int(period.group(1)) >= 2
@@ -1609,9 +1622,12 @@ class StoryParser:
             self._warn_not_honoured()
             return schema
 
-        # "12 percent" is read as "12%"; claims are moved back onto the sentence as written.
+        # Figures are read in canonical digits ("two thousand" as "2000", "12 percent"
+        # as "12%"); claims are moved back onto the sentence as written.
         written = story
-        story, origin = with_percent_signs(story)
+        self._canonical = canonical_sentence(written)
+        story = self._canonical.text
+        origin = list(self._canonical.origin)
 
         # Extract information from story
         self.detected_domain = self._detect_domain(story)
@@ -1847,7 +1863,7 @@ class StoryParser:
                         and p["max"] - p["min"] + 1 < n):
                     p["max"] = int(p["min"]) + n
 
-    _EXPLICIT_COUNT_RE = re.compile(r"(\d[\d,]*)\s*(k\b)?\s+([a-z][a-z_]+)(?:\s+([a-z][a-z_]+))?")
+    _EXPLICIT_COUNT_RE = re.compile(r"(?<![\d.])(\d[\d,]*)\s+([a-z][a-z_]+)(?:\s+([a-z][a-z_]+))?")
 
     def _noun_table(self, noun: str, by_name: Dict[str, Table]) -> Optional[Table]:
         """The table a story noun names, by its plural, singular or a synonym."""
@@ -1883,15 +1899,15 @@ class StoryParser:
         split = split_columns(story, schema, noun_table)
         found: List[Tuple[Table, int, Span]] = []
         for m in self._EXPLICIT_COUNT_RE.finditer(lowered(story)):
-            raw, kilo, w1, w2 = m.groups()
-            n = int(raw.replace(",", "")) * (1000 if kilo else 1)
+            raw, w1, w2 = m.groups()
+            n = int(raw.replace(",", ""))
             if n <= 0:
                 continue
-            nouns = ([(f"{w1}_{w2}", m.end(4))] if w2 else []) + [(w1, m.end(3))]
+            nouns = ([(f"{w1}_{w2}", m.end(3))] if w2 else []) + [(w1, m.end(2))]
             choices = labels.get(normalise(w1), [])
             if choices and not any(c.target in split for c in choices):
-                nouns += [(w2, m.end(4))] if w2 else []
-                nouns += self._noun_after_label_list(story, m.start(3))
+                nouns += [(w2, m.end(3))] if w2 else []
+                nouns += self._noun_after_label_list(story, m.start(2))
             for noun, end in nouns:
                 table = self._noun_table(noun, by_name)
                 if table is not None:
@@ -2133,16 +2149,27 @@ class StoryParser:
                 continue
             sized = [t for t in schema.tables if t.row_count == n]
             counts[match.start()] = (sized[0] if len(sized) == 1 else None, n, match.span(), True)
+        vague = [n.span for n in self._canonical.numbers if not n.exact]
         for table, n, span, read_as in counts.values():
-            self._ledger.record(self._count_claim(story, table, n, span, read_as))
+            exact = not any(span[0] <= s and e <= span[1] for s, e in vague)
+            self._ledger.record(self._count_claim(story, table, n, span, read_as, exact=exact))
 
     @staticmethod
-    def _count_claim(story: str, table: Optional[Table], n: int, span: Span, read_as: bool = False) -> Claim:
+    def _count_claim(story: str, table: Optional[Table], n: int, span: Span, read_as: bool = False,
+                     *, exact: bool = True) -> Claim:
+        """The claim for a stated count of ``n`` rows over ``span``.
+
+        A count read from a vague quantity ("a few hundred users") holds only
+        at the value it was read as, so when honoured it is interpreted.
+        """
         text = story[span[0]:span[1]]
         if table is not None and table.row_count == n:
-            return Claim(text=text, span=span, kind="count", status="interpreted" if read_as else "honored",
+            reasons = ([f"read as the {table.name} table"] if read_as else []) + \
+                      ([f"a vague quantity read as {n}"] if not exact else [])
+            return Claim(text=text, span=span, kind="count",
+                         status="interpreted" if reasons else "honored",
                          declaration=f"{table.name}.row_count = {n}", table=table.name, stated=n,
-                         reason=f"read as the {table.name} table" if read_as else None)
+                         reason="; ".join(reasons) or None)
         reason = (f"the {table.name} table has {table.row_count} rows" if table is not None
                   else "no table was built for it")
         return Claim(text=text, span=span, kind="count", status="not_honored",

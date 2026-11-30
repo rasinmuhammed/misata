@@ -994,7 +994,9 @@ def test_a_multiplier_pivoting_on_a_misplaced_month_is_refused_with_it():
     for col in schema.get_columns(curve.table):
         if col.name == curve.time_column:
             col.distribution_params["start"] = "2022-02-01"
-    refused = {c.text: c for c in aligned(p._curve_claims, sorted(p._calendar_spans), schema)}
+    # Curve claims hold canonical spans until parse() moves them onto the written sentence.
+    refused = {p._as_written(p._canonical.text, c.span): c
+               for c in aligned(p._curve_claims, sorted(p._calendar_spans), schema)}
     for text in ("$50k in January", "doubled by December"):
         assert refused[text].status == "not_honored" and "February 2022" in refused[text].reason
 

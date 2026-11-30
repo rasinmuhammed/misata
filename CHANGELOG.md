@@ -488,6 +488,17 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- Sentences read figures in every common written form. A count written with
+  a decimal and a suffix ("2.5k customers", "1.2k students") builds 2,500
+  and 1,200 rows; before, the digits after the point were read alone, as
+  5,000 and 2,000. A count written in words ("two thousand users", "one
+  hundred and fifty rooms", "a dozen drivers") or with a scale word
+  ("1.5 million users", "12 thousand users") builds that many rows, where
+  before the table kept its default. A vague quantity ("a few hundred
+  users", "thousands of customers") builds its conventional reading (300,
+  3,000) and is reported as interpreted. A fraction ("one in ten users
+  churned", "a third of orders are returned") declares the same rate as
+  its percentage, where before it was ignored.
 - A relationship `filters` or `min_children_when` value whose type differs
   from the parent column's now matches the parents holding it: `"1"` on an
   integer column, and `1` on a categorical column with `choices: [0, 1]`,
