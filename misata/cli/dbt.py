@@ -1,0 +1,717 @@
+"""Commands that generate seeds, fixtures and unit tests for dbt projects.
+
+``dbt-seed``, ``dbt-unit-test``, ``dbt-fixture`` and ``dbt-mutate``.
+"""
+
+import json
+import sys
+from pathlib import Path
+from typing import List, Optional
+
+import click
+import pandas as pd
+from rich.table import Table as RichTable
+
+from misata._shared import attach_capsule, collect_batches
+from misata.cli_output import EXIT_FAILED, EXIT_OK, EXIT_USAGE, emit, fail
+from misata.yaml_schema import load_yaml_schema
+from misata.cli._common import console, main, print_banner
+
+
+@main.command("dbt-seed")
+@click.option("--story", "-s", type=str, default=None,
+              help="Plain-English story to generate data from.")
+@click.option("--config", "-c", type=click.Path(exists=True), default=None,
+              help="misata.yaml schema file.")
+@click.option("--seeds-dir", type=click.Path(), default=None,
+              help="dbt seeds directory (auto-detected from dbt_project.yml, or 'seeds/').")
+@click.option("--rows", "-n", type=int, default=1000,
+              help="Row count for the primary table (default: 1000).")
+@click.option("--seed", type=int, default=42,
+              help="Random seed for reproducibility (default: 42).")
+@click.option("--force", is_flag=True, default=False,
+              help="Overwrite existing seed CSV files.")
+@click.option("--schema-yml/--no-schema-yml", "emit_schema_yml", default=True,
+              help="Generate a dbt schema.yml with tests (default: on).")
+@click.option("--save-misata-yaml/--no-save-misata-yaml", "save_misata", default=True,
+              help="Save misata.yaml alongside seeds for reproducibility (default: on).")
+@click.option("--locale", type=str, default=None,
+              help="Locale for names, addresses, phone formats (e.g. de_DE, pt_BR, ja_JP).")
+@click.option("--capsule", type=click.Path(exists=True), default=None,
+              help="Capsule JSON whose vocabularies override built-in pools.")
+@click.option("--from-project", "from_project", is_flag=True, default=False,
+              help="Build the schema from the dbt project's own schema.yml "
+                   "(relationships/accepted_values/unique/not_null tests) so "
+                   "the generated seeds pass the project's dbt test suite.")
+def dbt_seed_cmd(
+    story: Optional[str],
+    config: Optional[str],
+    seeds_dir: Optional[str],
+    rows: int,
+    seed: int,
+    force: bool,
+    emit_schema_yml: bool,
+    save_misata: bool,
+    locale: Optional[str],
+    capsule: Optional[str],
+    from_project: bool,
+) -> None:
+    """Generate synthetic data into a dbt seeds/ directory with full integration.
+
+    \b
+    Generates CSV seed files, a dbt-compatible schema.yml with tests (unique,
+    not_null, relationships), and a misata.yaml for reproducibility. Auto-detects
+    your dbt project's seed-paths from dbt_project.yml.
+
+    \b
+    Features:
+      • Auto-generates _misata_seeds.yml with dbt tests
+      • Auto-detects dbt project and seed-paths
+      • Warns when seed files exceed dbt size recommendations
+      • Saves misata.yaml for one-command reproducibility
+
+    \b
+    Examples:
+        misata dbt-seed -s "A SaaS company with 1k users, 20% churn"
+        misata dbt-seed --config misata.yaml --rows 5000
+        misata dbt-seed -s "Fintech with fraud" --locale en_US --force
+        misata dbt-seed -s "Ecommerce" --no-schema-yml --seeds-dir my_seeds/
+    """
+    print_banner()
+
+    from misata.dbt import (
+        detect_dbt_project,
+        generate_dbt_schema_yml,
+        write_seeds_with_report,
+    )
+    from misata.yaml_schema import save_yaml_schema
+
+    # ── Auto-detect dbt project ──────────────────────────────────────────
+    dbt_project = detect_dbt_project()
+    if dbt_project:
+        console.print(
+            f"[dim]📁 Detected dbt project:[/dim] "
+            f"[cyan]{dbt_project.project_name}[/cyan] "
+            f"[dim]at {dbt_project.project_root}[/dim]"
+        )
+
+    # Resolve seeds directory: explicit flag > dbt_project.yml > default
+    if seeds_dir is not None:
+        seeds_path = Path(seeds_dir)
+    elif dbt_project:
+        seeds_path = dbt_project.seeds_dir_abs
+        console.print(f"[dim]   Using seed-paths from dbt_project.yml: {seeds_path}[/dim]")
+    else:
+        seeds_path = Path("seeds")
+
+    seeds_path.mkdir(parents=True, exist_ok=True)
+
+    # ── Build schema ─────────────────────────────────────────────────────
+    if not from_project and not story and not config:
+        # Auto-detect misata.yaml, then fall back to the dbt project's own contract
+        if Path("misata.yaml").exists():
+            config = "misata.yaml"
+            console.print("[dim]Auto-detected misata.yaml[/dim]")
+        elif dbt_project:
+            from_project = True
+        else:
+            console.print("[red]Error:[/red] provide --story or --config (or create misata.yaml)")
+            raise SystemExit(1)
+
+    if from_project:
+        if story or config:
+            console.print("[red]Error:[/red] --from-project cannot be combined with --story/--config")
+            raise SystemExit(1)
+        from misata.dbt_import import build_schema_from_dbt_project
+        try:
+            schema_config, import_report = build_schema_from_dbt_project(
+                dbt_project.project_root if dbt_project else None,
+                rows=rows, seed=seed,
+            )
+        except (FileNotFoundError, ValueError) as exc:
+            console.print(f"[red]Error:[/red] {exc}")
+            raise SystemExit(1) from None
+        console.print(
+            f"[dim]Schema built from the dbt project's own contract:[/dim]\n"
+            f"[dim]{import_report.summary()}[/dim]"
+        )
+        for w in import_report.warnings:
+            console.print(f"  [yellow]⚠[/yellow] {w}")
+        # The project already owns its tests; don't emit a second schema.yml,
+        # and keep misata.yaml out of the seeds dir (dbt parses every yml there).
+        emit_schema_yml = False
+        save_misata = False
+    elif config:
+        schema_config = load_yaml_schema(config, rows=rows, seed=seed)
+        console.print(f"[dim]Schema loaded from {config}[/dim]")
+    else:
+        from misata.story_parser import StoryParser
+        schema_config = StoryParser().parse(story, default_rows=rows)
+        schema_config.seed = seed
+        console.print(
+            f"[dim]Parsed domain:[/dim] [cyan]{schema_config.domain or 'generic'}[/cyan] "
+            f"[dim]({len(schema_config.tables)} tables)[/dim]"
+        )
+
+    # Apply locale
+    if locale:
+        from misata.schema import RealismConfig
+        if schema_config.realism is None:
+            object.__setattr__(schema_config, "realism", RealismConfig())
+        object.__setattr__(schema_config.realism, "locale", locale)
+        console.print(f"[dim]Locale:[/dim] [cyan]{locale}[/cyan]")
+
+    # Attach capsule
+    if capsule:
+        attach_capsule(schema_config, capsule)
+        console.print(f"[dim]Capsule:[/dim] [cyan]{capsule}[/cyan]")
+
+    # ── Generate data ────────────────────────────────────────────────────
+    from misata.simulator import DataSimulator
+
+    console.print(f"\n⚙️  Generating {len(schema_config.tables)} table(s)...")
+
+    sim = DataSimulator(schema_config)
+    tables: dict = collect_batches(sim.generate_all())
+
+    # ── Write seeds with size intelligence ───────────────────────────────
+    if from_project:
+        from misata.dbt_import import apply_date_only_columns
+        apply_date_only_columns(tables, import_report)
+
+    written, skipped, size_reports = write_seeds_with_report(
+        tables, seeds_path, force=force,
+    )
+
+    console.print()
+    total_rows = 0
+    for table_name, row_count, path in written:
+        total_rows += row_count
+        # Find size report for this table
+        size_info = next((r for r in size_reports if r.table_name == table_name), None)
+        size_str = f" ({size_info.file_size_human})" if size_info else ""
+        console.print(
+            f"  [green]✓[/green] [bold]{table_name}[/bold] — "
+            f"{row_count:,} rows{size_str} → [cyan]{path}[/cyan]"
+        )
+
+    for table_name in skipped:
+        console.print(
+            f"  [yellow]⚠[/yellow] [bold]{table_name}[/bold] — "
+            f"skipped (file exists, use --force to overwrite)"
+        )
+
+    # Size warnings
+    for report in size_reports:
+        if report.exceeds_hard_limit:
+            console.print(
+                f"\n  [red]⛔ {report.table_name}:[/red] {report.recommendation}"
+            )
+        elif report.exceeds_recommended:
+            console.print(
+                f"\n  [yellow]⚠️  {report.table_name}:[/yellow] {report.recommendation}"
+            )
+
+    # ── Generate schema.yml ──────────────────────────────────────────────
+    if emit_schema_yml and written:
+        schema_yml_content = generate_dbt_schema_yml(
+            schema_config, tables, resource_type="seeds",
+        )
+        schema_yml_path = seeds_path / "_misata_seeds.yml"
+        schema_yml_path.write_text(schema_yml_content, encoding="utf-8")
+        console.print(
+            f"\n  [green]✓[/green] [bold]_misata_seeds.yml[/bold] — "
+            f"dbt tests generated → [cyan]{schema_yml_path}[/cyan]"
+        )
+
+    # ── Save misata.yaml for reproducibility ─────────────────────────────
+    if save_misata and written:
+        misata_yaml_path = seeds_path / "misata.yaml"
+        save_yaml_schema(schema_config, misata_yaml_path)
+        console.print(
+            f"  [green]✓[/green] [bold]misata.yaml[/bold] — "
+            f"schema saved for reproducibility → [cyan]{misata_yaml_path}[/cyan]"
+        )
+
+    # ── Next steps ───────────────────────────────────────────────────────
+    if written:
+        console.print(
+            f"\n[bold green]✓ Done![/bold green] "
+            f"{len(written)} table(s), {total_rows:,} rows total."
+        )
+        console.print("\n[dim]Next steps:[/dim]")
+        console.print("  [cyan]1.[/cyan] dbt seed")
+        console.print("  [cyan]2.[/cyan] dbt run")
+        console.print("  [cyan]3.[/cyan] dbt test")
+        if any(r.exceeds_recommended for r in size_reports):
+            console.print(
+                "\n[dim]💡 Tip: For large datasets, use "
+                "[bold]misata generate --db-url postgresql://...[/bold] "
+                "and declare a dbt source instead of a seed.[/dim]"
+            )
+
+
+@main.command("dbt-unit-test")
+@click.option("--select", "model_name", type=str, default=None,
+              help="Model to generate a unit test for. Omit with --coverage.")
+@click.option("--coverage", "show_coverage", is_flag=True, default=False,
+              help="List models and whether they already have a unit test.")
+@click.option("--project-dir", type=click.Path(exists=True), default=None,
+              help="dbt project directory (default: search upward from here).")
+@click.option("--rows", "-n", type=int, default=5,
+              help="Rows per mocked input. Small is correct for unit tests (default: 5).")
+@click.option("--seed", "seed_value", type=int, default=42,
+              help="Random seed; the same seed reproduces the same fixtures.")
+@click.option("--write/--dry-run", default=False,
+              help="Write the files. Default is a dry run that prints them.")
+@click.option("--force", is_flag=True, default=False,
+              help="Overwrite existing fixture files.")
+def dbt_unit_test_cmd(
+    model_name: Optional[str],
+    show_coverage: bool,
+    project_dir: Optional[str],
+    rows: int,
+    seed_value: int,
+    write: bool,
+    force: bool,
+) -> None:
+    """Generate dbt unit test fixtures from your project's own manifest.
+
+    \b
+    Reads target/manifest.json, so the inputs are real: every ref and source the
+    model depends on is declared (dbt fails compilation otherwise), columns and
+    types come from your schema.yml, and foreign keys come from your own
+    relationships tests. All inputs are generated in one pass, so the keys
+    across the fixtures resolve and the model's joins actually produce rows.
+
+    \b
+    The `expect` block is emitted with your model's real column names but the
+    values are left to you: knowing the correct output means knowing what the
+    SQL should do, and a fixture that asserts the wrong answer is worse than
+    none.
+
+    \b
+    Examples:
+        misata dbt-unit-test --coverage
+        misata dbt-unit-test --select customer_orders
+        misata dbt-unit-test --select customer_orders --write
+    """
+    print_banner()
+
+    from misata.dbt_unit import (
+        ManifestError, build_plan, coverage, find_manifest, fixture_csv,
+        generate_fixtures, load_catalog, load_manifest, render_unit_test_yaml,
+    )
+
+    try:
+        manifest_path = find_manifest(Path(project_dir) if project_dir else None)
+        manifest = load_manifest(manifest_path)
+        catalog = load_catalog(manifest_path)
+    except ManifestError as exc:
+        console.print(f"[red]Error:[/red] {exc}")
+        raise SystemExit(1) from None
+
+    root = manifest_path.parent.parent
+    console.print(f"[dim]📁 Manifest:[/dim] [cyan]{manifest_path}[/cyan]")
+    if catalog:
+        console.print(
+            "[dim]📖 Using target/catalog.json for the real column list "
+            "and types.[/dim]"
+        )
+
+    if show_coverage:
+        rowsc = coverage(manifest)
+        tbl = RichTable(show_header=True, header_style="bold", box=None)
+        tbl.add_column("model")
+        tbl.add_column("unit test", justify="center")
+        tbl.add_column("inputs", justify="right")
+        tbl.add_column("columns documented", justify="center")
+        for r in rowsc:
+            tbl.add_row(
+                r.name,
+                "[green]yes[/green]" if r.has_unit_test else "[red]no[/red]",
+                str(r.upstream_count),
+                "yes" if r.documented else "[yellow]no[/yellow]",
+            )
+        console.print()
+        console.print(tbl)
+        covered = sum(1 for r in rowsc if r.has_unit_test)
+        ready = [r for r in rowsc if not r.has_unit_test and r.documented and r.upstream_count]
+        console.print(
+            f"\n[dim]{covered}/{len(rowsc)} models have a unit test. "
+            f"{len(ready)} are ready to generate one.[/dim]"
+        )
+        if ready:
+            console.print(
+                f"[dim]Start with:[/dim] misata dbt-unit-test --select {ready[0].name}"
+            )
+        return
+
+    if not model_name:
+        console.print("[red]Error:[/red] pass --select MODEL, or --coverage to see options.")
+        raise SystemExit(1)
+
+    try:
+        plan = build_plan(manifest, model_name, rows=rows, catalog=catalog)
+    except ManifestError as exc:
+        console.print(f"[red]Error:[/red] {exc}")
+        raise SystemExit(1) from None
+
+    for warning in plan.warnings:
+        console.print(f"  [yellow]⚠[/yellow] {warning}")
+
+    if plan.skipped:
+        console.print(f"\n[yellow]Cannot generate:[/yellow] {plan.skipped}")
+        raise SystemExit(1)
+
+    if plan.has_existing_test:
+        console.print(
+            f"  [dim]Note: {model_name} already has a unit test. "
+            f"This adds another rather than replacing it.[/dim]"
+        )
+
+    fixtures = generate_fixtures(plan, seed=seed_value)
+    yaml_text = render_unit_test_yaml(plan)
+
+    console.print(f"\n[bold]{model_name}[/bold] — {len(plan.inputs)} input(s):")
+    for inp in plan.inputs:
+        marker = "[green]✓[/green]" if inp.documented else "[yellow]⚠[/yellow]"
+        fk_note = ""
+        if inp.foreign_keys:
+            fk_note = " [dim](" + ", ".join(
+                f"{c} → {pc}" for c, _, pc in inp.foreign_keys
+            ) + ")[/dim]"
+        console.print(f"  {marker} {inp.ref_expr} — {len(inp.columns)} column(s){fk_note}")
+
+    fixture_dir = root / "tests" / "fixtures"
+    yaml_path = root / "models" / f"_misata_unit_test_{model_name}.yml"
+
+    if not write:
+        console.print("\n[dim]── " + str(yaml_path.relative_to(root)) + " ──[/dim]")
+        console.print(yaml_text)
+        for name, df in fixtures.items():
+            console.print(f"[dim]── tests/fixtures/{name}.csv ──[/dim]")
+            cols = next((i.columns for i in plan.inputs if i.fixture_name == name), None)
+            console.print(fixture_csv(df, cols))
+        console.print("[dim]Dry run: nothing written. Re-run with --write.[/dim]")
+        return
+
+    fixture_dir.mkdir(parents=True, exist_ok=True)
+    yaml_path.parent.mkdir(parents=True, exist_ok=True)
+
+    written: List[str] = []
+    skipped: List[str] = []
+    for name, df in fixtures.items():
+        target = fixture_dir / f"{name}.csv"
+        if target.exists() and not force:
+            skipped.append(str(target.relative_to(root)))
+            continue
+        cols = next((i.columns for i in plan.inputs if i.fixture_name == name), None)
+        target.write_text(fixture_csv(df, cols), encoding="utf-8")
+        written.append(str(target.relative_to(root)))
+
+    if yaml_path.exists() and not force:
+        skipped.append(str(yaml_path.relative_to(root)))
+    else:
+        yaml_path.write_text(yaml_text, encoding="utf-8")
+        written.append(str(yaml_path.relative_to(root)))
+
+    console.print()
+    for w in written:
+        console.print(f"  [green]✓[/green] {w}")
+    for s in skipped:
+        console.print(f"  [yellow]⚠[/yellow] {s} — exists, use --force")
+
+    if written:
+        console.print(
+            f"\n[bold green]✓ Done.[/bold green] Fill in the [bold]expect[/bold] rows "
+            f"in {yaml_path.name}, then run:\n"
+            f"  [cyan]dbt build[/cyan]   [dim](once, if the upstream models are not "
+            f"in the warehouse yet)[/dim]\n"
+            f"  [cyan]dbt test --select test_type:unit[/cyan]"
+        )
+
+
+@main.command("dbt-fixture")
+@click.option("--story", "-s", type=str, default=None,
+              help="Plain-English story to generate data from.")
+@click.option("--config", "-c", type=click.Path(exists=True), default=None,
+              help="misata.yaml schema file.")
+@click.option("--output-dir", "-o", type=click.Path(), default=None,
+              help="Output directory for fixtures (auto-detected from dbt project, or tests/fixtures/).")
+@click.option("--rows", "-n", type=int, default=50,
+              help="Max rows per fixture (default: 50 — unit tests should be small).")
+@click.option("--seed", type=int, default=42,
+              help="Random seed for reproducibility (default: 42).")
+@click.option("--tables", "-t", type=str, default=None,
+              help="Comma-separated list of tables to generate fixtures for (default: all).")
+@click.option("--locale", type=str, default=None,
+              help="Locale for names, addresses, phone formats (e.g. de_DE, pt_BR).")
+def dbt_fixture_cmd(
+    story: Optional[str],
+    config: Optional[str],
+    output_dir: Optional[str],
+    rows: int,
+    seed: int,
+    tables: Optional[str],
+    locale: Optional[str],
+) -> None:
+    """Generate dbt 1.8+ unit test fixture CSVs from a story or schema.
+
+    \b
+    Creates small, focused CSV files designed for dbt unit tests, plus an
+    example YAML file showing how to wire them into your dbt project.
+
+    \b
+    Features:
+      • Generates small fixtures (default 50 rows) — perfect for unit tests
+      • Auto-detects dbt project's test-paths
+      • Produces _unit_tests_example.yml with ready-to-copy dbt unit test blocks
+      • Preserves FK integrity across fixture files
+
+    \b
+    Examples:
+        misata dbt-fixture -s "Ecommerce with 500 orders, 5% returns"
+        misata dbt-fixture --config misata.yaml --tables orders,customers
+        misata dbt-fixture -s "SaaS with churn" --rows 30 -o tests/fixtures/
+    """
+    print_banner()
+
+    from misata.dbt import detect_dbt_project, generate_dbt_fixtures
+
+    # ── Auto-detect dbt project ──────────────────────────────────────────
+    dbt_project = detect_dbt_project()
+    if dbt_project:
+        console.print(
+            f"[dim]📁 Detected dbt project:[/dim] "
+            f"[cyan]{dbt_project.project_name}[/cyan]"
+        )
+
+    # Resolve output directory
+    if output_dir is not None:
+        fixtures_path = Path(output_dir)
+    elif dbt_project:
+        fixtures_path = dbt_project.fixtures_dir
+        console.print(f"[dim]   Using test-paths from dbt_project.yml: {fixtures_path}[/dim]")
+    else:
+        fixtures_path = Path("tests") / "fixtures"
+
+    # ── Build schema ─────────────────────────────────────────────────────
+    if not story and not config:
+        if Path("misata.yaml").exists():
+            config = "misata.yaml"
+            console.print("[dim]Auto-detected misata.yaml[/dim]")
+        else:
+            console.print("[red]Error:[/red] provide --story or --config (or create misata.yaml)")
+            raise SystemExit(1)
+
+    if config:
+        schema_config = load_yaml_schema(config, rows=rows, seed=seed)
+        console.print(f"[dim]Schema loaded from {config}[/dim]")
+    else:
+        from misata.story_parser import StoryParser
+        schema_config = StoryParser().parse(story, default_rows=rows)
+        schema_config.seed = seed
+        console.print(
+            f"[dim]Parsed domain:[/dim] [cyan]{schema_config.domain or 'generic'}[/cyan]"
+        )
+
+    # Apply locale
+    if locale:
+        from misata.schema import RealismConfig
+        if schema_config.realism is None:
+            object.__setattr__(schema_config, "realism", RealismConfig())
+        object.__setattr__(schema_config.realism, "locale", locale)
+
+    # Parse table filter
+    table_filter = None
+    if tables:
+        table_filter = [t.strip() for t in tables.split(",")]
+
+    # ── Generate data ────────────────────────────────────────────────────
+    from misata.simulator import DataSimulator
+
+    console.print(f"\n⚙️  Generating {len(schema_config.tables)} table(s) for fixtures...")
+
+    sim = DataSimulator(schema_config)
+    all_tables: dict = {}
+    for name, batch in sim.generate_all():
+        if name in all_tables:
+            all_tables[name] = pd.concat([all_tables[name], batch], ignore_index=True)
+        else:
+            all_tables[name] = batch
+
+    # ── Generate fixtures ────────────────────────────────────────────────
+    result = generate_dbt_fixtures(
+        schema_config,
+        all_tables,
+        fixtures_path,
+        max_rows=rows,
+        table_filter=table_filter,
+    )
+
+    console.print()
+    for table_name, row_count, path in result.fixtures_written:
+        console.print(
+            f"  [green]✓[/green] [bold]{table_name}_fixture[/bold] — "
+            f"{row_count} rows → [cyan]{path}[/cyan]"
+        )
+
+    if result.unit_tests_yml_path:
+        console.print(
+            f"\n  [green]✓[/green] [bold]_unit_tests_example.yml[/bold] — "
+            f"example unit test definitions → [cyan]{result.unit_tests_yml_path}[/cyan]"
+        )
+
+    console.print(
+        f"\n[bold green]✓ Done![/bold green] "
+        f"{len(result.fixtures_written)} fixture(s) generated."
+    )
+    console.print("\n[dim]Next steps:[/dim]")
+    console.print("  [cyan]1.[/cyan] Copy unit test blocks from _unit_tests_example.yml")
+    console.print("      into your models/schema.yml")
+    console.print("  [cyan]2.[/cyan] Create the expected output fixtures (_expected.csv)")
+    console.print("  [cyan]3.[/cyan] dbt test --select test_type:unit")
+
+
+@main.command("dbt-mutate")
+@click.option("--select", "model_names", type=str, default=None,
+              help="Comma-separated models to mutate. Default: every model.")
+@click.option("--project-dir", type=click.Path(exists=True), default=None,
+              help="dbt project directory (default: search upward from here).")
+@click.option("--profiles-dir", type=click.Path(exists=True), default=None,
+              help="Passed through to dbt.")
+@click.option("--target", type=str, default=None, help="dbt target to use.")
+@click.option("--rule", "rule_keys", type=str, default=None,
+              help="Comma-separated rule keys to run. Default: all five.")
+@click.option("--report-json", "json_out", type=click.Path(), default=None,
+              help="Write the full report as JSON to this file.")
+@click.option("--fail-under", type=float, default=None,
+              help="Exit non-zero when the score is below this percentage (for CI).")
+@click.option("--dbt-bin", type=str, default=None,
+              help="Path to the dbt executable (default: the one beside this interpreter).")
+def dbt_mutate_cmd(
+    model_names: Optional[str],
+    project_dir: Optional[str],
+    profiles_dir: Optional[str],
+    target: Optional[str],
+    rule_keys: Optional[str],
+    json_out: Optional[str],
+    fail_under: Optional[float],
+    dbt_bin: Optional[str],
+) -> None:
+    """Measure whether your data can tell correct SQL from plausible wrong SQL.
+
+    \b
+    Line coverage means nothing for a data pipeline: the SQL always runs. The
+    real question is whether the rows you test with could reveal an error. This
+    rewrites each model with a plausible mistake, rebuilds it, and checks
+    whether the output actually changes.
+
+    \b
+    A mutation whose output is IDENTICAL is "survived": your data is blind to
+    that whole class of error, however many tests are green. A mutation that
+    changes the output is "caught".
+
+    \b
+    Your model files are restored after every mutation, including on failure.
+
+    \b
+      misata dbt-mutate --select customers
+      misata dbt-mutate --report-json report.json --fail-under 60
+    """
+    from misata.dbt_unit import find_manifest, load_manifest, ManifestError
+    from misata.mutate import (RULES, RULES_BY_KEY, DbtRunner, MutationReport,
+                               model_sql_path, mutate_model)
+
+    print_banner()
+    try:
+        manifest_path = find_manifest(Path(project_dir) if project_dir else None)
+        manifest = load_manifest(manifest_path)
+    except ManifestError as exc:
+        fail(str(exc), EXIT_USAGE)
+
+    root = manifest_path.parent.parent
+    project = manifest.get("metadata", {}).get("project_name")
+    all_models = [
+        n for n in manifest.get("nodes", {}).values()
+        if n.get("resource_type") == "model"
+    ]
+    wanted = [m.strip() for m in model_names.split(",")] if model_names else None
+    if wanted:
+        # An explicitly named model is mutated wherever it lives, including in
+        # an installed package: testing a package you depend on is a real use.
+        selected = [(n["name"], n) for n in all_models if n["name"] in wanted]
+        missing = sorted(set(wanted) - {name for name, _ in selected})
+        if missing:
+            console.print(f"[yellow]Not found: {', '.join(missing)}[/yellow]")
+    else:
+        # Unqualified runs stay in your own project, so a bare `dbt-mutate`
+        # never spends an hour rebuilding somebody else's package.
+        selected = [(n["name"], n) for n in all_models
+                    if n.get("package_name") == project]
+    if not selected:
+        fail("No matching models in this project.", EXIT_USAGE)
+
+    rules = RULES
+    if rule_keys:
+        keys = [k.strip() for k in rule_keys.split(",")]
+        unknown = [k for k in keys if k not in RULES_BY_KEY]
+        if unknown:
+            fail(f"Unknown rule(s): {', '.join(unknown)}. "
+                 f"Available: {', '.join(RULES_BY_KEY)}", EXIT_USAGE)
+        rules = [RULES_BY_KEY[k] for k in keys]
+
+    runner = DbtRunner(
+        project_dir=root,
+        profiles_dir=Path(profiles_dir) if profiles_dir else None,
+        target=target,
+        dbt_bin=dbt_bin,
+    )
+
+    console.print(f"[dim]Mutating {len(selected)} model(s) with "
+                  f"{len(rules)} rule(s). Each mutation rebuilds the model, "
+                  f"so this is slow by nature.[/dim]\n")
+
+    report = MutationReport()
+    for name, node in sorted(selected):
+        path = model_sql_path(root, node)
+        if path is None:
+            continue
+        mr = mutate_model(runner, name, path, rules=rules)
+        report.models.append(mr)
+        if mr.baseline_error:
+            console.print(f"  [yellow]skip[/yellow] {name}: {mr.baseline_error}")
+            continue
+        if mr.total == 0:
+            console.print(f"  [dim]{name}: no rule applies[/dim]")
+            continue
+        colour = "green" if mr.caught == mr.total else "yellow"
+        console.print(f"  [{colour}]{mr.caught}/{mr.total}[/{colour}] {name}")
+        for r in mr.survived:
+            console.print(f"       [yellow]survived[/yellow]  {r.rule.label}")
+            console.print(f"                 {r.rule.why}")
+
+    console.print()
+    if report.total == 0:
+        console.print("[yellow]No mutations were applicable. Nothing measured.[/yellow]")
+        emit(mutation=report.to_dict())
+        sys.exit(EXIT_OK)
+
+    console.print(f"  [bold]Mutation coverage: {report.caught}/{report.total} "
+                  f"({report.score:.0f}%)[/bold]")
+    blind = report.total - report.caught
+    if blind:
+        console.print(f"  {blind} mutation(s) survived: your data cannot "
+                      f"distinguish those errors from correct code.")
+        console.print("  [dim]A survived mutation is a question, not a verdict. "
+                      "Some are genuinely equivalent.[/dim]")
+
+    if json_out:
+        Path(json_out).write_text(json.dumps(report.to_dict(), indent=2))
+        console.print(f"  [dim]report written to {json_out}[/dim]")
+    emit(mutation=report.to_dict())
+
+    if fail_under is not None and report.score < fail_under:
+        fail(f"Score {report.score:.0f}% is below --fail-under {fail_under:.0f}%.",
+             EXIT_FAILED)
