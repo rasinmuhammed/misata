@@ -196,7 +196,9 @@ def test_reviews_name_no_city_or_hotel():
     t = _generate(HOTEL)
     text = " ".join(t["reviews"]["body"]) + " " + " ".join(t["reviews"]["title"])
     text = re.sub(r"\b[A-Z]\w+ (?:Street|Road|Lane|Avenue)\b", "", text)  # street names are not cities
-    named = {c for c in _cities() if c != "Nice" and re.search(rf"\b{re.escape(c)}\b", text)}
+    from misata.vocab_seeds import FIRST_NAMES
+    words = {"Nice"} | set(FIRST_NAMES)  # staff names and adjectives that are also cities
+    named = {c for c in _cities() if c not in words and re.search(rf"\b{re.escape(c)}\b", text)}
     assert not named, sorted(named)[:5]
     hotel_names = re.findall(r"\b[A-Z][a-z]+ (?:Hotel|Inn|Lodge|Suites|Arms|House|Residences|Retreat)\b", text)
     assert not hotel_names, hotel_names[:5]
@@ -206,3 +208,10 @@ def test_reviews_follow_stays_only():
     t = _generate(HOTEL)
     kinds = t["reviews"]["booking_id"].map(t["bookings"].set_index("booking_id")["booking_type"])
     assert set(kinds) <= {"hotel", "package"}
+
+
+def test_reviews_quote_no_prices():
+    t = _generate(HOTEL)
+    texts = list(t["reviews"]["body"]) + list(t["reviews"]["title"])
+    quoted = [x for x in texts if re.search(r"[£$€¥]|\d+\s*a night", x)]
+    assert not quoted, quoted[:3]

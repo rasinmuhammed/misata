@@ -474,7 +474,7 @@ _ASPECTS: Dict[str, Dict[str, List[Rule]]] = {
                 "((Loved|Really enjoyed)) the breakfast[[ on the terrace]]: {food}, {food2} and ((proper coffee|fresh orange juice|endless tea)).",
                 "((The chef|{fname} in the kitchen)) made ((us|{companion})) {food} to order every morning[[, ((what a treat|absolutely delicious))]]."],
         "neg": ["Breakfast was ((awful|disappointing|a let down)): {food_fault} and {food_fault2}.",
-                "Paid {price} each for breakfast and ((it was not worth it|the food was lukewarm|half of it had run out by {time}))."],
+                "Paid extra for breakfast and ((it was not worth it|the food was lukewarm|half of it had run out by {time}))."],
         "title_pos": ["((Amazing|Delicious|Great|Superb)) breakfast", "Breakfast was a highlight"],
         "title_neg": ["((Poor|Awful|Disappointing)) breakfast", "Breakfast not worth it"],
     },
@@ -502,8 +502,8 @@ _ASPECTS: Dict[str, Dict[str, List[Rule]]] = {
     },
     "value": {
         "words": ["value", "price", "money", "penny"],
-        "pos": ["((Great|Excellent|Brilliant)) value at {price} a night[[ for {n} nights]] and ((no hidden charges|the rate included breakfast|far better than the chains nearby))."],
-        "neg": ["((Overpriced|Not worth the money|A rip-off)) at {price} a night[[, especially with the ((resort fee|parking charge|city tax)) on top]]."],
+        "pos": ["((Great|Excellent|Brilliant)) value[[ for {n} nights]] and ((no hidden charges|the rate included breakfast|far better than the chains nearby))."],
+        "neg": ["((Overpriced|Not worth the money|A rip-off)) for what you get[[, especially with the ((resort fee|parking charge|city tax)) on top]]."],
         "title_pos": ["((Great|Excellent|Good)) value", "Worth every penny"],
         "title_neg": ["((Overpriced|Poor value))", "Not worth the money"],
     },
@@ -517,7 +517,7 @@ _ASPECTS: Dict[str, Dict[str, List[Rule]]] = {
     "parking": {
         "words": ["parking"],
         "pos": ["((Easy|Free|Secure)) parking ((on site|right outside|in the garage)), which is rare in {area}."],
-        "neg": ["Parking ((cost {price} a night|was full every night|was a nightmare|is miles away)) and ((nobody mentioned it|the barrier kept breaking))."],
+        "neg": ["Parking ((cost a fortune|was full every night|was a nightmare|is miles away)) and ((nobody mentioned it|the barrier kept breaking))."],
         "title_pos": ["((Easy|Free)) parking"],
         "title_neg": ["Parking ((nightmare|was a joke))"],
     },
@@ -526,7 +526,7 @@ _ASPECTS: Dict[str, Dict[str, List[Rule]]] = {
         "pos": ["Dinner in the hotel restaurant was ((superb|a highlight|excellent)): the {dish} ((was perfect|melted in the mouth|was the best we had in {area})).",
                 "The bar ((makes|does|serves)) ((brilliant|proper|creative)) cocktails[[ - ask {fname} for the house special]]."],
         "neg": ["Dinner in the restaurant was ((overpriced|bland|a let down)) and the {dish} ((arrived cold|was tiny|took an hour)).",
-                "The bar ((closed at ten|had no staff|ran out of ice|charged {price} for two drinks))."],
+                "The bar ((closed at ten|had no staff|ran out of ice|charged a fortune for two drinks))."],
         "title_pos": ["((Excellent|Superb|Lovely)) restaurant", "((Great|Brilliant)) cocktails in the bar"],
         "title_neg": ["((Poor|Overpriced|Disappointing)) restaurant"],
     },
@@ -667,7 +667,7 @@ _CLAUSES: Dict[str, Dict[str, List[Rule]]] = {
                 "had ((a chef|{fname}|a lovely lady|a young lad)) ((making|flipping|cooking)) ((omelettes|pancakes|eggs|crepes)) to order ((by the window|at a little station|right in front of you))",
                 "((offered|had)) ((gluten-free|vegan|dairy-free|kids')) options ((without fuss|clearly labelled|that actually tasted good))"],
         "neg": ["was ((awful|disappointing|a let down|chaotic))", "meant {food_fault} and {food_fault2}",
-                "was ((not worth|overpriced at)) {price}", "had run out of ((everything|eggs|coffee|bread)) by {time}"],
+                "was ((not worth the extra|overpriced for what it was))", "had run out of ((everything|eggs|coffee|bread)) by ((nine|half nine|ten))"],
     },
     "noise": {
         "subj": ["the room", "the street", "the hotel", "our floor"],
@@ -686,7 +686,7 @@ _CLAUSES: Dict[str, Dict[str, List[Rule]]] = {
         "neg": ["was ((closed|freezing|dirty|packed)) ((the whole stay|every afternoon|when we visited))", "was ((tiny|tired|a cupboard))"],
     },
     "value": {
-        "subj": ["the price", "the rate", "{price} a night"],
+        "subj": ["the price", "the rate", "the room rate"],
         "pos": ["was ((great|excellent|fair)) value", "was ((a steal|very reasonable|cheaper than the chains)) for {area}"],
         "neg": ["was ((a rip-off|overpriced|steep)) for what you get", "didn't include ((the city tax|parking|breakfast|wifi))"],
     },
@@ -698,13 +698,13 @@ _CLAUSES: Dict[str, Dict[str, List[Rule]]] = {
     "parking": {
         "subj": ["parking", "the car park", "the garage"],
         "pos": ["was ((easy|free|secure|right outside))", "was ((a relief|a bonus)) in {area}"],
-        "neg": ["cost {price} a night", "was ((full|a nightmare|miles away))"],
+        "neg": ["cost ((a fortune|extra|far too much))", "was ((full|a nightmare|miles away))"],
     },
     "dinner": {
         "subj": ["the restaurant", "dinner in the hotel", "the bar", "the room service menu"],
         "pos": ["was ((excellent|superb|a real find|great value))", "did a {dish} ((to die for|we still talk about|better than anywhere in {area}))",
                 "had ((a great wine list|live music on {weekday}s|a lovely terrace|a happy hour))"],
-        "neg": ["was ((overpriced|bland|empty|closed on {weekday}))", "served ((a tiny|a cold|an overcooked)) {dish} for {price}"],
+        "neg": ["was ((overpriced|bland|empty|closed on {weekday}))", "served ((a tiny|a cold|an overcooked)) {dish} for a silly price"],
     },
     "family": {
         "subj": ["the hotel", "this hotel", "the place"],
@@ -738,7 +738,7 @@ _STAY_RULES: Dict[str, List[Rule]] = {
                "Stayed {n} nights with {companion}, ((some good|a few ups and downs|a bit hit and miss)).",
                "((Decent|OK)) base in {area}, but ((some issues|a few niggles|room for improvement)).",
                "((Three stars|3 stars|Middle of the road)) ((really|overall|for us))."],
-    "open_2": ["((Disappointing|Underwhelming)) ((stay|weekend|trip))[[ for {occasion}]].", "{hotel} ((didn't live up to|fell short of)) ((the photos|the reviews|its prices)).", "((Expected better|Not impressed)), especially ((for the price|at {price} a night|for {area})).",
+    "open_2": ["((Disappointing|Underwhelming)) ((stay|weekend|trip))[[ for {occasion}]].", "{hotel} ((didn't live up to|fell short of)) ((the photos|the reviews|its prices)).", "((Expected better|Not impressed)), especially ((for the price|at that price|for {area})).",
                "Stayed {n} nights ((for {occasion}|with {companion})) and ((it was a let down|we were disappointed|it fell short))."],
     "open_1": ["((Avoid|Steer clear|Never again))[[ - seriously]].", "((Worst|Most disappointing)) hotel ((we've stayed in|I've ever booked|in {area})).", "Do not book {hotel}.",
                "((Terrible|Awful|Dreadful|Shocking)) ((stay|experience|weekend))[[ for {occasion}]].", "Stayed {n} nights and ((left early|regretted every one|counted the hours))."],
@@ -749,7 +749,7 @@ _STAY_RULES: Dict[str, List[Rule]] = {
                 "Overall a ((great|lovely|good|solid)) choice in {area}.", "((Four stars|4 stars|Nearly five stars)) ((from us|overall|easily))."],
     "close_3": ["((Fine|OK|Alright)) for a ((night or two|short stay|stopover)).", "Might ((try somewhere else|come back if the price is right|look around)) next time.",
                 "((Not bad|Decent|Fine)), but nothing ((special|to write home about|memorable))."],
-    "close_2": ["((Won't|Wouldn't)) rush back[[ to {area}]].", "Expected ((better|more)) ((for the price|at {price}|from the reviews)).",
+    "close_2": ["((Won't|Wouldn't)) rush back[[ to {area}]].", "Expected ((better|more)) ((for the price|at that price|from the reviews)).",
                 "((Disappointing|A let down|Underwhelming)) ((overall|sadly|for {occasion}))."],
     "close_1": ["((Save your money|Steer clear|Book elsewhere|Avoid))[[ in {area}]].", "((Never again|Won't be returning|Not going back)).",
                 "((Still waiting|Waiting two weeks|Three emails later, still waiting)) for a ((reply|refund|response)) to our complaint."],
@@ -757,7 +757,7 @@ _STAY_RULES: Dict[str, List[Rule]] = {
             "If I'm ((picky|being fussy|nitpicking)), {minor}.", "((Worth knowing|One thing to know|Heads up)): {minor}.",
             "((Our|The)) only complaint ((is|was)) that {minor}."],
     "anecdote": ["We ((arrived|got in|rolled up)) ((late|early|mid-afternoon)) on {weekday} after {journey}.",
-                 "((Booked|Paid)) {price} a night ((direct|through an app|with points|with a weekend deal)) for room {room_no}.",
+                 "((Booked|Got)) room {room_no} ((direct|through an app|with points|with a weekend deal)) for {n} nights.",
                  "Had dinner at ((a little place|a bistro|a family-run spot|a place the staff suggested)) {walk} away; the {dish} was ((amazing|so good|worth the trip|the best we had all week)).",
                  "We were in {area} for {occasion} and ((spent most days out|barely saw the room|used it as a base)).",
                  "We filled ((our days|most of the trip|the mornings)) with {activity}, then ((back for a nap|drinks on the terrace|a soak in the bath|dinner on {street} Street)).",
@@ -767,7 +767,7 @@ _STAY_RULES: Dict[str, List[Rule]] = {
                  "((Our flight was delayed|The train was late|We hit traffic|Our ferry was cancelled)), ((so|which meant)) we ((got in|arrived|turned up)) ((at|around|just before)) {time}[[ on {weekday}]], and {fname} ((had kept the kitchen open|left sandwiches in the room|waited up for us|still had our key ready)).",
                  "((Walked|Strolled|Ran|Cycled)) to {landmark} ((every morning|on the first day|at sunset|before breakfast)), ((about|roughly|barely)) ((ten|fifteen|twenty|five)) minutes ((along {street} Road|past the {snack} stalls|through the park|via {street} Lane)).",
                  "((Room|Ask for room|Avoid room)) {room_no}: it ((faces|looks over|backs onto)) ((the courtyard|{landmark}|{street} Street|the garden|the car park)).",
-                 "((Two rooms|A family room|A double|A twin|The {ordinal}-floor suite)) for {n} nights in {month} ((came to|cost us|set us back)) ((about|roughly|just under)) {price} ((all in|a night|with breakfast|including parking)).",
+                 "((Two rooms|A family room|A double|A twin|The {ordinal}-floor suite)) for {n} nights in {month} ((was|felt)) ((fair|good value|a bargain|worth it)) ((all in|with breakfast|including parking)).",
                  "Spent {weekday} ((evening|afternoon)) at ((the {snack} place|a wine bar|a tiny cinema|a jazz bar)) on {street} ((Street|Road|Lane)) that {fname} ((suggested|recommended|swore by))."],
     "title_place": [" at {hotel}", " in {area}", " ((on|for)) {occasion}", " ((with|for)) {companion}",
                     " in {month}", ", {n} nights", " near {landmark}", " - thanks {fname}",
@@ -790,14 +790,16 @@ _STAY_RULES: Dict[str, List[Rule]] = {
               "the pillows were a bit flat", "the room was a little warm", "the shower took a while to heat up",
               "housekeeping came quite early", "the bar shut at eleven", "the walls are a little thin",
               "there's no kettle in the room", "the gym is tiny", "the coffee machine was out of pods",
-              "the stairs are steep with luggage", "the TV had three channels", "checkout is at ten"],
+              "the stairs are steep with luggage", "the TV had three channels", "checkout is at ten",
+             "the lift is tiny", "the hairdryer was weak", "towels were only changed on request", "the minibar was empty", "the safe was fiddly", "the kettle was hidden in a drawer", "the corridor carpet is tired", "the gym opens late", "the shower screen leaks a bit", "breakfast gets busy after nine"],
     "room_feature": ["a proper desk", "a coffee machine", "a walk-in wardrobe", "blackout blinds",
                      "a little balcony", "a sofa bed for the kids", "fresh milk in the fridge",
                      "a huge window over the square", "underfloor heating", "a record player",
                      "a free minibar", "fluffy robes", "a Smart TV", "USB sockets by the bed",
                      "an ironing board", "a window seat", "a reading lamp that actually works",
                      "a bottle of wine waiting", "handmade chocolates", "a fireplace", "high ceilings",
-                     "original wooden floors", "a rain shower", "a kettle and good tea"],
+                     "original wooden floors", "a rain shower", "a kettle and good tea",
+             "a freestanding bath", "a Juliet balcony", "a little sofa by the window", "a Bluetooth speaker", "a yoga mat", "a full-length mirror", "a mini fridge", "a pod coffee machine", "a dressing gown each", "a writing desk with a view", "a reading nook", "a velvet headboard", "an espresso machine", "good blackout curtains"],
     "room_fault": ["the carpet was stained", "the walls were paper thin", "it smelled of damp",
                    "the window wouldn't open", "the air con rattled all night", "the heating was stuck on",
                    "there was hair on the pillow", "the curtains didn't close", "the door lock was broken",
@@ -816,7 +818,8 @@ _STAY_RULES: Dict[str, List[Rule]] = {
                    "gave us great tips for {area}", "left a card for our anniversary", "went above and beyond",
                    "found us a phone charger", "drew us a map of the old town", "lent us an umbrella",
                    "remembered how we take our coffee", "carried our bags up four flights",
-                   "arranged a cake for {occasion}", "got us tickets for the sold-out show"],
+                   "arranged a cake for {occasion}", "got us tickets for the sold-out show",
+             "kept our bags after checkout", "found us a dog bowl", "fixed the heating in ten minutes", "booked us a boat trip", "sent up a birthday cake", "printed our boarding passes", "got us a late dinner", "sorted a cot without being asked"],
     "room_fault_short": ["broken heating", "noisy fan", "dripping tap", "stained carpet", "mouldy window", "missing towels"],
     "staff_fault": ["nobody apologised", "we waited ages to be served", "our complaint went nowhere",
                     "nothing was ever done", "we were told to put it in writing", "they blamed the last guests",
@@ -825,26 +828,31 @@ _STAY_RULES: Dict[str, List[Rule]] = {
              "smoked salmon", "pancakes with maple syrup", "a full English", "avocado on sourdough",
              "fresh fruit", "warm croissants", "shakshuka", "waffles", "Greek yoghurt and honey",
              "proper bacon", "an omelette station", "freshly squeezed juice", "banana bread",
-             "dim sum", "masala dosa", "churros", "porridge with berries"],
+             "dim sum", "masala dosa", "churros", "porridge with berries",
+             "kedgeree", "bircher muesli", "eggs Benedict", "French toast", "halloumi and tomatoes", "miso soup", "congee", "pain au chocolat", "fresh figs", "cinnamon swirls", "smashed avocado", "blueberry muffins", "a waffle station", "local sausages", "manchego and quince", "croissants with apricot jam"],
     "food_fault": ["cold eggs", "stale bread", "instant coffee", "empty trays by nine", "rubbery bacon",
                    "a queue for the toaster", "plastic cutlery", "no fruit at all", "dirty tables",
                    "one broken coffee machine"],
     "noise": ["a nightclub across the road", "doors slamming", "the bar below", "traffic on the ring road",
               "a wedding party next door", "the lift shaft", "bins being emptied", "the air con unit outside",
-              "church bells", "drunk guests in the corridor", "the tram line", "building work"],
+              "church bells", "drunk guests in the corridor", "the tram line", "building work",
+             "a karaoke bar", "bin lorries", "seagulls", "the breakfast room below", "a neighbour's TV", "a hen party"],
     "nearby": ["good restaurants", "a lovely park", "a market", "a great bakery", "the metro",
-               "a supermarket", "lots of bars", "a brilliant coffee shop", "the tram stop"],
+               "a supermarket", "lots of bars", "a brilliant coffee shop", "the tram stop",
+             "a lovely bookshop", "a farmers' market", "a gelato place", "a park with a lake", "a cheap noodle bar", "a wine shop", "a little cinema", "a launderette"],
     "walk": ["five minutes' walk", "a short stroll", "two stops on the metro", "a ten-minute walk",
              "a quick tram ride", "a few minutes on foot", "a short cab ride"],
     "journey": ["a long flight", "a six-hour drive", "a delayed train", "a red-eye", "a day of meetings",
-                "two connecting flights", "a ferry crossing", "a long day at the conference"],
+                "two connecting flights", "a ferry crossing", "a long day at the conference",
+             "an overnight bus", "a missed connection", "a ten-hour drive", "a stormy crossing", "a day of sightseeing", "a long hike"],
     "restaurant": ["the best place in town", "a rooftop bar", "a tiny trattoria", "a seafood place",
                    "a local favourite", "a tapas bar"],
     "weekday": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
     "time": ["11pm", "midnight", "2pm", "9am", "half ten", "7pm", "1am", "noon", "four"],
     "season": ["year", "summer", "spring", "winter", "time"],
     "snack": ["coffee", "pastries", "sandwiches", "gelato", "cocktails", "bagels", "empanadas",
-              "dumplings", "cinnamon buns", "flat whites", "tacos", "craft beer"],
+              "dumplings", "cinnamon buns", "flat whites", "tacos", "craft beer",
+             "churros", "pierogi", "pretzels", "bao buns", "oysters", "gelato sandwiches", "doughnuts", "kombucha", "samosas", "crepes"],
 }
 
 #: Where a stay is: what guests call the place, what is nearby, what they do
@@ -856,29 +864,29 @@ _SETTINGS: Tuple[Dict[str, Tuple[str, ...]], ...] = (
      "landmark": ("the beach", "the promenade", "the marina", "the lighthouse", "the bay", "the boardwalk"),
      "activity": ("snorkelling off the rocks", "sunset walks along the promenade", "lazing on the beach",
                   "a boat trip round the bay", "paddleboarding", "swimming before breakfast"),
-     "dish": ("grilled sardines", "seafood platter", "fish tacos", "lobster roll", "paella", "octopus")},
+     "dish": ("grilled sardines", "seafood platter", "fish tacos", "lobster roll", "paella", "octopus", "crab linguine", "ceviche", "squid ink risotto", "clam chowder", "grilled sea bass", "prawn curry")},
     {"area": ("the city", "town", "the old town"),
      "landmark": ("the old town", "the cathedral", "the main square", "the museum quarter", "the castle",
                   "the opera house", "the market hall"),
      "activity": ("wandering the old town", "museum hopping", "a walking tour", "shopping on the high street",
                   "a food tour", "people-watching in the square"),
-     "dish": ("steak frites", "tasting menu", "carbonara", "schnitzel", "ramen", "dim sum")},
+     "dish": ("steak frites", "tasting menu", "carbonara", "schnitzel", "ramen", "dim sum", "duck confit", "bibimbap", "moules frites", "pho", "cacio e pepe", "pierogi")},
     {"area": ("the village", "the valley", "town"),
      "landmark": ("the ski lift", "the cable car", "the valley", "the summit trail", "the lake"),
      "activity": ("hiking up to the waterfall", "skiing until the lifts closed", "mountain biking",
                   "the cable car to the top", "snowshoeing", "a long walk round the lake"),
-     "dish": ("fondue", "venison stew", "raclette", "trout", "goulash", "rösti")},
+     "dish": ("fondue", "venison stew", "raclette", "trout", "goulash", "rösti", "tartiflette", "dumpling soup", "wild mushroom pie", "apple strudel")},
     {"area": ("the village", "the area", "the village"),
      "landmark": ("the village green", "the river", "the vineyards", "the old mill", "the abbey ruins"),
      "activity": ("cycling the country lanes", "a wine tasting", "long walks with the dog",
                   "a pub crawl through the villages", "kayaking down the river", "a farm shop trip"),
-     "dish": ("Sunday roast", "lamb shank", "fish pie", "a ploughman's", "game pie", "risotto")},
+     "dish": ("Sunday roast", "lamb shank", "fish pie", "a ploughman's", "game pie", "risotto", "steak and ale pie", "beef Wellington", "local cheese board", "sticky toffee pudding")},
     {"area": ("the city", "town", "the city"),
      "landmark": ("the convention centre", "the financial district", "the station", "the stadium",
                   "the business park", "the airport"),
      "activity": ("back-to-back meetings", "a trade show", "an early run along the river",
                   "a client dinner", "a match at the stadium", "a gig at the arena"),
-     "dish": ("burger", "sushi", "pad thai", "pizza", "steak", "curry")},
+     "dish": ("burger", "sushi", "pad thai", "pizza", "steak", "curry", "poke bowl", "tacos", "katsu curry", "lobster mac and cheese")},
 )
 
 
@@ -905,7 +913,11 @@ _ASPECT_WEIGHTS = np.array([6, 2, 2, 2, 6, 2, 6, 4, 1, 1, 1, 1.5, 0.5, 0.5, 2, 1
 _ASPECT_WEIGHTS /= _ASPECT_WEIGHTS.sum()
 _ASPECT_RE = [(k, re.compile(r"\b(" + "|".join(re.escape(str(w)) for w in a["words"]) + r")\b", re.I))
               for k, a in _ASPECTS.items()]
-_PRICES = ("£", "$", "€")
+
+
+def _content_words(text: str) -> frozenset:
+    """The words of four letters or more in ``text``, lowercased."""
+    return frozenset(w for w in re.findall(r"[a-z]+", text.lower()) if len(w) > 3)
 #: How a review refers to the hotel it is about.
 _HOTEL_WORDS = ("this hotel", "the hotel", "this place")
 
@@ -950,7 +962,7 @@ _TITLE_NOUNS: Dict[str, List[Rule]] = {
 
 
 def _stay_slots(rng: np.random.Generator) -> Dict[str, str]:
-    """One stay's own values: who, why, where, when and how much."""
+    """One stay's own values: who, why, where and when."""
     from misata.vocab_seeds import FIRST_NAMES, STREET_NAMES
     slots = {k: v[int(rng.integers(len(v)))] for k, v in _STAY_SLOTS.items()}
     setting = _SETTINGS[int(rng.integers(len(_SETTINGS)))]
@@ -960,8 +972,7 @@ def _stay_slots(rng: np.random.Generator) -> Dict[str, str]:
     slots.update(area=areas[int(rng.integers(len(areas)))],
                  fname=FIRST_NAMES[int(rng.integers(len(FIRST_NAMES)))],
                  street=STREET_NAMES[int(rng.integers(len(STREET_NAMES)))],
-                 room_no=f"{floor}{int(rng.integers(1, 40)):02d}",
-                 price=f"{_PRICES[int(rng.integers(3))]}{int(rng.integers(12, 64)) * 5}")
+                 room_no=f"{floor}{int(rng.integers(1, 40)):02d}")
     slots["hotel"] = _HOTEL_WORDS[int(rng.integers(len(_HOTEL_WORDS)))]
     for pool in ("room_feature", "food", "bath_feature", "bath_fault", "dirt", "food_fault"):
         first, second = rng.choice(len(_STAY_RULES[pool]), size=2, replace=False)
@@ -1031,18 +1042,28 @@ def lodging_reviews(rng: np.random.Generator, size: int, ratings: Optional[Seque
     out: List[str] = []
     for i, level in enumerate(levels):
         slots = _stay_slots(rng)
-        lead = _title_aspect(str(_row_value(titles, i) or ""))
-        out.append(_stay_review(g, rng, int(level), _pick_aspects(rng, lead, 3), slots))
+        title = str(_row_value(titles, i) or "")
+        lead = _title_aspect(title)
+        out.append(_stay_review(g, rng, int(level), _pick_aspects(rng, lead, 3), slots,
+                                _content_words(title) if lead else frozenset()))
     out = vary_keeping(out, [_KEEP_WORDS] * len(out), rng, "casual", styles=False)
     return [re.sub(r" {2,}", " ", text) for text in out]
 
 
 def _stay_review(g: Grammar, rng: np.random.Generator, level: int, aspects: List[str],
-                 slots: Dict[str, str]) -> str:
+                 slots: Dict[str, str], title_words: frozenset = frozenset()) -> str:
     """One review at a star level, about the given aspects in order."""
     a, b, c = aspects
     def say(key: str, part: str) -> str:
-        return g.expand(f"{key}_{part}", **slots)
+        text = g.expand(f"{key}_{part}", **slots)
+        # The leading aspect is the one the title names: its sentence picks
+        # up a word of the title where a wording allows, so the body reads
+        # as about its title.
+        for _ in range(4 if key == a and title_words else 0):
+            if _content_words(text) & title_words:
+                break
+            text = g.expand(f"{key}_{part}", **slots)
+        return text
     third = rng.random() < 0.4
     if level >= 4:
         parts = [say(a, "pos"), say(b, "pos")] + ([say(c, "pos")] if third and level == 5 else [])

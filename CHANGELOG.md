@@ -636,7 +636,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   travel `reviews.title` and `reviews.body` review a stay (room, staff,
   location, breakfast and more) with a tone that follows the rating and a
   body that opens on the title's subject, where they reviewed a product.
-  A review names no hotel or city, since nothing links it to one, and
+  A review names no hotel, city or price, since no row links it to one (it
+  judges value in words: "great value", "overpriced for what you get"), and
   reviews belong to hotel and package bookings only; before, about two in
   five reviewed a flight booking.
   Social `comments.body` has a comment grammar of its own: 6,400 comments
