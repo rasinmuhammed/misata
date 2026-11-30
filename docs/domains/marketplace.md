@@ -75,11 +75,11 @@ tables = misata.generate(
 ## Advanced: locale-aware generation
 
 ```python
-# Latin American marketplace: BRL/MXN pricing, regional product categories
-tables = misata.generate("Brazilian ecommerce marketplace with 500 sellers", rows=2000)
+# Brazilian marketplace: "Brazilian" selects the pt_BR locale
+tables = misata.generate("Brazilian marketplace with 500 sellers", rows=2000)
 
-# Southeast Asian gig marketplace: SGD pricing, regional skills
-tables = misata.generate("Freelance platform in Southeast Asia with 300 sellers", rows=1000)
+# Japanese gig marketplace: "Japan" selects the ja_JP locale
+tables = misata.generate("Freelance platform in Japan with 300 sellers", rows=1000)
 ```
 
 ## Advanced: quality-guaranteed generation

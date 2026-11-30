@@ -314,8 +314,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   claim with its span ("purple elephants" in "A SaaS company with 500 users
   and purple elephants"). Function words, words that only frame the request,
   the phrase naming the business a sentence opens with, and words naming a
-  table, a column, a label, the domain, the locale, a rate, a measure or a
-  period are accounted for and not reported.
+  table, a column, a label, a measure or a period are accounted for. A domain
+  or locale keyword counts only for the template and locale the detectors
+  chose, a rate noun only when a column can carry it, and a region no locale
+  covers ("Australian", "global") is reported wherever it stands. The domain
+  pages' regional examples now name a locale Misata detects, and their
+  comments say only what that locale changes.
 - `MisataInterpretationWarning` subclasses `MisataWarning`, as
   `ConformanceWarning` does, and is its sibling: a filter on
   `ConformanceWarning` does not catch it.

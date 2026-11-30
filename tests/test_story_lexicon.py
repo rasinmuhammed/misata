@@ -118,6 +118,33 @@ def test_ordinary_sentences_report_nothing():
         assert _unread(sentence) == [], sentence
 
 
-def test_trade_terms_count_only_for_their_domain():
-    assert _unread("A fintech with 2000 customers and SEPA transactions") == []
-    assert _unread("A SaaS company with 500 users and SEPA invoices") == ["SEPA"]
+def test_a_term_no_reader_acts_on_is_reported_in_any_domain():
+    assert _unread("A fintech with 2000 customers and SEPA transactions") == ["SEPA"]
+
+
+def test_rate_noun_with_no_column_to_carry_it_is_reported():
+    assert _unread("A crypto exchange with 5000 transactions and fraud detection") == ["fraud detection"]
+
+
+def test_rate_noun_a_column_carries_is_read():
+    assert _unread("A fintech with 2000 transactions, some fraudulent") == []
+
+
+def test_keyword_of_a_domain_that_lost_is_reported():
+    assert _unread("An ecommerce store with 1000 orders and a leaderboard") == ["leaderboard"]
+
+
+def test_keyword_of_a_locale_that_lost_is_reported():
+    assert "London" in _unread("A SaaS company in Berlin and Munich with 500 users and staff in London")
+
+
+def test_region_without_a_locale_is_reported_even_in_the_opening_phrase():
+    assert _unread("Australian real estate agency with 400 properties") == ["Australian"]
+
+
+def test_a_place_after_the_business_noun_is_reported():
+    assert _unread("A gym in Ohio with 300 members") == ["Ohio"]
+
+
+def test_a_capitalised_function_word_is_a_name():
+    assert _unread("A SaaS company with 500 users in the US") == ["US"]

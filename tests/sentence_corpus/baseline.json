@@ -99,8 +99,10 @@
       "domains-004",
       "domains-006",
       "domains-007",
+      "domains-009",
       "domains-012",
       "domains-015",
+      "domains-016",
       "domains-017",
       "domains-018",
       "domains-019",
@@ -153,6 +155,8 @@
   },
   "negation": {
     "passing": [
+      "negation-040",
+      "negation-041",
       "negation-042"
     ],
     "total": 44

@@ -50,7 +50,7 @@ import misata
 import pandas as pd
 
 tables = misata.generate(
-    "A streaming service with 5k subscribers and a diverse content library",
+    "A streaming service with 5k subscribers and a content library",
     rows=5000,
     seed=42,
 )
@@ -81,11 +81,11 @@ print(tables["subscribers"]["plan"].value_counts(normalize=True))
 ## Advanced: locale-aware generation
 
 ```python
-# Latin American streaming: Spanish and Portuguese content, regional subscriber distribution
-tables = misata.generate("Latin American streaming platform with Spanish content library", rows=5000)
+# Spanish streaming: "Spanish" selects the es_ES locale
+tables = misata.generate("Spanish streaming platform with a content library", rows=5000)
 
-# Asian streaming: Korean, Japanese, and Chinese content types
-tables = misata.generate("Asian streaming platform with drama and animation content", rows=5000)
+# Korean streaming: "Korean" selects the ko_KR locale
+tables = misata.generate("Korean streaming platform with drama and animation content", rows=5000)
 ```
 
 ## Advanced: quality-guaranteed generation

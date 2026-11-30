@@ -45,7 +45,7 @@ import misata
 import pandas as pd
 
 tables = misata.generate(
-    "A logistics company with 300 drivers, mixed fleet, 10k shipments",
+    "A logistics company with 300 drivers, a vehicle fleet and 10k shipments",
     rows=1000,
     seed=42,
 )
@@ -75,8 +75,8 @@ print(f"On-time rate: {on_time/total:.1%}")
 ## Advanced: locale-aware generation
 
 ```python
-# German logistics: German city names, EU routes, EUR costs
-tables = misata.generate("German parcel delivery company with 200 drivers, EU routes", rows=1000)
+# German logistics: "German" selects the de_DE locale
+tables = misata.generate("German parcel delivery company with 200 drivers and routes", rows=1000)
 
 # Indian logistics: Indian cities, INR pricing, mixed vehicle types
 tables = misata.generate("Indian last-mile delivery company with 300 drivers", rows=1500)

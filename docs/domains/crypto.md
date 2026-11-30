@@ -48,7 +48,7 @@ Four tables: `wallets`, `tokens`, `transactions` (referencing wallets and tokens
 import misata
 
 tables = misata.generate(
-    "An Ethereum DeFi protocol with wallets, swaps, and staking transactions",
+    "A crypto DeFi protocol with wallets, tokens and transactions",
     rows=2000,
     seed=42,
 )

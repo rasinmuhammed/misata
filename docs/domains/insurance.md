@@ -74,11 +74,11 @@ print(tables["payments"]["method"].value_counts(normalize=True))
 ## Advanced: locale-aware generation
 
 ```python
-# US insurance: state distribution, US credit scoring
-tables = misata.generate("US personal lines insurance with auto and home policies", rows=2000)
+# American insurer: "American" selects the en_US locale
+tables = misata.generate("American personal lines insurance with auto and home policies", rows=2000)
 
-# UK insurance: GBP premiums, UK cities, British names
-tables = misata.generate("UK insurance company with 1k customers and auto and home policies", rows=1000)
+# British insurer: "British" selects the en_GB locale
+tables = misata.generate("British insurance company with 1k customers and auto and home policies", rows=1000)
 ```
 
 ## Advanced: quality-guaranteed generation

@@ -196,8 +196,8 @@ tables = misata.generate("A German fintech with 5k customers", seed=42)
 # Brazilian locale: CPF national IDs, BRL salaries
 tables = misata.generate("A Brazilian HR system with 200 employees", seed=42)
 
-# UK healthcare: NHS numbers, British names
-tables = misata.generate("A UK healthcare provider with 1k patients", seed=42)
+# British healthcare: "British" selects the en_GB locale
+tables = misata.generate("A British healthcare provider with 1k patients", seed=42)
 ```
 
 [Localisation reference →](localisation.md)

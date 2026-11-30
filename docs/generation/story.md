@@ -11,7 +11,7 @@ The fastest path to multi-table synthetic data: write one sentence, get back a `
 import misata
 
 tables = misata.generate(
-    "A fintech startup with 10k customers, 3% fraud rate, and IBAN accounts",
+    "A fintech startup with 10k customers, 3% fraud rate, and accounts",
     rows=10_000,
     seed=42,
 )
@@ -107,10 +107,12 @@ print(report.near_misses)   # {"crypto": ["crypto", "wallet"]}
 Name the domain explicitly and it always wins:
 
 ```python
-# Ambiguous
+# Ambiguous: crypto wins, and "subscription", a keyword of the template that lost,
+# is reported as not understood
 misata.generate("A platform with subscription transactions and crypto wallets")
 
-# Unambiguous: fintech wins because the word "fintech" scores +5
+# Unambiguous: fintech wins because the word "fintech" scores +5; "subscription" and
+# "crypto" are reported as not understood
 misata.generate("A fintech platform with subscription transactions and crypto wallets")
 ```
 
@@ -208,7 +210,7 @@ misata.generate("Ecommerce GMV tripled in one year")
 misata.generate("SaaS mrr $50k in January, doubled by December")
 
 # Halved (decline story)
-misata.generate("SaaS revenue halved after the pivot")
+misata.generate("SaaS revenue halved over the year")
 ```
 
 | Word form | Factor |

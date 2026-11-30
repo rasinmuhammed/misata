@@ -12,7 +12,7 @@ Every deal references a valid contact and company. Activities are tied to real d
 ```python
 import misata
 
-tables = misata.generate("A B2B SaaS CRM with 500 companies and a full sales pipeline", rows=500, seed=42)
+tables = misata.generate("A B2B CRM with 500 companies and a sales pipeline", rows=500, seed=42)
 print(list(tables.keys()))   # ['companies', 'contacts', 'deals', 'activities']
 print(tables["deals"].groupby("stage")["value"].describe())
 ```
@@ -72,11 +72,11 @@ print(f"Win rate: {len(closed)/len(tables['deals']):.1%}")
 ## Advanced: locale-aware generation
 
 ```python
-# European B2B: German, French, Spanish company names and contacts
-tables = misata.generate("European B2B CRM with 500 companies", rows=500)
+# German B2B: "German" selects the de_DE locale for contact names
+tables = misata.generate("German B2B CRM with 500 companies", rows=500)
 
-# US enterprise: US company names, enterprise deal sizes
-tables = misata.generate("US enterprise software CRM with 300 companies", rows=300)
+# American enterprise: "American" selects the en_US locale
+tables = misata.generate("American enterprise software CRM with 300 companies", rows=300)
 ```
 
 ## Advanced: quality-guaranteed generation

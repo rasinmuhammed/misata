@@ -1,10 +1,12 @@
 """The coverage pass: every content word of a sentence is accounted for.
 
 A word is accounted for when a recorded claim covers it, when it is a
-function word or a framing word, or when it names something the schema
-holds: a table, a column, a choice label, the detected domain or locale, a
-rate noun or a period. Any other run of words had no effect on the data, so
-it is recorded as a claim that was not honoured and reported with its span.
+function word or a framing word, when it belongs to the phrase naming the
+business the sentence opens with, or when it names something the schema or
+a reader acts on: a table, a column, a choice label, a keyword of the chosen
+domain or locale, a rate noun a column can carry, a measure or a period.
+Any other run of words had no effect on the data, so it is recorded as a
+claim that was not honoured and reported with its span.
 """
 
 from __future__ import annotations
@@ -12,14 +14,14 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from misata.composer import singularize
 from misata.interpretation import Claim
 from misata.story_claims import ClaimLedger, Span, lowered
 
 if TYPE_CHECKING:
-    from misata.schema import SchemaConfig
+    from misata.schema import Column, SchemaConfig
 
 #: Why a run of words no reader used is reported.
 NOT_UNDERSTOOD_REASON = "not understood: no reader turned it into a declaration, so it had no effect on the data"
@@ -41,7 +43,7 @@ and or but nor so yet while whereas if because plus also then too just only even
 
 #: Words that frame a request and state nothing about the data: what is
 #: being asked for, generic names for a business or a dataset, verbs that
-#: only link one noun to another, and adjectives of scope or variety.
+#: only link one noun to another, and adjectives of size.
 FRAMING_WORDS: frozenset[str] = frozenset("""
 generate create build make produce simulate model give show need want get seed populate mock
 please let lets
@@ -51,58 +53,45 @@ synthetic fake realistic typical
 company companies business businesses startup startups firm enterprise organisation organization
 platform app application service site website store shop marketplace provider network product
 agency studio system systems software solution tool tools management team teams
-online digital
+online digital small large big
 track tracks tracking manage manages managing place places placing run runs running sell sells
 selling offer offers offering serve serves serving lend lends lending match matches matching
 use uses using include includes including handle handles handling connect connects connecting
 contain contains operate operates operating owns process processes processing
 log logs logging recording report reporting emit emits emitting
-small large big local global international worldwide full major mixed diverse popular various
 """.split())
 
-#: Words the readers of rates, measures, periods and growth take as cues.
-#: They state facts, so they are vocabulary rather than framing.
+#: Words the readers of rates, measures, periods and growth match on, and
+#: the verbs the attribute reader attaches a label with. They state facts, so
+#: they are vocabulary rather than framing.
 READER_WORDS: frozenset[str] = frozenset("""
-rate rates ratio share shares percentage percent proportion
+rate rates ratio share shares percentage percent split mix
 revenue revenues sales gmv mrr arr volume traffic demand spend spending usage activity bookings
-signups sign-ups income turnover
-grow grows grew growing growth rise rises rising rose steady steadily increase increases
-increasing decrease decreases decreasing go goes going went curve
-exactly precisely roughly approximately nearly almost
-billed billing renew renews renewal charged
+signups sign-ups value
+grow grows grew grown growing growth rise rises rose rising increase increases increased climb
+climbs climbed jump jumps jumped curve seasonality seasonal
+billed bill bills renew renews renewed charge charges charged pay pays
 day days week weeks month months quarter quarters year years daily weekly monthly quarterly yearly
-annual annually start end beginning season seasons hour hours hourly minute minutes
+annual annually start end beginning season seasons hour hours minute minutes
 """.split())
 
-#: Regions and places that put the business in a market. Like the opening
-#: phrase, they describe the business rather than a column.
-MARKET_WORDS: frozenset[str] = frozenset("""
-eu europe european asia asian southeast latin america uk bangkok bali
+#: Regions, and countries without a locale of their own. No reader acts on
+#: them, so they are reported even inside the phrase naming the business.
+REGION_WORDS: frozenset[str] = frozenset("""
+global international worldwide multinational us usa uk eu europe european asia asian southeast latin africa african nordic scandinavian
+australia australian canada canadian mexico mexican singapore singaporean thailand thai
+vietnam vietnamese indonesia indonesian philippines filipino nigeria nigerian kenya kenyan
+argentina argentinian chile chilean
 """.split())
 
-#: The data a locale shapes: currencies, payment rails, national identifiers,
-#: salaries and prices. They are read when the sentence sets a locale.
-LOCALE_TERMS: frozenset[str] = frozenset("""
-eur euro euros usd gbp inr brl jpy cny sepa upi iban kyc cpf aadhaar verification
-salary salaries band bands price prices pricing
-""".split())
-
-#: The terms of each domain's trade: they name the domain's own concepts.
-DOMAIN_TERMS: dict[str, frozenset[str]] = {
-    "fintech": frozenset("sepa upi iban kyc fico scoring verification neo-bank neobank lending detection"
-                         .split()),
-    "crypto": frozenset({"detection"}),
-    "edtech": frozenset({"coding"}),
-    "pharma": frozenset({"oncology", "rare", "disease"}),
-    "social": frozenset({"viral"}),
-    "saas": frozenset({"pivot"}),
-    "hr": frozenset({"bands"}),
-}
-
-#: Words that close the phrase naming the business a sentence opens with.
+#: Words that end the request's framing and close the phrase naming the business.
 _CLAUSE_STARTS = frozenset({"with", "that", "which", "where", "whose", "who", "having", "has", "have",
                             "and", "tracking", "selling", "offering", "serving", "lending", "matching",
                             "running", "managing", "handling", "connecting", "using"})
+
+#: Prepositions that close the phrase naming the business: what follows them
+#: ("in Ohio", "to Bangkok") is a fact of its own.
+_PHRASE_ENDS = _CLAUSE_STARTS | {"in", "across", "to", "from", "near", "based", "for", "of"}
 
 #: Punctuation that closes the opening phrase.
 _CLAUSE_MARK = re.compile(r"[,:;.!?]")
@@ -129,13 +118,22 @@ def words(sentence: str) -> tuple[tuple[str, Span], ...]:
     return tuple(found)
 
 
-def _known(word: str, vocabulary: frozenset[str]) -> bool:
-    """Whether ``word``, its singular, or every part of a hyphenated word is in the lexicon."""
+def _known(word: str, vocabulary: frozenset[str], *, written: str = "") -> bool:
+    """Whether ``word``, its singular, or every part of a hyphenated word is in the lexicon.
+
+    A function word written in capitals ("US", "IN") is a name, not a function word.
+    """
+    lexicons = (FRAMING_WORDS, vocabulary) if _is_name(word, written) else (FUNCTION_WORDS, FRAMING_WORDS, vocabulary)
+
     def single(token: str) -> bool:
-        return any(form in lexicon for form in (token, singularize(token))
-                   for lexicon in (FUNCTION_WORDS, FRAMING_WORDS, MARKET_WORDS, vocabulary))
+        return any(form in lexicon for form in (token, singularize(token)) for lexicon in lexicons)
 
     return single(word) or ("-" in word and all(single(part) for part in word.split("-") if part))
+
+
+def _is_name(word: str, written: str) -> bool:
+    """Whether a function word is written in capitals, as a name is ("US", "IN")."""
+    return word in FUNCTION_WORDS and len(written) > 1 and written.isupper()
 
 
 @lru_cache(maxsize=4096)
@@ -155,20 +153,21 @@ def _closes(sentence: str, found: tuple[tuple[str, Span], ...], index: int) -> b
     if index >= len(found):
         return False
     gap = sentence[found[index - 1][1][1]:found[index][1][0]] if index else ""
-    return found[index][0] in _CLAUSE_STARTS or bool(_CLAUSE_MARK.search(gap))
+    return found[index][0] in _PHRASE_ENDS or bool(_CLAUSE_MARK.search(gap))
 
 
 def _opening_phrase(sentence: str, found: tuple[tuple[str, Span], ...]) -> range:
     """Indexes of the words describing the business a sentence opens with ("A law firm in Ohio with ...").
 
     The phrase runs from the first word after any leading function or
-    framing words ("Generate data for a ...") to the first clause start or
-    punctuation mark. It describes the business only when one closes it
-    within a few words; a sentence with no such close describes no business.
+    framing words ("Generate data for a ...") to the first clause start,
+    preposition or punctuation mark. It describes the business only when one
+    closes it within a few words; a sentence with no such close describes no
+    business.
     """
     leading = (FUNCTION_WORDS | FRAMING_WORDS) - _CLAUSE_STARTS
     first = 0
-    while first < len(found) and found[first][0] in leading and not _closes(sentence, found, first + 1):
+    while first < len(found) and found[first][0] in leading:
         first += 1
     if first >= len(found) or found[first][0] in _CLAUSE_STARTS:
         return range(0)
@@ -178,12 +177,31 @@ def _opening_phrase(sentence: str, found: tuple[tuple[str, Span], ...]) -> range
     return range(first, stop) if _closes(sentence, found, stop) else range(0)
 
 
+def _names_business(word: str, written: str) -> bool:
+    """Whether a word of the opening phrase may stand for the business it names.
+
+    A region, a name written in capitals, and a keyword of a template or
+    locale the detectors did not choose each state a fact of their own.
+    """
+    return not (_is_name(word, written) or {word, singularize(word)} & (REGION_WORDS | _detector_keywords()))
+
+
+def _unchosen_phrases(sentence: str, vocabulary: frozenset[str]) -> list[Span]:
+    """Where a keyword of several words ("food delivery") that the detectors did not choose occurs."""
+    return _phrase_spans(sentence, _detector_phrases() - vocabulary)
+
+
 def _unread_words(sentence: str, ledger: ClaimLedger, vocabulary: frozenset[str]) -> Iterator[Span]:
     found = words(sentence)
     phrases = _phrase_spans(sentence, vocabulary)
+    unchosen = _unchosen_phrases(sentence, vocabulary)
     named = _opening_phrase(sentence, found)
     for index, (word, span) in enumerate(found):
-        if index in named or _known(word, vocabulary) or ledger.overlaps(span):
+        written = sentence[span[0]:span[1]]
+        if (index in named and _names_business(word, written)
+                and not any(s <= span[0] and span[1] <= e for s, e in unchosen)):
+            continue
+        if _known(word, vocabulary, written=written) or ledger.overlaps(span):
             continue
         if any(s <= span[0] and span[1] <= e for s, e in phrases):
             continue
@@ -234,30 +252,79 @@ def _schema_names(schema: SchemaConfig) -> set[str]:
 
 
 @lru_cache(maxsize=1)
-def _parser_words() -> frozenset[str]:
-    """The words the readers of a sentence weigh: domain and locale keywords, nouns, periods and events.
-
-    Every domain's and every locale's keywords count, because the detectors
-    weigh each of them when they choose the template and the locale.
-    """
+def _detector_keywords() -> frozenset[str]:
+    """Every single-word keyword the domain and locale detectors weigh."""
     from misata.locales.detector import _LOCALE_SIGNALS
     from misata.story_parser import StoryParser
 
-    known: set[str] = {k for keywords in StoryParser.DOMAIN_KEYWORDS.values() for k in keywords}
-    known |= {keyword for _, _, keywords in _LOCALE_SIGNALS for keyword in keywords}
-    known |= set(StoryParser._COUNT_SYNONYMS)
-    known |= set(StoryParser.MONTHS) | set(StoryParser.QUARTER_MONTHS)
-    known |= {form for spec in StoryParser.RATE_NOUN_MAP.values() for form in spec["forms"]}
+    keywords = {k for words in StoryParser.DOMAIN_KEYWORDS.values() for k in words}
+    keywords |= {k for _, _, words in _LOCALE_SIGNALS for k in words}
+    return frozenset(keywords | {singularize(k) for k in keywords if k.isalpha()})
+
+
+@lru_cache(maxsize=1)
+def _detector_phrases() -> frozenset[str]:
+    """Every keyword of several words the domain and locale detectors weigh."""
+    from misata.locales.detector import _LOCALE_SIGNALS
+    from misata.story_parser import StoryParser
+
+    keywords = {k for words in StoryParser.DOMAIN_KEYWORDS.values() for k in words}
+    keywords |= {k for _, _, words in _LOCALE_SIGNALS for k in words}
+    return frozenset(k for k in keywords if " " in k)
+
+
+@lru_cache(maxsize=1)
+def _reader_words() -> frozenset[str]:
+    """The nouns, periods and events the readers of a sentence match on, with their singulars."""
+    from misata.story_parser import StoryParser
+
+    known = set(StoryParser._COUNT_SYNONYMS) | set(StoryParser.MONTHS) | set(StoryParser.QUARTER_MONTHS)
     known |= set(StoryParser.QUALITATIVE_MONTH_FACTORS) | set(StoryParser.NAMED_EVENT_MODIFIERS)
     known |= READER_WORDS
     return frozenset(known | {singularize(word) for word in known if word.isalpha()})
 
 
-def schema_vocabulary(schema: SchemaConfig, domain: str | None, locale: str | None) -> frozenset[str]:
-    """Every word and phrase that names something in ``schema`` or that a reader of the sentence knows.
+def _chosen_keywords(domain: str | None, locale: str | None) -> set[str]:
+    """The keywords of the template and the locale the detectors chose."""
+    from misata.locales.detector import _LOCALE_SIGNALS
+    from misata.story_parser import StoryParser
 
-    ``domain`` adds the terms of the detected template's trade, and a
-    detected ``locale`` adds the words for the data a locale shapes.
+    keywords = set(StoryParser.DOMAIN_KEYWORDS.get(domain or "", ()))
+    keywords |= {k for code, _, words in _LOCALE_SIGNALS if code == locale for k in words}
+    return keywords | {singularize(k) for k in keywords if k.isalpha()}
+
+
+def _carried_rate_words(schema: SchemaConfig) -> set[str]:
+    """The forms of each rate noun that a column of ``schema`` can carry.
+
+    A boolean column carries its noun by name; a categorical column carries it
+    when the noun's value is one of its choices ("cancelled" on a status).
     """
-    known = _parser_words() | _schema_names(schema) | DOMAIN_TERMS.get(domain or "", frozenset())
-    return (known | LOCALE_TERMS) if locale else known
+    from misata.story_parser import StoryParser
+
+    carried: set[str] = set()
+    for spec in StoryParser.RATE_NOUN_MAP.values():
+        values = spec.get("column_true_values", {})
+        if any(_carries(column, spec["columns"], values) for table in schema.tables
+               for column in schema.get_columns(table.name)):
+            carried |= set(spec["forms"])
+    return carried
+
+
+def _carries(column: Column, names: list[str], values: dict[str, Any]) -> bool:
+    name = column.name
+    if name not in names:
+        return False
+    if name not in values:
+        return True
+    choices = (column.distribution_params or {}).get("choices") or []
+    return values[name] in choices
+
+
+def schema_vocabulary(schema: SchemaConfig, domain: str | None, locale: str | None) -> frozenset[str]:
+    """Every word and phrase that names something in ``schema`` or that a reader of the sentence acts on.
+
+    ``domain`` and ``locale`` are what the detectors chose: only their
+    keywords count, and a rate noun counts only when a column can carry it.
+    """
+    return _reader_words() | _schema_names(schema) | _chosen_keywords(domain, locale) | _carried_rate_words(schema)

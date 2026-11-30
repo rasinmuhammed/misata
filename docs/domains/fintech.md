@@ -43,7 +43,7 @@ Three tables: `customers` → `accounts` → `transactions`. Every transaction r
 import misata
 
 tables = misata.generate(
-    "Brazilian fintech with 2k customers, R$ transactions, CPF verification, 3% fraud rate",
+    "Brazilian fintech with 2k customers, R$ transactions, CPF IDs, 3% fraud rate",
     rows=2000,
     seed=42,
 )
@@ -83,14 +83,14 @@ tables = misata.generate(
 ## Advanced: multi-locale fintech
 
 ```python
-# German banking: EUR, German IBANs (DE##...), German names
-tables = misata.generate("German neo-bank with 3k customers, SEPA transactions", rows=3000)
+# German fintech: "German" selects the de_DE locale
+tables = misata.generate("German fintech with 3k customers and transactions", rows=3000)
 
-# US fintech: USD, US credit scores, SSN-format verification
-tables = misata.generate("US lending fintech with 5k customers, FICO scoring", rows=5000)
+# American fintech: "American" selects the en_US locale
+tables = misata.generate("American lending fintech with 5k customers", rows=5000)
 
-# Indian fintech: INR, UPI payments, Aadhaar verification
-tables = misata.generate("Indian fintech with UPI transactions and 2k customers", rows=2000)
+# Indian fintech: "Indian" selects the hi_IN locale
+tables = misata.generate("Indian fintech with transactions and 2k customers", rows=2000)
 ```
 
 ## Advanced: accounting statements from a schema file

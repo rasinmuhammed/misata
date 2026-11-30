@@ -72,14 +72,14 @@ print(employees.groupby("seniority")["salary"].describe())
 ## Advanced: locale-aware generation
 
 ```python
-# Indian IT company: Indian names, INR salaries, PAN/Aadhaar references
-tables = misata.generate("Indian IT services company with 500 employees", rows=500)
+# Indian company: "Indian" selects the hi_IN locale
+tables = misata.generate("Indian software services company with 500 employees", rows=500)
 
-# German company: German names, EUR salaries, German tax brackets
-tables = misata.generate("German manufacturing company with 800 employees, EUR payroll", rows=800)
+# German company: "German" selects the de_DE locale
+tables = misata.generate("German manufacturing company with 800 employees", rows=800)
 
-# UK workforce: GBP salaries, PAYE tax structure
-tables = misata.generate("UK technology company with 300 employees, GBP payroll", rows=300)
+# British workforce: "British" and "GBP" select the en_GB locale
+tables = misata.generate("British technology company with 300 employees, GBP payroll", rows=300)
 ```
 
 ## Advanced: quality-guaranteed generation

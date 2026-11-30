@@ -167,7 +167,7 @@ misata.generate("SaaS mrr $20k in January, 5x growth")
 # Month 1 = $20k, Month 12 = $100k, linear interpolation between
 
 # Decline story
-misata.generate("SaaS revenue halved after the pivot")
+misata.generate("SaaS revenue halved over the year")
 ```
 
 ### Multiplier word reference

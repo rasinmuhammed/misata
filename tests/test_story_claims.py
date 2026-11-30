@@ -1136,8 +1136,9 @@ def test_words_before_a_list_are_not_its_members(sentence, table, column, labels
 
 def test_a_list_qualifier_is_not_a_member():
     p, _, _ = _parse("A SaaS company with 500 users, mostly US and UK users")
-    [mostly] = [c for c in p.interpretation().claims if c.text == "mostly"]
-    assert mostly.reason == NOT_UNDERSTOOD_REASON
+    claims = p.interpretation().claims
+    assert not [c for c in claims if c.kind == "attribute" and "mostly" in c.text]
+    assert [c.text for c in claims if c.reason == NOT_UNDERSTOOD_REASON] == ["mostly US", "UK"]
 
 
 def test_a_count_before_one_label_counts_the_table_and_binds_the_label():
