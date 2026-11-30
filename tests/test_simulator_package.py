@@ -134,3 +134,24 @@ def test_data_simulator_pickle_loads_and_generates():
     for table, batch in sim.generate_all():
         tables[table] = tables.get(table, 0) + len(batch)
     assert tables == {"users": 20, "orders": 50}
+
+
+FOREIGN_KEY_METHODS = (
+    "_eligibility_follows", "_get_parent_ids", "_relationship_key", "_record_coverage",
+    "_child_effective_time", "_temporal_eligible_fk", "_parent_spans",
+    "_draw_in_partition", "_parent_end_ns", "_draw_in_force", "_partitioned_fk",
+    "_fk_popularity_weights", "_first_child_unplaced", "_place_first_children",
+    "_ensure_min_children", "_refuse_conditional_capacity", "_coverage_minimum",
+    "_covered_parents", "_reassign_rows", "_partitions_downstream", "_unique_fk",
+    "_generate_self_referential_fk", "_default_popularity_sigma",
+)
+
+
+def test_foreign_keys_live_in_their_mixin():
+    from misata.simulator.foreign_keys import ForeignKeysMixin
+
+    assert issubclass(simulator.DataSimulator, ForeignKeysMixin)
+    for name in FOREIGN_KEY_METHODS:
+        assert name in vars(ForeignKeysMixin), name
+        assert name not in vars(simulator.DataSimulator), name
+        assert getattr(simulator.DataSimulator, name) is getattr(ForeignKeysMixin, name)

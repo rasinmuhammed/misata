@@ -5,6 +5,8 @@ dependencies, generates each in batches and enforces keys, constraints and
 declared curves as it goes. The package splits the class by responsibility:
 
 - ``_core``: the class itself, its state and the generation pipeline;
+- ``foreign_keys``: :class:`ForeignKeysMixin`, which chooses each child
+  row's parent;
 - ``_helpers``: module-level functions and small records that read no
   simulator state.
 
@@ -46,6 +48,7 @@ from misata.reporting import ReservoirTableSampler, build_generation_report_bund
 from misata.schema import (Column, Relationship, ScenarioEvent, SchemaConfig, StockFlowFee,
                            StockFlowIdentity)
 from misata.simulator._core import DataSimulator
+from misata.simulator.foreign_keys import ForeignKeysMixin
 from misata.simulator._helpers import (
     _BOOL_COMMON_TRUE,
     _BOOL_LOW_TRUE,
