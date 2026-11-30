@@ -34,11 +34,16 @@ _TOP_LEVEL = re.compile(r"(?<![\w.])misata\.(?P<name>\w+)\b(?!\.)")
 _FROM_IMPORT = re.compile(r"\bfrom\s+misata\s+import\s+\(?(?P<names>[\w\s,]+)\)?")
 
 
+#: The files agents read instead of the site, in Markdown with fenced code.
+LLMS_FILES = [ROOT / "llms.txt", ROOT / "llms-full.txt", ROOT / "docs" / "llms.txt"]
+
+
 def _pages() -> List[Path]:
     docs = ROOT / "docs"
     pages = [p for p in docs.rglob("*.md")
              if "superpowers" not in p.relative_to(docs).parts and p != TIERS_PAGE]
-    return [ROOT / "README.md", ROOT / "QUICKSTART.md", ROOT / "AGENTS.md", *sorted(pages)]
+    return [ROOT / "README.md", ROOT / "QUICKSTART.md", ROOT / "AGENTS.md", *LLMS_FILES,
+            *sorted(pages)]
 
 
 def _python_blocks(text: str) -> Iterator[Tuple[int, str]]:
@@ -126,6 +131,11 @@ def test_prose_names_moved_names_by_their_homes(page: Path):
     text = _FENCE.sub("", page.read_text(encoding="utf-8"))
     stale = sorted({m["name"] for m in _TOP_LEVEL.finditer(text) if m["name"] in MOVED})
     assert not stale, f"{page.relative_to(ROOT)} names moved names at the top level: {stale}"
+
+
+def test_site_llms_txt_is_the_root_llms_txt():
+    assert (ROOT / "docs" / "llms.txt").read_text(encoding="utf-8") == \
+        (ROOT / "llms.txt").read_text(encoding="utf-8")
 
 
 def test_the_scan_finds_a_moved_read():
