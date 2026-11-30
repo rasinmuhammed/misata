@@ -5,7 +5,13 @@ import warnings
 import pytest
 
 from misata.story_numbers import canonical_sentence, find_numbers
-from misata.story_parser import StoryParser
+from misata.story_parser import (
+    COUNT_ABOVE_CAP_REASON,
+    DECIMAL_COUNT_REASON,
+    MAX_SENTENCE_ROWS,
+    ZERO_COUNT_REASON,
+    StoryParser,
+)
 
 
 def _parse(sentence: str, **kwargs):
@@ -198,3 +204,27 @@ def test_fraction_declares_a_rate():
                                   "a few days later"])
 def test_vague_words_that_do_not_count_things(text):
     assert canonical_sentence(text).text == text
+
+
+@pytest.mark.parametrize("sentence, phrase, reason", [
+    ("A SaaS company with ten billion users", "ten billion users", COUNT_ABOVE_CAP_REASON),
+    ("A SaaS company with 0 users", "0 users", ZERO_COUNT_REASON),
+    ("A SaaS company with 1.000 users", "1.000 users", DECIMAL_COUNT_REASON),
+    ("A SaaS company with 1.5 users", "1.5 users", DECIMAL_COUNT_REASON),
+])
+def test_count_the_sentence_path_cannot_hold_is_refused(sentence, phrase, reason):
+    p, s = _parse(sentence, default_rows=1000)
+    assert 0 < s.get_table("users").row_count <= MAX_SENTENCE_ROWS
+    assert not [c for c in p.interpretation().claims if c.kind == "count" and c.status != "not_honored"]
+    assert (phrase, reason) in [(c.text, c.reason) for c in p.interpretation().not_honored]
+
+
+def test_count_at_the_cap_is_honoured():
+    p, s = _parse("A SaaS company with 1 billion users", default_rows=1000)
+    assert s.get_table("users").row_count == MAX_SENTENCE_ROWS
+
+
+def test_runaway_number_words_do_not_crash():
+    p, s = _parse("A SaaS company with " + "one hundred and " * 1500 + "users", default_rows=1000)
+    assert s.get_table("users").row_count <= MAX_SENTENCE_ROWS
+    assert p.interpretation().not_honored

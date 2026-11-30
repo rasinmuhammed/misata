@@ -87,6 +87,16 @@ _PER_PERIOD_AFTER_RE = re.compile(
 _GROWTH_PERCENT_RE = re.compile(
     r"\b(?:grows?|grew|grown|growing|increases?|increased|rises?|rose|climbs?|climbed|jumps?|jumped"
     r"|surges?|surged)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s?%", re.IGNORECASE)
+#: The most rows a count stated in a sentence may give one table, a size only
+#: ``generate_stream`` holds; a larger table is declared in a schema.
+MAX_SENTENCE_ROWS = 1_000_000_000
+COUNT_ABOVE_CAP_REASON = (f"a sentence sizes a table at no more than {MAX_SENTENCE_ROWS:,} rows; declare a "
+                          "larger table in a schema and stream it with generate_stream")
+ZERO_COUNT_REASON = ("a count of 0 would leave the table empty, and a table cannot be declared empty "
+                     "from a sentence")
+DECIMAL_COUNT_REASON = ("a count written with a decimal point is not a whole number of rows; write "
+                        "thousands as 1000 or 1,000")
+_COUNT_FIGURE_RE = re.compile(r"(?<![\w.$,])(\d[\d,]*(?:\.\d+)?)\s+([a-z][a-z_]+)")
 #: Why a multiplier relating two things ("Q4 revenue is double Q3") is not applied.
 _COMPARISON_REASON = ("a multiplier between two periods or measures is not something the sentence "
                       "path declares; state each period's value (\"$100k in Q3, $200k in Q4\") or "
@@ -269,7 +279,7 @@ class StoryParser:
     # Pattern definitions
     # Figures arrive in canonical digits; \d[\d,]* still accepts a thousands
     # separator, which _parse_number strips.
-    _NUM = r"(\d[\d,]*)"
+    _NUM = r"(?<![\d.])(\d[\d,]*)"
     SCALE_PATTERNS = {
         _NUM + r"\s*users": "users",
         _NUM + r"\s*customers": "users",
@@ -528,7 +538,8 @@ class StoryParser:
         per_parent = getattr(self, "_per_parent_spans", ())
         for pattern, entity_type in self.SCALE_PATTERNS.items():
             match = next((m for m in re.finditer(pattern, story, re.IGNORECASE)
-                          if not within(m.start(), per_parent)), None)
+                          if not within(m.start(), per_parent)
+                          and 0 < self._parse_number(m.group(1)) <= MAX_SENTENCE_ROWS), None)
             if match:
                 found.append((entity_type, self._parse_number(match.group(1)), match))
         return found
@@ -2117,7 +2128,7 @@ class StoryParser:
         for m in self._EXPLICIT_COUNT_RE.finditer(lowered(story)):
             raw, w1, w2 = m.groups()
             n = int(raw.replace(",", ""))
-            if n <= 0 or within(m.start(), per_parent):
+            if not 0 < n <= MAX_SENTENCE_ROWS or within(m.start(), per_parent):
                 continue
             nouns = ([(f"{w1}_{w2}", m.end(3))] if w2 else []) + [(w1, m.end(2))]
             choices = labels.get(normalise(w1), [])
@@ -2372,6 +2383,7 @@ class StoryParser:
         interpreted as that table's, and otherwise it is not honoured.
         """
         by_name = {t.name.lower(): t for t in schema.tables}
+        self._record_refused_counts(story, by_name)
         counts: Dict[int, Tuple[Optional[Table], int, Span, bool]] = {
             span[0]: (table, n, span, False) for table, n, span in self._explicit_count_matches(story, schema)
         }
@@ -2389,6 +2401,19 @@ class StoryParser:
         for table, n, span, read_as in counts.values():
             exact = not any(span[0] <= s and e <= span[1] for s, e in vague)
             self._ledger.record(self._count_claim(story, table, n, span, read_as, exact=exact))
+
+    def _record_refused_counts(self, story: str, by_name: Dict[str, Table]) -> None:
+        """A count before a table's noun that no table can take: 0, above the cap, or with a decimal point."""
+        for m in _COUNT_FIGURE_RE.finditer(lowered(story)):
+            raw = m.group(1)
+            if within(m.start(), self._per_parent_spans) or self._noun_table(m.group(2), by_name) is None:
+                continue
+            n = float(raw.replace(",", ""))
+            reason = (DECIMAL_COUNT_REASON if "." in raw else ZERO_COUNT_REASON if n == 0
+                      else COUNT_ABOVE_CAP_REASON if n > MAX_SENTENCE_ROWS else None)
+            if reason is not None:
+                self._ledger.record(Claim(text=story[m.start():m.end()], span=m.span(), kind="count",
+                                          status="not_honored", reason=reason))
 
     @staticmethod
     def _count_claim(story: str, table: Optional[Table], n: int, span: Span, read_as: bool = False,

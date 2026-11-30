@@ -340,3 +340,20 @@ entries:
     domain: saas
     refused: ["a third of a million"]
     note: "a third of a million is not a whole number of rows"
+
+  - id: numbers-065
+    sentence: "A SaaS company with ten billion users"
+    domain: saas
+    refused: ["ten billion users"]
+    note: "above the sentence path's cap of 1,000,000,000 rows per table"
+
+  - id: numbers-066
+    sentence: "A SaaS company with 0 users"
+    domain: saas
+    refused: ["0 users"]
+
+  - id: numbers-067
+    sentence: "A SaaS company with 1.000 users"
+    domain: saas
+    refused: ["1.000 users"]
+    note: "a decimal point is not read as a thousands separator"

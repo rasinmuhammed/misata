@@ -89,6 +89,8 @@ _SUFFIXES = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000, "bn": 1_000_000_000
 _DENOMINATORS = {"half": 2, "halves": 2, "third": 3, "thirds": 3, "quarter": 4, "quarters": 4,
                  "fifth": 5, "fifths": 5}
 
+#: The largest number written in words that is read; a longer run of number words states no quantity.
+_LARGEST = 10**15
 _NUMBER_WORDS = {**_UNITS, **_TENS, **_SCALES, "dozen": 12}
 _WORD = r"(?:" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r")"
 _SCALE = r"(?:hundred|thousand|million|billion)"
@@ -216,7 +218,7 @@ def _word_value(run: str) -> tuple[float | None, int]:
         else:
             current += _UNITS.get(word, 0) + _TENS.get(word, 0)
         previous, end = word, stop
-    if previous is None or previous in ("a", "an"):
+    if previous is None or previous in ("a", "an") or total + current > _LARGEST:
         return None, 0
     return float(total + current), end
 

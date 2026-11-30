@@ -53,7 +53,11 @@ rows. The three sections are always the same:
 
 ## What is exact
 
-- **Counts.** "500 users" gives exactly 500 rows.
+- **Counts.** "500 users" gives exactly 500 rows. "half a million users" is
+  500,000 and "a quarter million" 250,000; "a couple hundred" is read as 200
+  and reported as interpreted, like "a few hundred". A count of 0, one above
+  1,000,000,000 rows per table, or one with a decimal point ("1.000 users",
+  "1.5 users") is refused: write thousands as 1000 or 1,000.
 - **Rates.** A flat rate on a yes/no column is an exact count: 12% of 500 is
   60 churned users, always. When the rate times the rows is not whole, the
   nearest whole row is used and ties round up (0.5 becomes 1), and the report
