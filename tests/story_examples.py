@@ -222,7 +222,7 @@ EXAMPLES: dict[str, Expect] = {
         Expect(counts={'customers': 10000}),
     'Ecommerce store with 10k customers and 50k orders':
         Expect(counts={'customers': 10000, 'orders': 50000}),
-    'Ecommerce store with 10k customers: Black Friday spike, growth through the year from $500k to $2M':
+    'Ecommerce store with 10k customers: Black Friday spike, revenue from $500k to $2M':
         Expect(counts={'customers': 10000}, directions=[('Nov', '>', 'Oct')]),
     'Brazilian ecommerce store with 5k customers':
         Expect(counts={'customers': 5000}),
@@ -468,7 +468,7 @@ EXAMPLES: dict[str, Expect] = {
         Expect(counts={'users': 2000}),
     'Ecommerce store with 10k customers: revenue from $200k in Jan to $350k in Sep, Black Friday spike, Christmas peak':
         Expect(counts={'customers': 10000}, directions=[('Nov', '>', 'Oct'), ('Dec', '>', 'Oct')]),
-    'Fintech with 5k customers: transaction volume strong Q4, tax season bump in April, Q1 slow start':
+    'Fintech with 5k customers: transaction volume strong Q4, tax season bump in April, slow Q1':
         Expect(counts={'customers': 5000}, directions=[('Q4', '>', 'Q3'), ('Apr', '>', 'May'), ('Q1', '<', 'Q3')]),
     'B2B SaaS platform with 1k customers: ARR $500k in Jan, doubled by December, summer slump':
         Expect(counts={'users': 1000}, directions=[('Jul+Aug', '<', 'May+Jun')]),

@@ -167,7 +167,7 @@ def test_curve_targets_are_honoured_target_claims():
     sentence = "An ecommerce store with revenue from $50k in Jan to $200k in Dec"
     p, schema, _ = _parse(sentence)
     targets = [c for c in p.interpretation().claims if c.kind == "target"]
-    assert {c.text for c in targets} == {"$50k in Jan", "$200k in Dec"}
+    assert {c.text for c in targets} == {"revenue from $50k in Jan", "$200k in Dec"}
     curve = schema.outcome_curves[0]
     assert all((c.table, c.column, c.status) == (curve.table, curve.column, "honored") for c in targets)
     assert p._ledger.uncovered_numbers(sentence) == []
@@ -457,7 +457,7 @@ def test_a_rate_stated_as_its_own_clause_is_exact(sentence, phrase, column, rate
 def test_a_linked_figure_that_is_not_a_rate_is_reported(sentence):
     p, schema, _ = _parse(sentence)
     assert not [c for c in p.interpretation().claims if c.kind == "rate"]
-    assert [c.text for c in p.interpretation().not_honored][0].startswith("20%")
+    assert any(c.text.startswith("20%") for c in p.interpretation().not_honored)
     assert not schema.rate_curves
 
 
@@ -499,7 +499,7 @@ def test_a_period_unit_on_another_figure_does_not_qualify_the_rate():
     sentence = "A fintech company with 5000 transactions and a 2% fraud rate on 100K payments per month"
     p, schema, _ = _parse(sentence)
     [rate] = [c for c in p.interpretation().claims if c.kind == "rate"]
-    assert (rate.status, rate.text, rate.stated) == ("honored", "2% fraud", 0.02)
+    assert (rate.status, rate.text, rate.stated) == ("honored", "2% fraud rate", 0.02)
     [other] = p.interpretation().not_honored
     assert other.kind == "unrecognized" and other.text.startswith("100K")
     col = next(c for c in schema.get_columns("transactions") if c.name == "is_fraud")
@@ -857,7 +857,7 @@ def test_a_cancellation_rate_that_disagrees_with_churn_is_refused():
     p.parse("A SaaS company with 500 users, 12% churn and 15% cancellation rate")
     by_text = {c.text: c for c in p.interpretation().claims if c.kind == "rate"}
     assert by_text["12% churn"].status == "honored"
-    refused = by_text["15% cancellation"]
+    refused = by_text["15% cancellation rate"]
     assert refused.status == "not_honored" and "12% churn" in refused.reason
 
 
@@ -926,7 +926,7 @@ def test_stated_month_targets_are_exact():
     m = _monthly_totals(t, t.report)
     assert m[1] == pytest.approx(50_000, abs=0.01) and m[12] == pytest.approx(100_000, abs=0.01)
     claims = _by_text(t.report)
-    target, doubled = claims["$50k in January"], claims["doubled by December"]
+    target, doubled = claims["mrr $50k in January"], claims["doubled by December"]
     assert (target.kind, target.status) == ("target", "honored")
     assert target.declaration == "subscriptions.mrr curve month 1 = 50000"
     assert target.stated == 50_000 and target.actual == pytest.approx(50_000, abs=0.01)
@@ -954,9 +954,9 @@ def test_stated_values_in_two_months_are_exact():
     m = _monthly_totals(t, t.report)
     assert m[1] == pytest.approx(50_000, abs=0.01) and m[12] == pytest.approx(200_000, abs=0.01)
     claims = _by_text(t.report)
-    assert claims["$50k in January"].declaration == "subscriptions.mrr curve month 1 = 50000"
+    assert claims["MRR from $50k in January"].declaration == "subscriptions.mrr curve month 1 = 50000"
     assert claims["$200k in December"].declaration == "subscriptions.mrr curve month 12 = 200000"
-    for text, value in (("$50k in January", 50_000), ("$200k in December", 200_000)):
+    for text, value in (("MRR from $50k in January", 50_000), ("$200k in December", 200_000)):
         assert claims[text].status == "honored"
         assert claims[text].actual == pytest.approx(value, abs=0.01)
     assert not warned
@@ -966,7 +966,7 @@ def test_a_range_without_months_is_two_targets():
     sentence = "An ecommerce store with revenue from $50k to $200k over 18 months"
     p, _, _ = _parse(sentence)
     targets = {c.text: c for c in p.interpretation().claims if c.kind == "target"}
-    assert targets["from $50k"].declaration == "orders.amount curve month 1 = 50000"
+    assert targets["revenue from $50k"].declaration == "orders.amount curve month 1 = 50000"
     assert targets["to $200k"].declaration == "orders.amount curve month 18 = 200000"
     assert all(sentence[c.span[0]:c.span[1]] == c.text for c in targets.values())
 
@@ -974,8 +974,8 @@ def test_a_range_without_months_is_two_targets():
 def test_a_quarter_target_names_its_three_months():
     p, _, _ = _parse("An ecommerce store with revenue of $100k in Q2 and $300k in Q4")
     targets = {c.text: c for c in p.interpretation().claims if c.kind == "target"}
-    assert targets["$100k in Q2"].declaration == "orders.amount curve months 4-6 = 100000 each"
-    assert targets["$100k in Q2"].stated == 100_000
+    assert targets["revenue of $100k in Q2"].declaration == "orders.amount curve months 4-6 = 100000 each"
+    assert targets["revenue of $100k in Q2"].stated == 100_000
 
 
 def test_a_qualitative_word_overridden_by_a_quarter_is_not_honoured():
@@ -1037,7 +1037,7 @@ def test_a_multiplier_pivoting_on_a_misplaced_month_is_refused_with_it():
 def test_real_estate_months_are_calendar_months():
     t, warned = _generate("A real estate market with sales of $5M in January, doubled by December")
     claims = _by_text(t.report)
-    target, doubled = claims["$5M in January"], claims["doubled by December"]
+    target, doubled = claims["sales of $5M in January"], claims["doubled by December"]
     assert (target.status, target.actual) == ("honored", 5_000_000)
     assert (doubled.status, doubled.actual) == ("honored", 2.0)
     m = _monthly_totals(t, t.report)
@@ -1449,10 +1449,10 @@ def test_a_quarter_rate_without_a_year_is_measured_in_every_year():
 # ── multiplier word forms ─────────────────────────────────────────────────
 
 @pytest.mark.parametrize("sentence, phrase, factor", [
-    ("A SaaS company with 1000 users where revenue doubles by December", "doubles by December", 2.0),
-    ("A SaaS company with 1000 users where revenue triples over the year", "triples over the year", 3.0),
-    ("A SaaS company with 1000 users where revenue halves", "halves", 0.5),
-    ("A SaaS company with 1000 users where MRR quadruples", "quadruples", 4.0),
+    ("A SaaS company with 1000 users where revenue doubles by December", "revenue doubles by December", 2.0),
+    ("A SaaS company with 1000 users where revenue triples over the year", "revenue triples over the year", 3.0),
+    ("A SaaS company with 1000 users where revenue halves", "revenue halves", 0.5),
+    ("A SaaS company with 1000 users where MRR quadruples", "MRR quadruples", 4.0),
     ("A SaaS company with 1000 users where revenue grows twice", "twice", 2.0),
 ])
 def test_every_form_of_a_multiplier_word_is_applied(sentence, phrase, factor):
@@ -1512,7 +1512,7 @@ def test_a_growth_percentage_is_reported_with_its_reason():
 
 def test_a_growth_percentage_above_one_hundred_is_a_multiplier_with_any_growth_verb():
     parser, _, _ = _parse("An ecommerce store with 1000 customers where revenue rose 300%")
-    [claim] = [c for c in parser.interpretation().claims if c.text == "rose 300%"]
+    [claim] = [c for c in parser.interpretation().claims if c.text == "revenue rose 300%"]
     assert claim.status == "honored" and claim.params["ratio"] == 4.0
 
 

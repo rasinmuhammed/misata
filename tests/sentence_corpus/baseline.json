@@ -398,9 +398,13 @@
       "refusal-032",
       "refusal-033",
       "refusal-034",
-      "refusal-035"
+      "refusal-035",
+      "refusal-036",
+      "refusal-037",
+      "refusal-038",
+      "refusal-039"
     ],
-    "total": 35
+    "total": 39
   },
   "relationships": {
     "passing": [

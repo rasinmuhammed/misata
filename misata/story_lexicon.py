@@ -62,10 +62,11 @@ log logs logging recording report reporting emit emits emitting
 """.split())
 
 #: Words the readers of rates, measures, periods and growth match on, and
-#: the verbs the attribute reader attaches a label with. They state facts, so
-#: they are vocabulary rather than framing. A cadence ("weekly", "annual") is
-#: absent: it is read only when a column's choices carry it, as a billing
-#: cycle does, or when a claim covers it.
+#: the verbs the attribute reader attaches a label with. They state facts
+#: only as part of what a reader acts on, so each is read only inside a
+#: claim, or where it names something in the schema. A cadence ("weekly",
+#: "annual") is absent: it is read only when a column's choices carry it, as
+#: a billing cycle does, or when a claim covers it.
 READER_WORDS: frozenset[str] = frozenset("""
 rate rates ratio share shares percentage percent split mix
 revenue revenues sales gmv mrr arr volume traffic demand spend spending usage activity bookings
@@ -207,7 +208,14 @@ def _unchosen_phrases(sentence: str, vocabulary: frozenset[str]) -> list[Span]:
     return _phrase_spans(sentence, _detector_phrases() - vocabulary)
 
 
+#: A figure joined to a unit of time ("6am", "10pm", "2h"), which is neither a word nor a plain figure.
+_FIGURE_WITH_UNIT = re.compile(r"(?<![\w.$])\d+(?::\d{2})?(?:am|pm|h|hrs?|mins?|secs?)(?![\w%])", re.IGNORECASE)
+
+
 def _unread_words(sentence: str, ledger: ClaimLedger, vocabulary: frozenset[str]) -> Iterator[Span]:
+    for figure in _FIGURE_WITH_UNIT.finditer(sentence):
+        if not ledger.overlaps(figure.span()):
+            yield figure.span()
     found = words(sentence)
     phrases = _phrase_spans(sentence, vocabulary)
     unchosen = _unchosen_phrases(sentence, vocabulary)
@@ -237,7 +245,7 @@ def _runs(sentence: str, spans: Iterable[Span]) -> tuple[Span, ...]:
 
 def unread_runs(sentence: str, ledger: ClaimLedger, vocabulary: frozenset[str]) -> tuple[Span, ...]:
     """The spans of ``sentence`` whose words no claim covers and no lexicon holds."""
-    return _runs(sentence, _unread_words(sentence, ledger, vocabulary))
+    return _runs(sentence, sorted(_unread_words(sentence, ledger, vocabulary)))
 
 
 def record_unread_words(sentence: str, ledger: ClaimLedger, vocabulary: frozenset[str]) -> None:
@@ -297,12 +305,12 @@ def _detector_phrases() -> frozenset[str]:
 
 @lru_cache(maxsize=1)
 def _reader_words() -> frozenset[str]:
-    """The nouns, periods, events and linking verbs the readers of a sentence match on, with their singulars."""
+    """The nouns, months, events and linking verbs the readers of a sentence match on, with their singulars."""
     from misata.story_parser import StoryParser
 
     known = set(StoryParser._COUNT_SYNONYMS) | set(StoryParser.MONTHS) | set(StoryParser.QUARTER_MONTHS)
     known |= set(StoryParser.QUALITATIVE_MONTH_FACTORS) | set(StoryParser.NAMED_EVENT_MODIFIERS)
-    known |= READER_WORDS | RELATING_VERBS | {w for phrase in BELONGING_VERBS for w in phrase.split()}
+    known |= RELATING_VERBS | {w for phrase in BELONGING_VERBS for w in phrase.split()}
     return frozenset(known | {singularize(word) for word in known if word.isalpha()})
 
 

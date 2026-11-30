@@ -152,7 +152,7 @@ entries:
     sentence: "A SaaS company with 1000 users growing 5% month over month"
     domain: saas
     counts: {users: 1000}
-    refused: ["growing 5%"]
+    refused: ["growing 5% month over month"]
     note: "a growth percentage of 100% or less may be per period or overall"
 
   - id: refusal-026
@@ -215,3 +215,29 @@ entries:
     counts: {customers: 1000}
     refused: ["reversed"]
     note: "keeping only reversed transactions would leave daily_balances, statements and fees empty"
+
+  - id: refusal-036
+    sentence: "A SaaS company with 500 users and revenue at the end of each month"
+    domain: saas
+    counts: {users: 500}
+    refused: ["revenue", "end", "each month"]
+    note: "no reader acts on these words, so none of them is read"
+
+  - id: refusal-037
+    sentence: "A SaaS company with 500 users and revenue that rises"
+    domain: saas
+    counts: {users: 500}
+    refused: ["revenue", "rises"]
+
+  - id: refusal-038
+    sentence: "An ecommerce store with 1000 orders and strong seasonality"
+    domain: ecommerce
+    counts: {orders: 1000}
+    refused: ["seasonality"]
+
+  - id: refusal-039
+    sentence: "A food delivery app with 1000 orders between midnight and 6am"
+    domain: fooddelivery
+    counts: {orders: 1000}
+    refused: ["midnight", "6am"]
+    note: "a time of day is not read; '6am' is a figure with a unit, reported like any unread figure"

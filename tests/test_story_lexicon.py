@@ -156,3 +156,30 @@ def test_a_place_after_the_business_noun_is_reported():
 
 def test_a_capitalised_function_word_is_a_name():
     assert _unread("A SaaS company with 500 users in the US") == ["US"]
+
+
+@pytest.mark.parametrize("sentence, unread", [
+    ("A SaaS company with 500 users and revenue at the end of each month", ["revenue", "end", "each month"]),
+    ("A SaaS company with 500 users and revenue that rises", ["revenue", "rises"]),
+    ("An ecommerce store with 1000 orders and strong seasonality", ["seasonality"]),
+])
+def test_reader_word_outside_any_claim_is_reported(sentence, unread):
+    assert _unread(sentence) == unread
+
+
+@pytest.mark.parametrize("sentence", [
+    "A SaaS company with 500 users and revenue growing 10% each month",
+    "A fintech with 5000 customers and a 0.5% fraud rate",
+    "Ecommerce store with 5k orders: revenue from $80k in Jan to $120k in Oct",
+])
+def test_reader_word_inside_a_claim_is_read(sentence):
+    assert _unread(sentence) == []
+
+
+@pytest.mark.parametrize("sentence, figure", [
+    ("A food delivery app with 1000 orders between midnight and 6am", "6am"),
+    ("A food delivery app with 1000 orders placed by 10pm", "10pm"),
+    ("A food delivery app with 1000 orders delivered within 2h", "2h"),
+])
+def test_figure_with_a_unit_is_reported(sentence, figure):
+    assert figure in " ".join(c.text for c in _parse(sentence).interpretation().not_honored)

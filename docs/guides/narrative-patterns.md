@@ -316,7 +316,7 @@ tables = misata.generate(
 ```python
 tables = misata.generate(
     "Fintech with 5k customers: transaction volume strong Q4, "
-    "tax season bump in April, Q1 slow start",
+    "tax season bump in April, slow Q1",
     rows=5000, seed=42
 )
 ```

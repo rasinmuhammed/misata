@@ -10,7 +10,7 @@ This module provides rule-based pattern matching to extract:
 
 import re
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from datetime import date
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
@@ -2324,9 +2324,9 @@ class StoryParser:
         """Record every claim the story makes, honoured or not."""
         self._record_count_claims(story, schema)
         for claim in self._relationship_claims + rate_claims:
-            self._ledger.record(claim)
+            self._ledger.record(self._through_rate_word(story, claim))
         self._record_temporal_claims(story)
-        self._record_curve_claims(schema)
+        self._record_curve_claims(story, schema)
         self._record_trend_claims(story, schema)
         self._record_year_claim(story, schema)
         self._record_growth_percentages(story)
@@ -2341,6 +2341,16 @@ class StoryParser:
         self._record_unhandled_fragments(story, schema)
         record_unread_words(story, self._ledger,
                             schema_vocabulary(schema, self.detected_domain, self.detected_locale))
+
+    _RATE_WORD = re.compile(r"\s+rates?\b", re.IGNORECASE)
+
+    @classmethod
+    def _through_rate_word(cls, story: str, claim: Claim) -> Claim:
+        """``claim`` widened over the word "rate" that heads its phrase: "7% return rate"."""
+        word = cls._RATE_WORD.match(story, claim.span[1]) if claim.kind == "rate" else None
+        if word is None:
+            return claim
+        return replace(claim, span=(claim.span[0], word.end()), text=story[claim.span[0]:word.end()])
 
     def _warn_not_honoured(self) -> None:
         """One warning per claim that had no effect on the data."""
@@ -2443,11 +2453,24 @@ class StoryParser:
                 return figure
         return None
 
-    def _record_curve_claims(self, schema: "SchemaConfig") -> None:
-        """The words behind the outcome curve, once the curve is on the schema."""
+    _FROM_BEFORE = re.compile(r"\b(?:from|of)\s+$")
+
+    def _record_curve_claims(self, story: str, schema: "SchemaConfig") -> None:
+        """The words behind the outcome curve, once the curve is on the schema.
+
+        The measure nouns directly before a claim, or before the "from" or
+        "of" that opens it ("revenue" in "revenue from $80k in Jan"), name the
+        curve it shapes, so they belong to its words.
+        """
         curves = {(c.table, c.column) for c in schema.outcome_curves or []}
         built = [c for c in self._curve_claims if (c.table, c.column) in curves]
+        text = lowered(story)
         for claim in aligned(built, sorted(self._calendar_spans), schema):
+            opening = self._FROM_BEFORE.search(text, 0, claim.span[0])
+            lead = opening.start() if opening is not None else claim.span[0]
+            start = through_measures_before(text, (lead, claim.span[1]))[0]
+            if start < lead and not self._ledger.overlaps((start, claim.span[0])):
+                claim = replace(claim, span=(start, claim.span[1]), text=story[start:claim.span[1]])
             self._ledger.record(claim)
 
     def _record_trend_claims(self, story: str, schema: "SchemaConfig") -> None:
@@ -2522,13 +2545,23 @@ class StoryParser:
         "does not apply it; state the start and end values (\"from $50k in January to $75k in "
         "December\"), a multiplier (\"grows 1.5x\"), or declare outcome_curves in a schema")
 
+    _PERIOD = r"(?:day|week|month|quarter|year)"
+    _CADENCE_AFTER = re.compile(rf"\s+(?:(?:per|a|an|each|every)\s+{_PERIOD}|{_PERIOD}[\s-]+over[\s-]+{_PERIOD}"
+                                rf"|daily|weekly|monthly|quarterly|yearly|annually)\b")
+
     def _record_growth_percentages(self, story: str) -> None:
-        """"MRR grows 50%": a growth percentage no other claim applied, with why it was not."""
+        """"MRR grows 50%": a growth percentage no other claim applied, with why it was not.
+
+        The cadence after the percentage ("each month", "month over month")
+        is part of the refused phrase.
+        """
         text = lowered(story)
         for match in _GROWTH_PERCENT_RE.finditer(text):
             if self._ledger.overlaps(match.span()):
                 continue
-            span = through_measures_before(text, match.span())
+            cadence = self._CADENCE_AFTER.match(text, match.end())
+            end = cadence.end() if cadence is not None and not self._ledger.overlaps(cadence.span()) else match.end()
+            span = through_measures_before(text, (match.start(), end))
             self._ledger.record(Claim(text=story[span[0]:span[1]], span=span, kind="target",
                                       status="not_honored", reason=self._GROWTH_PERCENT_REASON))
 
