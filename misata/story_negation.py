@@ -93,18 +93,29 @@ def _phrase(text: str, start: int) -> Span | None:
     return (start, end) if count else None
 
 
+_CUES: dict[str, NegationCue] = {
+    "no": "no", "zero": "zero", "without": "without", "none": "none",
+    "nobody": "nobody", "never": "never", "not": "not",
+}
+
+
+def _cue(word: str) -> NegationCue:
+    """``word`` as a negation cue; the patterns only ever capture listed cues."""
+    return _CUES[word.lower()]
+
+
 def _matches(text: str) -> list[Negation]:
     """Every negation each phrasing reads, before overlaps are resolved."""
     found: list[Negation] = []
     for pattern, cue in ((_NOBODY, "nobody"), (_PREDICATE, "no"), (_NONE, "none"), (_NEVER, None)):
         for m in pattern.finditer(text):
             named = m.groupdict()
-            kind = cue or ("never" if named.get("cue") else "not")
+            kind = _cue(cue or ("never" if named.get("cue") else "not"))
             found.append(Negation(m.group(0), m.span(), kind, m.group("target"), named.get("scope")))
     for m in _CUE.finditer(text):
         words = _phrase(text, m.end())
         if words is not None:
-            found.append(Negation(text[m.start():words[1]], (m.start(), words[1]), m.group("cue"),
+            found.append(Negation(text[m.start():words[1]], (m.start(), words[1]), _cue(m.group("cue")),
                                   " ".join(text[words[0]:words[1]].split())))
     return found
 
