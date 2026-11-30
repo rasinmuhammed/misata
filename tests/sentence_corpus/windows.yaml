@@ -1,5 +1,5 @@
 # Time windows. One stated window bounds every event date in every table
-# (birth, expiry, maturity and due dates excepted). Relative windows ("over
+# (birth, expiry, maturity and due dates, and a term's end date, excepted). Relative windows ("over
 # the last 18 months", "this year", "since 2023") end at the reference date:
 # 2024-12-31 unless the entry passes `today`. "The last N months" is the N
 # calendar months ending with today's month; "the past N years" is the N

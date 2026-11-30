@@ -39,8 +39,10 @@ MINIMUM_ENTRIES: dict[str, int] = {"counts": 45, "numbers": 55, "relationships":
                                    "multi_sentence": 25, "refusal": 30}
 ENTRY_KEYS = frozenset({"id", "sentence", "rows", "today", "domain", "tables", "counts", "rates",
                         "labels", "relationships", "window", "refused", "note"})
-#: Date columns that describe something other than an event in the window.
-EXEMPT_DATE_WORDS: tuple[str, ...] = ("birth", "dob", "expir", "valid_until", "maturity", "due_date")
+#: Date columns that describe something other than an event in the window: a
+#: birth, an expiry, a maturity, a due date or the end of a term.
+EXEMPT_DATE_WORDS: tuple[str, ...] = ("birth", "dob", "expir", "valid_until", "maturity", "due_date",
+                                      "end_date")
 
 DEFAULT_ROWS = 1000
 RATE_TOLERANCE = 1e-6
@@ -184,15 +186,43 @@ def _check_relationships(entry: Mapping[str, Any], parser: Any, schema: Any) -> 
         yield from _relationship_failures(schema, stated)
 
 
-def _date_column_in_window(column: Any, start: str, end: str) -> bool:
-    """Whether the column's literal range lies in the window, or a derived column is capped by its end."""
+def _derived_bound(params: Mapping[str, Any]) -> Any:
+    """The bound on a time derived from another: ``latest``, or an ISO ``max_date``."""
+    if not (params.get("after_column") or params.get("relative_to")):
+        return None
+    for key in ("latest", "max_date"):
+        bound = params.get(key)
+        if isinstance(bound, str) and bound != "today":
+            return bound
+    return None
+
+
+def _owner_bound(schema: Any, table: str, column: str) -> Any:
+    """The end of the lifecycle that writes the column, or the instant of a rule that pends it past one."""
+    for lifecycle in getattr(schema, "lifecycles", None) or []:
+        if lifecycle.table == table and column in lifecycle.timestamp_columns() and lifecycle.end:
+            return lifecycle.end
+    owner = schema.get_table(table)
+    for rule in getattr(owner, "constraints", None) or []:
+        if (rule.type == "when_then" and rule.when_column == column and rule.when_op in (">", ">=")
+                and isinstance(rule.when_value, str)):
+            return rule.when_value
+    return None
+
+
+def _date_column_in_window(schema: Any, table: str, column: Any, start: str, end: str) -> bool:
+    """Whether the column's literal range lies in the window, or its bound keeps it by the window's end.
+
+    A time derived from another is bounded by ``latest`` (or an ISO
+    ``max_date``); a lifecycle timestamp by its lifecycle's ``end``; a time a
+    rule reads as not yet happened past an instant by that instant.
+    """
     params = column.distribution_params or {}
+    bound = _derived_bound(params) or _owner_bound(schema, table, column.name)
+    if bound is not None:
+        return _iso(bound) <= end
     low, high = params.get("start"), params.get("end")
-    if low is not None and high is not None and _iso(low) >= start and _iso(high) <= end:
-        return True
-    bound = params.get("max_date")
-    derived = bool(params.get("after_column") or params.get("relative_to"))
-    return derived and isinstance(bound, str) and bound != "today" and _iso(bound) <= end
+    return low is not None and high is not None and _iso(low) >= start and _iso(high) <= end
 
 
 def _check_window(entry: Mapping[str, Any], parser: Any, schema: Any) -> Iterator[str]:
@@ -205,7 +235,7 @@ def _check_window(entry: Mapping[str, Any], parser: Any, schema: Any) -> Iterato
                 continue
             if any(word in column.name.lower() for word in EXEMPT_DATE_WORDS):
                 continue
-            if not _date_column_in_window(column, start, end):
+            if not _date_column_in_window(schema, table, column, start, end):
                 yield f"window: {table}.{column.name} is not bounded by {start}..{end}"
 
 
