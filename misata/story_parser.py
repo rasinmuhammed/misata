@@ -22,7 +22,7 @@ from misata.exceptions import MisataInterpretationWarning, warn
 from misata.interpretation import Claim, ClaimKind, ClaimStatus, Default, Interpretation
 from misata.story_attributes import (
     SHARE_REASON, apply_bindings, bind_attributes, choice_labels, exclude_label, label_shares, normalise,
-    split_columns,
+    posted_values, split_columns, starved_reason,
 )
 from misata.story_trends import (
     MULTIPLIER_RE, comparison, frequency, level_with_subject, multiplier_factor, subject_of,
@@ -1211,11 +1211,25 @@ class StoryParser:
             table = self._noun_table(noun, by_name)
             return table.name if table is not None else None
 
+        posted = posted_values(schema)
+        labels = choice_labels(schema)
+
+        def starved_by(table: str, column: str, value: Any) -> str | None:
+            kept = [c for c in self._choices_of(schema, table, column) if c != value]
+            return starved_reason(posted, (table, column), kept)
+
         context = NegationContext(
             sentence=story, noun_table=noun_table, rate_spec=self._rate_spec,
             rate_target=lambda spec, prefer: self._rate_target(spec, schema, prefer),
-            derived_by=lambda table, column, value: self._derived_by(schema, table, column, value))
-        return [read_negation(n, schema, context) for n in find_negations(lowered(story))]
+            derived_by=lambda table, column, value: self._derived_by(schema, table, column, value),
+            starved_by=starved_by)
+        return [read_negation(n, schema, context)
+                for n in find_negations(lowered(story), lambda word: normalise(word) in labels)]
+
+    @staticmethod
+    def _choices_of(schema: SchemaConfig, table: str, column: str) -> list[Any]:
+        col = next(c for c in schema.get_columns(table) if c.name == column)
+        return list((col.distribution_params or {}).get("choices") or [])
 
     @classmethod
     def _rate_spec(cls, word: str) -> Optional[Dict[str, Any]]:

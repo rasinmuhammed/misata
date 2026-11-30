@@ -230,9 +230,15 @@
       "negation-041",
       "negation-042",
       "negation-043",
-      "negation-044"
+      "negation-044",
+      "negation-045",
+      "negation-046",
+      "negation-047",
+      "negation-048",
+      "negation-049",
+      "negation-050"
     ],
-    "total": 44
+    "total": 50
   },
   "numbers": {
     "passing": [
@@ -387,9 +393,10 @@
       "refusal-031",
       "refusal-032",
       "refusal-033",
-      "refusal-034"
+      "refusal-034",
+      "refusal-035"
     ],
-    "total": 34
+    "total": 35
   },
   "relationships": {
     "passing": [

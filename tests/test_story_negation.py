@@ -128,6 +128,60 @@ def test_negated_label_is_excluded(sentence, table, column, remaining):
     assert not parser.interpretation().not_honored
 
 
+@pytest.mark.parametrize("sentence, table, column, remaining", [
+    ("A fintech with 1000 customers and no failed or reversed transactions.", "transactions", "status",
+     ["completed", "pending"]),
+    ("An online store with 300 customers and no cancelled or returned orders.", "orders", "status",
+     ["completed", "shipped", "pending"]),
+    ("An online store with 300 customers and no cancelled and returned orders.", "orders", "status",
+     ["completed", "shipped", "pending"]),
+    ("An online store with 300 customers and without cancelled, returned orders.", "orders", "status",
+     ["completed", "shipped", "pending"]),
+    ("An online store with 300 customers and neither cancelled nor returned orders.", "orders", "status",
+     ["completed", "shipped", "pending"]),
+    ("An online store with 300 customers and no cancelled, returned or pending orders.", "orders", "status",
+     ["completed", "shipped"]),
+])
+def test_negation_distributes_over_a_coordinated_list(sentence, table, column, remaining):
+    parser, schema = _parse(sentence)
+    assert _choices(schema, table, column) == remaining
+    claims = [c for c in parser.interpretation().claims if c.kind == "attribute"]
+    assert claims and all(c.status == "honored" and list(c.params["labels"]) == remaining for c in claims)
+    assert not parser.interpretation().not_honored
+
+
+def test_and_after_a_negated_noun_starts_a_new_fact():
+    parser, schema = _parse("An ecommerce store with 1000 orders, no refunds and pending orders")
+    assert _choices(schema, "orders", "status") == ["pending"]
+
+
+def test_label_a_negated_list_cannot_exclude_is_refused_not_bound():
+    parser, schema = _parse("A fintech with 1000 customers and no fraud or completed transactions")
+    assert "completed" in _choices(schema, "transactions", "status")
+    refused = dict(_refused(parser))
+    assert "completed transactions" in refused
+    assert not any(c.status == "honored" and c.params.get("labels") == ("completed",)
+                   for c in parser.interpretation().claims)
+
+
+@pytest.mark.slow
+def test_negated_list_keeps_the_ledgers_posting():
+    tables = misata.generate("A fintech with 1000 customers and no failed or reversed transactions.", seed=1)
+    assert set(tables["transactions"]["status"]) == {"completed", "pending"}
+    assert all(len(tables[name]) > 0 for name in ("daily_balances", "statements", "fees"))
+
+
+@pytest.mark.parametrize("sentence, phrase", [
+    ("A fintech with 1000 customers and reversed transactions", "reversed"),
+    ("A fintech with 1000 customers and no completed transactions", "no completed transactions"),
+])
+def test_label_that_stops_every_posting_is_refused(sentence, phrase):
+    parser, schema = _parse(sentence)
+    assert "completed" in _choices(schema, "transactions", "status")
+    reasons = dict(_refused(parser))
+    assert "daily_balances" in reasons[phrase]
+
+
 def test_exclusion_renormalises_the_remaining_weights():
     _, schema = _parse("A marketplace with 4000 orders and no refunds")
     weights = _col(schema, "orders", "status").distribution_params["probabilities"]

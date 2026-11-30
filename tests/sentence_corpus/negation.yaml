@@ -264,3 +264,42 @@ entries:
     domain: fooddelivery
     counts: {orders: 4000}
     labels: {orders.status: [delivered, in_transit, preparing, refunded]}
+
+  - id: negation-045
+    sentence: "A fintech with 1000 customers and no failed or reversed transactions."
+    domain: fintech
+    counts: {customers: 1000}
+    labels: {transactions.status: [completed, pending]}
+    note: "the negation distributes over the list; neither label is bound positively"
+
+  - id: negation-046
+    sentence: "An online store with 300 customers and no cancelled or returned orders."
+    domain: ecommerce
+    counts: {customers: 300}
+    labels: {orders.status: [completed, shipped, pending]}
+
+  - id: negation-047
+    sentence: "An online store with 300 customers and no cancelled and returned orders."
+    domain: ecommerce
+    counts: {customers: 300}
+    labels: {orders.status: [completed, shipped, pending]}
+    note: "two labels of one column sharing a noun: 'and' continues the negated list"
+
+  - id: negation-048
+    sentence: "An online store with 300 customers and without cancelled, returned orders."
+    domain: ecommerce
+    counts: {customers: 300}
+    labels: {orders.status: [completed, shipped, pending]}
+
+  - id: negation-049
+    sentence: "An online store with 300 customers and neither cancelled nor returned orders."
+    domain: ecommerce
+    counts: {customers: 300}
+    labels: {orders.status: [completed, shipped, pending]}
+
+  - id: negation-050
+    sentence: "A fintech with 1000 customers and no completed transactions"
+    domain: fintech
+    counts: {customers: 1000}
+    refused: ["no completed transactions"]
+    note: "only completed transactions post to the ledgers, which would be left empty"

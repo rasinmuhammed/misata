@@ -109,6 +109,40 @@ class AttributeBinding:
     claims: list[Claim] = field(default_factory=list)
 
 
+#: Why a restriction is refused when it leaves a ledger no rows to post.
+POSTING_REASON = ("{table}.{column} would hold no {values} rows, which {ledgers} post from, "
+                  "so those tables would be empty")
+
+
+def posted_values(schema: SchemaConfig) -> dict[Target, tuple[frozenset[Any], tuple[str, ...]]]:
+    """The values each ledger posts on, by column, with the ledger tables that post them.
+
+    A stock flow's source posts only rows holding its ``where`` values, so a
+    column left without any of them leaves the flow, and its fees, empty.
+    """
+    posted: dict[Target, tuple[frozenset[Any], tuple[str, ...]]] = {}
+    for flow in schema.stock_flows:
+        ledgers = (flow.table, *((flow.fee.table,) if flow.fee is not None else ()))
+        for source in flow.sources:
+            for column, value in (source.where or {}).items():
+                values, known = posted.get((source.table, column), (frozenset(), ()))
+                values |= frozenset(value if isinstance(value, list) else [value])
+                posted[(source.table, column)] = (values, tuple(dict.fromkeys(known + ledgers)))
+    return posted
+
+
+def starved_reason(posted: dict[Target, tuple[frozenset[Any], tuple[str, ...]]], target: Target,
+                   kept: Iterable[Any]) -> str | None:
+    """Why keeping only ``kept`` on ``target`` would leave a ledger nothing to post, if it would."""
+    if target not in posted or set(kept) & posted[target][0]:
+        return None
+    values, ledgers = posted[target]
+    names = list(ledgers)
+    listed = ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
+    return POSTING_REASON.format(table=target[0], column=target[1], ledgers=listed,
+                                 values=" or ".join(sorted(str(v) for v in values)))
+
+
 def normalise(label: Any) -> str:
     """``label`` as a sentence would write it: lower case, ``_`` and ``-`` as spaces."""
     return " ".join(re.sub(r"[_-]", " ", str(label).lower()).split())
@@ -613,7 +647,8 @@ def bind_attributes(story: str, schema: SchemaConfig, noun_table: Callable[[str]
     subscriptions and annual subscriptions") restrict it to all of them. A
     list that mixes labels with words that are not values of their column
     ("motor and home policies") restricts nothing, and each of its members
-    is reported.
+    is reported. A restriction that keeps none of the values a ledger posts
+    on is refused, since the ledger's tables would be empty.
     """
     labels = choice_labels(schema)
     text = lowered(story)
@@ -628,6 +663,7 @@ def bind_attributes(story: str, schema: SchemaConfig, noun_table: Callable[[str]
     decided = _decisions(occurrences, labels, windows, unlisted, locked,
                          {normalise(w) for w in domain_words})
     decided = _ambiguous_lists_unbound(story, decided, lists)
+    decided = _posting_kept(decided, posted_values(schema))
     binding = AttributeBinding()
     for _, choice, _ in decided:
         if choice is not None:
@@ -688,6 +724,19 @@ def _decisions(occurrences: list[_Occurrence], labels: dict[str, list[Choice]],
         else:
             decided.append((occurrence, *_decide(occurrence.label, labels[occurrence.label], window, locked)))
     return decided
+
+
+def _posting_kept(decided: list[_Decision], posted: dict[Target, tuple[frozenset[Any], tuple[str, ...]]],
+                  ) -> list[_Decision]:
+    """The decisions with every restriction that would leave a ledger nothing to post unbound."""
+    named: dict[Target, list[Any]] = {}
+    for _, choice, _ in decided:
+        if choice is not None:
+            named.setdefault(choice.target, []).append(choice.value)
+    starved = {target: reason for target, values in named.items()
+               if (reason := starved_reason(posted, target, values)) is not None}
+    return [(o, None, starved[choice.target]) if choice is not None and choice.target in starved
+            else (o, choice, reason) for o, choice, reason in decided]
 
 
 def _ambiguous_lists_unbound(story: str, decided: list[_Decision], lists: list[_List]) -> list[_Decision]:

@@ -5,10 +5,18 @@ happens from the canonical sentence (see :mod:`misata.story_numbers`).
 These phrasings are read:
 
 - "no|zero|without <words>": "no refunds", "zero fraud", "no failed transactions";
+- a list under one cue, "neither ... nor" included: "no failed or reversed
+  transactions" negates "failed transactions" and "reversed transactions";
 - "nobody <verb>", "no one <verb>": "nobody churns";
 - "no <noun> (is|are|was|were|get|gets) <participle>": "no orders are cancelled";
 - "none of (them|the <noun>) [verb] <word>": "none of them churned";
 - "never <word>" and "(is|are|was|were) not <word>": "orders that are never returned".
+
+A list joined by "or" or "nor" is always negated whole. One joined by "and"
+or a bare comma is negated whole only while every member before it is a
+single choice label sharing the last member's noun ("no cancelled and
+returned orders"); otherwise "and" starts a new fact ("no refunds and
+pending orders").
 
 Phrases that only look negative ("no more than 5%", "not only", "a no-code
 platform", "no longer") are not negations.
@@ -37,7 +45,7 @@ from misata.story_lexicon import FUNCTION_WORDS
 Span = tuple[int, int]
 Target = tuple[str, str]
 
-NegationCue = Literal["no", "zero", "without", "none", "nobody", "never", "not"]
+NegationCue = Literal["no", "zero", "without", "neither", "none", "nobody", "never", "not"]
 
 #: Phrases that begin with a negation cue and negate nothing.
 NOT_NEGATIONS: tuple[str, ...] = ("no more than", "no less than", "no fewer than", "not only",
@@ -60,10 +68,11 @@ _NONE = re.compile(rf"\bnone\s+of\s+(?:them|these|those|the\s+(?P<scope>{_WORD})
 _NOBODY = re.compile(rf"\b(?P<cue>nobody|no\s+one)\s+(?:{_AUXILIARY}\s+)*(?P<target>{_WORD})")
 _NEVER = re.compile(rf"\b(?:(?P<cue>never)|(?:is|are|was|were|do|does|did)\s+(?P<not>not))\s+"
                     rf"(?:{_AUXILIARY}\s+)*(?P<target>{_WORD})")
-_CUE = re.compile(r"\b(?P<cue>no|zero|without)\s+(?=[a-z])")
+_CUE = re.compile(r"\b(?P<cue>no|zero|without|neither)\s+(?=[a-z])")
+_JOIN = re.compile(r"\s*(?:,\s*(?:(?P<word>and|or|nor)\b)?|(?P<bare>and|or|nor)\b)\s*")
 _PHRASE_WORD = re.compile(rf"\s*({_WORD})")
 _EXCEPTIONS = re.compile(r"\b(?:" + "|".join(re.escape(p).replace(r"\ ", r"\s+") for p in NOT_NEGATIONS) + r")\b")
-_STOPS = FUNCTION_WORDS | {"and", "or", "nor", "but", "not", "no", "zero", "without", "never"}
+_STOPS = FUNCTION_WORDS | {"and", "or", "nor", "but", "not", "no", "zero", "without", "never", "neither"}
 
 
 @dataclass(frozen=True)
@@ -94,7 +103,7 @@ def _phrase(text: str, start: int) -> Span | None:
 
 
 _CUES: dict[str, NegationCue] = {
-    "no": "no", "zero": "zero", "without": "without", "none": "none",
+    "no": "no", "zero": "zero", "without": "without", "neither": "neither", "none": "none",
     "nobody": "nobody", "never": "never", "not": "not",
 }
 
@@ -104,7 +113,39 @@ def _cue(word: str) -> NegationCue:
     return _CUES[word.lower()]
 
 
-def _matches(text: str) -> list[Negation]:
+def _members(text: str, start: int, is_label: Callable[[str], bool]) -> list[Span]:
+    """The phrases a cue negates from ``start``: one, or each member of a list joined under it."""
+    first = _phrase(text, start)
+    if first is None:
+        return []
+    members = [first]
+    while (join := _JOIN.match(text, members[-1][1])) is not None and join.end() > members[-1][1]:
+        member = _phrase(text, join.end())
+        if member is None:
+            break
+        if (join.group("word") or join.group("bare")) not in ("or", "nor") and not all(
+                len(words := text[s:e].split()) == 1 and is_label(words[0]) for s, e in members):
+            break
+        members.append(member)
+    return members
+
+
+def _list_negations(text: str, cue: re.Match[str], is_label: Callable[[str], bool]) -> list[Negation]:
+    """A negation for each member of the list ``cue`` opens, single words sharing the last member's noun."""
+    members = _members(text, cue.end(), is_label)
+    if not members:
+        return []
+    noun = text[members[-1][0]:members[-1][1]].split()[1:] if len(members) > 1 else []
+    found = []
+    for index, (start, end) in enumerate(members):
+        words = text[start:end].split()
+        target = " ".join(words + noun if len(words) == 1 and index < len(members) - 1 else words)
+        span = (cue.start() if index == 0 else start, end)
+        found.append(Negation(text[span[0]:span[1]], span, _cue(cue.group("cue")), target))
+    return found
+
+
+def _matches(text: str, is_label: Callable[[str], bool]) -> list[Negation]:
     """Every negation each phrasing reads, before overlaps are resolved."""
     found: list[Negation] = []
     for pattern, cue in ((_NOBODY, "nobody"), (_PREDICATE, "no"), (_NONE, "none"), (_NEVER, None)):
@@ -113,22 +154,25 @@ def _matches(text: str) -> list[Negation]:
             kind = _cue(cue or ("never" if named.get("cue") else "not"))
             found.append(Negation(m.group(0), m.span(), kind, m.group("target"), named.get("scope")))
     for m in _CUE.finditer(text):
-        words = _phrase(text, m.end())
-        if words is not None:
-            found.append(Negation(text[m.start():words[1]], (m.start(), words[1]), _cue(m.group("cue")),
-                                  " ".join(text[words[0]:words[1]].split())))
+        found.extend(_list_negations(text, m, is_label))
     return found
 
 
-def find_negations(text: str) -> tuple[Negation, ...]:
+def _no_label(word: str) -> bool:
+    return False
+
+
+def find_negations(text: str, is_label: Callable[[str], bool] = _no_label) -> tuple[Negation, ...]:
     """Every negation in ``text``, lower case, in sentence order; none overlap.
 
-    A phrasing listed earlier in the module docstring wins over a later one
-    that reads the same words, and a phrase in :data:`NOT_NEGATIONS` is never read.
+    ``is_label`` tells whether a word is a choice label, which decides how
+    far a list joined by "and" is negated. A phrasing listed earlier in the
+    module docstring wins over a later one that reads the same words, and a
+    phrase in :data:`NOT_NEGATIONS` is never read.
     """
     taken = [m.span() for m in _EXCEPTIONS.finditer(text)]
     kept: list[Negation] = []
-    for negation in _matches(text):
+    for negation in _matches(text, is_label):
         start, end = negation.span
         if any(s < end and start < e for s, e in taken):
             continue
@@ -168,7 +212,9 @@ class NegationContext:
     ``rate_spec`` maps a word to the rate concept it is a form of;
     ``rate_target`` gives the column carrying a concept, trying a table
     first when one is named; ``noun_table`` maps a noun to its table;
-    ``derived_by`` names what sets ``table.column`` to a value, if anything.
+    ``derived_by`` names what sets ``table.column`` to a value, if anything;
+    ``starved_by`` gives why removing a value would leave a ledger nothing to
+    post, if it would.
     """
 
     sentence: str
@@ -176,6 +222,7 @@ class NegationContext:
     rate_spec: Callable[[str], Mapping[str, Any] | None]
     rate_target: Callable[[Mapping[str, Any], str | None], Target | None]
     derived_by: Callable[[str, str, Any], str | None]
+    starved_by: Callable[[str, str, Any], str | None] = lambda table, column, value: None
 
 
 def _words(negation: Negation) -> list[str]:
@@ -216,6 +263,9 @@ def _label_fact(negation: Negation, schema: SchemaConfig, context: NegationConte
     source = context.derived_by(table, column, value)
     if source is not None:
         return _refused(negation, DERIVED_REASON.format(target=negation.target, source=source))
+    starved = context.starved_by(table, column, value)
+    if starved is not None:
+        return _refused(negation, starved)
     col = next(c for c in schema.get_columns(table) if c.name == column)
     if list((col.distribution_params or {}).get("choices") or []) == [value]:
         return _refused(negation, LAST_LABEL_REASON.format(table=table, column=column, target=negation.target))
@@ -251,7 +301,7 @@ def read_negation(negation: Negation, schema: SchemaConfig, context: NegationCon
     fact = _rate_fact(negation, schema, context, prefer) or _choice_fact(negation, schema, context, prefer)
     if fact is not None:
         return fact
-    if negation.cue in ("no", "zero", "without") and negation.scope is None and prefer is not None:
+    if negation.cue in ("no", "zero", "without", "neither") and negation.scope is None and prefer is not None:
         clause_end = clause_bounds(context.sentence, *negation.span)[1]
         end = len(context.sentence[:clause_end].rstrip())
         return _refused(negation, NEGATED_TABLE_REASON, (negation.span[0], max(end, negation.span[1])))

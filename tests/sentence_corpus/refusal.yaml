@@ -208,3 +208,10 @@ entries:
     domain: fintech
     counts: {customers: 2000}
     refused: ["1% fraud per week"]
+
+  - id: refusal-035
+    sentence: "A fintech with 1000 customers and reversed transactions"
+    domain: fintech
+    counts: {customers: 1000}
+    refused: ["reversed"]
+    note: "keeping only reversed transactions would leave daily_balances, statements and fees empty"
