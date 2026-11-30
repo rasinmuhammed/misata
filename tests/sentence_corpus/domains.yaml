@@ -112,7 +112,8 @@ entries:
     sentence: "A clinical trial with 200 patients across 5 sites"
     domain: healthcare
     counts: {patients: 200}
-    refused: ["5 sites"]
+    refused: ["clinical trial", "5 sites"]
+    note: "the healthcare template builds no trial; clinical and trial name the pharma template"
 
   - id: domains-018
     sentence: "An airline loyalty program with 10000 members"
