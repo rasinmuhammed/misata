@@ -274,7 +274,7 @@ def run_local(probe: Probe) -> Dict[str, Any]:
     """Same probes, no server. Keeps this runnable in CI."""
     try:
         import misata
-        cfg = misata.from_dict_schema({"name": "stranger", **probe.schema})
+        cfg = misata.load_schema({"name": "stranger", **probe.schema})
         tables = misata.generate_from_schema(cfg)
         return {"ok": True, "tables": [
             {"table": name, "sample": df.head(40).to_dict("records")}

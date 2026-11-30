@@ -192,10 +192,29 @@ def test_example_scripts(script, tmp_path):
 # ---------------------------------------------------------------------------
 
 
+#: Code shipped or run beside the package: the pytest plugin and the tools.
+COMPANION_CODE = ("misata_pytest", "tools")
+
+#: Pages readers copy from. The changelog and the tier reference name the old
+#: spellings on purpose, and design records describe the code as it was.
+READER_PAGES = ("*.md", "plugin/**/*.md", "notebooks/*.ipynb", "docs/**/*.md", "examples/**/*.md")
+PAGES_NAMING_OLD_SPELLINGS = {"CHANGELOG.md", "docs/reference/api-tiers.md"}
+
+
 def _package_files() -> Iterator[Path]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if path not in TIER_SOURCES:
             yield path
+    for folder in COMPANION_CODE:
+        yield from sorted((REPO_ROOT / folder).rglob("*.py"))
+
+
+def _reader_pages() -> Iterator[Path]:
+    for pattern in READER_PAGES:
+        for path in sorted(REPO_ROOT.glob(pattern)):
+            name = path.relative_to(REPO_ROOT).as_posix()
+            if name not in PAGES_NAMING_OLD_SPELLINGS and not name.startswith("docs/superpowers/"):
+                yield path
 
 
 def _module_package(path: Path) -> List[str]:
@@ -269,6 +288,24 @@ def test_package_code_reads_no_moved_name_from_the_top_level():
 
 def test_package_text_shows_no_moved_name_at_the_top_level():
     assert _offenders(_text_reads) == []
+
+
+def _page_reads(path: Path) -> Iterator[Tuple[int, str]]:
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        for match in _ATTRIBUTE_TEXT.finditer(line):
+            if match.group(1) in MOVED:
+                yield number, f"misata.{match.group(1)}"
+        for match in _IMPORT_TEXT.finditer(line):
+            for item in match.group(1).split(","):
+                name = item.strip().split(" as ")[0].strip()
+                if name in MOVED:
+                    yield number, f"from misata import {name}"
+
+
+def test_reader_pages_show_no_moved_name_at_the_top_level():
+    offenders = [f"{path.relative_to(REPO_ROOT)}:{line}: {what}"
+                 for path in _reader_pages() for line, what in _page_reads(path)]
+    assert offenders == []
 
 
 def test_the_source_checks_see_a_planted_read(tmp_path, monkeypatch):

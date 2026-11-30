@@ -37,7 +37,7 @@ disabled. Three opt-in paths use the network, and only when you ask for them:
 - `misata capsule` with a Wikidata source fetches vocabulary from Wikimedia
   over `https` only.
 - An LLM-designed schema (`misata generate --use-llm`, or
-  `misata.LLMSchemaGenerator`, with the `[llm]` extra) sends your story to
+  `misata.experimental.LLMSchemaGenerator`, with the `[llm]` extra) sends your story to
   the provider you configured. Rows are never sent; the model designs the
   schema and Misata generates the data. `misata.generate()` uses the
   rule-based parser and needs no key.
