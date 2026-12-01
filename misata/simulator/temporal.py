@@ -450,6 +450,10 @@ class TemporalMixin(SimulatorHost):
         ).astype("int64")
         epsilon = pd.to_timedelta(eps_secs, unit="s")
         one_sec = pd.Timedelta(seconds=1)
+        # A row dated by calendar days alone is not before a parent born at
+        # the start of the same day, so its hard floor is that day itself.
+        types = {c.name: c.type for c in self.config.columns.get(table_name, [])}
+        days_only = all(types.get(c) == "date" for c in causal_dt)
         total_shift = pd.Series(pd.Timedelta(0), index=df.index)
         strict_shift = pd.Series(pd.Timedelta(0), index=df.index)
 
@@ -483,8 +487,12 @@ class TemporalMixin(SimulatorHost):
                 deficit = (required - (start + total_shift))
                 deficit = deficit.where(deficit > pd.Timedelta(0), pd.Timedelta(0))
                 total_shift = total_shift + deficit.fillna(pd.Timedelta(0))
-            # The hard causality floor: one second after the parent's birth.
-            strict = (mapped + one_sec) - (start + strict_shift)
+            # The hard causality floor: one second after the parent's birth,
+            # or the birth itself for a day-dated row and a parent born at midnight.
+            floor = mapped + (one_sec if not days_only else
+                              pd.Series(np.where(mapped == mapped.dt.normalize(),
+                                                 pd.Timedelta(0), one_sec), index=df.index))
+            strict = floor - (start + strict_shift)
             strict = strict.where(strict > pd.Timedelta(0), pd.Timedelta(0))
             strict_shift = strict_shift + strict.fillna(pd.Timedelta(0))
 

@@ -122,6 +122,8 @@ _UNDATED = np.iinfo(np.int64).max
 
 _NAT = np.iinfo(np.int64).min
 
+_NS_PER_DAY = 86_400_000_000_000
+
 
 def _first_ns(keys: Any, times: pd.Series) -> Tuple[pd.Index, np.ndarray]:
     """Each distinct key with its time in ns at the key's first row (``_NAT`` when missing)."""
@@ -232,11 +234,13 @@ def _causal_start(df: pd.DataFrame, rel: Relationship, birth: pd.Series) -> pd.S
 
 
 def _datetime_range_ns(start: "pd.Timestamp", end: "pd.Timestamp") -> "tuple[int, int]":
-    """Sampling bounds for a declared date range, tolerating degenerate input.
+    """Sampling bounds ``[low, high)`` in nanoseconds for a declared range that includes its end.
 
-    A single-date range (start == end, the natural way to say "everything on
-    launch day") means "within that day". A reversed range is swapped with a
-    warning instead of crashing with ``low >= high``.
+    An ``end`` at midnight names a day and covers all of it, so a
+    single-date range (the natural way to say "everything on launch day")
+    is that day; an ``end`` with a time of day is the last instant drawn. A
+    reversed range is swapped with a warning instead of crashing with
+    ``low >= high``.
     """
     if end < start:
         warn(
@@ -244,9 +248,15 @@ def _datetime_range_ns(start: "pd.Timestamp", end: "pd.Timestamp") -> "tuple[int
             ConformanceWarning,
         )
         start, end = end, start
-    if end == start:
-        end = start + pd.Timedelta(days=1)
-    return start.value, end.value
+    if end.normalize() == end:
+        return start.value, (end + pd.Timedelta(days=1)).value
+    return start.value, end.value + 1
+
+
+def _day_range(start: "pd.Timestamp", end: "pd.Timestamp") -> "tuple[int, int]":
+    """Whole days ``[first, last + 1)``, counted from the epoch, of a declared range including its end day."""
+    low, high = _datetime_range_ns(start, end)
+    return low // _NS_PER_DAY, (high - 1) // _NS_PER_DAY + 1
 
 
 def _lognormal_mu_sigma(mean: float, std: float, minimum=None) -> "tuple[float, float]":

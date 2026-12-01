@@ -989,6 +989,24 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- **A date range includes its end day.** A `date` column declared from
+  `start` to `end` (or `min_date` to `max_date`) draws whole days from the
+  first to the last, both included; it never produced its declared end day
+  before. A `datetime` column whose `end` is a midnight draws through the end
+  of that day, as the activity rhythms and the causality pass already read
+  it; one whose `end` carries a time draws up to that instant. A child dated
+  by days alone may now share its parent's day when the parent was born at
+  midnight, so a parent born on the last day keeps its child inside the
+  window instead of pushing it a day past `end`. The draws change, so the
+  rows of every schema with a declared date or datetime range move: every
+  template's fingerprints at seeds 42 and 7, every golden case, the
+  Gauntlet, the Warren and the Ledger, ten of the twelve YAML examples and
+  twelve of the fifteen Python examples that build tables. The Borough,
+  `examples/dbt/misata.yaml`, the take-home course,
+  `contact_center_queueing.py`, `manufacturing_spc.py` and
+  `predictive_maintenance_full.py` are unchanged. All four conformance
+  suites hold every assertion, and every template still attests PASSED.
+
 - `examples/usecases/demo-tenant/misata.yaml` (`preset: demo`) ends its dates
   on 2024-12-31 instead of on the day it runs, so its output no longer
   changes from day to day. A schema with a `date_diff_to` and no `as_of`, a

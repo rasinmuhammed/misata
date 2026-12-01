@@ -117,7 +117,7 @@ read as the type they name:
 | `text`, `string` | Text. `text_type` names its kind (`name`, `email`, `city`, `review`, ...). |
 | `email`, `uuid` | Email addresses; UUIDs. |
 | `boolean`, `bool` | True or false. |
-| `date`, `datetime`, `time` | Calendar values between `start` and `end`. |
+| `date`, `datetime`, `time` | Calendar values from `start` to `end`, both included: a `date` draws whole days through the `end` day, and a `datetime` whose `end` is a midnight draws through the end of that day. |
 | `foreign_key` | A key of another table, resolved through a relationship. |
 | `json`, `object`, `array` | Structured values described by `fields`, `items` and related keys. |
 

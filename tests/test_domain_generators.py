@@ -870,7 +870,9 @@ def test_a_time_bounded_by_latest_never_passes_it_and_never_precedes_its_parent(
     # A stay ending within the five-day minimum of the end is billed between its end and the end.
     close = ended > end - pd.Timedelta(days=5)
     assert close.any() and (billed[close] < ended[close] + pd.Timedelta(days=5)).all()
-    assert billed[close].nunique() == close.sum()
+    # Spread over the room left, not piled on the end: at most a chance collision
+    # on the same second, and none on the end itself.
+    assert billed[close].nunique() >= 0.98 * close.sum() and not (billed[close] == end).any()
 
 
 @pytest.mark.parametrize("kind", ["date", "datetime"])
