@@ -415,8 +415,10 @@ def _end_parents_first(schema: SchemaConfig) -> None:
     """End each parent's event dates a day before its children's, so a child that must follow fits.
 
     A child row comes after its parent; a parent drawn on the last day would
-    push its children past their end. Repeats until no range moves, so a
-    grandparent ends before its child's parent.
+    push its children past their end. A parent time a relationship's
+    ``parent_time`` reads, derived from another column, ends by that day as
+    well, so every parent has children dated on or after it. Repeats until
+    no range moves, so a grandparent ends before its child's parent.
     """
     for _ in range(len(schema.tables)):
         moved = False
@@ -429,8 +431,23 @@ def _end_parents_first(schema: SchemaConfig) -> None:
                 if _day(params["end"]) > last >= _day(params["start"]):
                     params["end"] = last.isoformat()
                     moved = True
+            if rel.parent_time:
+                moved = _end_derived_by(schema, rel.parent_table, rel.parent_time, last) or moved
         if not moved:
             return
+
+
+def _end_derived_by(schema: SchemaConfig, table: str, column: str, last: date) -> bool:
+    """Bring a derived time's ``latest`` back to the end of ``last``; True when it moved."""
+    params = next((c.distribution_params for c in schema.get_columns(table)
+                   if c.name == column and c.type in _DATE_TYPES), None)
+    latest = _instant((params or {}).get("latest"))
+    if params is None or latest is None or _base_column(table, params) is None:
+        return False
+    if latest <= _end_of(last):
+        return False
+    params["latest"] = _end_of(last).isoformat()
+    return True
 
 
 class HeldDates(tuple[tuple[str, str], ...]):

@@ -176,9 +176,9 @@ tables = misata.generate("A logistics company with 200 drivers and 50k shipments
 |:--|:--|
 | `departments` | `department_id`, `name`, `head_count`, `budget`, `location` |
 | `employees` | `employee_id`, `department_id`, `name`, `email`, `role`, `seniority`, `hire_date`, `date_of_birth`, `salary`, `tenure_years` |
-| `payroll` | `payroll_id`, `employee_id`, `period_start`, `gross_pay`, `tax_withheld`, `net_pay`, `pay_type` |
+| `payroll` | `payroll_id`, `employee_id`, `period_start`, `gross_pay`, `tax_rate`, `tax_withheld`, `net_pay`, `pay_type` |
 
-**Coherence rules:** `hire_date` is always after `date_of_birth + 18 years` and never in the future. `tenure_years` is derived from `hire_date` on the same row, no separate random distribution. `net_pay = gross_pay × (1 − tax_withheld)` is formula-consistent row by row.
+**Coherence rules:** `hire_date` is always after `date_of_birth + 18 years` and never in the future. `tenure_years` is derived from `hire_date` on the same row, no separate random distribution. `tax_withheld = gross_pay × tax_rate` and `net_pay = gross_pay − tax_withheld` are formula-consistent row by row. Every employee has payroll, and none of it starts before their `hire_date`.
 
 **Distributions:** Salary lognormal by seniority (junior ~$65k, mid ~$95k, senior ~$140k, lead ~$180k). Tax rate Beta(3, 7) clipped to 18–40%.
 

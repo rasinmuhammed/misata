@@ -3503,18 +3503,21 @@ class StoryParser:
             "payroll": [
                 Column(name="payroll_id",  type="int", unique=True, distribution_params={"min": 1, "max": num_payroll + 1}),
                 Column(name="employee_id", type="foreign_key"),
-                Column(name="period_start", type="date", distribution_params={"start": "2023-01-01", "end": "2024-12-01"}),
+                Column(name="period_start", type="date", distribution_params={"start": "2023-01-01", "end": "2024-12-31"}),
                 Column(name="gross_pay", type="float", distribution_params={
                     # Monthly pay: median ~$5k (ln(5000)≈8.5); sigma gives realistic spread
                     "distribution": "lognormal", "mu": 8.5, "sigma": 0.5, "min": 1200.0, "decimals": 2,
                 }),
-                Column(name="tax_withheld", type="float", distribution_params={
-                    # ~22-32% effective tax rate
+                # The effective rate is 18-40%, most often near 25%; the run
+                # withholds that share of its gross pay and pays the rest.
+                Column(name="tax_rate", type="float", distribution_params={
                     "distribution": "beta", "a": 3.0, "b": 7.0, "min": 0.18, "max": 0.40, "decimals": 4,
                 }),
+                Column(name="tax_withheld", type="float", distribution_params={
+                    "formula": "round(gross_pay * tax_rate, 2)",
+                }),
                 Column(name="net_pay", type="float", distribution_params={
-                    # Net = gross × (1 − tax_withheld); formula ensures row-level consistency
-                    "formula": "gross_pay * (1 - tax_withheld)", "decimals": 2,
+                    "formula": "round(gross_pay - tax_withheld, 2)",
                 }),
                 Column(name="pay_type", type="categorical", distribution_params={
                     "choices": ["regular", "overtime", "bonus", "commission"],
@@ -3525,8 +3528,11 @@ class StoryParser:
         relationships = [
             Relationship(parent_table="departments", child_table="employees",
                          parent_key="department_id", child_key="department_id"),
+            # An employee is paid from their hire date on, and every
+            # employee has at least one payroll run.
             Relationship(parent_table="employees", child_table="payroll",
-                         parent_key="employee_id", child_key="employee_id"),
+                         parent_key="employee_id", child_key="employee_id",
+                         parent_time="hire_date", child_time="period_start", min_children=1),
         ]
         outcome_curve = self._build_absolute_monthly_curve(
             story, table="payroll", column="gross_pay", time_column="period_start", avg_transaction_value=6000.0,

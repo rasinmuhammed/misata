@@ -5,7 +5,7 @@ description: Generate realistic HR synthetic datasets in Python, employees, depa
 
 # Generate HR and Workforce Synthetic Data in Python
 
-HR data is deeply sensitive, employee salaries, personal dates of birth, and compensation details are among the most protected data in any organisation. But HR analytics tools, payroll system integrations, workforce planning models, and people analytics dashboards all need realistic employee data to develop against. Misata generates a coherent HR synthetic dataset: departments with realistic headcounts, employees whose salaries rise with their role, and payroll records where `net_pay` is mathematically consistent with `gross_pay` and the withholding rate `tax_withheld`.
+HR data is deeply sensitive, employee salaries, personal dates of birth, and compensation details are among the most protected data in any organisation. But HR analytics tools, payroll system integrations, workforce planning models, and people analytics dashboards all need realistic employee data to develop against. Misata generates a coherent HR synthetic dataset: departments with realistic headcounts, employees whose salaries rise with their role, and payroll records that start at each employee's hire date and where `net_pay` is mathematically consistent with `gross_pay` and the `tax_withheld` amount.
 
 The temporal coherence rules are the key differentiator: every employee's `hire_date` is at least 18 years after their `date_of_birth`, never in the future, and `tenure_years` is derived directly from `hire_date`, not from a separate random distribution that could produce impossible values like negative tenure.
 
@@ -19,7 +19,7 @@ print(tables["employees"][["salary", "tenure_years", "performance_score"]].descr
 
 ## What Misata generates
 
-Three tables: `departments` → `employees` → `payroll`. Every employee belongs to a department; every payroll record belongs to an employee. Salary follows role, and tenure follows the hire date, on every row.
+Three tables: `departments` → `employees` → `payroll`. Every employee belongs to a department; every payroll record belongs to an employee, and every employee has at least one payroll record, none dated before their hire. Salary follows role, and tenure follows the hire date, on every row.
 
 ### Tables and columns
 
@@ -27,15 +27,16 @@ Three tables: `departments` → `employees` → `payroll`. Every employee belong
 |:--|:--|
 | `departments` | `department_id`, `name`, `headcount_budget`, `location` |
 | `employees` | `employee_id`, `first_name`, `last_name`, `email`, `date_of_birth`, `department_id`, `role`, `salary`, `hire_date`, `tenure_years`, `status`, `performance_score` |
-| `payroll` | `payroll_id`, `employee_id`, `period_start`, `gross_pay`, `tax_withheld`, `net_pay`, `pay_type` |
+| `payroll` | `payroll_id`, `employee_id`, `period_start`, `gross_pay`, `tax_rate`, `tax_withheld`, `net_pay`, `pay_type` |
 
 ### Realistic distributions
 
 - **Salary by `role`** (medians): Individual Contributor ~$59k, Senior IC ~$91k, Manager ~$109k, Staff ~$130k, Director ~$154k, VP ~$202k, C-Level ~$378k
-- **`tax_withheld`** is a withholding rate, beta-distributed between about 18% and 37%, not uniform, not a fixed percentage
+- **`tax_rate`** is the effective withholding rate, beta-distributed between 18% and 40% and most often near 25%, not uniform, not a fixed percentage; **`tax_withheld`** is that share of `gross_pay`, in currency, to the cent
 - **`tenure_years`** is the years from `hire_date` to the end of the data, capped at 40; no employee has negative or impossible tenure
 - **Age coherence:** `hire_date` is always ≥18 years after `date_of_birth`, and never in the future
-- **`net_pay`** = `gross_pay × (1 − tax_withheld)`, mathematically enforced on every row
+- **`net_pay`** = `gross_pay − tax_withheld`, mathematically enforced on every row
+- **Pay starts at hire:** no payroll record's `period_start` is before its employee's `hire_date`, and every employee has at least one record; the certificate `misata.attest` writes checks both
 
 ## Quick start
 
@@ -99,10 +100,10 @@ tables = misata.generate(
 Payroll records use formula columns, `net_pay` is not independently sampled but derived:
 
 ```python
-# Every row satisfies: net_pay = gross_pay * (1 - tax_withheld)
+# Every row satisfies: tax_withheld = gross_pay * tax_rate and net_pay = gross_pay - tax_withheld
 payroll = tables["payroll"]
-calculated = payroll["gross_pay"] * (1 - payroll["tax_withheld"])
-assert (abs(payroll["net_pay"] - calculated) < 0.01).all()
+assert (abs(payroll["tax_withheld"] - payroll["gross_pay"] * payroll["tax_rate"]) < 0.01).all()
+assert (abs(payroll["net_pay"] - (payroll["gross_pay"] - payroll["tax_withheld"])) < 0.01).all()
 ```
 
 ## Related guides
