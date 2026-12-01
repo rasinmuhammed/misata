@@ -2305,6 +2305,29 @@ def _unset_lifecycle_fields(lifecycle: Lifecycle) -> dict[str, Any]:
     return unset
 
 
+#: Versions of the ``misata.yaml`` format this release reads. A document
+#: states its version with ``spec_version``; one that states none is version 1.
+SUPPORTED_SPEC_VERSIONS: Tuple[int, ...] = (1,)
+
+
+def check_spec_version(value: Any) -> int:
+    """``value`` as a supported format version.
+
+    Raises:
+        SchemaValidationError: ``value`` is not the integer of a supported version.
+    """
+    from misata.errors import SchemaValidationError
+
+    if isinstance(value, int) and not isinstance(value, bool) and value in SUPPORTED_SPEC_VERSIONS:
+        return value
+    supported = ", ".join(str(v) for v in SUPPORTED_SPEC_VERSIONS)
+    raise SchemaValidationError(
+        f"spec_version {value!r} is not supported; this release of Misata reads "
+        f"spec_version {supported}.",
+        field="spec_version", value=value,
+        suggestion="upgrade Misata, or write the file in a supported version")
+
+
 class SchemaConfig(BaseModel):
     """
     Complete configuration for synthetic data generation.
@@ -2323,6 +2346,7 @@ class SchemaConfig(BaseModel):
         noise_config: Optional noise injection rules
         realism: Optional advanced realism planning and reporting rules
         seed: Random seed for reproducibility
+        spec_version: Version of the misata.yaml format the schema is written in
     """
 
     name: str
@@ -2380,6 +2404,10 @@ class SchemaConfig(BaseModel):
     preset: Optional[str] = None
     realism: Optional[RealismConfig] = None
     seed: Optional[int] = None
+    spec_version: int = Field(
+        default=1,
+        description="The version of the misata.yaml format the schema is written in.",
+    )
     vocabularies: Optional[Dict[str, List[str]]] = Field(
         default=None,
         description=(
@@ -2389,6 +2417,11 @@ class SchemaConfig(BaseModel):
             "from real vocabulary instead of structural filler."
         ),
     )
+
+    @field_validator("spec_version", mode="before")
+    @classmethod
+    def _supported_spec_version(cls, v: Any) -> int:
+        return check_spec_version(v)
 
     @field_validator("columns")
     @classmethod
@@ -2475,7 +2508,8 @@ class SchemaConfig(BaseModel):
     def spec_json(self) -> str:
         """The schema as JSON, the text its spec digests are computed over.
 
-        ``rules`` and ``window_labels`` are left out while empty, a
+        ``spec_version`` is left out at version 1, ``rules`` and
+        ``window_labels`` while empty, a
         relationship's ``max_children``, ``min_children_when`` and ``first_child`` and a
         lifecycle's ``end``, ``overrun`` and state ``duration`` while unset,
         a stock flow's sourced-ledger fields while they hold their defaults,
@@ -2485,6 +2519,8 @@ class SchemaConfig(BaseModel):
         """
         exclude: dict[str, Any] = {name: True for name in ("rules", "window_labels")
                                    if not getattr(self, name)}
+        if self.spec_version == SUPPORTED_SPEC_VERSIONS[0]:
+            exclude["spec_version"] = True
         unconditional = {index: unset_fields for index, rel in enumerate(self.relationships)
                          if (unset_fields := {name for name in ("max_children",
                                                                 "min_children_when",

@@ -5,14 +5,18 @@
   "description": "Declarative synthetic-data schema. Run `misata generate` to produce data from this file. https://github.com/rasinmuhammed/misata",
   "type": "object",
   "required": [
-    "name",
     "tables"
   ],
   "additionalProperties": false,
   "properties": {
+    "spec_version": {
+      "const": 1,
+      "default": 1,
+      "description": "Version of the misata.yaml format the file is written in. Optional; a file that omits it is version 1, and a generator refuses a version it does not support."
+    },
     "name": {
       "type": "string",
-      "description": "Human-readable name for this dataset."
+      "description": "Human-readable name for the dataset. Optional; a file that omits it takes the file name without its extension."
     },
     "description": {
       "type": "string",

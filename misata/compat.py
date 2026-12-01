@@ -53,7 +53,9 @@ from misata.schema import (
     RealismConfig,
     Relationship,
     SchemaConfig,
+    SUPPORTED_SPEC_VERSIONS,
     Table,
+    check_spec_version,
 )
 from misata.exceptions import ConformanceWarning, warn
 
@@ -100,7 +102,7 @@ _ENVELOPE_KEYS: Tuple[Tuple[str, str], ...] = (
 # Read directly rather than hoisted, so the contract test can account for them.
 _DIRECT_TOP_LEVEL_KEYS: Tuple[str, ...] = (
     "tables", "name", "seed", "domain", "generation_mode",
-    "relationships", "constraints", "locale", "rows",
+    "relationships", "constraints", "locale", "rows", "spec_version",
 )
 
 #: Every top-level key ``from_dict_schema`` understands.
@@ -851,6 +853,15 @@ def _declared_directives(schemas: Dict[str, Any]) -> Dict[str, List[Any]]:
             for key, build in builders}
 
 
+def _declared_spec_version(schemas: Dict[str, Any]) -> int:
+    """The format version a dict schema declares, as ``__spec_version__`` or
+    ``spec_version``; version 1 when it declares none."""
+    for key in ("__spec_version__", "spec_version"):
+        if key in schemas and not isinstance(schemas[key], dict):
+            return check_spec_version(schemas[key])
+    return SUPPORTED_SPEC_VERSIONS[0]
+
+
 def _default_row_count(schemas: Dict[str, Any], row_count: Optional[int]) -> int:
     """The row count for tables that do not state one.
 
@@ -1171,6 +1182,7 @@ def from_dict_schema(
         tables = misata.generate_from_schema(schema)
     """
     _DROPPED.clear()
+    spec_version = _declared_spec_version(schemas)
     schemas = _unwrap_envelope(schemas)
     schemas = _hoist_table_scoped_envelope_directives(schemas)
 
@@ -1295,6 +1307,7 @@ def from_dict_schema(
                     else 42)),
         domain=domain,
         vocabularies=({**table_vocabularies, **(vocabularies or {})} or None),
+        spec_version=spec_version,
     )
     # Carry what this parse could not build, so feasibility can refuse it by
     # name instead of the schema quietly arriving one declaration short.

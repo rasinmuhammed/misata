@@ -50,12 +50,14 @@ from misata.schema import (
     RateCurve,
     RealismConfig,
     Relationship,
+    SUPPORTED_SPEC_VERSIONS,
     RuleBinding,
     ScenarioEvent,
     SchemaConfig,
     Table,
     WaterfallIdentity,
     authored_rule_binding,
+    check_spec_version,
 )
 from misata.exceptions import ConformanceWarning, warn
 
@@ -470,6 +472,7 @@ def _schema_from_yaml(
     ``name`` is used when the mapping has none; ``source`` names where the
     mapping came from in warnings about declarations that were skipped.
     """
+    spec_version = check_spec_version(raw.get("spec_version", SUPPORTED_SPEC_VERSIONS[0]))
     name = raw.get("name", name)
     generation_mode = raw.get("generation_mode", "anchored")
     domain = raw.get("domain")
@@ -661,6 +664,7 @@ def _schema_from_yaml(
         vocabularies=vocabularies,
         realism=realism,
         seed=file_seed,
+        spec_version=spec_version,
     )
 
 
@@ -794,17 +798,7 @@ def save_yaml_schema(
     """
     path = Path(path).expanduser()
 
-    doc: Dict[str, Any] = {"name": schema.name}
-    if getattr(schema, "description", None):
-        doc["description"] = schema.description
-    if schema.domain:
-        doc["domain"] = schema.domain
-    if schema.seed is not None:
-        doc["seed"] = schema.seed
-    # Serialize the mode only when it deviates from the default ("anchored"),
-    # so a legacy schema records generation_mode: legacy explicitly.
-    if getattr(schema, "generation_mode", "anchored") != "anchored":
-        doc["generation_mode"] = schema.generation_mode
+    doc = _document_header(schema)
 
     # Tables
     tables_doc: Dict[str, Any] = {}
@@ -863,6 +857,25 @@ def save_yaml_schema(
         encoding="utf-8",
     )
     return path
+
+
+def _document_header(schema: SchemaConfig) -> Dict[str, Any]:
+    """The top-level scalars a ``misata.yaml`` opens with.
+
+    ``spec_version`` and ``generation_mode`` are written only when they differ
+    from their defaults, so a legacy-mode schema records its mode explicitly
+    and a version 1 schema reads as it always has.
+    """
+    header: Dict[str, Any] = {}
+    if schema.spec_version != SUPPORTED_SPEC_VERSIONS[0]:
+        header["spec_version"] = schema.spec_version
+    header["name"] = schema.name
+    optional = {"description": schema.description, "domain": schema.domain, "seed": schema.seed}
+    header.update({key: value for key, value in optional.items()
+                   if value is not None and value != ""})
+    if schema.generation_mode != "anchored":
+        header["generation_mode"] = schema.generation_mode
+    return header
 
 
 #: Schema-level declarations, each a list of models under its own YAML key.
