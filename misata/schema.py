@@ -2508,6 +2508,20 @@ class SchemaConfig(BaseModel):
                                         semantic=col.semantic, description=col.description)
         return self
 
+    @model_validator(mode="after")
+    def _clock_words_name_a_day(self) -> "SchemaConfig":
+        """A window declared to end "today" or "now" ends on the table's declared day.
+
+        pandas reads those words from the wall clock, which would give the
+        same schema and seed different rows on different days; they are
+        resolved once here, so generation, feasibility and the certificate
+        read the same day (:func:`misata.clock.resolve_clock_words`).
+        """
+        from misata.clock import resolve_clock_words
+
+        resolve_clock_words(self.columns)
+        return self
+
     def spec_json(self) -> str:
         """The schema as JSON, the text its spec digests are computed over.
 

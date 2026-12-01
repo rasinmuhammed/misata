@@ -1052,9 +1052,9 @@ def build_evalpack(
     if tables is not None and rotations > 1:
         raise ValueError("pre-generated tables fit one seed; omit them to build rotations")
     if schema.seed is None:
-        import random
+        import secrets
 
-        schema.seed = random.randint(1, 2**31 - 1)
+        schema.seed = secrets.randbelow(2**31 - 1) + 1
     seed = int(schema.seed)
     seeds = [seed + i for i in range(rotations)]
 

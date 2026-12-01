@@ -734,8 +734,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   window; an outcome curve whose time column declares no start begins on
   the first day of the reference year; the `demo` and `eval` presets end
   every date range on the reference day, 2024-12-31, unless
-  `apply_preset(..., today=)` names another; and the Studio's generators
-  date their defaults from the reference day. `misata.clock` holds the
+  `apply_preset(..., today=)` names another; the Studio's generators
+  date their defaults from the reference day; and a date or datetime
+  column's `start`, `end`, `min_date` or `max_date`, or a `date_diff_to`'s
+  `as_of`, declared as `today` or `now` is the end of its table's declared
+  window (2024-12-31 when it declares none), resolved once when the schema
+  is built, where pandas read the day of the run. `misata.clock` holds the
   reference date the sentence parser already used (#19).
 - A declared `pattern`, `semantic`, `template` or `formula` on a text column
   named like a key (`emirates_id`, `ticket_id`) generates it. The name alone
@@ -866,7 +870,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `random()` gave every row of a batch the same value. `randint(low, high)`
   keeps NumPy's exclusive `high`. A `FormulaEngine` built without `rng=`
   refuses either function rather than reading the global state. A
-  locale's company-name suffix no longer reads the global state either.
+  locale's company-name suffix no longer reads the global state either, nor
+  do the helpers outside the generation path: `SmartValueGenerator`'s
+  composed pools, `smart_generate`, the `misata.generators.base` generators
+  and their patterns, `RatioConstraint` and the `misata.customization`
+  value generators each draw from their own stream and take a `seed`, and
+  an evalpack built from a schema without a seed picks one from the
+  operating system rather than from Python's global `random`.
 - A duplicated parent record keeps the columns its children were generated
   against. A `duplicates` declaration without a `subset`, or
   `noise_config.duplicate_rate`, copied a parent's start and end times over

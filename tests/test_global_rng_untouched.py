@@ -86,3 +86,96 @@ def test_generation_leaves_the_global_state_alone(schema):
             misata.generate_from_schema(built)
     after = np.random.get_state()
     assert before[0] == after[0] and np.array_equal(before[1], after[1]) and before[2:] == after[2:]
+
+
+def _global_states():
+    import random
+
+    return np.random.get_state(), random.getstate()
+
+
+def _assert_untouched(before) -> None:
+    after = _global_states()
+    (np_before, py_before), (np_after, py_after) = before, after
+    assert np_before[0] == np_after[0] and np.array_equal(np_before[1], np_after[1])
+    assert np_before[2:] == np_after[2:]
+    assert py_before == py_after
+
+
+def _ratio(seed):
+    from misata.constraints import RatioConstraint
+
+    frame = pd.DataFrame({"tier": ["x"] * 200})
+    return RatioConstraint("tier", {"a": 0.5, "b": 0.3, "c": 0.2}, seed=seed).apply(frame)["tier"].tolist()
+
+
+def _smart(seed):
+    from misata.smart_values import SmartValueGenerator, smart_generate
+
+    gen = SmartValueGenerator(seed=seed)
+    return (gen.generate_composite_pool("company_name", 50)
+            + gen.generate_composite_pool("status", 300)
+            + gen.generate_with_template("{a}-{b}", 20, {"a": ["x", "y"], "b": ["1", "2"]})
+            + smart_generate("status", "orders", 20, seed=seed))
+
+
+def _legacy_generators(seed):
+    from misata.generators.base import GeneratorFactory, TextGenerator
+
+    text = TextGenerator(seed=seed)
+    ints = GeneratorFactory.get_generator("int", seed=seed)
+    values = ints.generate(50, {"min": 1, "max": 99})
+    return ([text._expand_pattern(r"[A-Z]{3}\d{2,4}") for _ in range(20)]
+            + [text._expand_pattern(r"\d{9}") for _ in range(20)]
+            + list(values)
+            + list(ints.inject_nulls(np.arange(50.0), 0.3))
+            + list(ints.inject_outliers(np.arange(50.0), 0.3)))
+
+
+def _customized(seed):
+    from misata.customization import (
+        age_generator,
+        percentage_generator,
+        price_generator,
+        rating_generator,
+    )
+
+    return [list(make(seed=seed)(40)) for make in (price_generator, age_generator,
+                                                   rating_generator, percentage_generator)]
+
+
+@pytest.mark.parametrize("draw", [_ratio, _smart, _legacy_generators, _customized],
+                         ids=["ratio_constraint", "smart_values", "legacy_generators",
+                              "customization"])
+def test_helpers_draw_from_their_own_seeded_stream(draw):
+    import random
+
+    np.random.seed(3)
+    random.seed(3)
+    before = _global_states()
+    first = draw(7)
+    _assert_untouched(before)
+    np.random.seed(4)
+    random.seed(4)
+    assert draw(7) == first
+    assert draw(8) != first
+
+
+def test_an_unseeded_evalpack_picks_its_seed_without_the_global_state(tmp_path):
+    pytest.importorskip("duckdb")
+    import random
+
+    from misata.evalpack import build_evalpack
+
+    schema = misata.load_schema({"tables": {"t": {"rows": 30, "columns": {
+        "t_id": {"type": "int", "unique": True},
+        "amount": {"type": "float", "min": 1, "max": 9}}}}})
+    assert schema.seed is None
+    np.random.seed(5)
+    random.seed(5)
+    before = _global_states()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        build_evalpack(schema, tmp_path / "pack")
+    _assert_untouched(before)
+    assert schema.seed is not None

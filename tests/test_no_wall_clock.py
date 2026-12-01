@@ -109,3 +109,31 @@ def test_a_preset_ends_dates_on_the_reference_day_or_the_day_named():
         shifted = apply_preset(schema, "demo", today=today)
         hired = next(c for c in shifted.get_columns("staff") if c.name == "hired_on")
         assert hired.distribution_params["end"] == end
+
+
+@pytest.mark.parametrize("column", [
+    {"type": "date", "start": "2024-01-01", "end": "today"},
+    {"type": "datetime", "start": "2024-06-01", "end": "now"},
+    {"type": "date", "min_date": "2024-01-01", "max_date": "Today"},
+    {"type": "datetime", "start": "today", "end": "2025-06-30"},
+    {"type": "float", "date_diff_to": "hired_on", "as_of": "today", "max": 50, "decimals": 2},
+], ids=["date_end_today", "datetime_end_now", "max_date_today", "start_today", "as_of_today"])
+def test_today_in_a_declared_window_is_the_same_on_any_day(column: dict):
+    schema = _staff({"other": column})
+    assert len(_fingerprints(lambda: misata.generate_from_schema(schema))) == 1
+
+
+def test_today_in_a_window_is_the_end_of_the_tables_declared_window():
+    from misata.compat import from_dict_schema
+
+    config = from_dict_schema({"staff": {
+        "__rows__": 10,
+        "staff_id": {"type": "integer", "primary_key": True},
+        "hired_on": {"type": "date", "start": "2015-01-01", "end": "2023-12-31"},
+        "left_on": {"type": "date", "start": "2016-01-01", "end": "today"}}})
+    left = next(c for c in config.get_columns("staff") if c.name == "left_on")
+    assert left.distribution_params["end"] == "2023-12-31"
+    alone = from_dict_schema({"t": {"__rows__": 10,
+                                    "d": {"type": "datetime", "start": "now", "end": "now"}}})
+    params = alone.get_columns("t")[0].distribution_params
+    assert params["start"] == params["end"] == "2024-12-31"

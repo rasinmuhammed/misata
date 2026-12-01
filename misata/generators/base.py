@@ -20,8 +20,8 @@ class BaseGenerator(ABC):
     callers (threads, Spark executors) cannot corrupt each other's RNG state.
     """
 
-    def __init__(self) -> None:
-        self._rng = np.random.default_rng()
+    def __init__(self, seed: Optional[int] = None) -> None:
+        self._rng = np.random.default_rng(seed)
 
     @abstractmethod
     def generate(self, size: int, params: Dict[str, Any]) -> np.ndarray:
@@ -72,7 +72,7 @@ class BaseGenerator(ABC):
             return values
         
         if rng is None:
-            rng = np.random.default_rng()
+            rng = self._rng
             
         mask = rng.random(len(values)) < null_rate
         
@@ -104,7 +104,7 @@ class BaseGenerator(ABC):
             return values
             
         if rng is None:
-            rng = np.random.default_rng()
+            rng = self._rng
             
         mask = rng.random(len(values)) < outlier_rate
         n_outliers = mask.sum()
@@ -309,8 +309,8 @@ class TextGenerator(BaseGenerator):
         # → array of Brazilian names from Faker("pt_BR")
     """
 
-    def __init__(self, locale: str = "en_US"):
-        super().__init__()
+    def __init__(self, locale: str = "en_US", seed: Optional[int] = None):
+        super().__init__(seed)
         self._locale = locale
         self._faker = self._build_faker(locale)
 
@@ -334,8 +334,7 @@ class TextGenerator(BaseGenerator):
 
     # ── locale-aware extras ──────────────────────────────────────────────────
 
-    @staticmethod
-    def _expand_pattern(pattern: str) -> str:
+    def _expand_pattern(self, pattern: str) -> str:
         """Expand a simple regex pattern into a random matching string.
 
         Handles the subset used in locale patterns:
@@ -343,7 +342,6 @@ class TextGenerator(BaseGenerator):
         Falls back to a digit string if the pattern is too complex.
         """
         import re as _re
-        import random as _random
         import string as _string
 
         result = []
@@ -362,11 +360,11 @@ class TextGenerator(BaseGenerator):
                     if m:
                         lo = int(m.group(1))
                         hi = int(m.group(2)) if m.group(2) else lo
-                        count = _random.randint(lo, hi)
+                        count = int(self._rng.integers(lo, hi + 1))
                         i += len(m.group(0))
                     else:
                         count = 1
-                    result.append("".join(_random.choices(pool_chars, k=count)))
+                    result.append("".join(self._rng.choice(list(pool_chars), size=count)))
                     continue
 
             # Character class: [A-Z] [A-Z\d] [\d] etc.
@@ -392,11 +390,11 @@ class TextGenerator(BaseGenerator):
                 if m:
                     lo = int(m.group(1))
                     hi = int(m.group(2)) if m.group(2) else lo
-                    count = _random.randint(lo, hi)
+                    count = int(self._rng.integers(lo, hi + 1))
                     i += len(m.group(0))
                 else:
                     count = 1
-                result.append("".join(_random.choices(pool, k=count)))
+                result.append("".join(self._rng.choice(pool, size=count)))
                 continue
 
             # Literal char followed by optional {n}
@@ -406,7 +404,7 @@ class TextGenerator(BaseGenerator):
             if m:
                 lo = int(m.group(1))
                 hi = int(m.group(2)) if m.group(2) else lo
-                count = _random.randint(lo, hi)
+                count = int(self._rng.integers(lo, hi + 1))
                 i += len(m.group(0))
             else:
                 count = 1
@@ -513,8 +511,8 @@ class TextGenerator(BaseGenerator):
 class ForeignKeyGenerator(BaseGenerator):
     """Generator for foreign key references."""
     
-    def __init__(self, parent_ids: Optional[np.ndarray] = None):
-        super().__init__()
+    def __init__(self, parent_ids: Optional[np.ndarray] = None, seed: Optional[int] = None):
+        super().__init__(seed)
         self.parent_ids = parent_ids
     
     def set_parent_ids(self, parent_ids: np.ndarray) -> None:
@@ -568,11 +566,12 @@ class GeneratorFactory:
         cls._generators[column_type.lower()] = generator_class
 
     @classmethod
-    def get_generator(cls, column_type: str) -> BaseGenerator:
+    def get_generator(cls, column_type: str, seed: Optional[int] = None) -> BaseGenerator:
         """Return a fresh generator instance for the given column type.
 
         A new instance is created on every call so each caller owns its own
-        ``_rng`` — making concurrent use from multiple threads safe.
+        ``_rng``, seeded by ``seed``, making concurrent use from multiple
+        threads safe.
         """
         column_type = column_type.lower()
         if column_type not in cls._generators:
@@ -581,7 +580,7 @@ class GeneratorFactory:
                 column_type=column_type,
                 suggestion=f"Supported types: {', '.join(cls._generators.keys())}"
             )
-        return cls._generators[column_type]()
+        return cls._generators[column_type](seed=seed)
     
     @classmethod
     def create_foreign_key_generator(cls, parent_ids: np.ndarray) -> ForeignKeyGenerator:
@@ -616,7 +615,8 @@ class ConditionalCategoricalGenerator(BaseGenerator):
         self, 
         lookup: Dict[str, List[str]], 
         parent_column: str,
-        default_values: Optional[List[str]] = None
+        default_values: Optional[List[str]] = None,
+        seed: Optional[int] = None,
     ):
         """Initialize conditional generator.
         
@@ -624,8 +624,9 @@ class ConditionalCategoricalGenerator(BaseGenerator):
             lookup: Mapping from parent value to list of child values
             parent_column: Name of the parent column
             default_values: Values to use if parent not in lookup
+            seed: Seed of the generator's own stream
         """
-        super().__init__()
+        super().__init__(seed)
         self.lookup = lookup
         self.parent_column = parent_column
         self.default_values = default_values or (list(lookup.values())[0] if lookup else ["Unknown"])

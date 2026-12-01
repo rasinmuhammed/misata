@@ -74,7 +74,7 @@ class SharedColumns(SimulatorHost):
         if self._smart_gen is None:
             try:
                 from misata.smart_values import SmartValueGenerator
-                self._smart_gen = SmartValueGenerator()
+                self._smart_gen = SmartValueGenerator(seed=self.config.seed)
             except Exception as exc:  # noqa: BLE001 - smart values are optional; generation warns and continues
                 warn(f"Smart value generation unavailable: {exc}")
                 self._smart_gen = None

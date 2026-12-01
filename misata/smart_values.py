@@ -10,6 +10,7 @@ This module generates realistic domain-specific values by:
 import json
 import os
 import hashlib
+import random
 from typing import Any, Dict, List, Optional, cast
 from pathlib import Path
 
@@ -500,6 +501,7 @@ class SmartValueGenerator:
         provider: str = "groq",
         api_key: Optional[str] = None,
         cache_dir: Optional[str] = None,
+        seed: Optional[int] = None,
     ):
         """
         Initialize the smart value generator.
@@ -508,7 +510,10 @@ class SmartValueGenerator:
             provider: LLM provider ("groq", "openai", "ollama")
             api_key: API key for the provider
             cache_dir: Directory to cache generated pools
+            seed: Seed of the generator's own stream, from which composed
+                and sampled values are drawn
         """
+        self._random = random.Random(seed)
         self.provider = provider
         self.api_key = api_key or os.environ.get("GROQ_API_KEY")
         self.cache_dir = Path(cache_dir) if cache_dir else Path.home() / ".misata" / "value_cache"
@@ -783,14 +788,12 @@ Return ONLY a JSON array of strings, no explanation. Example:
             values = gen.generate_with_template(template, 100, components)
             # Returns: ["John Smith", "Jane Williams", "Alex Johnson", ...]
         """
-        import random
-        
         results = []
         for _ in range(size):
             text = template
             for key, values in components.items():
                 if f"{{{key}}}" in text:
-                    text = text.replace(f"{{{key}}}", random.choice(values), 1)
+                    text = text.replace(f"{{{key}}}", self._random.choice(values), 1)
             results.append(text)
         
         return results
@@ -812,8 +815,6 @@ Return ONLY a JSON array of strings, no explanation. Example:
         Returns:
             List of composed values
         """
-        import random
-        
         # Domain-specific templates
         templates: Dict[str, Dict[str, Any]] = {
             "address": {
@@ -870,14 +871,14 @@ Return ONLY a JSON array of strings, no explanation. Example:
         # Fall back to curated pool with random sampling
         base_pool = self.FALLBACK_POOLS.get(domain, [])
         if len(base_pool) >= size:
-            return random.sample(base_pool, size)
+            return self._random.sample(base_pool, size)
         elif len(base_pool) > 0:
             # Repeat with slight variations
             result = []
             for i in range(size):
-                base = random.choice(base_pool)
-                if random.random() < 0.3:  # 30% chance to add suffix
-                    suffix = random.choice([" (v2)", " Pro", " Plus", " - Updated", " 2.0", ""])
+                base = self._random.choice(base_pool)
+                if self._random.random() < 0.3:  # 30% chance to add suffix
+                    suffix = self._random.choice([" (v2)", " Pro", " Plus", " - Updated", " 2.0", ""])
                     base = base + suffix
                 result.append(base)
             return result
@@ -926,11 +927,11 @@ TEMPLATE_COMPONENTS = {
 
 
 # Convenience function for quick testing
-def smart_generate(column_name: str, table_name: str = "", size: int = 10) -> List[str]:
-    """Quick smart value generation for testing."""
-    gen = SmartValueGenerator()
+def smart_generate(column_name: str, table_name: str = "", size: int = 10,
+                   seed: Optional[int] = None) -> List[str]:
+    """Quick smart value generation for testing, drawn from a stream seeded by ``seed``."""
+    gen = SmartValueGenerator(seed=seed)
     pool = gen.get_pool(column_name, table_name, size=max(size * 2, 50))
     if pool:
-        import random
-        return random.choices(pool, k=size)
+        return gen._random.choices(pool, k=size)
     return []

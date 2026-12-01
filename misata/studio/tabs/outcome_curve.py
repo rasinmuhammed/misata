@@ -1,5 +1,6 @@
 import streamlit as st
 import plotly.graph_objects as go
+import numpy as np
 from misata.studio.state.store import StudioStore
 from misata.studio.outcome_curve import get_curve_presets
 
@@ -82,8 +83,8 @@ def render_outcome_tab():
             scale = total_target / current_sum if current_sum > 0 else 1
             
             if selected_preset == "Random Volatility":
-                 import random
-                 values = [v * scale * random.uniform(0.8, 1.2) for v in base_values]
+                 jitter = np.random.default_rng().uniform(0.8, 1.2, len(base_values))
+                 values = [v * scale * j for v, j in zip(base_values, jitter)]
             else:
                 values = [v * scale for v in base_values]
             StudioStore.set('warehouse_curve', values)

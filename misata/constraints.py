@@ -179,9 +179,11 @@ class NotNullConstraint(BaseConstraint):
 class RatioConstraint(BaseConstraint):
     """Ensures ratio between categories matches target distribution."""
     
-    def __init__(self, column: str, target_ratios: Dict[Any, float]):
+    def __init__(self, column: str, target_ratios: Dict[Any, float],
+                 seed: Optional[int] = None):
         self.column = column
         self.target_ratios = target_ratios
+        self._rng = np.random.default_rng(seed)
         # Normalize ratios
         total = sum(target_ratios.values())
         self.target_ratios = {k: v / total for k, v in target_ratios.items()}
@@ -207,7 +209,7 @@ class RatioConstraint(BaseConstraint):
             most_common = max(self.target_ratios, key=self.target_ratios.__getitem__)
             categories.extend([most_common] * remaining)
         
-        np.random.shuffle(categories)
+        self._rng.shuffle(categories)
         df[self.column] = categories[:n]
         
         return df
