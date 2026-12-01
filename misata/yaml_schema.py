@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Type, TypeVar, Union
+from typing import Any, Dict, List, Optional, Tuple, Type, TypeVar, Union, get_args
 
 
 import yaml
@@ -209,6 +209,10 @@ _STRUCTURAL_COLUMN_KEYS = frozenset({
 })
 
 
+#: The short spellings a relationship mapping accepts besides the model's own fields.
+_RELATIONSHIP_ALIASES = frozenset({"parent", "child", "parent_col", "child_col", "temporal"})
+
+
 def _parse_relationship(raw: Union[str, Dict[str, Any]]) -> Relationship:
     """Accept both shorthand string and dict form."""
     if isinstance(raw, str):
@@ -240,10 +244,9 @@ def _parse_relationship(raw: Union[str, Dict[str, Any]]) -> Relationship:
             "parent_key: order_id, child_key: order_id}; got: "
             f"{sorted(raw)}"
         )
-    aliases = {"parent", "child", "parent_col", "child_col", "temporal"}
     fields = {k: v for k, v in raw.items()
               if k in Relationship.model_fields and v is not None}
-    unknown = sorted(set(raw) - set(Relationship.model_fields) - aliases)
+    unknown = sorted(set(raw) - set(Relationship.model_fields) - _RELATIONSHIP_ALIASES)
     if unknown:
         raise ValueError(f"relationship {parent} -> {child} has unknown field(s) {unknown}")
     # `parent: orders.order_id` names the key the way the arrow shorthand does.
@@ -429,6 +432,69 @@ def _parse_rule_binding(raw: Any) -> RuleBinding:
         _model_from(RuleBinding, raw, f"rule binding {raw.get('rule', '<unnamed>')!r}"))
 
 
+def _parse_table(table_name: str, tdef: Dict[str, Any],
+                 default_rows: int) -> Tuple[Table, List[Column]]:
+    """A table block as its :class:`Table` and columns.
+
+    Rows given under ``inline_data`` are the table's rows as written, so they
+    set its row count unless ``rows`` states one, and mark it a reference table.
+    """
+    inline = tdef.get("inline_data") or None
+    t_rows = int(tdef.get("rows", len(inline) if inline else default_rows))
+    scd2 = SCD2Config(**tdef["scd2"]) if isinstance(tdef.get("scd2"), dict) else None
+    table = Table(name=table_name, row_count=t_rows, description=tdef.get("description"),
+                  scd2=scd2, is_reference=bool(tdef.get("is_reference") or inline),
+                  inline_data=inline, correlations=list(tdef.get("correlations") or []))
+    if "rows" not in tdef and not inline:
+        # The schema-wide default, not a count this table declares.
+        table.model_fields_set.discard("row_count")
+    col_defs: Dict[str, Any] = tdef.get("columns", {})
+    columns = [_parse_column(col_name, (cdef or {}), row_count=t_rows)
+               for col_name, cdef in col_defs.items()]
+    return table, columns
+
+
+def _table_scoped_declarations() -> Tuple[str, ...]:
+    """The declaration keys a table block may carry: those whose entries name a table."""
+    scoped = []
+    for key in _DECLARATION_KEYS:
+        (model,) = get_args(SchemaConfig.model_fields[key].annotation)
+        if "table" in model.model_fields:
+            scoped.append(key)
+    return tuple(scoped)
+
+
+def _hoist_table_declarations(raw: Dict[str, Any]) -> Dict[str, Any]:
+    """``raw`` with every declaration written inside a table block moved to the top level.
+
+    A nested entry that does not name its table takes the enclosing one, so a
+    declaration reads the same wherever it is written. ``raw`` is returned
+    unchanged when no table nests a declaration.
+    """
+    tables = raw.get("tables")
+    if not isinstance(tables, dict):
+        return raw
+    nested: Dict[str, List[Any]] = {}
+    blocks: Dict[str, Any] = {}
+    for table_name, tdef in tables.items():
+        keys = [k for k in _TABLE_SCOPED_DECLARATIONS
+                if isinstance(tdef, dict) and k in tdef]
+        if not keys:
+            blocks[table_name] = tdef
+            continue
+        blocks[table_name] = {k: v for k, v in tdef.items() if k not in keys}
+        for key in keys:
+            nested.setdefault(key, []).extend(
+                {"table": table_name, **entry} if isinstance(entry, dict) else entry
+                for entry in tdef[key] or [])
+    if not nested:
+        return raw
+    hoisted = {**raw, "tables": blocks}
+    for key, entries in nested.items():
+        hoisted[key] = [*(raw.get(key) or []), *entries]
+    return hoisted
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -480,6 +546,7 @@ def _schema_from_yaml(
     default_rows = int(raw.get("rows", rows))
 
     # Tables + columns
+    raw = _hoist_table_declarations(raw)
     tables_raw: Dict[str, Any] = raw.get("tables", {})
     tables: List[Table] = []
     columns_map: Dict[str, List[Column]] = {}
@@ -489,20 +556,8 @@ def _schema_from_yaml(
 
     for table_name, tdef in tables_raw.items():
         tdef = tdef or {}
-        t_rows = int(tdef.get("rows", default_rows))
-        t_desc = tdef.get("description")
-        t_scd2 = SCD2Config(**tdef["scd2"]) if isinstance(tdef.get("scd2"), dict) else None
-        table = Table(name=table_name, row_count=t_rows, description=t_desc, scd2=t_scd2)
-        if "rows" not in tdef:
-            # The schema-wide default, not a count this table declares.
-            table.model_fields_set.discard("row_count")
+        table, columns_map[table_name] = _parse_table(table_name, tdef, default_rows)
         tables.append(table)
-
-        col_defs: Dict[str, Any] = tdef.get("columns", {})
-        columns_map[table_name] = [
-            _parse_column(col_name, (cdef or {}), row_count=t_rows)
-            for col_name, cdef in col_defs.items()
-        ]
 
         # Per-table constraints declared inside the table block
         for c_raw in (tdef.get("constraints") or []):
@@ -886,6 +941,9 @@ _DECLARATION_KEYS = (
     "bitemporal", "dag_edges", "closures", "processes", "graph_motifs",
     "joint_distributions", "window_labels", "rules",
 )
+
+#: Declarations a table block may nest, each entry taking that table by default.
+_TABLE_SCOPED_DECLARATIONS = _table_scoped_declarations()
 
 #: The four fields the ``parent.key -> child.key`` shorthand carries.
 _SHORTHAND_FIELDS = {"parent_table", "parent_key", "child_table", "child_key"}

@@ -1,0 +1,210 @@
+"""The misata.yaml JSON Schema and the YAML loader describe the same format.
+
+Every key the schema publishes is read by the loader, and every key the loader
+reads is published. The loader's side is observed, not listed: each test hands
+the loader mappings that record which keys it looks up.
+"""
+
+from __future__ import annotations
+
+import re
+import typing
+from pathlib import Path
+from typing import Any, Set
+
+import numpy as np
+import pytest
+
+import misata
+from misata import _schemas
+from misata.compat import _ENVELOPE_KEYS, HANDLED_TOP_LEVEL_KEYS, UNHANDLED_TOP_LEVEL_KEYS
+from misata.schema import Relationship, SchemaConfig
+from misata.simulator.columns.text import _LEGACY_ONLY, _REALISTIC_TYPE_MAP
+from misata.yaml_schema import (
+    _RELATIONSHIP_ALIASES,
+    _STRUCTURAL_COLUMN_KEYS,
+    _schema_from_yaml,
+    load_yaml_schema,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA = _schemas.load("misata.schema.json")
+TOP = set(SCHEMA["properties"])
+TABLE = set(SCHEMA["$defs"]["table"]["properties"])
+COLUMN = SCHEMA["$defs"]["column"]["properties"]
+RELATIONSHIP = next(form for form in SCHEMA["$defs"]["relationship"]["oneOf"]
+                    if form.get("type") == "object")
+
+
+class Recording(dict):
+    """A mapping that records every key looked up in it."""
+
+    def __init__(self, data: dict, seen: Set[str]) -> None:
+        super().__init__(data)
+        self.seen = seen
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        self.seen.add(key)
+        return super().get(key, default)
+
+    def __getitem__(self, key: Any) -> Any:
+        self.seen.add(key)
+        return super().__getitem__(key)
+
+    def __contains__(self, key: Any) -> bool:
+        self.seen.add(key)
+        return super().__contains__(key)
+
+
+def _keys_read() -> tuple[Set[str], Set[str]]:
+    """The top-level and table-level keys the YAML loader looks up."""
+    top: Set[str] = set()
+    table: Set[str] = set()
+    people = Recording({"rows": 3, "columns": {"person_id": {"type": "int"}}}, table)
+    _schema_from_yaml(Recording({"tables": {"people": people}}, top), name="n", source="n")
+    return top, table
+
+
+# ── Top level ────────────────────────────────────────────────────────────────
+
+def test_the_yaml_loader_reads_every_published_top_level_key():
+    top, _ = _keys_read()
+    assert TOP - top == set(), "published but never read by the YAML loader"
+
+
+def test_every_top_level_key_the_yaml_loader_reads_is_published():
+    top, _ = _keys_read()
+    assert top - TOP == set(), "read by the YAML loader but not published"
+
+
+def test_every_key_the_dict_loader_handles_is_published():
+    """Each dict-schema key is published, in at least one of its spellings."""
+    spellings: dict[str, Set[str]] = {}
+    for key, dunder in _ENVELOPE_KEYS:
+        spellings.setdefault(dunder, set()).add(key)
+    unpublished = sorted(dunder for dunder, keys in spellings.items() if not keys & TOP)
+    assert unpublished == []
+    aliases = {key for keys in spellings.values() if len(keys) > 1 for key in keys} - TOP
+    assert HANDLED_TOP_LEVEL_KEYS - aliases - TOP == set()
+
+
+def test_the_dict_loader_accounts_for_every_published_key():
+    assert TOP - HANDLED_TOP_LEVEL_KEYS - UNHANDLED_TOP_LEVEL_KEYS == set()
+
+
+# ── Tables ───────────────────────────────────────────────────────────────────
+
+def test_the_yaml_loader_reads_every_published_table_key():
+    _, table = _keys_read()
+    assert TABLE - table == set(), "published but never read by the YAML loader"
+
+
+def test_every_table_key_the_yaml_loader_reads_is_published():
+    _, table = _keys_read()
+    assert table - TABLE == set(), "read by the YAML loader but not published"
+
+
+def _declaration_models() -> dict[str, type]:
+    models = {}
+    for key in TABLE & set(SchemaConfig.model_fields):
+        annotation = SchemaConfig.model_fields[key].annotation
+        if typing.get_origin(annotation) is list:
+            (models[key],) = typing.get_args(annotation)
+    return models
+
+
+def test_every_table_scoped_declaration_names_its_table():
+    """A declaration nested in a table takes that table, so its model has one."""
+    missing = sorted(key for key, model in _declaration_models().items()
+                     if "table" not in model.model_fields)
+    assert missing == []
+
+
+# ── Columns and relationships ────────────────────────────────────────────────
+
+def test_every_column_key_the_loader_consumes_is_published():
+    assert set(_STRUCTURAL_COLUMN_KEYS) - set(COLUMN) == set()
+
+
+def test_every_published_column_key_is_read_by_the_engine():
+    """Keys the loader passes through reach the engine, which names each one."""
+    source = "\n".join(path.read_text(encoding="utf-8")
+                       for path in (ROOT / "misata").rglob("*.py"))
+    unread = sorted(key for key in set(COLUMN) - set(_STRUCTURAL_COLUMN_KEYS)
+                    if not re.search(rf"[\"']{re.escape(key)}[\"']", source))
+    assert unread == []
+
+
+def test_every_text_type_the_engine_maps_is_published():
+    engine = set(_REALISTIC_TYPE_MAP) | _LEGACY_ONLY | {"uuid", "json"}
+    assert engine - set(COLUMN["text_type"]["enum"]) == set()
+
+
+def test_relationship_fields_match_the_loader():
+    assert set(RELATIONSHIP["properties"]) == set(Relationship.model_fields) | _RELATIONSHIP_ALIASES
+
+
+# ── Table-scoped declarations are honoured ───────────────────────────────────
+
+ORDERS = """
+seed: 5
+tables:
+  orders:
+    rows: 400
+{extra}    columns:
+      order_id: {{type: int, unique: true}}
+      category: {{type: text, choices: [Electronics, Home]}}
+      amount: {{type: float, min: 10, max: 500}}
+      tax: {{type: float, min: 1, max: 50}}
+"""
+
+SHARES = """
+  - measure: amount
+    group_column: category
+    shares: {Electronics: 0.7, Home: 0.3}
+"""
+
+
+def _load(tmp_path, text):
+    path = tmp_path / "orders.yaml"
+    path.write_text(text, encoding="utf-8")
+    return load_yaml_schema(path)
+
+
+def test_a_declaration_nested_in_its_table_matches_one_at_the_top(tmp_path):
+    nested = _load(tmp_path, ORDERS.format(extra="    group_shares:" + SHARES.replace("\n  ", "\n      ")))
+    top = _load(tmp_path, ORDERS.format(extra="") + "group_shares:" + SHARES.replace(
+        "  - measure", "  - table: orders\n    measure"))
+    assert nested.group_shares == top.group_shares
+    assert nested.group_shares[0].table == "orders"
+    assert "group_shares" not in nested.model_dump()["tables"][0]
+    orders = misata.generate_from_schema(nested)["orders"]
+    share = orders.groupby("category")["amount"].sum() / orders["amount"].sum()
+    assert share["Electronics"] == pytest.approx(0.7, abs=1e-6)
+
+
+def test_table_correlations_are_honoured(tmp_path):
+    extra = "    correlations:\n      - {col_a: amount, col_b: tax, r: 0.9}\n"
+    schema = _load(tmp_path, ORDERS.format(extra=extra))
+    assert schema.tables[0].correlations == [{"col_a": "amount", "col_b": "tax", "r": 0.9}]
+    orders = misata.generate_from_schema(schema)["orders"]
+    assert np.corrcoef(orders["amount"], orders["tax"])[0, 1] > 0.7
+
+
+def test_inline_reference_rows_are_used_as_written(tmp_path):
+    text = """
+tables:
+  regions:
+    is_reference: true
+    inline_data:
+      - {region_id: 1, label: North}
+      - {region_id: 2, label: South}
+    columns:
+      region_id: {type: int, unique: true}
+      label: {type: text}
+"""
+    schema = _load(tmp_path, text)
+    assert schema.tables[0].is_reference and schema.tables[0].row_count == 2
+    regions = misata.generate_from_schema(schema)["regions"]
+    assert regions.to_dict("records") == [{"region_id": 1, "label": "North"},
+                                          {"region_id": 2, "label": "South"}]

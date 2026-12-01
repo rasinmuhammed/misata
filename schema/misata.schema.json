@@ -2016,9 +2016,6 @@
         "closures": {
           "$ref": "#/properties/closures"
         },
-        "noise": {
-          "$ref": "#/properties/noise"
-        },
         "events": {
           "$ref": "#/properties/events"
         },
@@ -2213,7 +2210,30 @@
             "social_comment",
             "wallet_address",
             "sentence",
-            "word"
+            "word",
+            "ssn",
+            "cpf",
+            "aadhaar",
+            "nid",
+            "ticket_subject",
+            "ticket_body",
+            "resolution_notes",
+            "transaction_memo",
+            "statement_descriptor",
+            "transaction_description",
+            "error_message",
+            "log_message",
+            "clinical_notes",
+            "chief_complaint",
+            "discharge_instructions",
+            "delivery_instructions",
+            "return_reason",
+            "churn_reason",
+            "audit_reason",
+            "customer_feedback",
+            "feedback",
+            "notes",
+            "json"
           ]
         },
         "start": {
