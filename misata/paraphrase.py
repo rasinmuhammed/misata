@@ -455,6 +455,55 @@ _CLINICAL: List[Tuple[str, ...]] = [
     ("referral", "referred", "onward referral"),
 ]
 
+_STAY: List[Tuple[str, ...]] = [
+    ("spotless", "immaculate", "spotlessly clean", "pristine", "squeaky clean"),
+    ("filthy", "grimy", "disgusting"),
+    ("spacious", "roomy", "generously sized"),
+    ("quiet", "peaceful", "tranquil"),
+    ("noisy", "loud", "rowdy"),
+    ("the staff", "the hotel staff", "the people working there"),
+    ("every morning", "each morning", "every single morning"),
+    ("every day", "each day", "every single day"),
+    ("every night", "each night", "night after night"),
+    ("all night", "the whole night", "all night long"),
+    ("the first night", "our first night", "night one"),
+    ("day one", "the first day", "our first day"),
+    ("a nice touch", "a lovely touch", "a thoughtful touch", "a sweet touch"),
+    ("went above and beyond", "went the extra mile", "really went out of their way"),
+    ("nothing was too much trouble", "nothing was too much bother", "no request was too much"),
+    ("couldn't do enough for us", "would do anything for us", "were happy to help with anything"),
+    ("the whole team", "everyone there", "all the staff", "every single person we met"),
+    ("delicious", "tasty", "really tasty", "mouth-watering"),
+    ("wonderful", "marvellous", "fabulous", "glorious"),
+    ("modern", "contemporary", "newly done up"),
+    ("central", "right in the centre", "very central"),
+    ("a let down", "underwhelming", "a disappointment"),
+    ("disappointed", "let down", "underwhelmed"),
+    ("freezing", "ice cold", "bitterly cold"),
+    ("highlight", "high point", "best part"),
+    ("of the trip", "of the holiday", "of our stay", "of the whole trip"),
+    ("on the terrace", "out on the terrace", "on the patio"),
+    ("had dinner at", "ate at", "went for dinner at", "had supper at"),
+    ("we were in", "we were staying in"),
+    ("welcoming", "hospitable", "warm"),
+    ("stylish", "chic", "elegant"),
+    ("cramped", "poky", "a squeeze"),
+    ("stuffy", "airless", "muggy"),
+    ("a treat", "a joy", "a real pleasure"),
+    ("the view", "the outlook", "the vista"),
+    ("right outside", "just outside", "out front"),
+    ("lukewarm", "tepid", "barely warm"),
+    ("rock hard", "hard as a board", "like a plank"),
+    ("couldn't fault", "can't fault", "couldn't find fault with"),
+    ("really kind", "so kind", "very sweet"),
+    ("thoughtful", "considerate", "attentive"),
+    ("unsafe", "a bit dodgy", "unsettling"),
+    ("miles from anything", "in the middle of nowhere", "far from everything"),
+    ("straight away", "right away", "immediately", "instantly"),
+    ("a short stroll", "a short walk", "a gentle stroll", "a quick walk"),
+    ("the location", "the position", "the setting"),
+]
+
 _INTENSIFIABLE = ("happy", "pleased", "good", "nice", "solid", "comfortable", "easy", "quick",
                   "slow", "disappointed", "impressed", "sturdy", "light", "heavy", "small",
                   "big", "cheap", "expensive", "useful", "clear", "simple", "smooth", "soft")
@@ -475,6 +524,9 @@ _REGISTERS = {
         "really", "slightly", "quite", "completely", "premium", "sturdy")],
     "clinical": _CLINICAL,
 }
+# Guests writing about a stay: the casual swaps plus the ways a review
+# words the room, the staff and the trip.
+_REGISTERS["stay"] = _STAY + _REGISTERS["casual"]
 # Patient-facing clinical text (discharge advice): the clinical swaps
 # without the abbreviations a patient would not be handed.
 _REGISTERS["patient"] = [g for g in (tuple(o for o in grp if not re.search(r"[A-Z]{2,}|\.\w|\bpt\b|/", o))
@@ -635,8 +687,9 @@ def vary(texts: Sequence[str], rng: np.random.Generator, register: str = "casual
     None and empty values pass through unchanged."""
     pat, index = _compiled(register)
     if rate is None:
-        rate = {"casual": 0.75, "business": 0.6, "clinical": 0.5, "patient": 0.5}.get(register, 0.55)
-    casual = register == "casual"
+        rate = {"casual": 0.75, "stay": 0.75, "business": 0.6, "clinical": 0.5,
+                "patient": 0.5}.get(register, 0.55)
+    casual = register in ("casual", "stay")
     out: List[str] = []
     for text in texts:
         if not isinstance(text, str) or not text:
@@ -703,7 +756,7 @@ def vary(texts: Sequence[str], rng: np.random.Generator, register: str = "casual
                     i = cand[int(nxt() * len(cand)) % len(cand)]
                     words[i] = _typo(words[i], rng)
                     t = " ".join(words)
-        if not short and register in ("casual", "business", "clinical"):
+        if not short and register in ("casual", "stay", "business", "clinical"):
             t = _front_adjuncts(t, nxt)
         if register == "business":
             st = nxt()

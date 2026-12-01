@@ -533,6 +533,20 @@ def _check_text_templates(table: str, col: str, s: pd.Series) -> Optional[TellCh
     return TellCheck("text_templates", table, col, PASS, "texts do not repeat each other", ev)
 
 
+def _past(value: float, limit: float, places: int = 0) -> str:
+    """``value`` to the fewest decimals, from ``places`` up, that keep it on its side of ``limit``.
+
+    A ratio of 4.15 against a limit of 4 reads "4.2", never "4", which would
+    state the limit itself as the measurement.
+    """
+    above = value > limit
+    for digits in range(places, 7):
+        shown = float(f"{value:.{digits}f}")
+        if (shown > limit) if above else (shown < limit):
+            return f"{value:.{digits}f}"
+    return repr(value)
+
+
 def _check_text_diversity(table: str, col: str, s: pd.Series) -> Optional[TellCheck]:
     """Vocabulary: compressibility, distinct trigrams, length spread, and the
     word-frequency curve (natural text is Zipfian; word salad is flat)."""
@@ -561,11 +575,12 @@ def _check_text_diversity(table: str, col: str, s: pd.Series) -> Optional[TellCh
           "distinct_3": round(d3, 3), "length_cv": round(cv, 2)}
     reasons = []
     if cr > 4.0:
-        reasons.append(f"the column compresses {cr:.0f}x (real text: under 3x)")
+        reasons.append(f"the column compresses {_past(cr, 4.0)}x (real text: under 3x)")
     if total >= 500 and d3 < 0.40:
-        reasons.append(f"only {d3:.0%} of word trigrams are distinct (real text: over 70%)")
+        reasons.append(f"only {_past(d3 * 100, 40.0)}% of word trigrams are distinct "
+                       f"(real text: over 70%)")
     if median >= 8 and cv < 0.15:
-        reasons.append(f"lengths barely vary (CV {cv:.2f}; real text: over 0.29)")
+        reasons.append(f"lengths barely vary (CV {_past(cv, 0.15, places=2)}; real text: over 0.29)")
     if median >= 10:
         from collections import Counter
         counts = np.array(sorted(Counter(w for t in toks for w in t).values(), reverse=True),
@@ -575,8 +590,9 @@ def _check_text_diversity(table: str, col: str, s: pd.Series) -> Optional[TellCh
             slope = float(np.polyfit(np.log(r), np.log(counts[:len(r)]), 1)[0])
             ev["zipf_slope"] = round(slope, 2)
             if slope > -0.5:
-                reasons.append(f"word frequencies are flat (Zipf slope {slope:.2f}; real text: "
-                               f"-0.8 to -1.2), the mark of random word salad")
+                reasons.append(f"word frequencies are flat (Zipf slope "
+                               f"{_past(slope, -0.5, places=2)}; real text: -0.8 to -1.2), "
+                               f"the mark of random word salad")
     if reasons:
         return TellCheck("text_diversity", table, col, WARN,
                          "; ".join(reasons) + "; the vocabulary is too small or too even", ev)

@@ -148,6 +148,21 @@ def test_realism_report_passes_text_checks(sentence):
     assert not failing, failing
 
 
+TRAVEL = "A travel platform with flights and hotels"
+
+
+@pytest.mark.parametrize("rows, seed", [(2000, 1), (2000, 7), (2000, 42), (10000, 3)])
+def test_travel_reviews_pass_text_checks_at_scale(rows, seed):
+    """At 2,250 and 11,250 reviews, titles and bodies repeat no more than real text does."""
+    r = misata.realism_report(_generate(TRAVEL, rows=rows, seed=seed))
+    checks = [c for c in r.checks if c.table == "reviews"
+              and c.check in ("text_templates", "text_diversity", "text_context")]
+    assert {(c.column, c.check) for c in checks} >= {("title", "text_diversity"),
+                                                     ("body", "text_diversity")}
+    failing = [(c.column, c.check, c.message) for c in checks if c.status != "pass"]
+    assert not failing, failing
+
+
 @pytest.mark.parametrize("method", ["course_titles", "show_titles", "lodging_names",
                                     "lodging_reviews", "lodging_review_titles",
                                     "social_comments"])
