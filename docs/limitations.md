@@ -117,6 +117,12 @@ bug worth reporting.
   `pct_cash`/`pct_card`/`pct_online` that fail to sum to a whole are flagged by
   `story_audit` as advisory findings. Forcing normalisation would corrupt
   columns that were never partitions of the same whole, so we refuse to guess.
+- **A self-referencing hierarchy grows within each 10,000-row chunk.** A
+  row's parent is an earlier row of its own chunk, so a table over 10,000 rows
+  holds a forest per chunk: under `partition_by` or a shared `parent_time`
+  and `child_time`, each chunk's first row of each partition starts a tree;
+  otherwise a chunk's first row may hang under a row of an earlier chunk. The
+  forest is acyclic either way, but a tree never spans more than one chunk.
 - **`story_audit` checks the rules it has.** It is a catalog of named
   invariants grown from real failures, not a semantic understanding of your
   domain. Data can pass the audit and still be wrong in ways no rule covers.
