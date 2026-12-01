@@ -538,15 +538,15 @@ def test_noise_directive_parsed_into_config():
 
 
 def test_noise_custom_mode_injects_duplicates_and_nulls():
-    """custom mode injects duplicate rows and null cells at the declared rate."""
+    """custom mode duplicates records under fresh keys and nulls cells at the declared rates."""
     schema = from_dict_schema(
         _noise_spec({"mode": "custom", "duplicate_rate": 0.05, "null_rate": 0.03}),
         seed=7,
     )
     df = misata.generate_from_schema(schema)["customers"]
-    # 1000 base rows + ~5% duplicates
-    assert len(df) > 1000, "duplicate_rate did not add rows"
-    assert int(df["id"].duplicated().sum()) > 0, "no duplicate PKs injected"
+    assert len(df) == 1000, "duplicate_rate changed the row count"
+    assert df["id"].is_unique, "duplicate_rate repeated a primary key"
+    assert int(df.duplicated(subset=["name", "spend"]).sum()) >= 45, "too few duplicated records"
     assert int(df["spend"].isna().sum()) > 0, "null_rate injected no nulls"
 
 

@@ -17,6 +17,20 @@ from misata.simulator._helpers import _null_column
 from misata.simulator._host import SimulatorHost
 
 
+def _nudged(values: np.ndarray, rows: np.ndarray, params: Dict[str, Any],
+            rng: np.random.Generator) -> np.ndarray:
+    """``values`` with ``rows`` moved by about one percent, inside the column's declared range and decimals."""
+    moved = values[rows] * (1 + rng.normal(0, 0.01, len(rows)))
+    low, high = params.get("min"), params.get("max")
+    if isinstance(low, (int, float)) or isinstance(high, (int, float)):
+        moved = np.clip(moved, low if isinstance(low, (int, float)) else None,
+                        high if isinstance(high, (int, float)) else None)
+    if isinstance(params.get("decimals"), int):
+        moved = np.round(moved, params["decimals"])
+    values[rows] = moved
+    return values
+
+
 class NoiseMixin(SimulatorHost):
     """Noise, correlation and missingness for :class:`~misata.simulator.DataSimulator`."""
 
@@ -130,7 +144,58 @@ class NoiseMixin(SimulatorHost):
         noise_config = self._resolve_noise_config(table_name, table, df)
         if not noise_config:
             return df
-        return self.noise_injector.apply(df, noise_config)
+        rate = noise_config.pop("duplicate_rate", 0.0)
+        out = self.noise_injector.apply(df, noise_config)
+        if rate > 0:
+            out = self._duplicate_records(out, table_name, table, rate,
+                                          exact=noise_config.get("exact_duplicates", True))
+        return out
+
+    def _record_keys(self, table_name: str, table: Any, df: pd.DataFrame) -> set[str]:
+        """Columns a duplicated record keeps as generated.
+
+        The primary key, unique columns, keys children reference, the columns
+        of a ``unique_combination`` and the noise configuration's
+        ``protected_columns``: a copy is the same record under a fresh key,
+        so every key stays distinct and every child keeps its parent.
+        """
+        from misata.dynamics import identity_columns
+
+        keys = set(identity_columns(self.config, table_name, df))
+        for constraint in getattr(table, "constraints", None) or []:
+            if constraint.type == "unique_combination":
+                keys.update(constraint.group_by)
+        noise = self.config.noise_config
+        keys.update(getattr(noise, "protected_columns", None) or [])
+        return keys
+
+    def _duplicate_records(self, df: pd.DataFrame, table_name: str, table: Any, rate: float,
+                           *, exact: bool) -> pd.DataFrame:
+        """Overwrite ``rate`` of the rows with copies of other rows, keys kept.
+
+        The row count holds, as for the ``duplicates`` declaration. Donors
+        and recipients are rows unique on the copied columns, so each copy
+        adds one duplicate. With ``exact`` False, the copied float columns
+        of each recipient move by about one percent, a near-duplicate.
+        """
+        from misata.dynamics import copy_rows, exact_count
+
+        keys = self._record_keys(table_name, table, df)
+        subset = [c for c in df.columns if c not in keys]
+        eligible = np.flatnonzero(~df.duplicated(subset=subset, keep=False).to_numpy()) \
+            if subset else np.array([], dtype=np.int64)
+        need = min(exact_count(len(df), rate), len(eligible) // 2)
+        if need == 0:
+            return df
+        rng = self.noise_injector.rng
+        out, recipients = copy_rows(df, subset, eligible, need, rng)
+        if not exact:
+            declared = {c.name: c.distribution_params or {} for c in self.config.get_columns(table_name)}
+            for col in subset:
+                if pd.api.types.is_float_dtype(out[col]):
+                    out[col] = _nudged(out[col].to_numpy(copy=True), recipients,
+                                       declared.get(col, {}), rng)
+        return out
 
     def _apply_anomalies(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame:
         """Inject statistical outliers into columns that declare ``anomaly_rate``.

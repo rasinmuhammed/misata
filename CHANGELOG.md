@@ -417,6 +417,16 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   base it follows is drawn after it. The healthcare template and
   `examples/healthcare_hospital.py` declare their claim window as 1 to 30
   days, which is the window they generated before (#15).
+- **`noise_config.duplicate_rate` makes near-duplicate records under fresh
+  keys**, on the `duplicates` declaration's terms: copies overwrite other
+  rows, so the declared row count holds, and the primary key, unique
+  columns, `unique_combination` columns, `protected_columns` and every key a
+  child references keep their generated values. Appended whole-row copies
+  repeated primary keys (1,050 rows with 50 duplicate keys for 1,000
+  declared) and failed the certificate's unique invariants; the `ml` preset
+  emitted duplicate keys the same way. With `exact_duplicates: false` a
+  copy's float columns move by about one percent, inside the column's
+  declared range and decimals (#18).
 - **Breaking: a `when_then` on a formula column is refused.** A `when_then`
   that sets, nulls or fills a column with a `formula` was overwritten without
   a word, because formulas run again after constraints. It is now the
@@ -679,6 +689,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   amounts and the project totals rolled up from them.
   Every other template, golden case, conformance suite and example is
   unchanged.
+- A schema with `noise_config.duplicate_rate` keeps its declared row count
+  and unique keys: duplicated records overwrite rows instead of being
+  appended. No template, golden case or example declares the rate.
 - A misata.yaml table block that carries `correlations`, `inline_data`,
   `is_reference` or a nested declaration now generates with it; these keys
   were accepted by the JSON Schema and left out of the generated data. A dict

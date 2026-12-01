@@ -467,7 +467,7 @@ def apply_time_grid(
 # duplicates
 # --------------------------------------------------------------------------- #
 
-def _identity_columns(config: Any, table: str, df: pd.DataFrame) -> List[str]:
+def identity_columns(config: Any, table: str, df: pd.DataFrame) -> List[str]:
     """Columns that must survive a duplication: the primary key, and anything
     another table points at.
 
@@ -518,7 +518,7 @@ def apply_duplicates(
     if config is not None and not spec.subset:
         # An explicit subset is the caller saying exactly which columns to copy,
         # and that is their call to make. Only the default is changed.
-        keys = list(dict.fromkeys(keys + _identity_columns(config, spec.table, df)))
+        keys = list(dict.fromkeys(keys + identity_columns(config, spec.table, df)))
     subset = [c for c in (spec.subset or [c for c in df.columns if c not in keys])
               if c in df.columns]
     if not subset:
@@ -563,7 +563,18 @@ def apply_duplicates(
         if need == 0:
             return tables
 
-    picked = rng.permutation(unique_pos)[: 2 * need]
+    tables[spec.table] = copy_rows(df, subset, unique_pos, need, rng)[0]
+    return tables
+
+
+def copy_rows(df: pd.DataFrame, subset: List[str], eligible: np.ndarray, need: int,
+              rng: np.random.Generator) -> Tuple[pd.DataFrame, np.ndarray]:
+    """``df`` with ``need`` rows overwritten on ``subset`` by copies of others.
+
+    Donors and recipients are drawn, without overlap, from the positions in
+    ``eligible``. Returns the new frame and the recipients' positions.
+    """
+    picked = rng.permutation(eligible)[: 2 * need]
     donors, recipients = picked[:need], picked[need:]
     out = df.copy()
     # Column by column, in each column's own dtype. Lifting the block into a
@@ -573,8 +584,7 @@ def apply_duplicates(
         vals = out[col].to_numpy(copy=True)
         vals[recipients] = vals[donors]
         out[col] = vals
-    tables[spec.table] = out
-    return tables
+    return out, recipients
 
 
 # --------------------------------------------------------------------------- #

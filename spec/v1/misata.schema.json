@@ -3664,7 +3664,8 @@
         "duplicate_rate": {
           "type": "number",
           "minimum": 0,
-          "maximum": 1
+          "maximum": 1,
+          "description": "Share of each batch overwritten with copies of other rows: the same record under a fresh key. The row count holds, and keys, unique columns and the keys children reference keep their values."
         },
         "null_columns": {
           "type": "array",
