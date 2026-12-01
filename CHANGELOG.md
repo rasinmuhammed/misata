@@ -389,37 +389,54 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - A table block in misata.yaml honours every key the JSON Schema publishes
   for it: `correlations`, `inline_data` (the table's rows as written) and
   `is_reference`, and any declaration whose entries name a table, which then
-  takes the enclosing table by default. A dict schema reads a table written
-  in the misata.yaml shape (with `columns`) the same way, including its
-  `description`, `constraints` and `scd2`, and reads relationship mappings
-  in the misata.yaml spellings (`parent: customers.customer_id`).
+  takes the enclosing table by default; `correlations` may be a full
+  matrix. A dict schema reads its tables the same way, in either shape,
+  including their `description`, `constraints` and `scd2`, and reads
+  relationship mappings in the misata.yaml spellings
+  (`parent: customers.customer_id`). A flat dict schema reads top-level
+  `noise`, `realism` and `vocabularies` as document keys rather than tables,
+  an envelope may hold tables written in the flat form, `lam` is read as
+  `lambda`, and `generate_from_schema` takes a `SchemaConfig` dump.
 - Keys starting with `x-` are extensions: every level of a misata.yaml or
   dict schema, and the JSON Schema, accepts them and ignores them, so a file
   can carry its author's own metadata.
 
 ### Changed
 
-- **Breaking: an unknown key is refused.** `misata.yaml`, `load_schema` and
-  `from_dict_schema` (so also `generate_from_schema` given a dict) raise
-  `SchemaValidationError` for a key they do not define, at the top level and
-  in a table, a column, a relationship, a declaration entry, a constraint,
-  `noise` or `realism`. A misspelt key such as `nullabel: true` or
-  `uniqe: true` was dropped without a word; now the error names the file,
-  where the key is (`tables.orders.columns.amount`), the key and the closest
-  key that exists ("did you mean 'nullable'?"), and lists every unknown key
-  at once. Put your own metadata under keys starting with `x-`, which are
-  accepted and ignored everywhere. A table-level `noise` is refused with a
-  pointer to the top-level `noise:`. Generated output for valid files is
+- **Breaking: an unknown key is refused.** `misata.yaml`, `load_schema`,
+  `from_dict_schema` and `generate_from_schema` given a dict raise
+  `SchemaValidationError` for a key the format does not define, at every
+  depth the published JSON Schema describes: the document, a table, a
+  column and its structured parameters (`rollup`, `null_if`, `missing_if`,
+  `time_series`, `exact_incidence`), a relationship, a declaration entry and
+  the mappings inside it (lifecycle states, waterfall points, stock flow
+  `entity`, `sources` and `fee`, curve points), a constraint, `noise`,
+  `realism`, `scd2` and correlations. A `SchemaConfig` dump
+  (`schema.solved.json`) is checked against its models the same way. A
+  misspelt key such as `nullabel: true` or `uniqe: true` was dropped without
+  a word; now the error names the file, where the key is
+  (`tables.orders.columns.amount`), the key and the closest key that exists
+  ("did you mean 'nullable'?"), and lists every unknown key at once. Put your
+  own metadata under keys starting with `x-`, which every closed mapping
+  accepts and ignores; a table or column whose name starts with `x-` is
+  still a table or column. A table-level `noise` is refused with a pointer to
+  the top-level `noise:`, and the CLI, `misata dbt-*` included, reports each
+  refusal as a usage error (exit 2). Generated output for valid files is
   unchanged.
 - The JSON Schema's field descriptions say what each field does, in one or
   two sentences. The published schema lists every column parameter and
-  `text_type` the generator reads, every field of `degradations`, and every
-  distribution name, and like the loaders it refuses any other key outside
-  `x-` extensions.
+  `text_type` the generator reads, every column type spelling the loaders
+  accept (a column without `type` is text), every field of `degradations`
+  and its failure modes, the correlation matrix form, and every distribution
+  name. Like the loaders it refuses any other key in a closed object, and
+  every closed object in `misata.schema.json`, `rule-pack.schema.json` and
+  `cli-envelope.schema.json` accepts `x-` keys; rule packs accept them too.
 - `save_yaml_schema` leaves out parameters the engine chose itself (a text
   type guessed from the column name, bounds inferred from its meaning) with
-  their markers, and writes no internal parameter, so every file it writes
-  loads back.
+  their markers, writes no internal parameter, and refuses, before writing
+  anything, a column parameter misata.yaml does not define, naming
+  `table.column` and the parameter, so every file it writes loads back.
+  `schema.solved.json` omits `spec_version` at version 1.
 - `misata.generate` reports every word no reader understood as not honoured;
   `strict=True` refuses on it. Each run of such words is an `unrecognized`
   claim with its span ("purple elephants" in "A SaaS company with 500 users
@@ -616,7 +633,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   were accepted by the JSON Schema and left out of the generated data. A dict
   schema whose tables are in the misata.yaml shape gains the same keys, and
   its relationship mappings written as `parent:`/`child:` now hold where they
-  were skipped with a warning. Files without them generate the same rows.
+  were skipped with a warning. A flat dict schema now honours the top-level
+  `domain`, `preset`, `noise`, `realism`, `vocabularies`, `constraints` and
+  declaration lists written under their plain names, and the table keys
+  `description`, `correlations`, `constraints` and table-scoped declarations,
+  all of which it skipped before. Files without them generate the same rows.
 - A sentence stating a rate as its own clause ("A SaaS company with 1000
   users. Churn is 8%.") declares the rate exactly; the column kept its
   template distribution before. Sentences without such a clause generate the

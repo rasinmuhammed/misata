@@ -57,11 +57,13 @@ they apply to with `table`; the others name their tables in their own fields
 
 ### Unknown keys and extensions
 
-Every mapping the format defines (the document, a table, a column, a
-relationship, a declaration entry, a constraint, `noise` and `realism`) holds
-only the keys listed for it. A generator must refuse a document holding any
-other key, naming where it is and, when one is close, the key that was
-probably meant:
+Every mapping whose keys the schema lists holds only those keys, at every
+depth: the document, a table, a column and each structured column parameter
+(`rollup`, `null_if`, `missing_if`, ...), a relationship, a declaration entry
+and the mappings inside it (a lifecycle's states, a waterfall's points, a
+stock flow's `entity`, `sources` and `fee`), a constraint, `noise` and
+`realism`. A generator must refuse a document holding any other key, naming
+where it is and, when one is close, the key that was probably meant:
 
 ```text
 shop.yaml: tables.orders.columns.amount: unknown key 'nullabel'; did you mean 'nullable'?
@@ -71,7 +73,9 @@ It should report every unknown key at once rather than the first only.
 
 A key starting with `x-` is an extension. Every one of those mappings accepts
 it, and a generator must ignore it: it changes no data. Extensions are the
-place for an author's own metadata:
+place for an author's own metadata. A mapping keyed by name (`tables`,
+`columns`) holds names, not keys, so a column called `x-ray_count` is a
+column:
 
 ```yaml
 x-owner: data-platform
@@ -93,7 +97,7 @@ A table is a mapping:
 | `columns` | The columns, keyed by name. |
 | `description` | Prose for the reader. |
 | `constraints` | Constraints on this table; `table` is implied. |
-| `correlations` | `{col_a, col_b, r}` entries: Pearson correlations held between numeric columns. |
+| `correlations` | Pearson correlations held between numeric columns: a list of `{col_a, col_b, r}` pairs, or `{method, matrix: {columns, values}}` with one row of `values` per column. |
 | `inline_data` | The table's rows as written, one mapping per row. They set the row count unless `rows` is given, and are emitted unchanged. |
 | `is_reference` | True for a lookup table whose rows are given rather than generated. |
 | `scd2` | A type 2 slowly changing dimension: per `entity_column`, `valid_from` and `valid_to` tile time without gap or overlap, and exactly one version is current. |
@@ -101,7 +105,9 @@ A table is a mapping:
 
 ## Columns
 
-A column is a mapping with a `type`:
+A column is a mapping. Its `type` is text when omitted, and SQL and JSON
+Schema spellings (`varchar`, `bigint`, `timestamp`, `decimal`, `list`, ...)
+read as the type they name:
 
 | `type` | Values |
 |---|---|
