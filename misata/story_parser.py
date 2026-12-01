@@ -258,6 +258,10 @@ def _is_bare_year(raw_value: str) -> bool:
     return cleaned.isdigit() and len(cleaned) == 4 and 1900 <= int(cleaned) <= 2100
 
 
+#: The airports the travel template flies between.
+_AIRPORTS = ("JFK", "LAX", "LHR", "CDG", "DXB", "SIN", "HND", "SYD", "ORD", "FRA", "AMS", "BOM")
+
+
 @lru_cache(maxsize=None)
 def _template_tables(domain: str) -> frozenset[str]:
     """The table names the domain's template builds."""
@@ -4448,7 +4452,10 @@ class StoryParser:
         tables = [
             Table(name="users",    row_count=num_users),
             Table(name="hotels",   row_count=num_hotels),
-            Table(name="flights",  row_count=num_flights),
+            # A flight sells at most the seats it has.
+            Table(name="flights",  row_count=num_flights, constraints=[
+                Constraint(name="booked_within_capacity", type="inequality", column_a="seats_booked",
+                           operator="<=", column_b="seats_total")]),
             Table(name="bookings", row_count=num_bookings),
             Table(name="reviews",  row_count=num_reviews),
         ]
@@ -4497,12 +4504,12 @@ class StoryParser:
             "flights": [
                 Column(name="flight_id",       type="int",  unique=True, distribution_params={"min": 1, "max": num_flights + 1}),
                 Column(name="origin",          type="categorical", distribution_params={
-                    "choices": ["JFK", "LAX", "LHR", "CDG", "DXB", "SIN", "HND", "SYD", "ORD", "FRA", "AMS", "BOM"],
-                    "sampling": "zipf",
+                    "choices": list(_AIRPORTS), "sampling": "zipf",
                 }),
+                # A flight lands somewhere other than where it took off.
                 Column(name="destination",     type="categorical", distribution_params={
-                    "choices": ["JFK", "LAX", "LHR", "CDG", "DXB", "SIN", "HND", "SYD", "ORD", "FRA", "AMS", "BOM"],
-                    "sampling": "uniform",
+                    "choices": list(_AIRPORTS), "depends_on": "origin",
+                    "mapping": {hub: [a for a in _AIRPORTS if a != hub] for hub in _AIRPORTS},
                 }),
                 Column(name="airline",         type="categorical", distribution_params={
                     "choices": ["Delta", "United", "American", "British Airways", "Lufthansa", "Emirates", "Singapore Airlines", "Qantas", "Air France", "KLM"],
@@ -4522,8 +4529,12 @@ class StoryParser:
                 Column(name="seats_total",     type="int", distribution_params={
                     "choices": [150, 180, 220, 300, 350, 400], "probabilities": [0.15, 0.20, 0.25, 0.20, 0.12, 0.08],
                 }),
+                # Most flights fly 70-90% full; seats booked are that share of the seats.
+                Column(name="load_factor",     type="float", distribution_params={
+                    "distribution": "beta", "a": 8.0, "b": 2.0, "min": 0.35, "max": 1.0, "decimals": 3,
+                }),
                 Column(name="seats_booked",    type="int", distribution_params={
-                    "distribution": "normal", "mean": 170, "std": 50, "min": 10, "max": 400, "decimals": 0,
+                    "formula": "floor(seats_total * load_factor)",
                 }),
             ],
             "bookings": [
@@ -4552,10 +4563,11 @@ class StoryParser:
                 Column(name="travel_date",     type="date", distribution_params={
                     "after_column": "booked_at", "min_delta_days": 1, "max_delta_days": 365, "latest": "2024-12-31T23:59:59",
                 }),
+                # Every cancelled booking gives a reason; no other booking has one.
                 Column(name="cancellation_reason", type="categorical", distribution_params={
-                    "choices": ["change_of_plans", "better_price", "emergency", "weather", "airline_issue", None],
-                    "probabilities": [0.30, 0.20, 0.15, 0.15, 0.10, 0.10],
-                    "null_if": {"column": "status", "values": ["confirmed", "pending", "completed"]},
+                    "choices": ["change_of_plans", "better_price", "emergency", "weather", "airline_issue"],
+                    "probabilities": [0.34, 0.22, 0.17, 0.16, 0.11],
+                    "null_if": {"column": "status", "values": ["confirmed", "pending", "completed", "refunded"]},
                 }),
             ],
             "reviews": [
@@ -4574,9 +4586,10 @@ class StoryParser:
         }
         relationships = [
             Relationship(parent_table="users",    child_table="bookings", parent_key="user_id",    child_key="user_id"),
-            # A review is of a stay: only hotel and package bookings have one.
+            # A review is of a stay that went ahead: only confirmed and
+            # completed hotel and package bookings have one.
             Relationship(parent_table="bookings", child_table="reviews",  parent_key="booking_id", child_key="booking_id",
-                         filters={"booking_type": ["hotel", "package"]}),
+                         filters={"booking_type": ["hotel", "package"], "status": ["confirmed", "completed"]}),
         ]
         return SchemaConfig(
             name="Travel Dataset", description=f"Generated from story: {story}",

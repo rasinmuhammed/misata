@@ -222,3 +222,27 @@ class TestParentLookup:
         assert list(_lookup(parents, "id", "v", pd.Series([3, 5]))) == [30, 50]
         parents.loc[0, "id"] = 9
         assert list(_lookup(parents, "id", "v", pd.Series([9, 5]))) == [50, 0]
+
+
+def test_a_whole_number_formula_fills_an_int_column_with_integers():
+    import warnings
+
+    import misata
+    from misata.schema import Column, SchemaConfig, Table
+
+    schema = SchemaConfig(
+        name="flights", seed=3, tables=[Table(name="flights", row_count=200)], relationships=[],
+        columns={"flights": [
+            Column(name="seats", type="int", distribution_params={"choices": [150, 180, 220]}),
+            Column(name="share", type="float", distribution_params={
+                "distribution": "beta", "a": 8.0, "b": 2.0, "min": 0.35, "max": 1.0, "decimals": 3}),
+            Column(name="booked", type="int", distribution_params={"formula": "floor(seats * share)"}),
+            Column(name="half", type="int", distribution_params={"formula": "seats * share"}),
+        ]})
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        flights = misata.generate_from_schema(schema)["flights"]
+    assert flights["booked"].dtype.kind == "i"
+    assert (flights["booked"] <= flights["seats"]).all()
+    # A fractional result is not rounded away behind the declaration's back.
+    assert flights["half"].dtype.kind == "f"

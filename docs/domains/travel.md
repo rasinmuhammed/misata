@@ -1,11 +1,11 @@
 ---
 title: "Generate Travel Synthetic Data in Python"
-description: Generate realistic travel synthetic datasets in Python, users, hotels, flights, bookings, and reviews with temporal coherence, conditional cancellation reasons, and loyalty tier distributions. No real booking data required.
+description: Generate realistic travel synthetic datasets in Python, users, hotels, flights, bookings, and reviews with temporal coherence, cancellation reasons on cancelled bookings only, and loyalty tier distributions. No real booking data required.
 ---
 
 # Generate Travel Synthetic Data in Python
 
-Travel platform data has subtle but critical coherence requirements: a trip's `travel_date` must come after it was booked, and `cancellation_reason` should only be populated for cancelled or refunded bookings, never for active or completed ones. Get any of these wrong and your analytics will look broken from the first query. Misata generates a five-table travel dataset where these invariants hold from the start, across users, hotels, flights, bookings, and reviews.
+Travel platform data has subtle but critical coherence requirements: a trip's `travel_date` must come after it was booked, `cancellation_reason` should only be populated for cancelled bookings, never for active, completed or refunded ones, and a flight cannot sell more seats than it has. Get any of these wrong and your analytics will look broken from the first query. Misata generates a five-table travel dataset where these invariants hold from the start, across users, hotels, flights, bookings, and reviews.
 
 ```python
 import misata
@@ -17,10 +17,16 @@ tables = misata.generate(
 )
 print(list(tables.keys()))   # ['users', 'hotels', 'flights', 'bookings', 'reviews']
 
-# Cancellation reason is only set for cancelled and refunded bookings
-ended = tables["bookings"]["status"].isin(["cancelled", "refunded"])
-assert tables["bookings"].loc[~ended, "cancellation_reason"].isna().all()
-print(tables["bookings"].loc[ended, "cancellation_reason"].value_counts(normalize=True))
+# Every cancelled booking, and only a cancelled booking, has a reason
+bookings = tables["bookings"]
+cancelled = bookings["status"] == "cancelled"
+assert (bookings["cancellation_reason"].notna() == cancelled).all()
+print(bookings.loc[cancelled, "cancellation_reason"].value_counts(normalize=True))
+
+# No flight is overbooked, and none lands where it took off
+flights = tables["flights"]
+assert (flights["seats_booked"] <= flights["seats_total"]).all()
+assert (flights["origin"] != flights["destination"]).all()
 ```
 
 ## What Misata generates
@@ -33,13 +39,16 @@ Five tables: `users` → `bookings` → `reviews`, and the `hotels` and `flights
 |:--|:--|
 | `users` | `user_id`, `first_name`, `last_name`, `email`, `phone`, `country`, `loyalty_tier`, `points_balance`, `signup_at` |
 | `hotels` | `hotel_id`, `name`, `city`, `country`, `star_rating`, `price_per_night`, `review_score`, `total_rooms` |
-| `flights` | `flight_id`, `origin`, `destination`, `airline`, `cabin`, `price`, `duration_minutes`, `departure_at`, `seats_total`, `seats_booked` |
+| `flights` | `flight_id`, `origin`, `destination`, `airline`, `cabin`, `price`, `duration_minutes`, `departure_at`, `seats_total`, `load_factor`, `seats_booked` |
 | `bookings` | `booking_id`, `user_id`, `booking_type`, `status`, `total_price`, `currency`, `num_travelers`, `booked_at`, `travel_date`, `cancellation_reason` |
 | `reviews` | `review_id`, `booking_id`, `rating`, `title`, `body`, `helpful_votes`, `posted_at` |
 
 ### Realistic distributions
 
-- **`cancellation_reason` is null for bookings that were not cancelled or refunded**: conditional null enforced consistently
+- **`cancellation_reason` is set on every cancelled booking and on no other**: a refunded, pending, confirmed or completed booking has none
+- **`seats_booked`** is the flight's `load_factor` (most flights 70-90% full) of its `seats_total`, never more than the seats it has; the certificate `misata.attest` writes checks it on every flight
+- **`destination`** is always another of the twelve airports than `origin`
+- **Reviews** are of stays that went ahead: only confirmed and completed hotel or package bookings have one
 - **`travel_date`** falls one day to a year after `booked_at`
 - **Hotel `star_rating`** is mostly 3 and 4 stars; `price_per_night` is lognormal (median near $140), drawn independently of the stars
 - **Loyalty tier** follows a realistic pyramid: bronze 55%, silver 28%, gold 12%, platinum 5%

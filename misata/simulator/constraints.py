@@ -18,6 +18,21 @@ from misata.simulator._helpers import _null_column
 from misata.simulator._host import SimulatorHost
 
 
+def _as_declared_integer(values: Any) -> Any:
+    """A formula's whole-number result as integers, for a column declared ``int``.
+
+    ``floor(seats * share)`` computes in floating point; a column declared
+    ``int`` holds the integers it stands for. A result with a fractional or
+    non-finite value is left as computed.
+    """
+    array = np.asarray(values)
+    if array.dtype.kind != "f" or not len(array) or not np.isfinite(array).all():
+        return values
+    if not np.array_equal(array, np.floor(array)):
+        return values
+    return array.astype("int64")
+
+
 class ConstraintsMixin(SimulatorHost):
     """Row-level declarations for :class:`~misata.simulator.DataSimulator`."""
 
@@ -686,7 +701,7 @@ class ConstraintsMixin(SimulatorHost):
             formula = col.distribution_params["formula"]
             try:
                 result = engine.evaluate_with_lookups(df, formula, fk_mappings=fk_mappings)
-                df[col.name] = result
+                df[col.name] = _as_declared_integer(result) if col.type in ("int", "integer") else result
                 # A derived value is still blank where the row says it has none.
                 self._null_where_declared(df, col)
             except (ValueError, ImportError) as e:

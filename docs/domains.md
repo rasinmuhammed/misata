@@ -401,13 +401,13 @@ print(tables["claims"][["status", "amount"]].groupby("status").describe())
 
 | Table | Key columns |
 |:--|:--|
-| `users` | `user_id`, `name`, `email`, `country`, `loyalty_tier`, `joined_at` |
-| `hotels` | `hotel_id`, `name`, `city`, `country`, `stars`, `price_per_night`, `total_rooms` |
-| `flights` | `flight_id`, `origin`, `destination`, `airline`, `departure_at`, `arrival_at`, `seat_class`, `price` |
-| `bookings` | `booking_id`, `user_id`, `hotel_id`, `flight_id`, `check_in`, `check_out`, `total_price`, `status`, `cancellation_reason` |
-| `reviews` | `review_id`, `booking_id`, `rating`, `title`, `body`, `reviewed_at` |
+| `users` | `user_id`, `first_name`, `last_name`, `email`, `country`, `loyalty_tier`, `signup_at` |
+| `hotels` | `hotel_id`, `name`, `city`, `country`, `star_rating`, `price_per_night`, `total_rooms` |
+| `flights` | `flight_id`, `origin`, `destination`, `airline`, `cabin`, `price`, `departure_at`, `seats_total`, `load_factor`, `seats_booked` |
+| `bookings` | `booking_id`, `user_id`, `booking_type`, `status`, `total_price`, `booked_at`, `travel_date`, `cancellation_reason` |
+| `reviews` | `review_id`, `booking_id`, `rating`, `title`, `body`, `posted_at` |
 
-**Coherence rules:** `cancellation_reason` is `null` for non-cancelled bookings. Hotel `check_out` is always after `check_in`. Flight `arrival_at` is always after `departure_at`. Airport codes are realistic IATA format.
+**Coherence rules:** `cancellation_reason` is set on cancelled bookings and only on them. `travel_date` is always after `booked_at`. A flight's `seats_booked` never exceeds its `seats_total`, and its `destination` is never its `origin`; airport codes are realistic IATA format. Reviews are of confirmed or completed hotel and package bookings.
 
 ```python
 tables = misata.generate(
