@@ -1,12 +1,11 @@
 """
 Database seeding utilities for Misata.
 
-Supports SQLite (stdlib) and Postgres (psycopg v3).
+Supports SQLite (stdlib), Postgres (psycopg v3) and DuckDB.
 """
 
 from __future__ import annotations
 
-import sqlite3
 import time
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
@@ -16,10 +15,11 @@ from urllib.parse import urlparse
 
 import pandas as pd
 
+from misata import _dbconn
 from misata.exceptions import ConfigurationError
 from misata.schema import SchemaConfig
 from misata.simulator import DataSimulator
-from misata.sqlutil import quote_ident, quote_qualified
+from misata.sqlutil import quote_ident, quote_literal, quote_qualified
 
 
 @dataclass
@@ -52,15 +52,25 @@ def seed_database(
     use_llm: bool = True,
     append: bool = False,
     review: Review | None = None,
+    allow_untranslated: bool = False,
 ) -> SeedReport:
     """
-    Seed a database from a SchemaConfig.
+    Seed a SQLite, Postgres or DuckDB database from a SchemaConfig.
+
+    The whole seed is one transaction: tables created, tables emptied and
+    every row inserted commit together or not at all. Tables are written
+    parents first, and columns the database computes (identity keys,
+    generated expressions) are left to the database; a child that references
+    an identity key gets the key the database assigned.
 
     Args:
         config: Schema configuration
-        db_url: Database URL
-        create: Create tables if missing
-        truncate: Truncate tables before insert
+        db_url: ``sqlite:///path``, ``postgresql://...`` or ``duckdb:///path``
+        create: Create the tables first. A schema read from DDL runs that DDL
+            verbatim; any other schema gets a CREATE TABLE built from its
+            declarations. Tables that already exist are left as they are.
+        truncate: Empty the tables before inserting. Never implied by any
+            other option; pass it only when replacing the rows is intended.
         batch_size: Rows per insert; the rows generated are the same at any size
         smart_mode: Enable smart value generation
         use_llm: Use LLM-backed pools when smart_mode is True
@@ -69,55 +79,25 @@ def seed_database(
         review: Receives the generated ``(table, batch)`` pairs before any is
             inserted and returns the pairs to insert. An exception it raises
             rolls the whole seed back, so nothing is written.
+        allow_untranslated: Seed tables whose ``config.report`` lists a
+            constraint generation does not honour. The database still checks
+            every row, so a violating row fails the seed and nothing is written.
 
     Raises:
         ConfigurationError: A table already has rows and neither ``truncate``
-            nor ``append`` says what to do with them. Nothing is written.
+            nor ``append`` says what to do with them; or a table carries an
+            untranslated constraint and ``allow_untranslated`` is not set.
+            Nothing is written.
     """
     start_time = time.time()
     dialect, conn = _connect(db_url)
-
-    # One transaction for the whole seed: create, truncate and every insert
-    # commit together or not at all, so a constraint failure in any table
-    # leaves no half-seeded database behind. SQLite and Postgres both roll
-    # back DDL, so a failed run leaves nothing behind.
-    if dialect == "sqlite":
-        conn.isolation_level = None   # manage the transaction explicitly
-        conn.execute("BEGIN")
+    _dbconn.begin(conn, dialect)
     try:
-        if create:
-            created = create_tables(config, conn, dialect, commit=False)
-        else:
-            created = []
-
-        if truncate:
-            truncated = truncate_tables(config, conn, dialect, commit=False)
-        else:
-            truncated = []
-
-        preloaded_context = None
-        skip_tables = None
-        if append:
-            preloaded_context, skip_tables = _load_existing_context(conn, dialect, config)
-
-        # Tables owned by another schema are read, never written. This is not
-        # append mode; it applies always, because generating rows for
-        # Supabase's `auth.users` would be both wrong and rejected.
-        ext_context, ext_skip = _load_external_context(conn, dialect, config)
-        if ext_context:
-            preloaded_context = {**(preloaded_context or {}), **ext_context}
-            skip_tables = (skip_tables or set()) | ext_skip
-
-        if not (truncate or append):
-            populated = [t.name for t in config.tables
-                         if t.name not in (skip_tables or set())
-                         and _row_count_or_zero(conn, dialect, t.name)]
-            if populated:
-                raise ConfigurationError(
-                    f"{len(populated)} table(s) already have rows ({', '.join(populated)}). "
-                    f"Pass truncate=True to replace them, or append=True to keep them "
-                    f"and seed only the empty tables.")
-
+        created = create_tables(config, conn, dialect, commit=False) if create else []
+        truncated = truncate_tables(config, conn, dialect, commit=False) if truncate else []
+        preloaded_context, skip_tables = _seed_context(conn, dialect, config,
+                                                       append=append, truncate=truncate)
+        _refuse_untranslated(config, skip_tables, allow_untranslated)
         simulator = DataSimulator(
             config,
             batch_size=batch_size,
@@ -126,58 +106,192 @@ def seed_database(
             preloaded_context=preloaded_context,
             skip_tables=skip_tables,
         )
-
-        total_rows = 0
-        table_rows: Dict[str, int] = {}
-        validated_tables = set()
-        date_columns = {
-            table.name: frozenset(c.name for c in config.get_columns(table.name) if c.type == "date")
-            for table in config.tables
-        }
-
+        writer = _Writer(conn, dialect, config)
         for table_name, batch_df in _reviewed(simulator.generate_all(), review):
-            if table_name not in validated_tables:
-                _validate_table_schema(conn, dialect, table_name, list(batch_df.columns), create)
-                validated_tables.add(table_name)
+            writer.write(table_name, batch_df)
 
-            rows_inserted = _insert_batch(conn, dialect, table_name, batch_df, commit=False,
-                                          date_columns=date_columns.get(table_name, ()))
-            table_rows[table_name] = table_rows.get(table_name, 0) + rows_inserted
-            total_rows += rows_inserted
+        # Postgres serial sequences do not advance when explicit key values
+        # are inserted, so the app's next insert would collide. Realign each
+        # sequence to its column's current max. (SQLite rowids advance on
+        # their own; DuckDB sequences are left to the schema's defaults.)
+        if dialect == "postgres" and writer.table_rows:
+            _reset_postgres_sequences(conn, list(writer.table_rows))
 
-        # Postgres identity/serial sequences do not advance when explicit key
-        # values are inserted, so the app's next insert would collide. Realign
-        # each sequence to its column's current max. (SQLite rowids advance on
-        # their own.)
-        if dialect == "postgres" and table_rows:
-            _reset_postgres_sequences(conn, list(table_rows.keys()))
-
-        if dialect == "sqlite":
-            conn.execute("COMMIT")
-        else:
-            conn.commit()
-        duration = time.time() - start_time
+        _dbconn.commit(conn, dialect)
         return SeedReport(
             db_url=db_url,
             dialect=dialect,
-            total_rows=total_rows,
-            table_rows=table_rows,
+            total_rows=sum(writer.table_rows.values()),
+            table_rows=writer.table_rows,
             created_tables=created,
             truncated_tables=truncated,
-            duration_seconds=duration,
+            duration_seconds=time.time() - start_time,
         )
     except BaseException:
         try:
-            if dialect == "sqlite":
-                if conn.in_transaction:
-                    conn.execute("ROLLBACK")
-            else:
-                conn.rollback()
+            _dbconn.rollback(conn, dialect)
         except Exception:  # noqa: BLE001 - cleanup must not mask the original error
             pass
         raise
     finally:
         conn.close()
+
+
+def _seed_context(conn, dialect: str, config: SchemaConfig, *, append: bool,
+                  truncate: bool) -> Tuple[Optional[Dict[str, pd.DataFrame]], Optional[set]]:
+    """Rows the seed reads rather than writes, and the tables it must not write.
+
+    Raises:
+        ConfigurationError: a table to be written already has rows, and
+            neither ``truncate`` nor ``append`` says what to do with them.
+    """
+    preloaded_context = None
+    skip_tables = None
+    if append:
+        preloaded_context, skip_tables = _load_existing_context(conn, dialect, config)
+
+    # Tables owned by another schema are read, never written. This is not
+    # append mode; it applies always, because generating rows for
+    # Supabase's `auth.users` would be both wrong and rejected.
+    ext_context, ext_skip = _load_external_context(conn, dialect, config)
+    if ext_context:
+        preloaded_context = {**(preloaded_context or {}), **ext_context}
+        skip_tables = (skip_tables or set()) | ext_skip
+
+    if not (truncate or append):
+        populated = [t.name for t in config.tables
+                     if t.name not in (skip_tables or set())
+                     and _row_count_or_zero(conn, dialect, t.name)]
+        if populated:
+            raise ConfigurationError(
+                f"{len(populated)} table(s) already have rows ({', '.join(populated)}). "
+                f"Pass truncate=True to replace them, or append=True to keep them "
+                f"and seed only the empty tables.")
+    return preloaded_context, skip_tables
+
+
+def _refuse_untranslated(config: SchemaConfig, skip_tables: Optional[set],
+                         allow_untranslated: bool) -> None:
+    """Refuse to write a table whose report lists a constraint generation does not honour."""
+    if allow_untranslated:
+        return
+    written = {t.name for t in config.tables} - (skip_tables or set())
+    items = [item for item in config.report.untranslated if item.table in written]
+    if not items:
+        return
+    listed = "\n".join(f"  - {item}" for item in items)
+    raise ConfigurationError(
+        f"{len(items)} constraint(s) could not be translated into declarations, so "
+        f"generated rows may violate them:\n{listed}\n"
+        f"Declare each rule in the schema, or pass allow_untranslated=True "
+        f"(--allow-untranslated) to seed anyway: the database still checks every "
+        f"row, and a violation rolls the whole seed back.")
+
+
+class _Writer:
+    """Inserts generated batches, leaving computed columns to the database.
+
+    A column the schema or the database marks computed is never inserted.
+    When a child references an identity key, the key the database assigned
+    to each parent row replaces the generated one in the child's rows.
+    """
+
+    def __init__(self, conn, dialect: str, config: SchemaConfig):
+        self.conn, self.dialect, self.config = conn, dialect, config
+        self.table_rows: Dict[str, int] = {}
+        self._columns: Dict[str, List[str]] = {}
+        self._dates = {t.name: frozenset(c.name for c in config.get_columns(t.name)
+                                         if c.type == "date") for t in config.tables}
+        computed = {(t, c.name): c.computed for t, cols in config.columns.items() for c in cols}
+        self._identity = {(r.parent_table, r.parent_key) for r in config.relationships
+                          if computed.get((r.parent_table, r.parent_key)) == "identity"}
+        for rel in config.relationships:
+            if rel.parent_table == rel.child_table and (rel.parent_table, rel.parent_key) in self._identity:
+                raise ConfigurationError(
+                    f"{rel.child_table}.{rel.child_key} references the identity key "
+                    f"{rel.parent_table}.{rel.parent_key} of its own table, whose values the "
+                    f"database assigns only as each row is inserted. Seed it with the key "
+                    f"inserted explicitly (drop `computed: identity`) or the reference nullable "
+                    f"and filled later.")
+        self._assigned: Dict[Tuple[str, str], Dict[Any, Any]] = {}
+        # DuckDB checks a foreign key against the rows already in the table,
+        # not those arriving in the same statement, so a self-referencing
+        # batch goes in one generation of the tree at a time.
+        self._self_refs = {} if dialect != "duckdb" else {
+            t.name: [(r.parent_key, r.child_key) for r in config.relationships
+                     if r.parent_table == r.child_table == t.name]
+            for t in config.tables}
+
+    def write(self, table: str, df: pd.DataFrame) -> None:
+        columns = self._insertable(table, list(df.columns))
+        df = self._with_assigned_keys(table, df)
+        watched = [key for (t, key) in self._identity if t == table]
+        before = {key: self._max(table, key) for key in watched}
+        n = 0
+        for part in _parents_first(df, self._self_refs.get(table, [])):
+            n += _insert_batch(self.conn, self.dialect, table, part[columns], commit=False,
+                               date_columns=self._dates.get(table, ()))
+        for key in watched:
+            self._record_assigned(table, key, df[key], before[key])
+        self.table_rows[table] = self.table_rows.get(table, 0) + n
+
+    def _insertable(self, table: str, batch_columns: List[str]) -> List[str]:
+        if table not in self._columns:
+            schema_computed = {c.name for c in self.config.get_columns(table) if c.computed}
+            self._columns[table] = _validate_table_schema(
+                self.conn, self.dialect, table, batch_columns, schema_computed)
+        return self._columns[table]
+
+    def _max(self, table: str, key: str) -> Any:
+        found = _dbconn.rows(self.conn, self.dialect,
+                             f"SELECT MAX({quote_ident(key)}) FROM {quote_ident(table)}")
+        return found[0][0]
+
+    def _record_assigned(self, table: str, key: str, generated: pd.Series, before: Any) -> None:
+        where = "" if before is None else f" WHERE {quote_ident(key)} > {_dbconn.marker(self.dialect)}"
+        assigned = _dbconn.rows(
+            self.conn, self.dialect,
+            f"SELECT {quote_ident(key)} FROM {quote_ident(table)}{where} ORDER BY {quote_ident(key)}",
+            () if before is None else (before,))
+        if len(assigned) != len(generated):
+            raise ConfigurationError(
+                f"{table}.{key} is an identity key, and {len(assigned)} new key(s) were read "
+                f"back for {len(generated)} inserted row(s); another writer may be inserting "
+                f"into {table}. Seed without concurrent writes.")
+        mapping = self._assigned.setdefault((table, key), {})
+        mapping.update(zip(generated.tolist(), (row[0] for row in assigned), strict=True))
+
+    def _with_assigned_keys(self, table: str, df: pd.DataFrame) -> pd.DataFrame:
+        for rel in self.config.relationships:
+            ident = (rel.parent_table, rel.parent_key)
+            if rel.child_table != table or ident not in self._identity or rel.child_key not in df:
+                continue
+            mapping = self._assigned.get(ident, {})
+            values = df[rel.child_key]
+            df = df.assign(**{rel.child_key: values.map(mapping).where(values.notna(), None)})
+        return df
+
+
+def _parents_first(df: pd.DataFrame, self_refs: List[Tuple[str, str]]) -> List[pd.DataFrame]:
+    """``df`` split so every row comes after the rows of its own table it references.
+
+    Each ``(key, reference)`` pair is a self-reference; a row whose reference
+    is null, or points outside the batch, is in the first part.
+    """
+    if not self_refs or df.empty:
+        return [df]
+    remaining = df
+    parts: List[pd.DataFrame] = []
+    while not remaining.empty:
+        waiting = pd.Series(False, index=remaining.index)
+        for key, ref in self_refs:
+            waiting |= remaining[ref].isin(remaining[key]) & remaining[ref].ne(remaining[key])
+        if waiting.all():
+            raise ConfigurationError("a self-reference in the generated rows forms a cycle, "
+                                     "so no row can be inserted first")
+        parts.append(remaining[~waiting])
+        remaining = remaining[waiting]
+    return parts
 
 
 def _reviewed(batches: Iterator[Batch], review: Review | None) -> Iterable[Batch]:
@@ -189,9 +303,10 @@ class _Savepoint:
     """A statement that may fail without aborting the seed's transaction.
 
     Postgres marks the whole transaction aborted after any failed statement,
-    so a probe that is allowed to fail (a COUNT on a table that may not
-    exist, a COPY with an executemany fallback) runs inside a savepoint.
-    SQLite needs nothing: a failed statement leaves its transaction usable.
+    so a probe that is allowed to fail (a COPY with an executemany fallback)
+    runs inside a savepoint. SQLite needs nothing: a failed statement leaves
+    its transaction usable. DuckDB has no savepoints, so nothing that may
+    fail is run against it inside the seed's transaction.
     """
 
     def __init__(self, conn, dialect: str, name: str = "misata_sp"):
@@ -240,7 +355,7 @@ def _load_external_context(conn, dialect: str, config: SchemaConfig):
         qualified = quote_qualified(table.external_schema, table.name)
         cols = sorted(keys_needed.get(table.name, {"id"}))
         col_list = ", ".join(quote_ident(c) for c in cols)
-        df = pd.read_sql_query(f"SELECT {col_list} FROM {qualified}", conn)
+        df = _dbconn.frame(conn, dialect, f"SELECT {col_list} FROM {qualified}")
         if df.empty:
             raise ValueError(
                 f"{table.external_schema}.{table.name} has no rows, and "
@@ -277,48 +392,30 @@ def _load_existing_context(conn, dialect: str, config: SchemaConfig):
     skip: set = set()
     for table in config.tables:
         name = table.name
-        try:
-            with _Savepoint(conn, dialect):
-                count = _count_rows(conn, dialect, name)
-        except Exception:  # noqa: BLE001 - a table the driver cannot count is treated as empty
-            count = 0
-        if count == 0:
+        if table.external_schema or not _row_count_or_zero(conn, dialect, name):
             continue
         skip.add(name)
-        cols = set(keys_needed.get(name, set()))
-        cols.add("id")  # FK sampling fast-path uses "id"
-        col_list = ", ".join(quote_ident(c) for c in sorted(cols))
-        try:
-            with _Savepoint(conn, dialect):
-                query = f"SELECT {col_list} FROM {quote_ident(name)}"
-                preloaded[name] = pd.read_sql_query(query, conn)
-        except Exception:  # noqa: BLE001 - any driver error falls back to loading every column
-            # A key column that doesn't exist (composite/renamed PK): load all.
-            try:
-                with _Savepoint(conn, dialect):
-                    preloaded[name] = pd.read_sql_query(f"SELECT * FROM {quote_ident(name)}", conn)
-            except Exception:  # noqa: BLE001 - an unreadable table is generated normally
-                skip.discard(name)  # can't load it; let normal path handle
+        present = [c for c, _ in _dbconn.table_columns(conn, dialect, name)]
+        # The FK sampling fast path uses "id"; a key the table does not have
+        # (a composite or renamed key) loads every column instead.
+        wanted = keys_needed.get(name, set()) | ({"id"} & set(present))
+        cols = sorted(wanted) if wanted <= set(present) else present
+        col_list = ", ".join(quote_ident(c) for c in cols)
+        preloaded[name] = _dbconn.frame(conn, dialect,
+                                        f"SELECT {col_list} FROM {quote_ident(name)}")
     return preloaded, skip
 
 
 def _row_count_or_zero(conn, dialect: str, table: str) -> int:
     """Rows in ``table``, or 0 when it does not exist yet."""
-    try:
-        with _Savepoint(conn, dialect):
-            return _count_rows(conn, dialect, table)
-    except Exception:  # noqa: BLE001 - a table the driver cannot count is treated as empty
+    if not _dbconn.table_exists(conn, dialect, table):
         return 0
+    return _dbconn.count_rows(conn, dialect, table)
 
 
 def _count_rows(conn, dialect: str, table: str) -> int:
-    """Number of rows in ``table`` on an open SQLite or Postgres connection."""
-    sql = f"SELECT COUNT(*) FROM {quote_ident(table)}"
-    if dialect == "postgres":
-        with conn.cursor() as cur:
-            cur.execute(sql)
-            return int(cur.fetchone()[0])
-    return int(conn.execute(sql).fetchone()[0])
+    """Number of rows in ``table`` on an open connection."""
+    return _dbconn.count_rows(conn, dialect, table)
 
 
 def _reset_postgres_sequences(conn, tables: Sequence[str]) -> None:
@@ -337,18 +434,25 @@ def _reset_postgres_sequences(conn, tables: Sequence[str]) -> None:
                       AND NOT a.attisdropped
                       AND pg_get_serial_sequence(%s, a.attname) IS NOT NULL
                     """,
-                    (name, name),
+                    (name, quote_ident(name)),
                 )
                 cols = [r[0] for r in cur.fetchall()]
                 for col in cols:
                     cur.execute(
                         "SELECT setval(pg_get_serial_sequence(%s, %s), "
                         f"COALESCE((SELECT MAX({quote_ident(col)}) FROM {quote_ident(name)}), 1))",
-                        (name, col),
+                        (quote_ident(name), col),
                     )
         except Exception:  # noqa: BLE001 - realignment is best-effort
             # Sequence realignment is best-effort; never fail the seed over it.
             pass
+
+
+def _engine_url(engine) -> str:
+    """A SQLAlchemy engine's URL with its password, which ``str(engine.url)`` masks."""
+    url = engine.url
+    render = getattr(url, "render_as_string", None)
+    return render(hide_password=False) if render else str(url)
 
 
 def seed_database_sqlalchemy(
@@ -360,19 +464,26 @@ def seed_database_sqlalchemy(
     batch_size: int = 10_000,
     smart_mode: bool = False,
     use_llm: bool = True,
+    append: bool = False,
+    review: Review | None = None,
+    allow_untranslated: bool = False,
 ) -> SeedReport:
+    """Seed the database a SQLAlchemy engine points at; see :func:`seed_database`.
+
+    The engine's URL is opened with Misata's own driver for its dialect
+    (SQLite, Postgres or DuckDB), whatever driver the engine names.
     """
-    Seed a database using a SQLAlchemy engine.
-    """
-    db_url = str(engine.url)
     return seed_database(
         config,
-        db_url,
+        _engine_url(engine),
         create=create,
         truncate=truncate,
         batch_size=batch_size,
         smart_mode=smart_mode,
         use_llm=use_llm,
+        append=append,
+        review=review,
+        allow_untranslated=allow_untranslated,
     )
 
 
@@ -405,11 +516,36 @@ def seed_from_sqlalchemy_models(
 
 
 def create_tables(config: SchemaConfig, conn, dialect: str, commit: bool = True) -> List[str]:
-    created: List[str] = []
-    for table_name in _topological_sort(config):
-        ddl = _build_create_table_sql(config, table_name, dialect)
-        _execute(conn, dialect, ddl, commit=commit)
-        created.append(table_name)
+    """Create the schema's tables, parents first, and return the ones created.
+
+    A schema read from DDL (``config.ddl``) runs that DDL verbatim, so the
+    database gets the author's keys, CHECKs, types, views and comments. It
+    runs only when none of the schema's tables exists yet; when all of them
+    do, nothing is run. Any other schema gets a CREATE TABLE per missing
+    table built from its declarations.
+
+    Raises:
+        ConfigurationError: some of a DDL schema's tables exist and others do
+            not, so the DDL can neither be skipped nor run whole.
+    """
+    own = [t for t in _topological_sort(config) if not _is_external(config, t)]
+    existing = {t for t in own if _dbconn.table_exists(conn, dialect, t)}
+    created = [t for t in own if t not in existing]
+    if config.ddl:
+        if not created:
+            return []
+        if existing:
+            raise ConfigurationError(
+                f"create runs the schema's DDL, and {', '.join(sorted(existing))} already "
+                f"exist(s) while {', '.join(created)} do(es) not. Drop the existing tables "
+                f"or create the missing ones yourself, then seed without create.")
+        for statement in _dbconn.split_statements(config.ddl):
+            _dbconn.execute(conn, dialect, statement)
+    else:
+        for table_name in created:
+            _dbconn.execute(conn, dialect, _build_create_table_sql(config, table_name, dialect))
+    if commit and (dialect != "sqlite" or conn.in_transaction):
+        conn.commit()
     return created
 
 
@@ -440,44 +576,14 @@ def _is_external(config: SchemaConfig, table_name: str) -> bool:
 
 
 def _connect(db_url: str) -> Tuple[str, Any]:
-    parsed = urlparse(db_url)
-    scheme = parsed.scheme.lower()
-
-    if scheme == "sqlite":
-        if parsed.path in ("", "/"):
-            raise ValueError("SQLite URL must include a file path, e.g. sqlite:///path/to.db")
-        # SQLAlchemy's convention: three slashes then a relative path
-        # (sqlite:///dev.db is ./dev.db), four for an absolute one
-        # (sqlite:////var/data/dev.db).
-        path = parsed.path[1:] if not parsed.netloc else parsed.path
-        if path == ":memory:" or path.startswith("file:"):
-            pass
-        elif not path:
-            raise ValueError("SQLite URL must include a file path, e.g. sqlite:///path/to.db")
-        conn = sqlite3.connect(path)
-        conn.execute("PRAGMA foreign_keys=ON")
-        return "sqlite", conn
-
-    if scheme in ("postgres", "postgresql"):
-        try:
-            import psycopg  # type: ignore
-        except ImportError as exc:
-            raise ImportError("Postgres driver missing. Install misata[db] (psycopg).") from exc
-        conn = psycopg.connect(db_url)
-        return "postgres", conn
-
-    raise ValueError(f"Unsupported database scheme: {scheme}")
+    """``(dialect, connection)`` for a SQLite, Postgres or DuckDB URL."""
+    return _dbconn.connect(db_url)
 
 
 def _execute(conn, dialect: str, sql: str, params: Optional[Sequence] = None,
              commit: bool = True) -> None:
-    if dialect == "postgres":
-        with conn.cursor() as cur:
-            cur.execute(sql, params or ())
-    else:
-        cur = conn.cursor()
-        cur.execute(sql, params or ())
-    if commit and (dialect == "postgres" or conn.in_transaction):
+    _dbconn.rows(conn, dialect, sql, params or ())
+    if commit and (dialect != "sqlite" or conn.in_transaction):
         conn.commit()
 
 
@@ -487,9 +593,23 @@ def _insert_batch(conn, dialect: str, table_name: str, df: pd.DataFrame,
         return 0
 
     columns = list(df.columns)
-    marker = "?" if dialect == "sqlite" else "%s"
-    placeholders = ", ".join([marker] * len(columns))
     col_list = ", ".join(quote_ident(c) for c in columns)
+
+    if dialect == "duckdb":
+        # DuckDB reads the frame in place, with its own types: datetimes stay
+        # timestamps and a NaN in a float column is NULL.
+        conn.register("misata_batch", df)
+        try:
+            conn.execute(f"INSERT INTO {quote_ident(table_name)} ({col_list}) "
+                         f"SELECT {col_list} FROM misata_batch")
+        finally:
+            conn.unregister("misata_batch")
+        if commit:
+            conn.commit()
+        return len(df)
+
+    marker = _dbconn.marker(dialect)
+    placeholders = ", ".join([marker] * len(columns))
     sql = f"INSERT INTO {quote_ident(table_name)} ({col_list}) VALUES ({placeholders})"
 
     clean_df = df.where(pd.notnull(df), None)
@@ -554,32 +674,14 @@ def load_tables_from_db(
     dialect, conn = _connect(db_url)
     try:
         if tables is None:
-            if dialect == "sqlite":
-                cur = conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-                )
-                tables = [row[0] for row in cur.fetchall()]
-            else:
-                sql = """
-                    SELECT table_name
-                    FROM information_schema.tables
-                    WHERE table_schema = 'public'
-                """
-                with conn.cursor() as cur:
-                    cur.execute(sql)
-                    tables = [row[0] for row in cur.fetchall()]
+            from misata.introspect import list_tables
 
+            tables = list_tables(conn, dialect)
         result: Dict[str, pd.DataFrame] = {}
         for table in tables:
             limit_sql = f" LIMIT {int(limit)}" if limit is not None else ""
-            query = f"SELECT * FROM {quote_ident(table)}{limit_sql}"
-            if dialect == "sqlite":
-                result[table] = pd.read_sql_query(query, conn)
-                continue
-            with conn.cursor() as cur:
-                cur.execute(query)
-                columns = [d[0] for d in cur.description or []]
-                result[table] = pd.DataFrame(cur.fetchall(), columns=columns)
+            result[table] = _dbconn.frame(conn, dialect,
+                                          f"SELECT * FROM {quote_ident(table)}{limit_sql}")
         return result
     finally:
         conn.close()
@@ -589,23 +691,29 @@ def _validate_table_schema(
     conn,
     dialect: str,
     table_name: str,
-    expected_columns: List[str],
-    allow_missing: bool,
-) -> None:
-    actual_columns = _get_table_columns(conn, dialect, table_name)
-    if not actual_columns:
-        if allow_missing:
-            return
+    batch_columns: List[str],
+    computed: Collection[str] = (),
+) -> List[str]:
+    """The batch columns to insert into ``table_name``, checked against the table.
+
+    Columns ``computed`` names, and columns the database computes itself,
+    are not inserted; every other column must match the table exactly.
+
+    Raises:
+        ValueError: the table does not exist, or its columns differ from the batch's.
+    """
+    found = _dbconn.table_columns(conn, dialect, table_name)
+    if not found:
         raise ValueError(
             f"Table '{table_name}' not found. Use --db-create to create tables."
         )
+    db_computed = {name for name, is_computed in found if is_computed}
+    skipped = set(computed) | db_computed
+    insert = [c for c in batch_columns if c not in skipped]
+    actual = {name for name, _ in found} - skipped
 
-    expected_set = set(expected_columns)
-    actual_set = set(actual_columns)
-
-    missing = sorted(expected_set - actual_set)
-    extra = sorted(actual_set - expected_set)
-
+    missing = sorted(set(insert) - actual)
+    extra = sorted(actual - set(insert))
     if missing or extra:
         msg = f"Schema mismatch for table '{table_name}'."
         if missing:
@@ -613,74 +721,126 @@ def _validate_table_schema(
         if extra:
             msg += f" Extra columns: {extra}."
         raise ValueError(msg)
+    return insert
 
 
 def _get_table_columns(conn, dialect: str, table_name: str) -> List[str]:
-    if dialect == "sqlite":
-        cur = conn.execute(f"PRAGMA table_info({quote_ident(table_name)})")
-        return [row[1] for row in cur.fetchall()]
+    return [name for name, _ in _dbconn.table_columns(conn, dialect, table_name)]
 
-    sql = """
-        SELECT column_name
-        FROM information_schema.columns
-        WHERE table_name = %s AND table_schema = 'public'
-        ORDER BY ordinal_position
+
+def _primary_key(config: SchemaConfig, table_name: str) -> Optional[str]:
+    """The single column a DDL-less schema's table is keyed by, if it has one.
+
+    The key children reference wins; then a unique, non-null ``id`` or
+    ``<table>_id``.
     """
-    with conn.cursor() as cur:
-        cur.execute(sql, (table_name,))
-        return [row[0] for row in cur.fetchall()]
+    columns = {c.name: c for c in config.get_columns(table_name)}
+    referenced = [r.parent_key for r in config.relationships
+                  if r.parent_table == table_name and r.parent_key in columns]
+    candidates = list(dict.fromkeys(referenced)) + ["id", f"{table_name}_id",
+                                                    f"{table_name.rstrip('s')}_id"]
+    for name in candidates:
+        col = columns.get(name)
+        if col is not None and (col.unique or name == "id") and not col.nullable:
+            return name
+    return None
+
+
+def _column_type(config: SchemaConfig, table_name: str, column: Any, dialect: str,
+                 seen: Optional[set] = None) -> str:
+    """The SQL type of a column; a foreign key takes its parent key's type."""
+    if column.type != "foreign_key":
+        return _map_type(column.type, dialect)
+    seen = (seen or set()) | {(table_name, column.name)}
+    for rel in config.relationships:
+        if rel.child_table == table_name and rel.child_key == column.name:
+            parent = next((c for c in config.get_columns(rel.parent_table)
+                           if c.name == rel.parent_key), None)
+            if parent is not None and (rel.parent_table, parent.name) not in seen:
+                return _column_type(config, rel.parent_table, parent, dialect, seen)
+    return _map_type("int", dialect)
+
+
+def _declared_check(column: Any) -> Optional[str]:
+    """A CHECK the column's declared choices or bounds guarantee, or None.
+
+    Only declarations generation holds exactly are written: a choice list,
+    and the bounds of a uniform draw. A bound the engine chose itself, or one
+    a roll-up or formula may move, is left out.
+    """
+    params = column.distribution_params or {}
+    name = quote_ident(column.name)
+    if column.type == "categorical" and params.get("choices"):
+        items = ", ".join(quote_literal(v) for v in params["choices"])
+        return f"CHECK ({name} IN ({items}))"
+    if (column.type in ("int", "float") and params.get("distribution") == "uniform"
+            and not any(params.get(k) for k in ("formula", "rollup", "_semantic_default_bounds"))
+            and isinstance(params.get("min"), (int, float))
+            and isinstance(params.get("max"), (int, float))):
+        return f"CHECK ({name} >= {quote_literal(params['min'])} AND {name} <= {quote_literal(params['max'])})"
+    return None
 
 
 def _build_create_table_sql(config: SchemaConfig, table_name: str, dialect: str) -> str:
+    """A CREATE TABLE for a schema with no DDL: keys, foreign keys and declared CHECKs."""
     columns = config.get_columns(table_name)
-    relationships = [r for r in config.relationships if r.child_table == table_name]
-
-    col_defs = []
+    table = config.get_table(table_name)
+    key = _primary_key(config, table_name)
+    defs: List[str] = []
     for col in columns:
-        col_type = _map_type(col.type, dialect)
-        col_def = f"{quote_ident(col.name)} {col_type}"
-
-        if col.name == "id":
+        col_def = f"{quote_ident(col.name)} {_column_type(config, table_name, col, dialect)}"
+        if col.name == key:
             col_def += " PRIMARY KEY"
         elif col.unique:
             col_def += " UNIQUE"
-
-        if not col.nullable and col.name != "id":
+        if not col.nullable and col.name != key:
             col_def += " NOT NULL"
+        check = _declared_check(col)
+        if check:
+            col_def += f" {check}"
+        defs.append(col_def)
 
-        col_defs.append(col_def)
+    combos = [c.group_by for c in (table.constraints if table else [])
+              if c.type == "unique_combination" and c.group_by]
+    for i, combo in enumerate(combos):
+        names = ", ".join(quote_ident(c) for c in combo)
+        if key is None and i == 0 and not any(c.nullable for c in columns if c.name in combo):
+            defs.append(f"PRIMARY KEY ({names})")
+        else:
+            defs.append(f"UNIQUE ({names})")
 
-    fk_defs = []
-    for rel in relationships:
-        fk_defs.append(
-            f"FOREIGN KEY ({quote_ident(rel.child_key)}) "
-            f"REFERENCES {quote_ident(rel.parent_table)}({quote_ident(rel.parent_key)})"
-        )
-
-    all_defs = col_defs + fk_defs
-    defs_sql = ", ".join(all_defs)
-    return f"CREATE TABLE IF NOT EXISTS {quote_ident(table_name)} ({defs_sql})"
+    for rel in config.relationships:
+        if rel.child_table != table_name or rel.partition_by:
+            continue
+        partitioned = [r for r in config.relationships if r.child_table == table_name
+                       and r.parent_table == rel.parent_table and rel.child_key in r.partition_by]
+        child = [rel.child_key] + [r.child_key for r in partitioned]
+        parent = [rel.parent_key] + [r.parent_key for r in partitioned]
+        defs.append(f"FOREIGN KEY ({', '.join(quote_ident(c) for c in child)}) "
+                    f"REFERENCES {quote_ident(rel.parent_table)}"
+                    f"({', '.join(quote_ident(c) for c in parent)})")
+    return f"CREATE TABLE IF NOT EXISTS {quote_ident(table_name)} ({', '.join(defs)})"
 
 
 def _map_type(col_type: str, dialect: str) -> str:
     if col_type == "int" or col_type == "foreign_key":
-        return "INTEGER"
+        return "BIGINT" if dialect == "duckdb" else "INTEGER"
     if col_type == "float":
-        return "DOUBLE PRECISION" if dialect == "postgres" else "REAL"
+        return "DOUBLE PRECISION" if dialect == "postgres" else ("DOUBLE" if dialect == "duckdb" else "REAL")
     if col_type in ("text", "categorical"):
-        return "TEXT"
+        return "VARCHAR" if dialect == "duckdb" else "TEXT"
     if col_type in ("json", "array"):
-        # Values are canonical JSON text, which both accept.
-        return "JSONB" if dialect == "postgres" else "TEXT"
+        # Values are canonical JSON text, which every dialect accepts as text.
+        return "JSONB" if dialect == "postgres" else ("VARCHAR" if dialect == "duckdb" else "TEXT")
     if col_type == "boolean":
-        return "BOOLEAN" if dialect == "postgres" else "INTEGER"
+        return "INTEGER" if dialect == "sqlite" else "BOOLEAN"
     if col_type == "date":
         return "DATE"
     if col_type == "datetime":
         return "TIMESTAMP"
     if col_type == "time":
         return "TIME"
-    return "TEXT"
+    return "VARCHAR" if dialect == "duckdb" else "TEXT"
 
 
 @dataclass
@@ -837,7 +997,7 @@ def find_database_url() -> Optional[Tuple[str, str]]:
     # 2. Check standard environment variables
     for var in ("DATABASE_URL", "POSTGRES_URL", "SUPABASE_DB_URL", "SQLITE_URL"):
         val = os.environ.get(var)
-        if val and any(val.startswith(p) for p in ("postgres://", "postgresql://", "sqlite://")):
+        if val and _dbconn.url_dialect(val):
             return val, f"{var} in .env"
 
     # 3. Check for Prisma schema

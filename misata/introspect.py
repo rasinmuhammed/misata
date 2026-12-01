@@ -6,11 +6,16 @@ Supports database URLs and SQLAlchemy metadata.
 
 from __future__ import annotations
 
-import sqlite3
+import re
+import warnings
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
+from misata import _dbconn, sqlcheck
+from misata._dbconn import connect as _connect
 from misata.schema import Column, Constraint, Relationship, SchemaConfig, Table
-from misata.sqlutil import quote_ident, quote_qualified
+from misata.sqlcheck import Untranslated
+from misata.sqlutil import quote_ident, quote_literal, quote_qualified
 
 
 def schema_from_db(
@@ -19,25 +24,29 @@ def schema_from_db(
     default_rows: int = 1000,
     include_tables: Optional[List[str]] = None,
 ) -> SchemaConfig:
-    """A schema read from a live SQLite or PostgreSQL database: its tables, columns, keys and constraints."""
-    from misata.db import _connect  # type: ignore
+    """A schema read from a live SQLite, Postgres or DuckDB database.
 
+    Every table's columns, keys (composite ones included), foreign keys,
+    UNIQUE and CHECK constraints, identity and generated columns, precision
+    and length are read from the database's own catalog and translated by
+    the parser :func:`misata.from_ddl` uses, so a CHECK means the same thing
+    whichever database declared it. Views are not tables and are not read.
+
+    A constraint that cannot be translated is listed in the returned
+    schema's ``report`` with the reason, and seeding refuses its table unless
+    told otherwise; it is never approximated. Column-name heuristics then
+    fill only what the database leaves open, never contradicting a declared
+    constraint.
+    """
     dialect, conn = _connect(db_url)
     try:
-        if dialect == "sqlite":
-            tables = _sqlite_list_tables(conn, include_tables)
-            columns_map, relationships, constraints = _sqlite_introspect(conn, tables)
-            external = {}
-        else:
-            tables = _postgres_list_tables(conn, include_tables)
-            columns_map, relationships, external, constraints = _postgres_introspect(
-                conn, tables)
+        reader = {"sqlite": _sqlite_schema, "postgres": _postgres_schema,
+                  "duckdb": _duckdb_schema}[dialect]
+        read: Tuple[SchemaConfig, Dict[str, tuple]] = reader(conn, include_tables, default_rows)
+        config, external = read
     finally:
         conn.close()
-
-    table_defs = [Table(name=t, row_count=default_rows,
-                        constraints=constraints.get(t, []))
-                  for t in tables]
+    config.name = "IntrospectedSchema"
 
     # A foreign key can point out of `public` at a table somebody else owns.
     # Supabase is the common case: every project's `public.profiles.id`
@@ -46,30 +55,19 @@ def schema_from_db(
     # with row_count 0 so nothing is generated for it. The seeder reads its real
     # keys and draws children from those.
     external_counts = {}
-    for name, (schema_name, key_col, existing) in external.items():
-        if name in tables:
-            continue
+    for name, (schema_name, key_col, existing, children) in external.items():
         external_counts[name] = existing
-        table_defs.append(
-            Table(
-                name=name,
-                row_count=0,
-                external_schema=schema_name,
-                description=(f"Read-only: owned by the {schema_name} schema, "
-                             f"{existing:,} existing row(s)."),
-            )
-        )
-        columns_map.setdefault(
-            name,
-            [Column(name=key_col, type="text", distribution_params={}, unique=True)],
-        )
-
-    config = SchemaConfig(
-        name="IntrospectedSchema",
-        tables=table_defs,
-        columns=columns_map,
-        relationships=relationships,
-    )
+        config.tables.append(Table(
+            name=name, row_count=0, external_schema=schema_name,
+            description=(f"Read-only: owned by the {schema_name} schema, "
+                         f"{existing:,} existing row(s).")))
+        config.columns.setdefault(
+            name, [Column(name=key_col, type="text", distribution_params={}, unique=True)])
+        for child_table, child_col in children:
+            _mark_fk_column(config.columns.get(child_table, []), child_col)
+            config.relationships.append(Relationship(
+                parent_table=name, child_table=child_table,
+                parent_key=key_col, child_key=child_col))
 
     # Auto-assign proportional row counts based on FK graph
     assign_proportional_row_counts(config, default_rows, external_counts)
@@ -77,6 +75,350 @@ def schema_from_db(
     # Auto-enrich with realistic column constraints
     enrich_introspected_schema(config)
     return config
+
+
+def list_tables(conn, dialect: str, include_tables: Optional[List[str]] = None) -> List[str]:
+    """The base tables of an open database, views excluded, in catalog order."""
+    if dialect == "sqlite":
+        sql = ("SELECT name FROM sqlite_master WHERE type = 'table' "
+               "AND name NOT LIKE 'sqlite_%' ORDER BY rowid")
+    elif dialect == "postgres":
+        sql = ("SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+               "WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY c.relname")
+    else:
+        sql = ("SELECT table_name FROM duckdb_tables() WHERE schema_name = current_schema() "
+               "AND NOT temporary ORDER BY table_name")
+    names = [r[0] for r in _dbconn.rows(conn, dialect, sql)]
+    if include_tables:
+        names = [t for t in names if t in include_tables]
+    return names
+
+
+def _translated(ddl: str, default_rows: int) -> SchemaConfig:
+    """``ddl`` read by :func:`misata.from_ddl`, keys taken only from the DDL.
+
+    Untranslated constraints are carried in the schema's report rather than
+    warned about.
+    """
+    from misata.ddl import from_ddl
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return from_ddl(ddl, infer_fks=False, default_rows=default_rows)
+
+
+# --------------------------------------------------------------------------- #
+# SQLite: the stored CREATE TABLE text is the DDL
+# --------------------------------------------------------------------------- #
+
+def _sqlite_schema(conn, include_tables: Optional[List[str]], default_rows: int):
+    tables = list_tables(conn, "sqlite", include_tables)
+    if not tables:
+        return _empty_schema(), {}
+    stored = _dbconn.rows(conn, "sqlite", (
+        "SELECT type, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL "
+        "AND name NOT LIKE 'sqlite_%' ORDER BY rowid"))
+    config = _translated(";\n".join(sql for kind, tbl, sql in stored
+                                     if kind == "table" and tbl in tables), default_rows)
+    kept = [sql for kind, tbl, sql in stored if include_tables is None or tbl in tables]
+    config.ddl = ";\n".join(kept) + ";\n"
+    for table in tables:
+        _sqlite_unique_indexes(conn, config, table)
+    return config, {}
+
+
+def _sqlite_unique_indexes(conn, config: SchemaConfig, table: str) -> None:
+    """Uniqueness a ``CREATE UNIQUE INDEX`` declares, which the table's DDL does not show."""
+    for _seq, name, unique, origin, partial in _dbconn.rows(
+            conn, "sqlite", f"PRAGMA index_list({quote_ident(table)})"):
+        if not unique or origin != "c":
+            continue
+        members = [m[2] for m in sorted(_dbconn.rows(
+            conn, "sqlite", f"PRAGMA index_info({quote_ident(name)})"))]
+        _add_unique(config, table, name, members, partial=bool(partial))
+
+
+def _add_unique(config: SchemaConfig, table: str, name: str, members: List[Optional[str]],
+                *, partial: bool) -> None:
+    """Fold a unique index into the schema, or report it when it covers an expression or a subset."""
+    if partial or not members or any(m is None for m in members):
+        config.report.untranslated.append(Untranslated(
+            table, name, "a unique index over an expression or a subset of rows is not "
+            "declared to generation", kind="UNIQUE INDEX"))
+        return
+    columns = config.columns.get(table, [])
+    if len(members) == 1:
+        for i, col in enumerate(columns):
+            if col.name == members[0] and not col.unique:
+                columns[i] = col.model_copy(update={"unique": True})
+        return
+    t = config.get_table(table)
+    if t is not None and not any(c.type == "unique_combination" and c.group_by == members
+                                 for c in t.constraints):
+        t.constraints.append(Constraint(name=name, type="unique_combination",
+                                        group_by=list(members), action="drop"))
+
+
+def _empty_schema() -> SchemaConfig:
+    return SchemaConfig(name="IntrospectedSchema", tables=[], columns={})
+
+
+# --------------------------------------------------------------------------- #
+# Postgres and DuckDB: DDL rebuilt from the catalog, one table at a time
+# --------------------------------------------------------------------------- #
+
+@dataclass
+class _CatalogColumn:
+    """A column as the catalog describes it, in the terms DDL spells it."""
+
+    name: str
+    sql_type: str
+    not_null: bool = False
+    computed: Optional[str] = None       # "identity" | "generated"
+    expression: Optional[str] = None     # a generated column's expression
+    choices: Optional[List[str]] = None  # an enum type's labels
+    comment: Optional[str] = None
+
+
+@dataclass
+class _CatalogTable:
+    name: str
+    columns: List[_CatalogColumn] = field(default_factory=list)
+    constraints: List[str] = field(default_factory=list)
+    comment: Optional[str] = None
+
+
+def _column_ddl(col: _CatalogColumn) -> str:
+    parts = [quote_ident(col.name), col.sql_type]
+    if col.not_null:
+        parts.append("NOT NULL")
+    if col.computed == "identity":
+        parts.append("GENERATED ALWAYS AS IDENTITY")
+    elif col.computed == "generated":
+        parts.append(f"GENERATED ALWAYS AS ({col.expression or 'NULL'}) STORED")
+    return " ".join(parts)
+
+
+def _table_ddl(table: _CatalogTable) -> str:
+    lines = [_column_ddl(c) for c in table.columns]
+    lines += [f"CHECK ({quote_ident(c.name)} IN ({', '.join(quote_literal(v) for v in c.choices)}))"
+              for c in table.columns if c.choices]
+    lines += table.constraints
+    return f"CREATE TABLE {quote_ident(table.name)} (\n  " + ",\n  ".join(lines) + "\n)"
+
+
+def _catalog_schema(tables: List[_CatalogTable], default_rows: int) -> SchemaConfig:
+    """The schema the catalog describes, read through :func:`misata.from_ddl`."""
+    if not tables:
+        return _empty_schema()
+    config = _translated(";\n".join(_table_ddl(t) for t in tables) + ";", default_rows)
+    config.ddl = None
+    comments = {(t.name, c.name): c.comment for t in tables for c in t.columns if c.comment}
+    for t in tables:
+        target = config.get_table(t.name)
+        if target is not None and t.comment:
+            target.description = t.comment
+        columns = config.columns.get(t.name, [])
+        for i, col in enumerate(columns):
+            comment = comments.get((t.name, col.name))
+            if comment:
+                columns[i] = col.model_copy(update={"description": comment})
+    return config
+
+
+_SINGLE_WORD = (
+    (re.compile(r"^character varying(\(\d+\))?$", re.I), "varchar"),
+    (re.compile(r"^character(\(\d+\))?$", re.I), "char"),
+    (re.compile(r"^timestamp(?:\(\d+\))? with time zone$", re.I), "timestamptz"),
+    (re.compile(r"^timestamp(?:\(\d+\))?(?: without time zone)?$", re.I), "timestamp"),
+    (re.compile(r"^time(?:\(\d+\))?(?: with(?:out)? time zone)?$", re.I), "time"),
+    (re.compile(r"^(?:double precision|double|float8|float4|real)$", re.I), "float"),
+    (re.compile(r"^(?:decimal|numeric)(\(\d+,\s*\d+\))?$", re.I), "numeric"),
+    (re.compile(r"^(?:hugeint|ubigint|uinteger|usmallint|utinyint|tinyint|int\d)$", re.I), "bigint"),
+)
+
+
+def _single_word_type(sql_type: str) -> str:
+    """A catalog type as the one-word spelling the DDL parser reads, length and scale kept."""
+    sql_type = sql_type.strip()
+    if sql_type.endswith("]"):
+        return "text"
+    for pattern, word in _SINGLE_WORD:
+        m = pattern.match(sql_type)
+        if m:
+            suffix = m.group(1) if m.groups() and m.group(1) else ""
+            return word + suffix.replace(" ", "")
+    return sql_type.split()[0] if sql_type else "text"
+
+
+def _postgres_schema(conn, include_tables: Optional[List[str]], default_rows: int):
+    names = list_tables(conn, "postgres", include_tables)
+    tables = {n: _CatalogTable(name=n) for n in names}
+    for name, comment in _dbconn.rows(conn, "postgres", (
+            "SELECT c.relname, obj_description(c.oid, 'pg_class') FROM pg_class c "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = 'public' AND c.relkind = 'r'")):
+        if name in tables:
+            tables[name].comment = comment
+    enums: Dict[int, List[str]] = {}
+    for type_oid, label in _dbconn.rows(conn, "postgres", (
+            "SELECT enumtypid, enumlabel FROM pg_enum ORDER BY enumtypid, enumsortorder")):
+        enums.setdefault(type_oid, []).append(label)
+    _postgres_columns(conn, tables, enums)
+    reports: List[Untranslated] = []
+    external = _postgres_constraints(conn, tables, reports)
+    _postgres_unique_indexes(conn, tables, reports)
+    config = _catalog_schema(list(tables.values()), default_rows)
+    config.report.untranslated.extend(reports)
+    return config, external
+
+
+def _postgres_columns(conn, tables: Dict[str, _CatalogTable], enums: Dict[int, List[str]]) -> None:
+    found = _dbconn.rows(conn, "postgres", """
+        SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull,
+               a.attidentity, a.attgenerated, t.typtype, t.oid,
+               col_description(a.attrelid, a.attnum), pg_get_expr(d.adbin, d.adrelid)
+        FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        JOIN pg_type t ON t.oid = a.atttypid
+        LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+        WHERE n.nspname = 'public' AND c.relkind = 'r' AND a.attnum > 0 AND NOT a.attisdropped
+        ORDER BY c.relname, a.attnum""")
+    for (table, name, fmt, not_null, identity, generated, typtype, type_oid,
+         comment, default) in found:
+        if table not in tables:
+            continue
+        is_enum = typtype == "e"
+        tables[table].columns.append(_CatalogColumn(
+            name=name,
+            sql_type="text" if is_enum else _single_word_type(fmt),
+            not_null=bool(not_null),
+            computed="identity" if identity else ("generated" if generated else None),
+            expression=default if generated else None,
+            choices=enums.get(type_oid) if is_enum else None,
+            comment=comment))
+
+
+def _postgres_constraints(conn, tables: Dict[str, _CatalogTable],
+                          reports: List[Untranslated]) -> Dict[str, tuple]:
+    """Keys, UNIQUE, CHECK and foreign keys, each as its own constraint definition.
+
+    A multi-column key is one constraint, so its columns stay together. A
+    foreign key to a table in another schema is returned separately: that
+    table is read, never written. Constraints generation cannot hold are
+    added to ``reports``.
+    """
+    external: Dict[str, tuple] = {}
+    found = _dbconn.rows(conn, "postgres", """
+        SELECT c.relname, con.conname, con.contype, pg_get_constraintdef(con.oid),
+               fn.nspname, fc.relname,
+               ARRAY(SELECT a.attname FROM unnest(con.conkey) k
+                     JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k),
+               ARRAY(SELECT a.attname FROM unnest(con.confkey) k
+                     JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k)
+        FROM pg_constraint con
+        JOIN pg_class c ON c.oid = con.conrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        LEFT JOIN pg_class fc ON fc.oid = con.confrelid
+        LEFT JOIN pg_namespace fn ON fn.oid = fc.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind = 'r' AND con.contype IN ('p', 'u', 'f', 'c', 'x')
+        ORDER BY c.relname, con.conname""")
+    for table, name, kind, definition, parent_schema, parent, cols, parent_cols in found:
+        if table not in tables:
+            continue
+        if kind == "x":
+            reports.append(Untranslated(table, definition, "an exclusion constraint is not "
+                                        "declared to generation", kind="EXCLUDE"))
+        elif kind == "f" and parent_schema != "public":
+            if len(cols) == 1 and len(parent_cols) == 1:
+                _external_parent(conn, external, parent_schema, parent, parent_cols[0],
+                                 (table, cols[0]))
+            else:
+                reports.append(Untranslated(table, definition, "a multi-column foreign key to "
+                                            "another schema is not drawn", kind="FOREIGN KEY"))
+        elif kind == "f" and parent not in tables:
+            continue
+        else:
+            tables[table].constraints.append(definition)
+    return external
+
+
+def _external_parent(conn, external: Dict[str, tuple], schema: str, table: str, key: str,
+                     child: Tuple[str, str]) -> None:
+    """Record a parent owned by another schema, with its existing row count.
+
+    The count is taken while the connection is open: it is the ceiling on
+    any child keyed one-to-one off this table.
+    """
+    if table not in external:
+        n = int(_dbconn.rows(conn, "postgres",
+                             "SELECT COUNT(*) FROM " + quote_qualified(schema, table))[0][0])
+        external[table] = (schema, key, n, [])
+    external[table][3].append(child)
+
+
+def _postgres_unique_indexes(conn, tables: Dict[str, _CatalogTable],
+                             reports: List[Untranslated]) -> None:
+    """Unique indexes that back no constraint (``CREATE UNIQUE INDEX``)."""
+    found = _dbconn.rows(conn, "postgres", """
+        SELECT c.relname, i.relname, ix.indpred IS NOT NULL OR ix.indexprs IS NOT NULL,
+               ARRAY(SELECT a.attname FROM unnest(ix.indkey) k
+                     JOIN pg_attribute a ON a.attrelid = ix.indrelid AND a.attnum = k)
+        FROM pg_index ix
+        JOIN pg_class c ON c.oid = ix.indrelid
+        JOIN pg_class i ON i.oid = ix.indexrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND ix.indisunique
+          AND NOT EXISTS (SELECT 1 FROM pg_constraint con WHERE con.conindid = ix.indexrelid)""")
+    for table, index, partial, cols in found:
+        if table not in tables:
+            continue
+        if partial or not cols:
+            reports.append(Untranslated(table, index, "a unique index over an expression or a "
+                                        "subset of rows is not declared to generation",
+                                        kind="UNIQUE INDEX"))
+        else:
+            tables[table].constraints.append(
+                f"UNIQUE ({', '.join(quote_ident(c) for c in cols)})")
+
+
+_DUCKDB_ENUM = re.compile(r"^ENUM\((.*)\)$", re.I | re.S)
+
+
+def _duckdb_schema(conn, include_tables: Optional[List[str]], default_rows: int):
+    names = list_tables(conn, "duckdb", include_tables)
+    tables = {n: _CatalogTable(name=n) for n in names}
+    for name, comment in _dbconn.rows(conn, "duckdb", (
+            "SELECT table_name, comment FROM duckdb_tables() WHERE schema_name = current_schema()")):
+        if name in tables:
+            tables[name].comment = comment
+    generated = {(t, c): expr for t, c, expr in _dbconn.rows(conn, "duckdb", (
+        "SELECT table_name, column_name, generation_expression FROM information_schema.columns "
+        "WHERE table_schema = current_schema() AND is_generated = 'ALWAYS'"))}
+    for table, name, data_type, nullable, comment in _dbconn.rows(conn, "duckdb", (
+            "SELECT table_name, column_name, data_type, is_nullable, comment FROM duckdb_columns() "
+            "WHERE schema_name = current_schema() AND NOT internal ORDER BY table_name, column_index")):
+        if table not in tables:
+            continue
+        enum = _DUCKDB_ENUM.match(data_type)
+        expr = generated.get((table, name))
+        tables[table].columns.append(_CatalogColumn(
+            name=name,
+            sql_type="text" if enum else _single_word_type(data_type),
+            not_null=not nullable,
+            computed="generated" if expr else None,
+            expression=expr,
+            choices=sqlcheck.list_literals(enum.group(1)) if enum else None,
+            comment=comment))
+    for table, kind, text, referenced in _dbconn.rows(conn, "duckdb", (
+            "SELECT table_name, constraint_type, constraint_text, referenced_table "
+            "FROM duckdb_constraints() WHERE schema_name = current_schema() "
+            "AND constraint_type IN ('PRIMARY KEY', 'UNIQUE', 'FOREIGN KEY', 'CHECK') "
+            "ORDER BY table_name, constraint_index")):
+        if table in tables and (kind != "FOREIGN KEY" or referenced in tables):
+            tables[table].constraints.append(text)
+    return _catalog_schema(list(tables.values()), default_rows), {}
 
 
 def assign_proportional_row_counts(
@@ -449,20 +791,64 @@ def enrich_introspected_schema(config: SchemaConfig) -> None:
 
     This transforms generic introspected columns into well-parameterized ones
     that produce realistic data: domains, ranges, enums and text types.
-    Foreign keys are left to the simulator.
+    Foreign keys and computed columns are left alone.
+
+    A heuristic only fills what the database leaves open: a declared choice
+    list, pattern or bound is kept, a heuristic range is cut to the declared
+    bounds, and a heuristic whose values the declarations would reject (a
+    pool wider than the column's length, a range outside its CHECK) is not
+    applied at all.
     """
     for table in config.tables:
         table_lower = table.name.lower()
-        for col in config.columns.get(table.name, []):
+        columns = config.columns.get(table.name, [])
+        for i, col in enumerate(columns):
+            if col.computed or col.type == "foreign_key":
+                continue
+            declared = col.model_copy(deep=True)
             name_lower = col.name.lower()
             if col.type == "text":
-                _enrich_text_column(col, name_lower, table_lower)
+                if not _declares_values(declared):
+                    _enrich_text_column(col, name_lower, table_lower)
             elif col.type == "int":
                 _enrich_int_column(col, name_lower)
             elif col.type == "float":
                 _enrich_float_column(col, name_lower)
             elif col.type == "boolean":
                 _enrich_boolean_column(col, name_lower)
+            columns[i] = _within_declared(col, declared)
+
+
+def _declares_values(col: Column) -> bool:
+    """Whether a column's values are already fixed by a declaration."""
+    params = col.distribution_params or {}
+    return any(params.get(k) for k in ("choices", "pattern", "text_type", "formula"))
+
+
+def _within_declared(enriched: Column, declared: Column) -> Column:
+    """``enriched`` cut back to what ``declared`` allows, or ``declared`` when it cannot be."""
+    params = enriched.distribution_params or {}
+    before = declared.distribution_params or {}
+    limit = before.get("max_length")
+    if limit and any(len(str(v)) > limit for v in params.get("choices") or []):
+        return declared
+    lo, hi = before.get("min"), before.get("max")
+    if lo is None and hi is None:
+        return enriched
+    if "choices" in params and enriched.type == "categorical" and declared.type != "categorical":
+        kept = [v for v in params["choices"] if isinstance(v, (int, float))
+                and (lo is None or v >= lo) and (hi is None or v <= hi)]
+        return enriched if len(kept) == len(params["choices"]) else declared
+    if params.get("min") == lo and params.get("max") == hi:
+        return enriched
+    new_lo = lo if lo is not None else params.get("min")
+    new_hi = hi if hi is not None else params.get("max")
+    if new_lo is None or new_hi is None or new_lo >= new_hi:
+        return declared
+    merged = {**params, "min": new_lo, "max": new_hi}
+    merged.pop("_distribution_is_default", None)
+    narrowed: Column = enriched.model_copy(update={"distribution_params": merged})
+    return narrowed
 
 
 def schema_from_sqlalchemy(
@@ -470,51 +856,64 @@ def schema_from_sqlalchemy(
     *,
     default_rows: int = 1000,
 ) -> SchemaConfig:
-    """A schema built from SQLAlchemy models, a declarative base or a ``MetaData``."""
+    """A schema built from SQLAlchemy models, a declarative base or a ``MetaData``.
+
+    Each table is rendered to the CREATE TABLE SQLAlchemy would emit and read
+    by the parser :func:`misata.from_ddl` uses, so composite keys, UNIQUE and
+    CHECK constraints, identity and computed columns mean what they mean
+    when read from a database. What cannot be translated is listed in the
+    schema's ``report``.
+    """
     metadata = _extract_metadata(sqlalchemy_obj)
     if metadata is None:
         raise ValueError("Could not extract SQLAlchemy MetaData from object.")
+    tables = list(metadata.sorted_tables)
+    if not tables:
+        return SchemaConfig(name="SQLAlchemySchema", tables=[], columns={})
+    config = _translated(";\n".join(_sqlalchemy_ddl(t) for t in tables) + ";", default_rows)
+    config.name = "SQLAlchemySchema"
+    config.ddl = None
+    for table in tables:
+        _sqlalchemy_enums(config, table)
+    return config
 
-    tables = []
-    columns_map: Dict[str, List[Column]] = {}
-    relationships: List[Relationship] = []
 
-    for table in metadata.sorted_tables:
-        tables.append(Table(name=table.name, row_count=default_rows))
-        cols: List[Column] = []
-        for col in table.columns:
-            has_fk = bool(col.foreign_keys)
-            col_type = "foreign_key" if has_fk else _map_sqlalchemy_type(col.type)
-            params = {}
-            cols.append(
-                Column(
-                    name=col.name,
-                    type=col_type,
-                    distribution_params=params,
-                    nullable=col.nullable,
-                    unique=bool(col.unique),
-                )
-            )
+def _sqlalchemy_ddl(table) -> str:
+    """The CREATE TABLE SQLAlchemy emits for ``table``.
 
-            for fk in col.foreign_keys:
-                parent_table = fk.column.table.name
-                parent_key = fk.column.name
-                relationships.append(
-                    Relationship(
-                        parent_table=parent_table,
-                        child_table=table.name,
-                        parent_key=parent_key,
-                        child_key=col.name,
-                    )
-                )
-        columns_map[table.name] = cols
+    Rendered for Postgres, whose DDL spells the most constraints; a type only
+    another dialect can render falls back to SQLite's, then to the generic one.
+    """
+    from sqlalchemy.dialects import postgresql, sqlite
+    from sqlalchemy.engine import default
+    from sqlalchemy.exc import CompileError
+    from sqlalchemy.schema import CreateTable
 
-    return SchemaConfig(
-        name="SQLAlchemySchema",
-        tables=tables,
-        columns=columns_map,
-        relationships=relationships,
-    )
+    error: Optional[Exception] = None
+    # A named paramstyle keeps a literal % as written rather than doubled.
+    for dialect in (postgresql.dialect(paramstyle="named"), sqlite.dialect(),
+                    default.DefaultDialect()):
+        try:
+            return str(CreateTable(table).compile(dialect=dialect))
+        except CompileError as exc:
+            error = exc
+    raise ValueError(f"SQLAlchemy cannot render table {table.name}: {error}")
+
+
+def _sqlalchemy_enums(config: SchemaConfig, table) -> None:
+    """Columns typed ``Enum`` take its labels; DDL renders them as a bare type name."""
+    columns = config.columns.get(table.name, [])
+    for col in table.columns:
+        labels = getattr(col.type, "enums", None)
+        if not labels:
+            continue
+        for i, existing in enumerate(columns):
+            if existing.name == col.name and existing.type != "foreign_key":
+                params = {k: v for k, v in existing.distribution_params.items()
+                          if k == "computed"}
+                columns[i] = Column(name=existing.name, type="categorical",
+                                    nullable=existing.nullable, unique=existing.unique,
+                                    distribution_params={**params, "choices": list(labels)})
 
 
 def load_sqlalchemy_target(import_path: str):
@@ -541,307 +940,6 @@ def _extract_metadata(obj):
     if hasattr(obj, "metadata"):
         return obj.metadata
     return None
-
-
-def _sqlite_list_tables(conn, include_tables: Optional[List[str]]) -> List[str]:
-    cur = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-    )
-    tables = [row[0] for row in cur.fetchall()]
-    if include_tables:
-        tables = [t for t in tables if t in include_tables]
-    return tables
-
-
-def _sqlite_introspect(conn, tables: List[str]):
-    columns_map: Dict[str, List[Column]] = {}
-    relationships: List[Relationship] = []
-    constraints_map: Dict[str, List[Constraint]] = {}
-
-    for table in tables:
-        # `PRAGMA table_info` reports the primary key and nothing about UNIQUE,
-        # so uniqueness is read from the unique indexes. A single-column index
-        # makes its column unique; a multi-column one constrains the tuple.
-        unique_cols: set = set()
-        composite: list = []
-        for idx in conn.execute(f"PRAGMA index_list({quote_ident(table)})").fetchall():
-            idx_name, is_unique = idx[1], idx[2]
-            if not is_unique:
-                continue
-            members = conn.execute(f"PRAGMA index_info({quote_ident(idx_name)})").fetchall()
-            if len(members) == 1:
-                unique_cols.add(members[0][2])
-            elif len(members) > 1:
-                # UNIQUE (a, b) constrains the pair, not either column, so it
-                # becomes a composite unique constraint rather than two
-                # per-column flags the database never declared.
-                composite.append([m[2] for m in sorted(members)])
-
-        # Check constraints from CREATE TABLE statement in sqlite_master
-        check_choices: Dict[str, List[str]] = {}
-        try:
-            ddl_row = conn.execute(
-                "SELECT sql FROM sqlite_master WHERE type='table' AND name = ?",
-                (table,),
-            ).fetchone()
-            if ddl_row and ddl_row[0]:
-                import re
-                for m in re.finditer(r"CHECK\s*\(\s*([a-zA-Z0-9_\"`]+)\s+IN\s*\(([^)]+)\)\s*\)", ddl_row[0], re.IGNORECASE):
-                    col_name = m.group(1).strip('"`[] ')
-                    choices = [c.strip().strip("'\" ") for c in m.group(2).split(",")]
-                    if choices:
-                        check_choices[col_name] = choices
-        except sqlite3.Error:
-            pass
-
-        cur = conn.execute(f"PRAGMA table_info({quote_ident(table)})")
-        cols: List[Column] = []
-        for row in cur.fetchall():
-            name = row[1]
-            sql_type = row[2] or ""
-            nullable = row[3] == 0
-            is_pk = row[5] == 1 or name in unique_cols
-            sql_type_lower = sql_type.lower()
-            params: dict = {}
-            if name in check_choices:
-                col_type = "categorical"
-                params["choices"] = check_choices[name]
-            elif "uuid" in sql_type_lower:
-                col_type = "text"
-                params["text_type"] = "uuid"
-            elif "json" in sql_type_lower:
-                col_type = "text"
-                params["text_type"] = "json"
-            else:
-                col_type = _map_sql_type(sql_type)
-            cols.append(
-                Column(
-                    name=name,
-                    type=col_type,
-                    distribution_params=params,
-                    nullable=nullable,
-                    unique=bool(is_pk),
-                )
-            )
-        columns_map[table] = cols
-        for combo in composite:
-            constraints_map.setdefault(table, []).append(Constraint(
-                name=f"{table}_unique_{'_'.join(combo)}",
-                type="unique_combination", group_by=list(combo), action="drop"))
-
-        fk_cur = conn.execute(f"PRAGMA foreign_key_list({quote_ident(table)})")
-        for fk in fk_cur.fetchall():
-            _mark_fk_column(columns_map[table], fk[3])
-            relationships.append(
-                Relationship(
-                    parent_table=fk[2],
-                    child_table=table,
-                    parent_key=fk[4],
-                    child_key=fk[3],
-                )
-            )
-
-    return columns_map, relationships, constraints_map
-
-
-def _postgres_list_tables(conn, include_tables: Optional[List[str]]) -> List[str]:
-    sql = """
-        SELECT table_name
-        FROM information_schema.tables
-        WHERE table_schema = 'public'
-        ORDER BY table_name
-    """
-    with conn.cursor() as cur:
-        cur.execute(sql)
-        tables = [row[0] for row in cur.fetchall()]
-    if include_tables:
-        tables = [t for t in tables if t in include_tables]
-    return tables
-
-
-def _postgres_introspect(conn, tables: List[str]):
-    columns_map: Dict[str, List[Column]] = {}
-    relationships: List[Relationship] = []
-    constraints_map: Dict[str, List[Constraint]] = {}
-    # parent table name -> (schema, referenced column) for FKs that leave `public`
-    external: Dict[str, Tuple[str, str]] = {}
-
-    enum_sql = """
-        SELECT
-            t.typname AS enum_name,
-            e.enumlabel AS enum_value
-        FROM pg_type t
-        JOIN pg_enum e ON t.oid = e.enumtypid
-        JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
-        WHERE n.nspname = 'public'
-        ORDER BY t.typname, e.enumsortorder
-    """
-    col_sql = """
-        SELECT column_name, data_type, is_nullable, udt_name
-        FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = %s
-        ORDER BY ordinal_position
-    """
-    pk_sql = """
-        SELECT kcu.column_name
-        FROM information_schema.table_constraints tc
-        JOIN information_schema.key_column_usage kcu
-          ON tc.constraint_name = kcu.constraint_name
-        WHERE tc.table_schema = 'public'
-          AND tc.table_name = %s
-          AND tc.constraint_type = 'PRIMARY KEY'
-    """
-    # A UNIQUE constraint is not a PRIMARY KEY, so it is read separately.
-    # Without it `tags.name varchar UNIQUE` would be an ordinary column drawn
-    # from a finite pool, and Postgres would reject the insert on
-    # `tags_name_key`. Rails, Laravel and Django schemas are full of these
-    # (email, slug, name).
-    #
-    # Single-column constraints only: a UNIQUE over (a, b) constrains the pair,
-    # and marking a and b individually unique would be a stricter schema than
-    # the database declares.
-    unique_sql = """
-        SELECT kcu.column_name
-        FROM information_schema.table_constraints tc
-        JOIN information_schema.key_column_usage kcu
-          ON tc.constraint_name = kcu.constraint_name
-        WHERE tc.table_schema = 'public'
-          AND tc.table_name = %s
-          AND tc.constraint_type = 'UNIQUE'
-          AND (SELECT COUNT(*) FROM information_schema.key_column_usage k2
-               WHERE k2.constraint_name = tc.constraint_name) = 1
-    """
-    # The multi-column ones become a `unique_combination` constraint, which the
-    # engine has always supported and introspection had never emitted.
-    composite_sql = """
-        SELECT tc.constraint_name, kcu.column_name, kcu.ordinal_position
-        FROM information_schema.table_constraints tc
-        JOIN information_schema.key_column_usage kcu
-          ON tc.constraint_name = kcu.constraint_name
-        WHERE tc.table_schema = 'public'
-          AND tc.table_name = %s
-          AND tc.constraint_type = 'UNIQUE'
-          AND (SELECT COUNT(*) FROM information_schema.key_column_usage k2
-               WHERE k2.constraint_name = tc.constraint_name) > 1
-        ORDER BY tc.constraint_name, kcu.ordinal_position
-    """
-    fk_sql = """
-        SELECT
-            tc.table_name AS child_table,
-            kcu.column_name AS child_column,
-            ccu.table_name AS parent_table,
-            ccu.column_name AS parent_column,
-            ccu.table_schema AS parent_schema
-        FROM information_schema.table_constraints tc
-        JOIN information_schema.key_column_usage kcu
-          ON tc.constraint_name = kcu.constraint_name
-        JOIN information_schema.constraint_column_usage ccu
-          ON ccu.constraint_name = tc.constraint_name
-        WHERE tc.constraint_type = 'FOREIGN KEY'
-          AND tc.table_schema = 'public'
-          AND tc.table_name = %s
-    """
-
-    enum_defs: Dict[str, List[str]] = {}
-    with conn.cursor() as cur:
-        try:
-            cur.execute(enum_sql)
-            for enum_name, enum_val in cur.fetchall():
-                enum_defs.setdefault(enum_name, []).append(enum_val)
-        except Exception:  # noqa: BLE001 - enum types are optional; the driver's error type varies
-            conn.rollback()
-
-    with conn.cursor() as cur:
-        for table in tables:
-            cur.execute(pk_sql, (table,))
-            pk_cols = {row[0] for row in cur.fetchall()}
-
-            cur.execute(unique_sql, (table,))
-            pk_cols |= {row[0] for row in cur.fetchall()}
-
-            cur.execute(composite_sql, (table,))
-            combos: Dict[str, List[str]] = {}
-            for cname, col, _pos in cur.fetchall():
-                combos.setdefault(cname, []).append(col)
-            for cname, cols_in_combo in combos.items():
-                constraints_map.setdefault(table, []).append(Constraint(
-                    name=cname, type="unique_combination",
-                    group_by=cols_in_combo, action="drop"))
-
-            cur.execute(col_sql, (table,))
-            cols: List[Column] = []
-            for name, data_type, is_nullable, udt_name in cur.fetchall():
-                params: dict = {}
-                if udt_name in enum_defs:
-                    col_type = "categorical"
-                    params["choices"] = enum_defs[udt_name]
-                elif data_type == "uuid":
-                    col_type = "text"
-                    params["text_type"] = "uuid"
-                elif data_type in ("json", "jsonb"):
-                    col_type = "text"
-                    params["text_type"] = "json"
-                else:
-                    col_type = _map_sql_type(data_type)
-                cols.append(
-                    Column(
-                        name=name,
-                        type=col_type,
-                        distribution_params=params,
-                        nullable=is_nullable == "YES",
-                        unique=name in pk_cols,
-                    )
-                )
-            columns_map[table] = cols
-
-            cur.execute(fk_sql, (table,))
-            for row in cur.fetchall():
-                child_table, child_col, parent_table, parent_col, parent_schema = row
-                _mark_fk_column(columns_map[child_table], child_col)
-                if parent_schema != "public":
-                    # Owned by another schema (Supabase keeps accounts in
-                    # `auth.users`). Record it so the caller can read its real
-                    # rows; we must never generate or insert into it. The count
-                    # is taken now, while the connection is open: it is the
-                    # ceiling on any child keyed one-to-one off this table.
-                    if parent_table not in external:
-                        with conn.cursor() as ccur:
-                            ccur.execute("SELECT COUNT(*) FROM "
-                                         + quote_qualified(parent_schema, parent_table))
-                            n = int(ccur.fetchone()[0])
-                        external[parent_table] = (parent_schema, parent_col, n)
-                relationships.append(
-                    Relationship(
-                        parent_table=parent_table,
-                        child_table=child_table,
-                        parent_key=parent_col,
-                        child_key=child_col,
-                    )
-                )
-
-    return columns_map, relationships, external, constraints_map
-
-
-def _map_sql_type(sql_type: str) -> str:
-    t = sql_type.lower()
-    if "int" in t:
-        return "int"
-    if any(x in t for x in ["numeric", "decimal", "real", "double", "float"]):
-        return "float"
-    if "bool" in t:
-        return "boolean"
-    if "timestamp" in t or "datetime" in t:
-        return "datetime"
-    if t == "date":
-        return "date"
-    if t == "time":
-        return "time"
-    return "text"
-
-
-def _map_sqlalchemy_type(sql_type) -> str:
-    t = str(sql_type).lower()
-    return _map_sql_type(t)
 
 
 def _mark_fk_column(columns: List[Column], name: str) -> None:

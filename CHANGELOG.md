@@ -9,6 +9,41 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Added
 
+- `seed_database`, `schema_from_db` and every CLI `--db-url` accept DuckDB
+  (`duckdb:///path/to.duckdb`), with the same single transaction and the same
+  consent rules: a populated table is refused unless `append=True`, and
+  `truncate=True` is never implied.
+- `misata seed -c schema.(yaml|sql) URL` seeds from a declared schema instead
+  of the database's own; `--create` creates missing tables first, and
+  `--json` prints the envelope with `table_rows`, `created_tables`,
+  `integrity` and `untranslated`.
+- `schema_from_db` reads every constraint through the CHECK translator
+  `misata.from_ddl` uses (`misata.sqlcheck`): SQLite hands its stored
+  `CREATE TABLE` text to the parser, Postgres reads `pg_constraint` with
+  `pg_get_constraintdef`, `attidentity`, `attgenerated`, precision, length,
+  defaults and comments, and DuckDB reads `duckdb_constraints()` and
+  `duckdb_columns()`. Composite primary and foreign keys, UNIQUE and range,
+  IN and column-to-column CHECKs come through on all three; views are not
+  read as tables.
+- A schema read from DDL or a database carries a `report`
+  (`misata.sqlcheck.SchemaReport`) listing each constraint that could not be
+  translated and why. `seed_database` refuses a table with one unless
+  `allow_untranslated=True` (`--allow-untranslated` on `misata seed`); the
+  database still checks every row, so a violation writes nothing.
+- `from_ddl` marks `GENERATED ... AS IDENTITY` and generated-expression
+  columns `computed: identity|generated`, reads `CREATE TYPE ... AS ENUM`
+  and inline `ENUM(...)` columns as choices, draws a multi-column foreign key
+  as one parent row, and keeps the DDL it read as `SchemaConfig.ddl` (the
+  `ddl:` key of `misata.yaml`), which round-trips through `save_yaml_schema`.
+- `seed_database(create=True)` on a schema read from DDL runs that DDL
+  verbatim, so the database gets the author's keys, CHECKs, types, views and
+  comments. A schema without DDL gets a CREATE TABLE with its primary key,
+  composite keys, foreign keys typed like the key they reference, and CHECKs
+  from declared choices and uniform ranges.
+- `seed_database_sqlalchemy` takes `append`, `review` and
+  `allow_untranslated`, and `schema_from_sqlalchemy` reads composite keys,
+  CHECK constraints, `Identity` and `Computed` columns through the same
+  translator.
 - The certificate checks every `after_column` gap
   (`<table>.<column>.after_column`, kind `after_column_gap`): a `date`
   follower lies `min_delta_days` to `max_delta_days` calendar days after its
@@ -442,6 +477,18 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Changed
 
+- A computed column (an identity key, a generated expression) is never
+  inserted: the database computes it. A child referencing an identity key
+  gets the key the database assigned to its parent row.
+- Name heuristics in `schema_from_db` only fill what the database leaves open:
+  a declared choice list, pattern or bound wins, a heuristic range is cut to
+  the declared bounds, and a pool wider than the column's length is not used.
+- `from_ddl` bounds a `NUMERIC(p, s)` column to what it stores; a column with
+  no bound of its own and a storable range under 1,000 is drawn uniformly from
+  zero to that magnitude.
+- An untranslated CHECK in `from_ddl` warns with a pointer to the schema's
+  `report`; a CHECK that is only partly understood keeps what was read and
+  reports the rest.
 - The sentence templates and the composer declare every `*_at` column as
   the `datetime` they generate; 49 were declared `date` and retyped by the
   parser. Rows and interpretation reports are unchanged at every template's
@@ -741,6 +788,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- Introspection no longer invents values that break the database's own
+  CHECKs, turns a composite primary key into per-column uniques, crosses a
+  composite foreign key into single-column relationships, lists Postgres
+  views as tables, or inserts into identity and generated columns.
+- `from_ddl` no longer reads `FOREIGN KEY (a, b) REFERENCES ...` as a column
+  named `FOREIGN`, and reads a bare `DOUBLE` as a float.
+- `seed_database_sqlalchemy` opens the engine's URL with its password and
+  without the driver suffix; it used `str(engine.url)`, which masks the
+  password.
 - Every table is yielded after the tables it references. A table held back
   for a whole-table pass (a CHECK between two columns, a composite key, a
   roll-up, an identity, a lifecycle, a dynamics declaration) now holds back

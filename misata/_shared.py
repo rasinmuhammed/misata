@@ -72,4 +72,10 @@ def prune_config_for_skip(
         ],
         seed=getattr(config, "seed", 42),
     )
+    # The DDL describes the whole schema, so the subset keeps only what the
+    # DDL could not translate about its own tables.
+    from misata.sqlcheck import SchemaReport
+
+    pruned.report = SchemaReport([item for item in config.report.untranslated
+                                  if item.table in kept_names])
     return pruned, effective
