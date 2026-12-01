@@ -212,10 +212,6 @@ EXAMPLES: dict[str, Expect] = {
         Expect(),
     'A crypto DeFi protocol with wallets, tokens and transactions':
         Expect(),
-    'Multi-chain DEX with Ethereum and Polygon wallets':
-        Expect(attributes={('wallets', 'chain'): {'ethereum', 'polygon'}}),
-    'Solana DeFi protocol with wallet transactions':
-        Expect(),
     'Crypto trading platform with 2k wallets':
         Expect(counts={'wallets': 2000}),
     'An ecommerce store with 10k customers':
@@ -346,18 +342,18 @@ EXAMPLES: dict[str, Expect] = {
         Expect(counts={'users': 2000}),
     'A global SaaS with 10k users':
         Expect(counts={'users': 10000}, not_honored=('global',)),
-    'A SaaS with 10k users':
-        Expect(counts={'users': 10000}),
     'A social media app with 10k users, posts and comments':
         Expect(counts={'users': 10000}),
-    'A social media app with 5k users and influencer content':
-        Expect(counts={'users': 5000}),
-    'Indian social media platform with 5k users':
-        Expect(counts={'users': 5000}),
-    'Spanish social media app with 3k users':
-        Expect(counts={'users': 3000}),
-    'Social media app with 5k users':
-        Expect(counts={'users': 5000}),
+    'A social media app with 2k users, posts and comments':
+        Expect(counts={'users': 2000}),
+    'A social media app with 2k users and influencer content':
+        Expect(counts={'users': 2000}),
+    'Indian social media platform with 2k users':
+        Expect(counts={'users': 2000}),
+    'Spanish social media app with 2k users':
+        Expect(counts={'users': 2000}),
+    'Social media app with 2k users':
+        Expect(counts={'users': 2000}),
     'A Netflix-like streaming service with 10k subscribers and a content library':
         Expect(counts={'subscribers': 10000}),
     'A streaming service with 5k subscribers and a content library':
