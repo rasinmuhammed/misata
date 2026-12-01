@@ -851,6 +851,17 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   keeps NumPy's exclusive `high`. A `FormulaEngine` built without `rng=`
   refuses either function rather than reading the global state. A
   locale's company-name suffix no longer reads the global state either.
+- A duplicated parent record keeps the columns its children were generated
+  against. A `duplicates` declaration without a `subset`, or
+  `noise_config.duplicate_rate`, copied a parent's start and end times over
+  another parent after the children were placed, so a child's time
+  `relative_to` the parent, or inside the span temporal eligibility held it
+  in, could fall outside its parent's new times. Duplication now keeps, like
+  a key, every column another table's rows read off the row: temporal
+  eligibility's `parent_time` and `parent_end`, a relationship's
+  `child_time` and `partition_by` columns, the attributes a child carries
+  across the key, a `relative_to` target and a formula's `@table.column`,
+  with the columns a row rule ties to them.
 
 ### Output changes
 
@@ -1347,6 +1358,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   in that column: drawn per row from the seed, where they came from NumPy's
   global state. No template, golden case, conformance suite or example
   declares one.
+- A schema whose `duplicates` (without a `subset`) or
+  `noise_config.duplicate_rate` falls on a parent table that children read
+  times, partitions, carried attributes or formula values from copies fewer
+  columns, and a `duplicates` count is measured on the rest. No template,
+  golden case, conformance suite or example changes.
 
 ## [0.9.8.1] - 2026-11-01
 

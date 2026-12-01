@@ -608,14 +608,55 @@ def _row_couplings(config: Any, table: str) -> List[set]:
     return [group & names for group in groups]
 
 
+def _read_by_other_rows(config: Any, table: str) -> set:
+    """Columns of ``table`` that rows of other tables were generated against.
+
+    As a parent: the start and end temporal eligibility holds a child
+    inside, the ``partition_by`` columns a child shares, the attributes a
+    child carries across the key, and the columns a child's time is
+    ``relative_to`` or a formula reads as ``@table.column``. As the owner of
+    a relationship's ``child_time``: that time. A duplicated row that took
+    another row's value here would move what those rows already depend on.
+    """
+    from misata.formulas import formula_references
+    from misata.simulator._helpers import _PARENT_OWNED_ATTRS
+
+    all_columns = getattr(config, "columns", None) or {}
+    own = {c.name for c in all_columns.get(table, [])}
+    read: set = set()
+    head = table.lower().rstrip("s") + "_"
+    for rel in getattr(config, "relationships", None) or []:
+        if rel.child_time and rel.child_time_table == table:
+            read.add(rel.child_time)
+        if rel.parent_table != table:
+            continue
+        read |= {rel.parent_time, rel.parent_end, *(rel.partition_by or [])}
+        read |= {c.name for c in all_columns.get(rel.child_table, [])
+                 if c.name in own and not c.name.lower().endswith("_id")
+                 and (c.name.lower().startswith(head) or c.name.lower() in _PARENT_OWNED_ATTRS)}
+    for name, columns in all_columns.items():
+        for column in columns:
+            params = column.distribution_params or {}
+            target = str(params.get("relative_to") or "")
+            if target.startswith(table + "."):
+                read.add(target.split(".", 1)[1])
+            if name != table and params.get("formula"):
+                read |= {col for ref, col in formula_references(str(params["formula"]))[1]
+                         if ref == table}
+    return read & own
+
+
 def held_columns(config: Any, table: str) -> set:
     """Columns of ``table`` a duplicated record keeps as generated, besides its keys.
 
-    Every column an exact aggregate totals (:func:`aggregate_columns`), and
-    every column a row-level declaration ties to one of those, so a copy
-    never splits a row rule between a kept value and a copied one.
+    Every column an exact aggregate totals (:func:`aggregate_columns`), every
+    column rows of other tables were generated against
+    (:func:`_read_by_other_rows`), and every column a row-level declaration
+    ties to one of those, so a copy never splits a row rule between a kept
+    value and a copied one.
     """
     held = {column for (name, column) in aggregate_columns(config) if name == table}
+    held |= _read_by_other_rows(config, table)
     groups = _row_couplings(config, table)
     grew = bool(held)
     while grew:
@@ -641,11 +682,12 @@ def apply_duplicates(
     the final excess exact rather than approximate: each copy raises
     ``len(df) - len(df[subset].drop_duplicates())`` by exactly one.
 
-    Without an explicit ``subset``, identity columns and the columns an
-    exact aggregate totals, with those a row rule ties to them
-    (:func:`held_columns`), are kept as generated and left out of the
-    comparison, like ``keys``: a copy is the same record under a fresh key,
-    and every declared total and row rule still holds. A ``subset`` naming
+    Without an explicit ``subset``, identity columns, the columns an exact
+    aggregate totals and the columns other tables' rows were generated
+    against, with those a row rule ties to them (:func:`held_columns`), are
+    kept as generated and left out of the comparison, like ``keys``: a copy
+    is the same record under a fresh key, and every declared total, row rule
+    and child placement still holds. A ``subset`` naming
     an aggregate column is refused by feasibility.
     """
     df = tables.get(spec.table)

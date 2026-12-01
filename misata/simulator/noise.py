@@ -156,10 +156,12 @@ class NoiseMixin(SimulatorHost):
 
         The primary key, unique columns, keys children reference, the columns
         of a ``unique_combination``, the noise configuration's
-        ``protected_columns`` and the columns an exact aggregate totals, with
-        those a row rule ties to them: a copy is the same record under a
-        fresh key, so every key stays distinct, every child keeps its parent
-        and every declared curve, rate, total and row rule still holds.
+        ``protected_columns``, the columns an exact aggregate totals and the
+        columns other tables' rows were generated against, with those a row
+        rule ties to them: a copy is the same record under a fresh key, so
+        every key stays distinct, every child keeps its parent and its place
+        in that parent's span, and every declared curve, rate, total and row
+        rule still holds.
         """
         from misata.dynamics import held_columns, identity_columns
 
