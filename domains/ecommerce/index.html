@@ -3950,6 +3950,8 @@
       
         
       
+        
+      
     
     
     
@@ -4038,6 +4040,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4173,7 +4203,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4195,14 +4225,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5199,7 +5229,7 @@
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"An ecommerce store with 10k customers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['customers', 'products', 'orders']</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][[</span><span class="s2">"amount"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">,</span> <span class="s2">"ordered_at"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][[</span><span class="s2">"amount"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">,</span> <span class="s2">"order_date"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="what-misata-generates">What Misata generates</h2>
 <p>The sentence above builds three tables with complete referential integrity: every order references a real customer and a real product. Check <code>list(tables)</code> for the sentence you use.</p>
@@ -5208,13 +5238,13 @@
 <thead>
 <tr>
 <th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;"><code>customers</code></td>
-<td style="text-align: left;"><code>customer_id</code>, <code>name</code>, <code>email</code>, <code>signup_date</code>, <code>country</code></td>
+<td style="text-align: left;"><code>customer_id</code>, <code>email</code>, <code>name</code>, <code>signup_date</code>, <code>country</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>products</code></td>
@@ -5261,41 +5291,42 @@
 <p>Ecommerce revenue is highly seasonal, Black Friday, Christmas, and post-holiday slumps are the defining patterns. Misata extracts these from your story and generates row-level data that rolls up to your target monthly revenue.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="s2">"Ecommerce store with 10k customers: "</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="s2">"Black Friday spike, steady growth through the year from $500k to $2M"</span><span class="p">,</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="s2">"Black Friday spike, revenue from $500k to $2M"</span><span class="p">,</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">,</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="p">)</span>
 <a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
 <a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="c1"># Monthly revenue follows the narrative</span>
 <a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="n">monthly_revenue</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][</span><span class="s2">"ordered_at"</span><span class="p">]</span><span class="o">.</span><span class="n">str</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][</span><span class="s2">"order_date"</span><span class="p">]</span><span class="o">.</span><span class="n">dt</span><span class="o">.</span><span class="n">to_period</span><span class="p">(</span><span class="s2">"M"</span><span class="p">)</span>
 <a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="p">)[</span><span class="s2">"amount"</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
 <a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">monthly_revenue</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Brazilian ecommerce: BRL currency, Portuguese names, São Paulo/Rio cities</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Brazilian ecommerce: Portuguese names, customers in Brazil</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Brazilian ecommerce store with 5k customers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># UK ecommerce: GBP, British names and addresses</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># UK ecommerce: "UK" selects the en_GB locale</span>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"UK online shop with 3k customers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">3000</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-quality-guaranteed-generation">Advanced: quality-guaranteed generation</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    <span class="s2">"Ecommerce store with 10k customers"</span><span class="p">,</span>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="n">min_quality_score</span><span class="o">=</span><span class="mi">85</span><span class="p">,</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># auto-correlates price↔quantity sold</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># infers correlations between related numeric columns of a table</span>
 <a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">,</span>
 <a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="p">)</span>
 </code></pre></div>
 <h2 id="export-and-seed">Export and seed</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># Seed a test Postgres database from the same story</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">schema</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="s2">"Ecommerce store with 10k customers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">)</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">schema</span><span class="o">.</span><span class="n">seed</span> <span class="o">=</span> <span class="mi">42</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">misata</span><span class="o">.</span><span class="n">seed_database</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="s2">"postgresql://user:pass@localhost/shop_test"</span><span class="p">)</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="c1"># Export to CSV for dbt seeds</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="n">misata</span><span class="o">.</span><span class="n">experimental</span><span class="o">.</span><span class="n">to_parquet</span><span class="p">(</span><span class="n">tables</span><span class="p">,</span> <span class="n">output_dir</span><span class="o">=</span><span class="s2">"./ecommerce_data/"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># Seed a test database from the same story (any SQLAlchemy URL, such as</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="c1"># postgresql://user:pass@localhost/shop_test)</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">schema</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="s2">"Ecommerce store with 10k customers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">)</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">schema</span><span class="o">.</span><span class="n">seed</span> <span class="o">=</span> <span class="mi">42</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">misata</span><span class="o">.</span><span class="n">seed_database</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="s2">"sqlite:///shop_test.db"</span><span class="p">,</span> <span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="c1"># Export to Parquet, one file per table</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="n">misata</span><span class="o">.</span><span class="n">experimental</span><span class="o">.</span><span class="n">to_parquet</span><span class="p">(</span><span class="n">tables</span><span class="p">,</span> <span class="n">output_dir</span><span class="o">=</span><span class="s2">"./ecommerce_data/"</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="related-guides">Related guides</h2>
 <ul>

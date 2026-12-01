@@ -3782,6 +3782,8 @@
       
         
       
+        
+      
     
     
     
@@ -3870,6 +3872,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4005,7 +4035,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4027,14 +4057,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5336,6 +5366,12 @@ bug worth reporting.</p>
   <code>pct_cash</code>/<code>pct_card</code>/<code>pct_online</code> that fail to sum to a whole are flagged by
   <code>story_audit</code> as advisory findings. Forcing normalisation would corrupt
   columns that were never partitions of the same whole, so we refuse to guess.</li>
+<li><strong>A self-referencing hierarchy grows within each 10,000-row chunk.</strong> A
+  row's parent is an earlier row of its own chunk, so a table over 10,000 rows
+  holds a forest per chunk: under <code>partition_by</code> or a shared <code>parent_time</code>
+  and <code>child_time</code>, each chunk's first row of each partition starts a tree;
+  otherwise a chunk's first row may hang under a row of an earlier chunk. The
+  forest is acyclic either way, but a tree never spans more than one chunk.</li>
 <li><strong><code>story_audit</code> checks the rules it has.</strong> It is a catalog of named
   invariants grown from real failures, not a semantic understanding of your
   domain. Data can pass the audit and still be wrong in ways no rule covers.
@@ -5540,17 +5576,13 @@ bug worth reporting.</p>
   shape, which is wider than real fares; declare the distribution.</li>
 <li><strong>Name-derived emails need a Latin-script name.</strong> A name in another script
   keeps its generated email, which then does not match the name.</li>
-<li><strong>Rows depend on <code>batch_size</code>.</strong> The same schema and seed give the same
-  rows for the same <code>batch_size</code>, in memory or streamed; a different
-  <code>batch_size</code> can give different rows. Declared outcomes, rates and
-  identities hold at any batch size.</li>
 <li><strong>Determinism is per-version, and cross-platform within a version.</strong> CI
   regenerates a set of schemas on Linux, macOS and Windows and requires
   identical <code>misata.fingerprint</code> hashes; floats are hashed to 10 significant
   digits, so a last-bit libm difference does not count, but a value on a
   rounding boundary could. See <a href="../stability/">the stability policy</a> for the
-  cross-version contract. The same schema, seed, <code>batch_size</code> and misata
-  version reproduce byte-identical output. Upgrading may change the RNG stream (it did
+  cross-version contract. The same schema, seed and misata version
+  reproduce byte-identical output, at any <code>batch_size</code>. Upgrading may change the RNG stream (it did
   in 0.8.1.29 and 0.8.2): declared outcomes, identities, and integrity
   survive any upgrade, individual rows do not. Pin the version for
   bit-identical regeneration; evalpack manifests record version, seed, and

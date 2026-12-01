@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Name the job and Misata fills in what the schema left open: demo dates that end today, small test tables, load-test volume, realistic mess for ML, or evaluation dirt.">
+        <meta name="description" content="Name the job and Misata fills in what the schema left open: demo dates that end on one reference day, small test tables, load-test volume, realistic mess for ML, or evaluation dirt.">
       
       
       
@@ -3817,6 +3817,8 @@
       
         
       
+        
+      
     
     
     
@@ -3905,6 +3907,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4040,7 +4070,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4062,14 +4092,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4954,7 +4984,7 @@
 <tr>
 <td><code>demo</code></td>
 <td>sales demos, dashboards, screenshots</td>
-<td>shifts declared date ranges so the latest ends today; coherence repairs on; no deliberate mess</td>
+<td>shifts declared date ranges so the latest ends on the reference day (2024-12-31, or <code>apply_preset(..., today=)</code>); coherence repairs on; no deliberate mess</td>
 </tr>
 <tr>
 <td><code>test</code></td>
@@ -4981,7 +5011,8 @@
 <p>A preset only fills in what the schema did not say: a declared <code>noise</code> block,
 row count or realism setting is kept. <code>demo</code> and <code>eval</code> leave dates alone when
 curves or processes carry their own, because moving the columns without them
-would break the declaration. <code>misata.experimental.apply_preset(schema, name)</code> returns the
+would break the declaration. No preset reads the clock, so a seed gives the same
+rows on any day. <code>misata.experimental.apply_preset(schema, name)</code> returns the
 adjusted copy if you want to inspect it before generating.</p>
 <p>See <a href="../../usecases/demo-tenant/">A demo tenant that tells a story</a> for
 <code>preset: demo</code> in a complete recipe.</p>

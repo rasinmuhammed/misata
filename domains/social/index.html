@@ -3928,6 +3928,8 @@
       
         
       
+        
+      
     
     
     
@@ -4016,6 +4018,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4151,7 +4181,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4173,14 +4203,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5149,73 +5179,74 @@
 
 
 <h1 id="generate-social-media-synthetic-data-in-python">Generate Social Media Synthetic Data in Python</h1>
-<p>Social media data has a signature structure that random generators get completely wrong: follower counts follow a Pareto distribution (a tiny fraction of accounts captures most of the reach), engagement rates are beta-distributed between 1–5%, and captions include hashtags and contextual text, not lorem ipsum. Misata generates a five-table social platform dataset that looks like it came from a real app: users with realistic follower/following ratios, posts with media types, a follows graph, reactions, and threaded comments.</p>
+<p>Social media data has a signature structure that random generators get completely wrong: follower counts are heavy-tailed (a tiny fraction of accounts captures most of the reach), engagement rates are beta-distributed around 2%, and captions include hashtags and contextual text, not lorem ipsum. Misata generates a five-table social platform dataset that looks like it came from a real app: users with realistic follower/following counts, posts by content type, a follows graph, reactions, and comments with replies.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A social media app with 10k users, posts, and viral content"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A social media app with 2k users, posts and comments"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['users', 'posts', 'follows', 'reactions', 'comments']</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"users"</span><span class="p">][[</span><span class="s2">"follower_count"</span><span class="p">,</span> <span class="s2">"is_verified"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"users"</span><span class="p">][[</span><span class="s2">"follower_count"</span><span class="p">,</span> <span class="s2">"following_count"</span><span class="p">,</span> <span class="s2">"post_count"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="what-misata-generates">What Misata generates</h2>
-<p>Five tables: <code>users</code> → <code>posts</code> → <code>reactions</code>/<code>comments</code>, plus a <code>follows</code> graph linking users. Every post references a real user; every reaction and comment references a real post and user.</p>
+<p>Five tables: <code>users</code> → <code>posts</code> → <code>reactions</code>/<code>comments</code>, plus a <code>follows</code> graph of who follows whom. Every post references a real user, every reaction and comment a real post and a real user, and every follow a real follower and a real followee. A reply answers an earlier comment on the same post.</p>
 <h3 id="tables-and-columns">Tables and columns</h3>
 <table>
 <thead>
 <tr>
 <th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;"><code>users</code></td>
-<td style="text-align: left;"><code>user_id</code>, <code>username</code>, <code>display_name</code>, <code>bio</code>, <code>follower_count</code>, <code>following_count</code>, <code>is_verified</code>, <code>joined_at</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>posts</code></td>
-<td style="text-align: left;"><code>post_id</code>, <code>user_id</code>, <code>caption</code>, <code>media_type</code>, <code>like_count</code>, <code>comment_count</code>, <code>share_count</code>, <code>posted_at</code></td>
-</tr>
-<tr>
 <td style="text-align: left;"><code>follows</code></td>
-<td style="text-align: left;"><code>follow_id</code>, <code>follower_id</code>, <code>followee_id</code>, <code>followed_at</code></td>
+<td style="text-align: left;"><code>follow_id</code>, <code>follower_id</code>, <code>followee_id</code>, <code>followed_at</code>, <code>is_mutual</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>reactions</code></td>
-<td style="text-align: left;"><code>reaction_id</code>, <code>post_id</code>, <code>user_id</code>, <code>type</code>, <code>reacted_at</code></td>
+<td style="text-align: left;"><code>reaction_id</code>, <code>post_id</code>, <code>user_id</code>, <code>reaction_type</code>, <code>reacted_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>users</code></td>
+<td style="text-align: left;"><code>user_id</code>, <code>username</code>, <code>display_name</code>, <code>email</code>, <code>bio</code>, <code>account_type</code>, <code>follower_count</code>, <code>following_count</code>, <code>post_count</code>, <code>verified</code>, <code>joined_date</code>, <code>is_active</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>posts</code></td>
+<td style="text-align: left;"><code>post_id</code>, <code>user_id</code>, <code>content_type</code>, <code>caption</code>, <code>like_count</code>, <code>comment_count</code>, <code>share_count</code>, <code>view_count</code>, <code>engagement_rate</code>, <code>hashtag_count</code>, <code>posted_at</code>, <code>is_sponsored</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>comments</code></td>
-<td style="text-align: left;"><code>comment_id</code>, <code>post_id</code>, <code>user_id</code>, <code>text</code>, <code>parent_comment_id</code>, <code>posted_at</code></td>
+<td style="text-align: left;"><code>comment_id</code>, <code>post_id</code>, <code>user_id</code>, <code>commented_at</code>, <code>body</code>, <code>like_count</code>, <code>parent_comment_id</code>, <code>is_reply</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
-<li><strong>Follower counts</strong> follow a Pareto power-law, most accounts have hundreds of followers, a small elite has millions</li>
-<li><strong>Engagement rate</strong> (~likes/followers) is beta-distributed between 1–5%, matching real influencer benchmarks</li>
-<li><strong><code>is_verified</code></strong> is rare (~2% of accounts), consistent with real platform verification sparsity</li>
-<li><strong>Media types</strong> are distributed across image, video, carousel, and text, not uniformly random</li>
-<li><strong>Comments</strong> include <code>parent_comment_id</code> for threaded replies, not all comments are top-level</li>
+<li><strong><code>follower_count</code></strong> is lognormal: most accounts have a few hundred followers, a small elite has hundreds of thousands, and the top 5% hold most of all followers</li>
+<li><strong><code>engagement_rate</code></strong> is beta-distributed with a median near 1.8%, matching real influencer benchmarks</li>
+<li><strong><code>verified</code></strong> is rare (~3% of accounts), consistent with real platform verification sparsity</li>
+<li><strong><code>content_type</code>:</strong> photo 34%, video 25%, reel 20%, story 12%, text 6%, carousel 4%</li>
+<li><strong>Comments:</strong> a comment comes within a month of its post, most within a day or two. The first comment on a post answers the post; later ones mostly reply to an earlier comment on the same post, which <code>parent_comment_id</code> names, and <code>is_reply</code> is true exactly when it is set. The certificate <code>misata.attest</code> writes checks that each parent is on the same post and no later than its reply</li>
+<li><strong><code>reaction_type</code>:</strong> like 65%, love 18%, haha 7%, wow 5%, sad 3%, angry 2%</li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A social media app with 5k users and influencer content"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A social media app with 2k users and influencer content"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="c1"># Pareto distribution check: top 5% of accounts</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="c1"># Heavy tail check: top 5% of accounts</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">followers</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"users"</span><span class="p">][</span><span class="s2">"follower_count"</span><span class="p">]</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="n">ascending</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="n">top5</span> <span class="o">=</span> <span class="n">followers</span><span class="o">.</span><span class="n">head</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">followers</span><span class="p">)</span> <span class="o">//</span> <span class="mi">20</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">/</span> <span class="n">followers</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Top 5% accounts hold </span><span class="si">{</span><span class="n">top5</span><span class="si">:</span><span class="s2">.0%</span><span class="si">}</span><span class="s2"> of all followers"</span><span class="p">)</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="c1"># Verified account stats</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="n">verified</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"users"</span><span class="p">][</span><span class="n">tables</span><span class="p">[</span><span class="s2">"users"</span><span class="p">][</span><span class="s2">"is_verified"</span><span class="p">]]</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="n">verified</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"users"</span><span class="p">][</span><span class="n">tables</span><span class="p">[</span><span class="s2">"users"</span><span class="p">][</span><span class="s2">"verified"</span><span class="p">]]</span>
 <a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Verification rate: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">verified</span><span class="p">)</span><span class="o">/</span><span class="nb">len</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s1">'users'</span><span class="p">])</span><span class="si">:</span><span class="s2">.1%</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="nb">print</span><span class="p">(</span><span class="n">verified</span><span class="p">[</span><span class="s2">"follower_count"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="common-use-cases">Common use cases</h2>
 <ul>
-<li><strong>Content recommendation model training</strong>: generate user-post interaction data (<code>reactions</code>, <code>watch_history</code>) for training collaborative filtering and interest models</li>
+<li><strong>Content recommendation model training</strong>: generate user-post interaction data (<code>reactions</code>, <code>comments</code>) for training collaborative filtering and interest models</li>
 <li><strong>Social graph analytics</strong>: use the <code>follows</code> table to prototype graph algorithms, community detection, and influencer identification</li>
 <li><strong>Moderation and trust and safety tooling</strong>: generate comments and posts at scale to test content classification and flagging pipelines</li>
 <li><strong>Creator analytics dashboards</strong>: build engagement rate, reach, and growth analytics before real creator data is available</li>
@@ -5223,18 +5254,18 @@
 <li><strong>A/B test framework validation</strong>: generate user cohorts with varied follower counts and engagement rates for experiment design testing</li>
 </ul>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Indian social platform: Hindi/English usernames, Indian cultural context</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Indian social media platform with 5k users"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Indian social platform: "Indian" selects the hi_IN locale</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Indian social media platform with 2k users"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># Latin American creator economy: Spanish captions, regional trends</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Latin American social media app with 3k users"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">3000</span><span class="p">)</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># Spanish social app: "Spanish" selects the es_ES locale</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Spanish social media app with 2k users"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-quality-guaranteed-generation">Advanced: quality-guaranteed generation</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="s2">"Social media app with 5k users"</span><span class="p">,</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="s2">"Social media app with 2k users"</span><span class="p">,</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">min_quality_score</span><span class="o">=</span><span class="mi">85</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># auto-adds follower_count↔like_count correlation</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># infers correlations between related numeric columns of a table</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">)</span>
 </code></pre></div>

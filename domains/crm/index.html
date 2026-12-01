@@ -3928,6 +3928,8 @@
       
         
       
+        
+      
     
     
     
@@ -4016,6 +4018,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4151,7 +4181,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4173,14 +4203,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5149,50 +5179,51 @@
 
 
 <h1 id="generate-crm-synthetic-data-in-python">Generate CRM Synthetic Data in Python</h1>
-<p>CRM data is the backbone of every B2B sales tool, but it's also sensitive, and real pipeline data is never available early in development. Misata generates a four-table CRM dataset: companies, contacts, deals, and activities. Deal values are lognormally distributed with a median around $25k (the shape of real B2B pipelines), stage distribution reflects real funnel drop-off, and activity types mirror actual sales rep behavior, 40% email, 30% call, 20% meeting, 10% demo.</p>
-<p>Every deal references a valid contact and company. Activities are tied to real deals and contacts. <code>probability</code> increases monotonically with stage advancement. <code>close_date</code> falls in the future for open-stage deals.</p>
+<p>CRM data is the backbone of every B2B sales tool, but it's also sensitive, and real pipeline data is never available early in development. Misata generates a four-table CRM dataset: companies, contacts, deals, and activities. Deal amounts are lognormally distributed with a median around $13k and a long enterprise tail (the shape of real B2B pipelines), and activity types mirror actual sales rep behavior: email 28%, call 22%, meeting 17%, demo 12%.</p>
+<p>Every deal references a valid contact and company, and every activity a valid deal. A deal is with its contact's company: <code>deals.company_id</code> is read off the contact, so it agrees with the contact's <code>company_id</code> on every row. A contact's <code>last_activity_at</code> follows its <code>created_at</code>, and a deal's <code>close_date</code> falls one week to six months after the deal was created, never past the data's last day.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A B2B SaaS CRM with 500 companies and a full sales pipeline"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A B2B CRM with 500 companies and a sales pipeline"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['companies', 'contacts', 'deals', 'activities']</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"deals"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"stage"</span><span class="p">)[</span><span class="s2">"value"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"deals"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"stage"</span><span class="p">)[</span><span class="s2">"amount"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="what-misata-generates">What Misata generates</h2>
-<p>Four tables: <code>companies</code> → <code>contacts</code> and <code>deals</code> (both linked to companies), and <code>activities</code> (linked to deals and contacts). Full referential integrity throughout.</p>
+<p>Four tables: <code>companies</code> → <code>contacts</code> and <code>deals</code> (deals also linked to contacts), and <code>activities</code> (linked to deals). Full referential integrity throughout.</p>
 <h3 id="tables-and-columns">Tables and columns</h3>
 <table>
 <thead>
 <tr>
 <th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;"><code>companies</code></td>
-<td style="text-align: left;"><code>company_id</code>, <code>name</code>, <code>industry</code>, <code>size</code>, <code>country</code>, <code>revenue</code>, <code>website</code></td>
+<td style="text-align: left;"><code>company_id</code>, <code>name</code>, <code>industry</code>, <code>size</code>, <code>country</code>, <code>website</code>, <code>annual_revenue</code>, <code>created_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>contacts</code></td>
-<td style="text-align: left;"><code>contact_id</code>, <code>company_id</code>, <code>name</code>, <code>email</code>, <code>phone</code>, <code>title</code>, <code>lead_source</code>, <code>created_at</code></td>
+<td style="text-align: left;"><code>contact_id</code>, <code>company_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>job_title</code>, <code>phone</code>, <code>lead_source</code>, <code>lifecycle_stage</code>, <code>created_at</code>, <code>last_activity_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>deals</code></td>
-<td style="text-align: left;"><code>deal_id</code>, <code>contact_id</code>, <code>company_id</code>, <code>name</code>, <code>value</code>, <code>stage</code>, <code>probability</code>, <code>close_date</code>, <code>owner</code></td>
+<td style="text-align: left;"><code>deal_id</code>, <code>contact_id</code>, <code>company_id</code>, <code>name</code>, <code>stage</code>, <code>amount</code>, <code>probability</code>, <code>created_at</code>, <code>close_date</code>, <code>owner</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>activities</code></td>
-<td style="text-align: left;"><code>activity_id</code>, <code>deal_id</code>, <code>contact_id</code>, <code>type</code>, <code>subject</code>, <code>outcome</code>, <code>activity_date</code></td>
+<td style="text-align: left;"><code>activity_id</code>, <code>deal_id</code>, <code>type</code>, <code>outcome</code>, <code>duration_minutes</code>, <code>notes</code>, <code>occurred_at</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
-<li><strong>Deal values</strong> lognormal ~$25k median, long tail of enterprise deals matching real B2B pipelines</li>
-<li><strong>Pipeline stages:</strong> prospecting 35%, qualification 25%, proposal 20%, negotiation 12%, closed-won 8%</li>
-<li><strong>Activity types:</strong> email 40%, call 30%, meeting 20%, demo 10%, matching real sales rep behavior</li>
-<li><strong><code>probability</code></strong> is correlated with stage, later stage = higher close probability</li>
-<li><strong><code>lead_source</code></strong> varies across organic, paid, referral, and outbound channels</li>
+<li><strong><code>amount</code></strong> lognormal, ~$13k median, from $500 to a long tail of multi-million enterprise deals</li>
+<li><strong><code>stage</code>:</strong> closed_won 23%, prospecting 22%, qualification 17%, proposal 15%, closed_lost 12%, negotiation 12%</li>
+<li><strong>Activity <code>type</code>:</strong> email 28%, call 22%, meeting 17%, demo 12%, follow_up 10%, proposal_sent 8%, note 4%</li>
+<li><strong><code>probability</code></strong> is a beta-distributed score around 0.5, drawn independently of <code>stage</code></li>
+<li><strong><code>lead_source</code></strong> varies across organic search, referral, paid search, social, email, event, direct and partner channels</li>
+<li><strong><code>annual_revenue</code></strong> lognormal, from $50k to hundreds of millions, median around $770k</li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
@@ -5204,36 +5235,41 @@
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="p">)</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="c1"># Pipeline value by stage</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"deals"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"stage"</span><span class="p">)[</span><span class="s2">"value"</span><span class="p">]</span><span class="o">.</span><span class="n">agg</span><span class="p">([</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"sum"</span><span class="p">,</span> <span class="s2">"mean"</span><span class="p">]))</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"deals"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"stage"</span><span class="p">)[</span><span class="s2">"amount"</span><span class="p">]</span><span class="o">.</span><span class="n">agg</span><span class="p">([</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"sum"</span><span class="p">,</span> <span class="s2">"mean"</span><span class="p">]))</span>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="c1"># Activity volume by type</span>
 <a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"activities"</span><span class="p">][</span><span class="s2">"type"</span><span class="p">]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">())</span>
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>
 <a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="c1"># Win rate</span>
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="n">closed</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"deals"</span><span class="p">][</span><span class="n">tables</span><span class="p">[</span><span class="s2">"deals"</span><span class="p">][</span><span class="s2">"stage"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"closed-won"</span><span class="p">]</span>
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="n">closed</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"deals"</span><span class="p">][</span><span class="n">tables</span><span class="p">[</span><span class="s2">"deals"</span><span class="p">][</span><span class="s2">"stage"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"closed_won"</span><span class="p">]</span>
 <a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Win rate: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">closed</span><span class="p">)</span><span class="o">/</span><span class="nb">len</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s1">'deals'</span><span class="p">])</span><span class="si">:</span><span class="s2">.1%</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="c1"># A deal's contact works at the deal's company</span>
+<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="n">deals</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"deals"</span><span class="p">]</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"contacts"</span><span class="p">][[</span><span class="s2">"contact_id"</span><span class="p">,</span> <span class="s2">"company_id"</span><span class="p">]],</span>
+<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>                              <span class="n">on</span><span class="o">=</span><span class="s2">"contact_id"</span><span class="p">,</span> <span class="n">suffixes</span><span class="o">=</span><span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"_of_contact"</span><span class="p">))</span>
+<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="k">assert</span> <span class="p">(</span><span class="n">deals</span><span class="p">[</span><span class="s2">"company_id"</span><span class="p">]</span> <span class="o">==</span> <span class="n">deals</span><span class="p">[</span><span class="s2">"company_id_of_contact"</span><span class="p">])</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
 </code></pre></div>
 <h2 id="common-use-cases">Common use cases</h2>
 <ul>
 <li><strong>CRM platform demos</strong>: populate a demo environment with realistic accounts, contacts, and pipeline data so prospects see a lived-in product</li>
 <li><strong>Lead scoring model training</strong>: generate thousands of contacts with source, title, and deal outcomes to train and evaluate propensity models</li>
-<li><strong>Revenue forecasting prototypes</strong>: build weighted pipeline models against deals with stage-accurate probability values before connecting real data</li>
+<li><strong>Revenue forecasting prototypes</strong>: build weighted pipeline models against deals with stages, amounts and probability scores before connecting real data</li>
 <li><strong>CRM migration testing</strong>: validate ETL scripts and field mappings against a full relational dataset before touching production records</li>
 <li><strong>Sales analytics dashboards</strong>: build conversion rate, activity cadence, and pipeline velocity reports on realistic CRM data</li>
 <li><strong>Integration QA</strong>: test webhooks, sync jobs, and API integrations against realistic email formats, phone numbers, and company sizes</li>
 </ul>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># European B2B: German, French, Spanish company names and contacts</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"European B2B CRM with 500 companies"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># German B2B: "German" selects the de_DE locale for contact names</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"German B2B CRM with 500 companies"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># US enterprise: US company names, enterprise deal sizes</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"US enterprise software CRM with 300 companies"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">300</span><span class="p">)</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># American enterprise: "American" selects the en_US locale</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"American enterprise software CRM with 300 companies"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">300</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-quality-guaranteed-generation">Advanced: quality-guaranteed generation</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="s2">"B2B CRM with 500 companies"</span><span class="p">,</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">min_quality_score</span><span class="o">=</span><span class="mi">85</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># auto-adds company_revenue↔deal_value correlation</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># infers correlations between related numeric columns of a table</span>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">)</span>

@@ -3939,6 +3939,8 @@
       
         
       
+        
+      
     
     
     
@@ -4027,6 +4029,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4162,7 +4192,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4184,14 +4214,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5171,12 +5201,12 @@
 
 
 <h1 id="generate-real-estate-synthetic-data-in-python">Generate Real Estate Synthetic Data in Python</h1>
-<p>Real estate data has patterns that random generation misses: home prices follow a lognormal distribution with a heavy right tail (the $1M+ tier), days-on-market is lognormal with a median around 23 days, and agent ratings cluster toward 4–5 stars due to platform selection effects. Misata generates a three-table real estate dataset, agents, properties, and transactions, where these distributions are built in and FK relationships are always valid.</p>
+<p>Real estate data has patterns that random generation misses: home prices follow a lognormal distribution with a heavy right tail (the $1M+ tier), days-on-market is lognormal with a median around three weeks, and agent ratings cluster toward 4–5 stars due to platform selection effects. Misata generates a three-table real estate dataset, agents, properties, and transactions, where these distributions are built in and FK relationships are always valid.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A real estate agency with 500 properties and 50 agents"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['agents', 'properties', 'transactions']</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"properties"</span><span class="p">][[</span><span class="s2">"price"</span><span class="p">,</span> <span class="s2">"bedrooms"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"properties"</span><span class="p">][[</span><span class="s2">"list_price"</span><span class="p">,</span> <span class="s2">"bedrooms"</span><span class="p">,</span> <span class="s2">"sqft"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="what-misata-generates">What Misata generates</h2>
 <p>Three tables: <code>agents</code> (who manage listings), <code>properties</code> (listed inventory), and <code>transactions</code> (closed sales). Every property references a valid agent; every transaction references a valid property.</p>
@@ -5185,31 +5215,32 @@
 <thead>
 <tr>
 <th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;"><code>agents</code></td>
-<td style="text-align: left;"><code>agent_id</code>, <code>name</code>, <code>email</code>, <code>agency</code>, <code>rating</code>, <code>listings_sold</code>, <code>years_experience</code></td>
+<td style="text-align: left;"><code>agent_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>years_experience</code>, <code>rating</code>, <code>total_sales</code>, <code>agency</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>properties</code></td>
-<td style="text-align: left;"><code>property_id</code>, <code>agent_id</code>, <code>address</code>, <code>city</code>, <code>state</code>, <code>price</code>, <code>bedrooms</code>, <code>bathrooms</code>, <code>sqft</code>, <code>listing_date</code>, <code>status</code></td>
+<td style="text-align: left;"><code>property_id</code>, <code>agent_id</code>, <code>property_type</code>, <code>bedrooms</code>, <code>bathrooms</code>, <code>sqft</code>, <code>list_price</code>, <code>city</code>, <code>state</code>, <code>listed_date</code>, <code>status</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>transactions</code></td>
-<td style="text-align: left;"><code>transaction_id</code>, <code>property_id</code>, <code>buyer_name</code>, <code>sale_price</code>, <code>close_date</code>, <code>commission_rate</code>, <code>days_on_market</code></td>
+<td style="text-align: left;"><code>transaction_id</code>, <code>property_id</code>, <code>sale_price</code>, <code>days_on_market</code>, <code>close_date</code>, <code>commission_pct</code>, <code>financing_type</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
-<li><strong>Home prices</strong> lognormal with US median ~$410k, realistic heavy right tail for luxury properties</li>
-<li><strong>Days on market</strong> lognormal with median ~23 days, fast movers and long-stale listings both present</li>
+<li><strong><code>list_price</code></strong> lognormal with a US-like median ~$415k, realistic heavy right tail for luxury properties</li>
+<li><strong><code>days_on_market</code></strong> lognormal with median ~21 days, fast movers and long-stale listings both present</li>
 <li><strong>Agent ratings</strong> beta-distributed toward 4–5 stars, reflecting real platform rating dynamics</li>
-<li><strong>~60% of listings close</strong>: remainder are active, expired, or withdrawn</li>
-<li><strong><code>sqft</code></strong> and <code>price</code> are correlated, larger properties cost more</li>
+<li><strong>Listing <code>status</code>:</strong> sold 53%, active 22%, pending 11%, withdrawn 10%, expired 4%; a sale's <code>close_date</code> is never before the listing's <code>listed_date</code></li>
+<li><strong><code>sqft</code></strong> lognormal, median near 2,000; it is drawn independently of <code>list_price</code></li>
+<li><strong><code>commission_pct</code></strong> clusters around 3.3%, between 2.2% and 4%</li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
@@ -5217,12 +5248,12 @@
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A real estate agency with 500 properties and 50 agents"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="c1"># Price distribution</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"properties"</span><span class="p">][</span><span class="s2">"price"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"properties"</span><span class="p">][</span><span class="s2">"list_price"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="c1"># Listing status breakdown</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"properties"</span><span class="p">][</span><span class="s2">"status"</span><span class="p">]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">())</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="c1"># Commission revenue</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="n">transactions</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"transactions"</span><span class="p">]</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="n">transactions</span><span class="p">[</span><span class="s2">"commission"</span><span class="p">]</span> <span class="o">=</span> <span class="n">transactions</span><span class="p">[</span><span class="s2">"sale_price"</span><span class="p">]</span> <span class="o">*</span> <span class="n">transactions</span><span class="p">[</span><span class="s2">"commission_rate"</span><span class="p">]</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="n">transactions</span><span class="p">[</span><span class="s2">"commission"</span><span class="p">]</span> <span class="o">=</span> <span class="n">transactions</span><span class="p">[</span><span class="s2">"sale_price"</span><span class="p">]</span> <span class="o">*</span> <span class="n">transactions</span><span class="p">[</span><span class="s2">"commission_pct"</span><span class="p">]</span>
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Total commission revenue: $</span><span class="si">{</span><span class="n">transactions</span><span class="p">[</span><span class="s1">'commission'</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="si">:</span><span class="s2">,.0f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="common-use-cases">Common use cases</h2>
@@ -5242,19 +5273,19 @@
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># UK agency: "UK" selects the en_GB locale for people's names; property cities and</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="c1"># states come from the template's list, which is mostly US cities</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># UK agency: "UK" and "London" select the en_GB locale for people's names;</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="c1"># property cities and states come from the template's list, which is mostly US cities</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"UK real estate agency with 300 properties in London and Manchester"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">300</span><span class="p">)</span>
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="c1"># Australian agency: no locale is detected from "Australian", so names and places</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="c1"># follow the template's US defaults</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="c1"># Australian agency: no locale covers Australia, so "Australian" is reported as not</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="c1"># understood and names and places follow the template's US defaults</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Australian real estate agency with 400 properties"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-quality-guaranteed-generation">Advanced: quality-guaranteed generation</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    <span class="s2">"Real estate market with 500 listings"</span><span class="p">,</span>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="n">min_quality_score</span><span class="o">=</span><span class="mi">85</span><span class="p">,</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># auto-adds sqft↔price, bedrooms↔price correlations</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># infers correlations between related numeric columns of a table</span>
 <a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span>
 <a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="p">)</span>

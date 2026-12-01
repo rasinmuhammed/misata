@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Fill a demo account with customers who trial, convert, fall behind and churn in a legal order, a few whales who carry the revenue, and dates that end today, then prove it reads as real with the realism report.">
+        <meta name="description" content="Fill a demo account with customers who trial, convert, fall behind and churn in a legal order, a few whales who carry the revenue, and dates that end on a fixed day, then prove it reads as real with the realism report.">
       
       
       
@@ -3900,6 +3900,8 @@
       
         
       
+        
+      
     
     
     
@@ -3988,6 +3990,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4123,7 +4153,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4145,14 +4175,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5103,8 +5133,9 @@ charts in it.
 <h2 id="the-declaration">The declaration</h2>
 <p>Subscriptions move through a state machine: trial, active, past due,
 churned. 60% are active and 26% churned, exactly. Payments come mostly from
-a handful of large customers, and <code>preset: demo</code> moves every date so the
-latest one is today.</p>
+a handful of large customers. <code>preset: demo</code> turns coherence repairs on and
+would move date ranges that end before the reference day, 2024-12-31,
+forward to it; these end later, so they stay as declared.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># misata.yaml</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">demo_tenant</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nt">seed</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">404</span>
@@ -5170,8 +5201,8 @@ latest one is today.</p>
 <li><strong>Whales.</strong> <code>sampling: pareto</code> on the foreign key concentrates payments:
   in this run the top 1% of paying customers bring 32.8% of revenue, and
   the median payment is 339 against a mean of 904.</li>
-<li><strong>Dates that end today.</strong> Signups run up to today, so "last 30 days"
-  filters show something on the day of the demo.</li>
+<li><strong>Dates that end on one day.</strong> Payments run up to 2025-10-20, so "last
+  30 days" filters show something when the dashboard is pinned to that day.</li>
 <li><strong>Weekly rhythm.</strong> Subscriptions start mostly on weekdays and payments
   dip at weekends, as declared by <code>weekday_weights</code>.</li>
 </ul>
@@ -5188,8 +5219,10 @@ same number of orders, emails unrelated to names. The audit checks what a
 reader would notice: a churn date on an active subscription, a payment
 before its customer existed. The one warning is the weekday rhythm of the
 lifecycle's activation dates, which no declaration in this file shapes.</p>
-<p><code>preset: demo</code> makes the output depend on the day you run it. Drop the
-preset when you need the same bytes every time.</p>
+<p><code>preset: demo</code> reads no clock, so the same seed gives the same bytes on any
+day. To end the dates on the day of the demo instead, apply the preset with
+<code>misata.experimental.apply_preset(schema, "demo", today=datetime.date.today())</code>
+and generate from the copy it returns.</p>
 <h2 id="related">Related</h2>
 <ul>
 <li><a href="../../guides/presets/">Use-case presets</a>: what <code>preset: demo</code> changes</li>

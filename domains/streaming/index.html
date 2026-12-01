@@ -3928,6 +3928,8 @@
       
         
       
+        
+      
     
     
     
@@ -4016,6 +4018,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4151,7 +4181,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4173,14 +4203,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5149,7 +5179,7 @@
 
 
 <h1 id="generate-streaming-platform-synthetic-data-in-python">Generate Streaming Platform Synthetic Data in Python</h1>
-<p>Streaming platform data has a critical coherence requirement: <code>churned_at</code> must be null for active subscribers and non-null for churned ones, and <code>is_churned</code> must match. Get this wrong and your churn prediction model trains on contaminated labels. Misata generates a four-table streaming dataset where <code>is_churned</code> and <code>churned_at</code> are always consistent, content types follow realistic catalog distributions (series 55%, movies 35%, documentaries 10%), and watch completion rates match real streaming benchmarks (~65% for movies).</p>
+<p>Streaming platform data has a critical coherence requirement: <code>churned_at</code> must be null for active subscribers and non-null for churned ones, and <code>is_churned</code> must match. Get this wrong and your churn prediction model trains on contaminated labels. Misata generates a four-table streaming dataset where <code>is_churned</code> and <code>churned_at</code> are always consistent, content types follow a realistic catalog mix (movies 41%, series 34%, shorts and documentaries 10% each, specials 5%), and about 61% of views are watched to completion.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
@@ -5170,42 +5200,43 @@
 <thead>
 <tr>
 <th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;"><code>subscribers</code></td>
-<td style="text-align: left;"><code>subscriber_id</code>, <code>name</code>, <code>email</code>, <code>plan</code>, <code>country</code>, <code>joined_at</code>, <code>is_churned</code>, <code>churned_at</code></td>
+<td style="text-align: left;"><code>subscriber_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>plan</code>, <code>country</code>, <code>signup_at</code>, <code>last_active_at</code>, <code>is_churned</code>, <code>churned_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>content</code></td>
-<td style="text-align: left;"><code>content_id</code>, <code>title</code>, <code>type</code>, <code>genre</code>, <code>release_year</code>, <code>duration_minutes</code>, <code>rating</code>, <code>language</code></td>
+<td style="text-align: left;"><code>content_id</code>, <code>title</code>, <code>type</code>, <code>genre</code>, <code>language</code>, <code>release_year</code>, <code>duration_minutes</code>, <code>rating_mpaa</code>, <code>imdb_score</code>, <code>added_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>watch_history</code></td>
-<td style="text-align: left;"><code>view_id</code>, <code>subscriber_id</code>, <code>content_id</code>, <code>watched_at</code>, <code>watch_duration_minutes</code>, <code>completed</code>, <code>device</code></td>
+<td style="text-align: left;"><code>history_id</code>, <code>subscriber_id</code>, <code>content_id</code>, <code>started_at</code>, <code>watch_duration_minutes</code>, <code>completed</code>, <code>device</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>ratings</code></td>
-<td style="text-align: left;"><code>rating_id</code>, <code>subscriber_id</code>, <code>content_id</code>, <code>score</code>, <code>rated_at</code></td>
+<td style="text-align: left;"><code>rating_id</code>, <code>subscriber_id</code>, <code>content_id</code>, <code>stars</code>, <code>rated_at</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
 <li><strong><code>churned_at</code> is null for active subscribers</strong>: <code>is_churned</code> and <code>churned_at</code> are always consistent</li>
-<li><strong>Content type:</strong> series 55%, movies 35%, documentaries 10%, matching real platform catalog ratios</li>
-<li><strong>Watch completion</strong> rate ~65% for movies; lower per-episode completion for series</li>
-<li><strong>Plan distribution</strong> across basic, standard, and premium tiers with realistic uptake ratios</li>
-<li><strong>Device mix</strong> across mobile, smart TV, desktop, and tablet, matching real streaming device splits</li>
+<li><strong>Content <code>type</code>:</strong> movie 41%, series 34%, short 10%, documentary 10%, special 5%, matching real platform catalog ratios</li>
+<li><strong><code>completed</code></strong> is true on about 61% of views</li>
+<li><strong><code>plan</code>:</strong> standard 38%, premium 28%, basic 24%, family 10%</li>
+<li><strong><code>device</code>:</strong> smart_tv 38%, mobile 28%, desktop 18%, tablet 10%, console 6%, matching real streaming device splits</li>
+<li><strong><code>churned_at</code></strong> falls 30 days to five years after <code>signup_at</code>, and <code>last_active_at</code> is never before <code>signup_at</code></li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="s2">"A streaming service with 5k subscribers and a diverse content library"</span><span class="p">,</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="s2">"A streaming service with 5k subscribers and a content library"</span><span class="p">,</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="p">)</span>
@@ -5233,17 +5264,17 @@
 <li><strong>Subscriber lifecycle QA</strong>: test onboarding, upgrade, downgrade, and cancellation workflows against subscribers with realistic join and churn patterns</li>
 </ul>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Latin American streaming: Spanish and Portuguese content, regional subscriber distribution</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Latin American streaming platform with Spanish content library"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Spanish streaming: "Spanish" selects the es_ES locale</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Spanish streaming platform with a content library"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># Asian streaming: Korean, Japanese, and Chinese content types</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Asian streaming platform with drama and animation content"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># Korean streaming: "Korean" selects the ko_KR locale</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Korean streaming platform with drama and animation content"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-quality-guaranteed-generation">Advanced: quality-guaranteed generation</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="s2">"Streaming platform with 10k subscribers"</span><span class="p">,</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">min_quality_score</span><span class="o">=</span><span class="mi">85</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># auto-adds churn risk↔watch_duration correlation</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># infers correlations between related numeric columns of a table</span>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">,</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">)</span>

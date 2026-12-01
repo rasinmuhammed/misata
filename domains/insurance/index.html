@@ -3928,6 +3928,8 @@
       
         
       
+        
+      
     
     
     
@@ -4016,6 +4018,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4151,7 +4181,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4173,14 +4203,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5149,49 +5179,50 @@
 
 
 <h1 id="generate-insurance-synthetic-data-in-python">Generate Insurance Synthetic Data in Python</h1>
-<p>Insurance data is among the most sensitive and regulated data in any industry, GDPR, HIPAA, and state insurance regulations govern exactly who can access real policyholder records. Yet developers building insurtech platforms, actuaries prototyping pricing models, and data engineers testing claims pipelines all need realistic insurance data. Misata generates a four-table insurance dataset with lognormally distributed premiums by product line, a realistic ~8% claim rate, and complete temporal coherence: <code>incident_date</code> always falls within the policy's active period, <code>claim_date</code> follows <code>incident_date</code>, and policy <code>end_date</code> is always after <code>start_date</code>.</p>
+<p>Insurance data is among the most sensitive and regulated data in any industry, GDPR, HIPAA, and state insurance regulations govern exactly who can access real policyholder records. Yet developers building insurtech platforms, actuaries prototyping pricing models, and data engineers testing claims pipelines all need realistic insurance data. Misata generates a four-table insurance dataset with lognormally distributed premiums, claims on roughly one policy in eight, and complete temporal coherence: a claim's <code>filed_at</code> always falls within its policy's active period, <code>resolved_at</code> follows <code>filed_at</code>, and a policy's <code>end_date</code>, when it has one, is one to five years after <code>start_date</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"An insurance company with 2k customers, auto and home policies, and claims"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['customers', 'policies', 'claims', 'payments']</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"claims"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)[</span><span class="s2">"amount"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"claims"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)[</span><span class="s2">"amount_claimed"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="what-misata-generates">What Misata generates</h2>
-<p>Four tables: <code>customers</code> → <code>policies</code> → <code>claims</code> and <code>payments</code> (both linked to policies). Claim amounts, premium levels, and coverage values are all calibrated to real insurance product lines.</p>
+<p>Four tables: <code>customers</code> → <code>policies</code> → <code>claims</code> and <code>payments</code> (both linked to policies). A claim's <code>amount_paid</code> is its <code>amount_claimed</code> times its <code>settlement_ratio</code>, and is set only on approved and settled claims.</p>
 <h3 id="tables-and-columns">Tables and columns</h3>
 <table>
 <thead>
 <tr>
 <th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;"><code>customers</code></td>
-<td style="text-align: left;"><code>customer_id</code>, <code>name</code>, <code>email</code>, <code>date_of_birth</code>, <code>gender</code>, <code>state</code>, <code>credit_score</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>policies</code></td>
-<td style="text-align: left;"><code>policy_id</code>, <code>customer_id</code>, <code>type</code>, <code>premium</code>, <code>coverage_amount</code>, <code>start_date</code>, <code>end_date</code>, <code>status</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>claims</code></td>
-<td style="text-align: left;"><code>claim_id</code>, <code>policy_id</code>, <code>incident_date</code>, <code>claim_date</code>, <code>amount</code>, <code>status</code>, <code>description</code></td>
+<td style="text-align: left;"><code>customer_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>date_of_birth</code>, <code>gender</code>, <code>credit_score</code>, <code>state</code>, <code>customer_since</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>payments</code></td>
-<td style="text-align: left;"><code>payment_id</code>, <code>policy_id</code>, <code>amount</code>, <code>payment_date</code>, <code>method</code>, <code>status</code></td>
+<td style="text-align: left;"><code>payment_id</code>, <code>policy_id</code>, <code>amount</code>, <code>method</code>, <code>status</code>, <code>paid_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>policies</code></td>
+<td style="text-align: left;"><code>policy_id</code>, <code>customer_id</code>, <code>policy_type</code>, <code>status</code>, <code>premium_monthly</code>, <code>coverage_amount</code>, <code>deductible</code>, <code>risk_score</code>, <code>start_date</code>, <code>end_date</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>claims</code></td>
+<td style="text-align: left;"><code>claim_id</code>, <code>policy_id</code>, <code>claim_type</code>, <code>status</code>, <code>amount_claimed</code>, <code>settlement_ratio</code>, <code>amount_paid</code>, <code>is_fraudulent</code>, <code>filed_at</code>, <code>resolved_at</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
-<li><strong>Premiums</strong> lognormal by type: auto ~$1,200/yr, home ~$1,500/yr, life ~$800/yr, with realistic within-line variance</li>
-<li><strong>Claim rate</strong> ~8% of active policies, matching personal lines industry averages</li>
-<li><strong><code>incident_date</code></strong> always falls within the policy's active <code>start_date</code> → <code>end_date</code> window</li>
-<li><strong>Coverage amounts</strong> are correlated with premium, higher-coverage policies cost more</li>
-<li><strong>Credit scores</strong> normally distributed around 690–710, the realistic consumer credit distribution</li>
+<li><strong><code>premium_monthly</code></strong> lognormal, median near $190 a month, from $20 to $2,000</li>
+<li><strong><code>policy_type</code>:</strong> auto 31%, home 26%, life 19%, health 13%, renters 6%, umbrella 3%, business 2%</li>
+<li><strong>Claim volume</strong> is 18 claims per 100 policies, falling on roughly one policy in eight</li>
+<li><strong><code>filed_at</code></strong> always falls within the policy's active <code>start_date</code> → <code>end_date</code> window</li>
+<li><strong><code>coverage_amount</code></strong> lognormal, median near $270k, drawn independently of the premium</li>
+<li><strong><code>credit_score</code></strong> normally distributed around 680, the realistic consumer credit distribution</li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
@@ -5208,10 +5239,10 @@
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="n">claims</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"claims"</span><span class="p">]</span>
 <a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="n">claim_policies</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">claims</span><span class="p">[</span><span class="s2">"policy_id"</span><span class="p">])</span>
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="n">policies</span><span class="p">[</span><span class="s2">"has_claim"</span><span class="p">]</span> <span class="o">=</span> <span class="n">policies</span><span class="p">[</span><span class="s2">"policy_id"</span><span class="p">]</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span><span class="n">claim_policies</span><span class="p">)</span>
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="nb">print</span><span class="p">(</span><span class="n">policies</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)[</span><span class="s2">"has_claim"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span>
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="nb">print</span><span class="p">(</span><span class="n">policies</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"policy_type"</span><span class="p">)[</span><span class="s2">"has_claim"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span>
 <a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>
 <a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="c1"># Average claim amount by status</span>
-<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="nb">print</span><span class="p">(</span><span class="n">claims</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)[</span><span class="s2">"amount"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span>
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="nb">print</span><span class="p">(</span><span class="n">claims</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)[</span><span class="s2">"amount_claimed"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span>
 <a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>
 <a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="c1"># Payment method mix</span>
 <a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"payments"</span><span class="p">][</span><span class="s2">"method"</span><span class="p">]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">(</span><span class="n">normalize</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
@@ -5226,17 +5257,17 @@
 <li><strong>Regulatory compliance testing</strong>: validate data masking and anonymization pipelines against realistic PII-containing insurance records</li>
 </ul>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># US insurance: state distribution, US credit scoring</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"US personal lines insurance with auto and home policies"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># American insurer: "American" selects the en_US locale</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"American personal lines insurance with auto and home policies"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># UK insurance: GBP premiums, UK cities, British names</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># UK insurer: "UK" selects the en_GB locale</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"UK insurance company with 1k customers and auto and home policies"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-quality-guaranteed-generation">Advanced: quality-guaranteed generation</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="s2">"Insurance company with 2k customers"</span><span class="p">,</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">min_quality_score</span><span class="o">=</span><span class="mi">85</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># auto-adds credit_score↔premium, coverage↔premium</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># infers correlations between related numeric columns of a table</span>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">)</span>

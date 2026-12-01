@@ -3928,6 +3928,8 @@
       
         
       
+        
+      
     
     
     
@@ -4016,6 +4018,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4151,7 +4181,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4173,14 +4203,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5149,8 +5179,8 @@
 
 
 <h1 id="generate-food-delivery-synthetic-data-in-python">Generate Food Delivery Synthetic Data in Python</h1>
-<p>Food delivery platforms have a five-entity data model: restaurants, customers, couriers, orders, and the individual items within each order. Misata generates all five tables in one call, with every <code>delivered_at</code> timestamp guaranteed to be after <code>placed_at</code>, cuisine types drawn from realistic distributions, and delivery fees and order amounts matching real-world food app economics.</p>
-<p>The data is built for immediate use, no orphaned order_items, no couriers assigned to non-existent restaurants, no negative delivery times.</p>
+<p>Food delivery platforms have a five-entity data model: restaurants, customers, couriers, orders, and the individual items within each order. Misata generates all five tables in one call, with a <code>delivered_at</code> timestamp on every delivered order, exactly its <code>delivery_minutes</code> after <code>placed_at</code>, cuisine types drawn from realistic distributions, and order subtotals that are the sum of their line items.</p>
+<p>The data is built for immediate use: no orphaned order_items, no orders pointing at non-existent restaurants, customers or couriers.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
@@ -5158,71 +5188,74 @@
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['customers', 'couriers', 'restaurants']</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][[</span><span class="s2">"total_amount"</span><span class="p">,</span> <span class="s2">"delivery_fee"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['restaurants', 'customers', 'couriers', 'orders', 'order_items']</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][[</span><span class="s2">"subtotal"</span><span class="p">,</span> <span class="s2">"delivery_fee"</span><span class="p">,</span> <span class="s2">"tip_amount"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="what-misata-generates">What Misata generates</h2>
-<p>A sentence that states only restaurants, customers and couriers builds those three tables. A sentence that also states orders ("300 restaurants and 1k orders") builds five: <code>restaurants</code>, <code>customers</code>, <code>couriers</code>, <code>orders</code> (linking all three) and <code>order_items</code> (line items per order). Complete referential integrity throughout; check <code>list(tables)</code> for the sentence you use.</p>
+<p>Five tables: <code>restaurants</code>, <code>customers</code>, <code>couriers</code>, <code>orders</code> (linking all three) and <code>order_items</code> (line items per order). Complete referential integrity throughout.</p>
 <h3 id="tables-and-columns">Tables and columns</h3>
 <table>
 <thead>
 <tr>
 <th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;"><code>restaurants</code></td>
-<td style="text-align: left;"><code>restaurant_id</code>, <code>name</code>, <code>cuisine</code>, <code>city</code>, <code>rating</code>, <code>avg_prep_time</code>, <code>is_active</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>customers</code></td>
-<td style="text-align: left;"><code>customer_id</code>, <code>name</code>, <code>email</code>, <code>phone</code>, <code>city</code>, <code>joined_at</code></td>
+<td style="text-align: left;"><code>restaurant_id</code>, <code>name</code>, <code>cuisine_type</code>, <code>city</code>, <code>rating</code>, <code>delivery_fee</code>, <code>min_order</code>, <code>avg_prep_minutes</code>, <code>is_active</code>, <code>joined_date</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>couriers</code></td>
-<td style="text-align: left;"><code>courier_id</code>, <code>name</code>, <code>vehicle_type</code>, <code>rating</code>, <code>deliveries_completed</code></td>
+<td style="text-align: left;"><code>courier_id</code>, <code>first_name</code>, <code>last_name</code>, <code>vehicle_type</code>, <code>rating</code>, <code>total_deliveries</code>, <code>status</code>, <code>joined_date</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>customers</code></td>
+<td style="text-align: left;"><code>customer_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>city</code>, <code>signup_date</code>, <code>total_orders</code>, <code>is_premium</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>orders</code></td>
-<td style="text-align: left;"><code>order_id</code>, <code>customer_id</code>, <code>restaurant_id</code>, <code>courier_id</code>, <code>total_amount</code>, <code>delivery_fee</code>, <code>status</code>, <code>placed_at</code>, <code>delivered_at</code></td>
+<td style="text-align: left;"><code>order_id</code>, <code>customer_id</code>, <code>restaurant_id</code>, <code>courier_id</code>, <code>status</code>, <code>subtotal</code>, <code>delivery_fee</code>, <code>tip_rate</code>, <code>tip_amount</code>, <code>payment_method</code>, <code>placed_at</code>, <code>delivery_minutes</code>, <code>delivered_at</code>, <code>customer_rating</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>order_items</code></td>
-<td style="text-align: left;"><code>item_id</code>, <code>order_id</code>, <code>name</code>, <code>quantity</code>, <code>unit_price</code></td>
+<td style="text-align: left;"><code>item_id</code>, <code>order_id</code>, <code>item_name</code>, <code>category</code>, <code>quantity</code>, <code>unit_price</code>, <code>line_total</code>, <code>special_instructions</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
-<li><strong><code>delivered_at</code></strong> is always after <code>placed_at</code>, enforced, not probabilistic</li>
-<li><strong>Cuisine types</strong> drawn from realistic distribution: pizza, sushi, burgers, Indian, Chinese, Mexican, Thai, and more</li>
-<li><strong>Delivery fees</strong> lognormal, consistent with platform fee structures</li>
+<li><strong><code>delivered_at</code></strong> is set on delivered orders only: <code>placed_at</code> plus <code>delivery_minutes</code> (median ~38, 15 to 120), so it is always after <code>placed_at</code>, which the certificate <code>misata.attest</code> writes checks on every row. An order still preparing or in transit, cancelled or refunded has no <code>delivered_at</code>, <code>delivery_minutes</code> or <code>customer_rating</code></li>
+<li><strong><code>cuisine_type</code></strong> drawn from a realistic mix: indian, japanese, mexican, american, italian, mediterranean, chinese, korean and pizza</li>
+<li><strong>Delivery fees</strong> lognormal, from $0.99 to $9.99, consistent with platform fee structures</li>
 <li><strong>Courier ratings</strong> beta-distributed toward 4–5 stars</li>
-<li><strong>Order totals</strong> match the sum of order_items with realistic variation for fees and promotions</li>
+<li><strong><code>subtotal</code></strong> is the sum of the order's <code>line_total</code>s (<code>quantity * unit_price</code>), and <code>tip_amount</code> is <code>subtotal * tip_rate</code></li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="s2">"Food delivery app in a major city with 300 restaurants and 1k orders"</span><span class="p">,</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="s2">"Food delivery app with 300 restaurants and 1k orders"</span><span class="p">,</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="p">)</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="c1"># Average order value by cuisine</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="n">merged</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">]</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"restaurants"</span><span class="p">][[</span><span class="s2">"restaurant_id"</span><span class="p">,</span> <span class="s2">"cuisine"</span><span class="p">]],</span> <span class="n">on</span><span class="o">=</span><span class="s2">"restaurant_id"</span><span class="p">)</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">merged</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"cuisine"</span><span class="p">)[</span><span class="s2">"total_amount"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="n">ascending</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="n">merged</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">]</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"restaurants"</span><span class="p">][[</span><span class="s2">"restaurant_id"</span><span class="p">,</span> <span class="s2">"cuisine_type"</span><span class="p">]],</span> <span class="n">on</span><span class="o">=</span><span class="s2">"restaurant_id"</span><span class="p">)</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">merged</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"cuisine_type"</span><span class="p">)[</span><span class="s2">"subtotal"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="n">ascending</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
 <a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="c1"># Delivery time distribution</span>
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="n">orders</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="n">orders</span><span class="p">[</span><span class="s2">"placed_at"</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">to_datetime</span><span class="p">(</span><span class="n">orders</span><span class="p">[</span><span class="s2">"placed_at"</span><span class="p">])</span>
-<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="n">orders</span><span class="p">[</span><span class="s2">"delivered_at"</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">to_datetime</span><span class="p">(</span><span class="n">orders</span><span class="p">[</span><span class="s2">"delivered_at"</span><span class="p">])</span>
-<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="n">delivered</span> <span class="o">=</span> <span class="n">orders</span><span class="o">.</span><span class="n">dropna</span><span class="p">(</span><span class="n">subset</span><span class="o">=</span><span class="p">[</span><span class="s2">"delivered_at"</span><span class="p">])</span>
-<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="n">delivered</span><span class="p">[</span><span class="s2">"delivery_minutes"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">delivered</span><span class="p">[</span><span class="s2">"delivered_at"</span><span class="p">]</span> <span class="o">-</span> <span class="n">delivered</span><span class="p">[</span><span class="s2">"placed_at"</span><span class="p">])</span><span class="o">.</span><span class="n">dt</span><span class="o">.</span><span class="n">seconds</span> <span class="o">/</span> <span class="mi">60</span>
-<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="nb">print</span><span class="p">(</span><span class="n">delivered</span><span class="p">[</span><span class="s2">"delivery_minutes"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="c1"># Each subtotal is the sum of its line items</span>
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="n">lines</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"order_items"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"order_id"</span><span class="p">)[</span><span class="s2">"line_total"</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="n">orders</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">]</span><span class="o">.</span><span class="n">set_index</span><span class="p">(</span><span class="s2">"order_id"</span><span class="p">)</span>
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="k">assert</span> <span class="p">(</span><span class="n">orders</span><span class="p">[</span><span class="s2">"subtotal"</span><span class="p">]</span> <span class="o">-</span> <span class="n">lines</span><span class="o">.</span><span class="n">reindex</span><span class="p">(</span><span class="n">orders</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span><span class="o">.</span><span class="n">abs</span><span class="p">()</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="mf">0.01</span>
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="c1"># Delivery time distribution of delivered orders, each delivered that many minutes after it was placed</span>
+<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="n">delivered</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][</span><span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"delivered"</span><span class="p">]</span>
+<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a><span class="nb">print</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">to_numeric</span><span class="p">(</span><span class="n">delivered</span><span class="p">[</span><span class="s2">"delivery_minutes"</span><span class="p">])</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="n">took</span> <span class="o">=</span> <span class="p">(</span><span class="n">delivered</span><span class="p">[</span><span class="s2">"delivered_at"</span><span class="p">]</span> <span class="o">-</span> <span class="n">delivered</span><span class="p">[</span><span class="s2">"placed_at"</span><span class="p">])</span><span class="o">.</span><span class="n">dt</span><span class="o">.</span><span class="n">total_seconds</span><span class="p">()</span> <span class="o">/</span> <span class="mi">60</span>
+<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="k">assert</span> <span class="p">(</span><span class="n">took</span> <span class="o">==</span> <span class="n">delivered</span><span class="p">[</span><span class="s2">"delivery_minutes"</span><span class="p">])</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
 </code></pre></div>
 <h2 id="common-use-cases">Common use cases</h2>
 <ul>
@@ -5234,10 +5267,10 @@
 <li><strong>Customer LTV and retention models</strong>: generate customer order histories with realistic reorder rates and recency patterns</li>
 </ul>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Indian food delivery: Indian cuisines, INR pricing, Indian cities</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Indian food delivery: Indian cities and names</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Food delivery app in India with 200 restaurants in Mumbai and Delhi"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># UK platform: British and international cuisines, GBP pricing, UK cities</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># UK platform: "UK" and "London" select the en_GB locale</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"UK food delivery platform with 150 restaurants in London"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">800</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-quality-guaranteed-generation">Advanced: quality-guaranteed generation</h2>

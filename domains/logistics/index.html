@@ -3928,6 +3928,8 @@
       
         
       
+        
+      
     
     
     
@@ -4016,6 +4018,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4151,7 +4181,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4173,14 +4203,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5149,8 +5179,8 @@
 
 
 <h1 id="generate-logistics-and-supply-chain-synthetic-data-in-python">Generate Logistics and Supply Chain Synthetic Data in Python</h1>
-<p>Logistics data connects physical assets, vehicles, drivers, and routes, with time-sensitive operations like shipments and deliveries. Building a fleet management system, training a route optimization model, or developing a supply chain analytics dashboard requires data where <code>delivered_at</code> is always after <code>shipped_at</code>, driver ratings are realistic, and route distances follow the right distribution. Misata generates all of it in one call.</p>
-<p>The logistics domain generates four interconnected tables: drivers assigned to vehicles, shipments assigned to routes and drivers, all with FK integrity and realistic temporal constraints. On-time delivery rate is ~88% by default and configurable from your story.</p>
+<p>Logistics data connects physical assets, vehicles, drivers, and routes, with time-sensitive operations like shipments and deliveries. Building a fleet management system, training a route optimization model, or developing a supply chain analytics dashboard requires data where <code>delivered_at</code> is always after <code>shipped_at</code>, only shipped orders carry a ship time, and route distances follow the right distribution. Misata generates all of it in one call.</p>
+<p>The logistics domain generates four interconnected tables: drivers assigned to vehicles, shipments assigned to routes and drivers, all with FK integrity and realistic temporal constraints. About 71% of shipments are delivered.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A logistics company with 200 drivers and 50k shipments"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
@@ -5164,42 +5194,42 @@
 <thead>
 <tr>
 <th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;"><code>drivers</code></td>
-<td style="text-align: left;"><code>driver_id</code>, <code>name</code>, <code>license_type</code>, <code>rating</code>, <code>hire_date</code>, <code>vehicle_id</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>vehicles</code></td>
-<td style="text-align: left;"><code>vehicle_id</code>, <code>type</code>, <code>plate</code>, <code>capacity_kg</code>, <code>year</code>, <code>status</code></td>
+<td style="text-align: left;"><code>driver_id</code>, <code>first_name</code>, <code>last_name</code>, <code>license_class</code>, <code>years_experience</code>, <code>status</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>routes</code></td>
-<td style="text-align: left;"><code>route_id</code>, <code>origin</code>, <code>destination</code>, <code>distance_km</code>, <code>duration_hours</code>, <code>cost</code></td>
+<td style="text-align: left;"><code>route_id</code>, <code>origin_city</code>, <code>destination_city</code>, <code>distance_km</code>, <code>estimated_hours</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>vehicles</code></td>
+<td style="text-align: left;"><code>vehicle_id</code>, <code>driver_id</code>, <code>vehicle_type</code>, <code>capacity_kg</code>, <code>year</code>, <code>status</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>shipments</code></td>
-<td style="text-align: left;"><code>shipment_id</code>, <code>route_id</code>, <code>driver_id</code>, <code>weight_kg</code>, <code>status</code>, <code>shipped_at</code>, <code>delivered_at</code></td>
+<td style="text-align: left;"><code>shipment_id</code>, <code>driver_id</code>, <code>route_id</code>, <code>weight_kg</code>, <code>status</code>, <code>shipped_at</code>, <code>delivered_at</code>, <code>cost</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
-<li><strong>On-time rate</strong> is ~88%, configurable via story (<code>"95% on-time rate"</code>, <code>"frequent delays"</code>)</li>
-<li><strong><code>delivered_at</code></strong> is always after <code>shipped_at</code>, enforced, not probabilistic</li>
-<li><strong>Route distances</strong> lognormal, right mix of short urban hauls and long-distance routes</li>
-<li><strong>Driver ratings</strong> beta-distributed in the 4.0–5.0 range, reflecting how platform ratings cluster high</li>
-<li><strong>Vehicle capacity</strong> matches vehicle type, light vans have lower capacity than heavy trucks</li>
+<li><strong>Shipment <code>status</code>:</strong> delivered 71%, in_transit 15%, pending 7%, failed 3%, returned 3%; pending and failed shipments have no <code>shipped_at</code>, and only delivered ones have a <code>delivered_at</code></li>
+<li><strong><code>delivered_at</code></strong> is one to 21 days after <code>shipped_at</code>, enforced, not probabilistic</li>
+<li><strong>Route <code>distance_km</code></strong> lognormal, from about 300 to 5,000 km, with <code>estimated_hours</code> to match the distance</li>
+<li><strong>Driver <code>years_experience</code></strong> lognormal, median 9 years; <code>license_class</code> is C 40%, B 35%, A 25%</li>
+<li><strong><code>vehicle_type</code>:</strong> van, motorcycle, cargo_bike, truck and semi; <code>capacity_kg</code> follows the type: about 60 kg for a motorcycle, 150 kg for a cargo bike, a tonne for a van, eight tonnes for a truck and over twenty for a semi</li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="s2">"A logistics company with 300 drivers, mixed fleet, 10k shipments"</span><span class="p">,</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="s2">"A logistics company with 300 drivers, a vehicle fleet and 10k shipments"</span><span class="p">,</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="p">)</span>
@@ -5211,23 +5241,22 @@
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="n">completed</span> <span class="o">=</span> <span class="n">shipments</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"delivered"</span>
 <a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="k">assert</span> <span class="p">(</span><span class="n">delivered</span><span class="p">[</span><span class="n">completed</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="n">shipped</span><span class="p">[</span><span class="n">completed</span><span class="p">])</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
 <a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>
-<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="c1"># On-time performance</span>
-<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="n">on_time</span> <span class="o">=</span> <span class="n">shipments</span><span class="p">[</span><span class="n">shipments</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"delivered"</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="n">total</span> <span class="o">=</span> <span class="n">shipments</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"On-time rate: </span><span class="si">{</span><span class="n">on_time</span><span class="o">/</span><span class="n">total</span><span class="si">:</span><span class="s2">.1%</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="c1"># Delivery rate</span>
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="n">delivered_count</span> <span class="o">=</span> <span class="n">shipments</span><span class="p">[</span><span class="n">shipments</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"delivered"</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Delivered: </span><span class="si">{</span><span class="n">delivered_count</span><span class="o">/</span><span class="nb">len</span><span class="p">(</span><span class="n">shipments</span><span class="p">)</span><span class="si">:</span><span class="s2">.1%</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="common-use-cases">Common use cases</h2>
 <ul>
-<li><strong>Route optimization model training</strong>: generate training data with distance, duration, cost, and driver ratings for last-mile delivery optimization</li>
+<li><strong>Route optimization model training</strong>: generate training data with distance, duration, cost, and driver experience for delivery optimization</li>
 <li><strong>Fleet management dashboard development</strong>: build vehicle utilization, driver performance, and route efficiency dashboards before your telematics data is connected</li>
 <li><strong>Supply chain simulation</strong>: test warehouse management logic against thousands of inbound and outbound shipments with realistic weight and timing distributions</li>
-<li><strong>Delivery SLA monitoring</strong>: validate your alerting and escalation logic against shipments in all status states (in transit, delayed, delivered, failed)</li>
-<li><strong>Driver scoring algorithm testing</strong>: generate driver histories with varied ratings and delivery completion rates</li>
+<li><strong>Delivery SLA monitoring</strong>: validate your alerting and escalation logic against shipments in all status states (pending, in transit, delivered, failed, returned)</li>
+<li><strong>Driver scoring algorithm testing</strong>: generate driver histories with varied experience and delivery completion rates</li>
 <li><strong>Logistics ERP integration testing</strong>: seed test databases with full driver-vehicle-route-shipment hierarchies for API validation</li>
 </ul>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># German logistics: German city names, EU routes, EUR costs</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"German parcel delivery company with 200 drivers, EU routes"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># German logistics: "German" selects the de_DE locale</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"German parcel delivery company with 200 drivers and routes"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># Indian logistics: Indian cities, INR pricing, mixed vehicle types</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Indian last-mile delivery company with 300 drivers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">1500</span><span class="p">)</span>
@@ -5236,7 +5265,7 @@
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="s2">"Logistics company with 500 drivers"</span><span class="p">,</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">min_quality_score</span><span class="o">=</span><span class="mi">85</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># auto-correlates distance↔duration, weight↔cost</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># infers correlations between related numeric columns of a table</span>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">)</span>

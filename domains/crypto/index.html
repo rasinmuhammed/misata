@@ -3928,6 +3928,8 @@
       
         
       
+        
+      
     
     
     
@@ -4016,6 +4018,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4151,7 +4181,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4173,14 +4203,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5149,8 +5179,8 @@
 
 
 <h1 id="generate-crypto-and-web3-synthetic-data-in-python">Generate Crypto and Web3 Synthetic Data in Python</h1>
-<p>Blockchain analytics, DeFi protocol testing, and on-chain ML models all require transaction data that looks real: 0x-prefixed hex wallet addresses, gas fees that follow lognormal distributions reflecting network congestion variance, and transaction type mixes that match mainnet patterns (transfer 60%, swap 25%, stake 10%, bridge 5%). Misata generates a four-table Web3 dataset, wallets, tokens, transactions, and price history, with all of this built in.</p>
-<p>Every <code>tx_hash</code> is unique. Every wallet address is correct EVM format. Token price records are temporally ordered. Transaction amounts are lognormal with a heavy tail reflecting DeFi's whale-dominated value distribution.</p>
+<p>Blockchain analytics, DeFi protocol testing, and on-chain ML models all require transaction data that looks real: 0x-prefixed hex wallet addresses, gas fees that follow lognormal distributions reflecting network congestion variance, and a realistic mix of transaction types. Misata generates a four-table Web3 dataset, wallets, tokens, transactions, and price history, with all of this built in.</p>
+<p>Every <code>txn_id</code> is unique. Every wallet address is correct EVM format. Transaction amounts and USD values are lognormal with a heavy tail reflecting DeFi's whale-dominated value distribution.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
@@ -5159,59 +5189,60 @@
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['wallets', 'tokens', 'transactions', 'token_prices']</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"wallets"</span><span class="p">][[</span><span class="s2">"chain"</span><span class="p">,</span> <span class="s2">"balance_usd"</span><span class="p">]]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"chain"</span><span class="p">)</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"wallets"</span><span class="p">][[</span><span class="s2">"chain"</span><span class="p">,</span> <span class="s2">"usd_balance"</span><span class="p">]]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"chain"</span><span class="p">)</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="what-misata-generates">What Misata generates</h2>
-<p>Four tables: <code>wallets</code>, <code>tokens</code>, <code>transactions</code> (referencing wallets and tokens), and <code>token_prices</code> (time-series price records per token). Full FK integrity throughout.</p>
+<p>Four tables: <code>wallets</code>, <code>tokens</code>, <code>transactions</code> (each sent <code>from_wallet</code> a wallet, in a token), and <code>token_prices</code> (daily price records per token). Full FK integrity throughout.</p>
 <h3 id="tables-and-columns">Tables and columns</h3>
 <table>
 <thead>
 <tr>
 <th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;"><code>wallets</code></td>
-<td style="text-align: left;"><code>wallet_id</code>, <code>address</code>, <code>chain</code>, <code>balance_usd</code>, <code>created_at</code>, <code>wallet_type</code></td>
+<td style="text-align: left;"><code>wallet_id</code>, <code>address</code>, <code>chain</code>, <code>wallet_type</code>, <code>eth_balance</code>, <code>usd_balance</code>, <code>is_defi_active</code>, <code>created_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>tokens</code></td>
-<td style="text-align: left;"><code>token_id</code>, <code>symbol</code>, <code>name</code>, <code>chain</code>, <code>contract_address</code>, <code>market_cap</code></td>
+<td style="text-align: left;"><code>token_id</code>, <code>symbol</code>, <code>name</code>, <code>category</code>, <code>market_cap</code>, <code>listed_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>transactions</code></td>
-<td style="text-align: left;"><code>tx_id</code>, <code>wallet_id</code>, <code>token_id</code>, <code>tx_hash</code>, <code>type</code>, <code>amount</code>, <code>gas_fee</code>, <code>timestamp</code>, <code>status</code></td>
+<td style="text-align: left;"><code>txn_id</code>, <code>from_wallet</code>, <code>token_id</code>, <code>txn_type</code>, <code>amount</code>, <code>usd_value</code>, <code>gas_fee_usd</code>, <code>status</code>, <code>block_number</code>, <code>txn_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>token_prices</code></td>
-<td style="text-align: left;"><code>price_id</code>, <code>token_id</code>, <code>price_usd</code>, <code>volume_24h</code>, <code>market_cap</code>, <code>recorded_at</code></td>
+<td style="text-align: left;"><code>price_id</code>, <code>token_id</code>, <code>price_usd</code>, <code>volume_24h</code>, <code>market_cap</code>, <code>pct_change_24h</code>, <code>recorded_at</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
 <li><strong>Wallet addresses</strong> are 0x-prefixed hex strings of the correct 40-character EVM format</li>
-<li><strong>Gas fees</strong> lognormal, realistic variance from low-congestion to peak-gas periods</li>
-<li><strong>Transaction types</strong> match mainnet proportions: transfer 60%, swap 25%, stake 10%, bridge 5%</li>
-<li><strong><code>balance_usd</code></strong> is Pareto-distributed, most wallets hold small amounts, a few whales hold most of the value</li>
-<li><strong>Price volatility</strong> reflects realistic crypto price behavior with high variance</li>
+<li><strong>Tokens</strong> pair each <code>symbol</code> with its own <code>name</code> and <code>category</code>: ETH is Ethereum, a layer1; USDC is USD Coin, a stablecoin; ARB is Arbitrum, a layer2</li>
+<li><strong><code>gas_fee_usd</code></strong> is lognormal, from low-congestion fees of cents to peak-gas fees capped at $500</li>
+<li><strong><code>txn_type</code></strong> is transfer 35%, swap 28%, stake 12%, unstake 8%, bridge 7%, mint 4%, burn 4%, claim 2%; <code>status</code> is 92% confirmed, 5% pending, 3% failed</li>
+<li><strong><code>usd_balance</code></strong> is lognormal with a heavy tail: the median wallet holds about $1,000, a few whales hold millions</li>
+<li><strong><code>pct_change_24h</code></strong> on <code>token_prices</code> is normal around zero with a 5-point standard deviation, clipped to -50% and +100%</li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="s2">"An Ethereum DeFi protocol with wallets, swaps, and staking transactions"</span><span class="p">,</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="s2">"A crypto DeFi protocol with wallets, tokens and transactions"</span><span class="p">,</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="p">)</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="c1"># Transaction type distribution</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"transactions"</span><span class="p">][</span><span class="s2">"type"</span><span class="p">]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">(</span><span class="n">normalize</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"transactions"</span><span class="p">][</span><span class="s2">"txn_type"</span><span class="p">]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">(</span><span class="n">normalize</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="c1"># Gas fee stats by transaction type</span>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"transactions"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)[</span><span class="s2">"gas_fee"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"transactions"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"txn_type"</span><span class="p">)[</span><span class="s2">"gas_fee_usd"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>
 <a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="c1"># Wallet address format check</span>
 <a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"wallets"</span><span class="p">][</span><span class="s2">"address"</span><span class="p">]</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>  <span class="c1"># all start with 0x</span>
@@ -5227,17 +5258,21 @@
 <li><strong>Portfolio analytics development</strong>: test P&amp;L calculations, position tracking, and performance attribution against multi-token wallet histories</li>
 </ul>
 <h2 id="advanced-multi-chain-generation">Advanced: multi-chain generation</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Ethereum and Polygon focused</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Multi-chain DEX with Ethereum and Polygon wallets"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># Solana ecosystem: different address format, SOL-native tokens</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Solana DeFi protocol with wallet transactions"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">1500</span><span class="p">)</span>
+<p>Every wallet's <code>chain</code> is one of seven: ethereum 35%, solana 20%, polygon 15%, bnb_chain 12%, avalanche 8%, arbitrum 6%, optimism 4%. A sentence naming chains does not reweight them; to focus on some chains, parse the sentence and declare the mix:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">schema</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="s2">"A crypto DeFi protocol with wallets, tokens and transactions"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">chain</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">schema</span><span class="o">.</span><span class="n">columns</span><span class="p">[</span><span class="s2">"wallets"</span><span class="p">]</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"chain"</span><span class="p">)</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">chain</span><span class="o">.</span><span class="n">distribution_params</span><span class="p">[</span><span class="s2">"choices"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"ethereum"</span><span class="p">,</span> <span class="s2">"polygon"</span><span class="p">]</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">chain</span><span class="o">.</span><span class="n">distribution_params</span><span class="p">[</span><span class="s2">"probabilities"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.7</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">]</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate_from_schema</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"wallets"</span><span class="p">][</span><span class="s2">"chain"</span><span class="p">]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">(</span><span class="n">normalize</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
 </code></pre></div>
 <h2 id="advanced-quality-guaranteed-generation">Advanced: quality-guaranteed generation</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="s2">"Crypto trading platform with 2k wallets"</span><span class="p">,</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">min_quality_score</span><span class="o">=</span><span class="mi">85</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># auto-adds gas_fee↔transaction_type complexity</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># infers correlations between related numeric columns of a table</span>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">)</span>

@@ -4054,6 +4054,8 @@
       
         
       
+        
+      
     
     
     
@@ -4142,6 +4144,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4277,7 +4307,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4299,14 +4329,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5406,7 +5436,7 @@
 <hr />
 <h2 id="saas">SaaS</h2>
 <p><strong>Trigger keywords:</strong> <code>saas</code>, <code>subscription</code>, <code>mrr</code>, <code>arr</code>, <code>churn</code></p>
-<p><strong>Tables:</strong> <code>users</code>, <code>subscriptions</code>, <code>invoices</code></p>
+<p><strong>Tables:</strong> <code>users</code>, <code>subscriptions</code></p>
 <table>
 <thead>
 <tr>
@@ -5417,19 +5447,15 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>users</code></td>
-<td style="text-align: left;"><code>user_id</code>, <code>name</code>, <code>email</code>, <code>plan</code>, <code>signup_date</code>, <code>country</code>, <code>is_active</code></td>
+<td style="text-align: left;"><code>user_id</code>, <code>email</code>, <code>name</code>, <code>signup_date</code>, <code>country</code>, <code>churned</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>subscriptions</code></td>
-<td style="text-align: left;"><code>subscription_id</code>, <code>user_id</code>, <code>plan</code>, <code>mrr</code>, <code>start_date</code>, <code>status</code>, <code>churned_at</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>invoices</code></td>
-<td style="text-align: left;"><code>invoice_id</code>, <code>subscription_id</code>, <code>amount</code>, <code>invoice_date</code>, <code>status</code></td>
+<td style="text-align: left;"><code>subscription_id</code>, <code>user_id</code>, <code>plan</code>, <code>start_date</code>, <code>mrr</code>, <code>status</code>, <code>billing_cycle</code></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Distributions:</strong> MRR is lognormal (median ~$150/mo). Churn rate configurable from story. <code>churned_at</code> is only set for churned subscriptions. Plan distribution: free 55%, pro 30%, enterprise 15%.</p>
+<p><strong>Distributions:</strong> MRR is lognormal within each plan (free 0, starter around 50, pro around 150, enterprise around 670). Churn rate is read from the story and applied exactly; every subscription of a churned user is <code>cancelled</code>, and no other is. Plan split: free 40%, starter 30%, pro 25%, enterprise 5%. Billing cycle: monthly 35%, annual 65%.</p>
 <p><strong>Narrative support:</strong> MRR outcome curves, monthly anchors, quarterly patterns, multipliers, and named events all work on the <code>subscriptions.mrr</code> column.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
@@ -5446,7 +5472,7 @@
 <hr />
 <h2 id="ecommerce">Ecommerce</h2>
 <p><strong>Trigger keywords:</strong> <code>ecommerce</code>, <code>e-commerce</code>, <code>orders</code>, <code>cart</code>, <code>store</code>, <code>retail</code>, <code>shop</code></p>
-<p><strong>Tables:</strong> <code>customers</code>, <code>products</code>, <code>orders</code>, <code>order_items</code></p>
+<p><strong>Tables:</strong> <code>customers</code>, <code>products</code>, <code>orders</code></p>
 <table>
 <thead>
 <tr>
@@ -5457,23 +5483,19 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>customers</code></td>
-<td style="text-align: left;"><code>customer_id</code>, <code>name</code>, <code>email</code>, <code>city</code>, <code>country</code>, <code>signup_date</code>, <code>lifetime_value</code></td>
+<td style="text-align: left;"><code>customer_id</code>, <code>email</code>, <code>name</code>, <code>signup_date</code>, <code>country</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>products</code></td>
-<td style="text-align: left;"><code>product_id</code>, <code>name</code>, <code>category</code>, <code>price</code>, <code>cost</code>, <code>stock_count</code>, <code>rating</code></td>
+<td style="text-align: left;"><code>product_id</code>, <code>name</code>, <code>category</code>, <code>price</code>, <code>stock_count</code>, <code>rating</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>orders</code></td>
-<td style="text-align: left;"><code>order_id</code>, <code>customer_id</code>, <code>amount</code>, <code>status</code>, <code>ordered_at</code>, <code>shipped_at</code>, <code>delivered_at</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>order_items</code></td>
-<td style="text-align: left;"><code>item_id</code>, <code>order_id</code>, <code>product_id</code>, <code>quantity</code>, <code>unit_price</code>, <code>discount</code></td>
+<td style="text-align: left;"><code>order_id</code>, <code>customer_id</code>, <code>product_id</code>, <code>quantity</code>, <code>order_date</code>, <code>amount</code>, <code>status</code>, <code>payment_method</code></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Distributions:</strong> Order amounts lognormal (median ~$85). <code>shipped_at</code> is always after <code>ordered_at</code>; <code>delivered_at</code> always after <code>shipped_at</code>. ~88% of orders are delivered; ~8% returned.</p>
+<p><strong>Distributions:</strong> Order amounts lognormal (median near $88, long right tail). Order status: completed 72%, shipped 12%, pending 8%, returned 5%, cancelled 3%. Every order references a real customer and product.</p>
 <p><strong>Narrative support:</strong> Revenue and order volume curves. Named events (Black Friday, Christmas) are especially effective here.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="s2">"Ecommerce store with 10k customers: Black Friday spike, Christmas peak, Q1 slump"</span><span class="p">,</span>
@@ -5483,7 +5505,7 @@
 <hr />
 <h2 id="fintech">Fintech</h2>
 <p><strong>Trigger keywords:</strong> <code>fintech</code>, <code>transactions</code>, <code>payments</code>, <code>wallet</code>, <code>banking</code>, <code>loans</code>, <code>credit</code>, <code>fraud</code></p>
-<p><strong>Tables:</strong> <code>customers</code>, <code>accounts</code>, <code>transactions</code>, <code>fees</code>, <code>daily_balances</code>, <code>statements</code></p>
+<p><strong>Tables:</strong> <code>customers</code>, <code>accounts</code>, <code>transactions</code>, <code>daily_balances</code>, <code>statements</code>, <code>fees</code></p>
 <table>
 <thead>
 <tr>
@@ -5505,10 +5527,6 @@
 <td style="text-align: left;"><code>transaction_id</code>, <code>transaction_date</code>, <code>account_id</code>, <code>account_type</code>, <code>account_side</code>, <code>transaction_type</code>, <code>amount</code>, <code>direction</code>, <code>channel</code>, <code>is_recurring</code>, <code>signed_amount</code>, <code>overdraft_eligible</code>, <code>status</code>, <code>is_fraud</code></td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>fees</code></td>
-<td style="text-align: left;"><code>fee_id</code>, <code>account_id</code>, <code>transaction_id</code>, <code>fee_date</code>, <code>fee_type</code>, <code>amount</code></td>
-</tr>
-<tr>
 <td style="text-align: left;"><code>daily_balances</code></td>
 <td style="text-align: left;"><code>account_id</code>, <code>balance_date</code>, <code>opening_balance</code>, <code>credits</code>, <code>debits</code>, <code>closing_balance</code></td>
 </tr>
@@ -5516,15 +5534,19 @@
 <td style="text-align: left;"><code>statements</code></td>
 <td style="text-align: left;"><code>account_id</code>, <code>period</code>, <code>opening_balance</code>, <code>credits</code>, <code>debits</code>, <code>closing_balance</code></td>
 </tr>
+<tr>
+<td style="text-align: left;"><code>fees</code></td>
+<td style="text-align: left;"><code>fee_id</code>, <code>account_id</code>, <code>transaction_id</code>, <code>fee_date</code>, <code>fee_type</code>, <code>amount</code></td>
+</tr>
 </tbody>
 </table>
 <p><strong>Distributions:</strong> Credit scores normal around 680 (σ=80). Fraud rate ~2% (configurable: <code>"3% fraud rate"</code>). Opening balances lognormal by account type; an account opened since 2022 starts from a first deposit. Transactions follow the account type: checking accounts buy by card, withdraw cash, transfer and receive deposits; savings accounts receive deposits and interest and transfer out; investment accounts transfer in and out; credit accounts buy and are paid down. Amounts are lognormal by type: card purchases in tens of dollars, deposits in the hundreds to thousands.</p>
 <p><strong>Books that reconcile:</strong> an account is <code>active</code>, goes quiet (<code>dormant</code>, <code>inactive_since</code>) and may then close (<code>closed_at</code>); it transacts only between <code>opened_at</code> and <code>inactive_since</code>. Every completed transaction posts its <code>signed_amount</code> (the amount with the sign its direction and account side give it) to <code>daily_balances</code> and <code>statements</code>, and <code>accounts.balance</code> is the opening balance plus everything posted. A debit that takes a checking account below zero is charged a $35 overdraft fee (at most three a day) when it is eligible: not a one-time card or ATM transaction, or the account opted in (Regulation E). The template binds the seven <code>banking</code> rules and the attestation certifies each by name, with <code>accounting.opening_equals_prior_closing</code> for both ledgers.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="s2">"Brazilian fintech with 2k customers, R$ transactions, CPF verification, 3</span><span class="si">% f</span><span class="s2">raud rate"</span><span class="p">,</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="s2">"Brazilian fintech with 2k customers, R$ transactions, CPF IDs, 3</span><span class="si">% f</span><span class="s2">raud rate"</span><span class="p">,</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="p">)</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"customers"</span><span class="p">][[</span><span class="s2">"name"</span><span class="p">,</span> <span class="s2">"credit_score"</span><span class="p">,</span> <span class="s2">"country"</span><span class="p">]]</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"customers"</span><span class="p">][[</span><span class="s2">"first_name"</span><span class="p">,</span> <span class="s2">"credit_score"</span><span class="p">,</span> <span class="s2">"country"</span><span class="p">]]</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"transactions"</span><span class="p">][[</span><span class="s2">"amount"</span><span class="p">,</span> <span class="s2">"is_fraud"</span><span class="p">,</span> <span class="s2">"transaction_date"</span><span class="p">]]</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
 </code></pre></div>
 <hr />
@@ -5541,15 +5563,15 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>doctors</code></td>
-<td style="text-align: left;"><code>doctor_id</code>, <code>name</code>, <code>specialty</code>, <code>department</code>, <code>years_experience</code>, <code>rating</code></td>
+<td style="text-align: left;"><code>doctor_id</code>, <code>first_name</code>, <code>last_name</code>, <code>specialty</code>, <code>years_experience</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>patients</code></td>
-<td style="text-align: left;"><code>patient_id</code>, <code>name</code>, <code>date_of_birth</code>, <code>blood_type</code>, <code>gender</code>, <code>diagnosis</code>, <code>insurance_provider</code></td>
+<td style="text-align: left;"><code>patient_id</code>, <code>first_name</code>, <code>last_name</code>, <code>age</code>, <code>gender</code>, <code>blood_type</code>, <code>registered_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>appointments</code></td>
-<td style="text-align: left;"><code>appointment_id</code>, <code>patient_id</code>, <code>doctor_id</code>, <code>scheduled_at</code>, <code>duration_minutes</code>, <code>status</code>, <code>notes</code></td>
+<td style="text-align: left;"><code>appointment_id</code>, <code>patient_id</code>, <code>doctor_id</code>, <code>appointment_date</code>, <code>status</code>, <code>duration_minutes</code>, <code>type</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>encounters</code></td>
@@ -5564,7 +5586,7 @@
 <p>Encounters are outpatient (62%), emergency (23%) or inpatient (15%) and last as long as their type does: a median of an hour and a half, four and a half hours and three and a half days. A patient still in the hospital when the data ends is <code>admitted</code>, with no <code>discharged_at</code>. Encounters arrive at the hours their care is given (clinics in weekday office hours, the emergency department round the clock). Claims bill every discharged encounter, about one in six twice, one to thirty days after discharge and never after the data ends, are paid or denied three to sixty days later (inpatient claims are denied most often) or <code>pending</code> if that falls after the data ends, and are charged by type (a median of about $300, $3,200 and $42,000). The payer allows a share of the charges, nothing on a denial. The template binds <code>healthcare.claim_after_discharge</code>, <code>healthcare.outcome_after_submission</code> and <code>healthcare.admitted_has_no_discharge</code>.</p>
 <p><strong>Distributions:</strong> Blood types match real ABO/Rh frequencies (O+ 37.4%, A+ 35.7%, B+ 8.5%, …). Patient ages centred on chronic-care population (μ=52, σ=18). No-show rate ~15%. Doctor specialties drawn from realistic distribution (internal medicine, cardiology, orthopedics, …).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A hospital with 500 patients and 50 doctors"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"patients"</span><span class="p">][[</span><span class="s2">"blood_type"</span><span class="p">,</span> <span class="s2">"diagnosis"</span><span class="p">]]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">()</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"patients"</span><span class="p">][[</span><span class="s2">"blood_type"</span><span class="p">,</span> <span class="s2">"gender"</span><span class="p">]]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">()</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
 </code></pre></div>
 <hr />
 <h2 id="marketplace">Marketplace</h2>
@@ -5580,11 +5602,11 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>sellers</code></td>
-<td style="text-align: left;"><code>seller_id</code>, <code>name</code>, <code>email</code>, <code>rating</code>, <code>total_sales</code>, <code>joined_at</code>, <code>country</code></td>
+<td style="text-align: left;"><code>seller_id</code>, <code>name</code>, <code>rating</code>, <code>total_sales</code>, <code>joined_at</code>, <code>verified</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>buyers</code></td>
-<td style="text-align: left;"><code>buyer_id</code>, <code>name</code>, <code>email</code>, <code>total_spent</code>, <code>joined_at</code></td>
+<td style="text-align: left;"><code>buyer_id</code>, <code>name</code>, <code>email</code>, <code>joined_at</code>, <code>country</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>listings</code></td>
@@ -5592,7 +5614,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>orders</code></td>
-<td style="text-align: left;"><code>order_id</code>, <code>buyer_id</code>, <code>listing_id</code>, <code>amount</code>, <code>status</code>, <code>created_at</code>, <code>completed_at</code></td>
+<td style="text-align: left;"><code>order_id</code>, <code>buyer_id</code>, <code>listing_id</code>, <code>amount</code>, <code>status</code>, <code>ordered_at</code></td>
 </tr>
 </tbody>
 </table>
@@ -5602,7 +5624,7 @@
 <hr />
 <h2 id="logistics">Logistics</h2>
 <p><strong>Trigger keywords:</strong> <code>logistics</code>, <code>shipping</code>, <code>delivery</code>, <code>fleet</code>, <code>warehouse</code>, <code>supply chain</code>, <code>routes</code>, <code>drivers</code></p>
-<p><strong>Tables:</strong> <code>drivers</code>, <code>vehicles</code>, <code>routes</code>, <code>shipments</code></p>
+<p><strong>Tables:</strong> <code>drivers</code>, <code>routes</code>, <code>vehicles</code>, <code>shipments</code></p>
 <table>
 <thead>
 <tr>
@@ -5613,23 +5635,23 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>drivers</code></td>
-<td style="text-align: left;"><code>driver_id</code>, <code>name</code>, <code>license_type</code>, <code>rating</code>, <code>hire_date</code>, <code>vehicle_id</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>vehicles</code></td>
-<td style="text-align: left;"><code>vehicle_id</code>, <code>type</code>, <code>plate</code>, <code>capacity_kg</code>, <code>year</code>, <code>status</code></td>
+<td style="text-align: left;"><code>driver_id</code>, <code>first_name</code>, <code>last_name</code>, <code>license_class</code>, <code>years_experience</code>, <code>status</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>routes</code></td>
-<td style="text-align: left;"><code>route_id</code>, <code>origin</code>, <code>destination</code>, <code>distance_km</code>, <code>duration_hours</code>, <code>cost</code></td>
+<td style="text-align: left;"><code>route_id</code>, <code>origin_city</code>, <code>destination_city</code>, <code>distance_km</code>, <code>estimated_hours</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>vehicles</code></td>
+<td style="text-align: left;"><code>vehicle_id</code>, <code>driver_id</code>, <code>vehicle_type</code>, <code>capacity_kg</code>, <code>year</code>, <code>status</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>shipments</code></td>
-<td style="text-align: left;"><code>shipment_id</code>, <code>route_id</code>, <code>driver_id</code>, <code>weight_kg</code>, <code>status</code>, <code>shipped_at</code>, <code>delivered_at</code></td>
+<td style="text-align: left;"><code>shipment_id</code>, <code>driver_id</code>, <code>route_id</code>, <code>weight_kg</code>, <code>status</code>, <code>shipped_at</code>, <code>delivered_at</code>, <code>cost</code></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Distributions:</strong> Delivery times lognormal. On-time rate ~88%. Route distances lognormal. Driver ratings beta-distributed (4.0–5.0 range).</p>
+<p><strong>Distributions:</strong> Delivery times lognormal. On-time rate ~88%. Route distances lognormal. Driver ratings beta-distributed (4.0–5.0 range). A vehicle's <code>capacity_kg</code> follows its <code>vehicle_type</code>, from a motorcycle's tens of kilograms to a semi's twenty-odd tonnes.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A logistics company with 200 drivers and 50k shipments"</span><span class="p">)</span>
 </code></pre></div>
 <hr />
@@ -5646,22 +5668,22 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>departments</code></td>
-<td style="text-align: left;"><code>department_id</code>, <code>name</code>, <code>head_count</code>, <code>budget</code>, <code>location</code></td>
+<td style="text-align: left;"><code>department_id</code>, <code>name</code>, <code>headcount_budget</code>, <code>location</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>employees</code></td>
-<td style="text-align: left;"><code>employee_id</code>, <code>department_id</code>, <code>name</code>, <code>email</code>, <code>role</code>, <code>seniority</code>, <code>hire_date</code>, <code>date_of_birth</code>, <code>salary</code>, <code>tenure_years</code></td>
+<td style="text-align: left;"><code>employee_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>date_of_birth</code>, <code>department_id</code>, <code>role</code>, <code>salary</code>, <code>hire_date</code>, <code>tenure_years</code>, <code>status</code>, <code>performance_score</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>payroll</code></td>
-<td style="text-align: left;"><code>payroll_id</code>, <code>employee_id</code>, <code>period_start</code>, <code>gross_pay</code>, <code>tax_withheld</code>, <code>net_pay</code>, <code>pay_type</code></td>
+<td style="text-align: left;"><code>payroll_id</code>, <code>employee_id</code>, <code>period_start</code>, <code>gross_pay</code>, <code>tax_rate</code>, <code>tax_withheld</code>, <code>net_pay</code>, <code>pay_type</code></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Coherence rules:</strong> <code>hire_date</code> is always after <code>date_of_birth + 18 years</code> and never in the future. <code>tenure_years</code> is derived from <code>hire_date</code> on the same row, no separate random distribution. <code>net_pay = gross_pay × (1 − tax_withheld)</code> is formula-consistent row by row.</p>
+<p><strong>Coherence rules:</strong> <code>hire_date</code> is always after <code>date_of_birth + 18 years</code> and never in the future. <code>tenure_years</code> is derived from <code>hire_date</code> on the same row, no separate random distribution. <code>tax_withheld = gross_pay × tax_rate</code> and <code>net_pay = gross_pay − tax_withheld</code> are formula-consistent row by row. Every employee has payroll, and none of it starts before their <code>hire_date</code>.</p>
 <p><strong>Distributions:</strong> Salary lognormal by seniority (junior ~$65k, mid ~$95k, senior ~$140k, lead ~$180k). Tax rate Beta(3, 7) clipped to 18–40%.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>    <span class="s2">"A tech company with 1000 employees, monthly payroll, and 4 departments"</span><span class="p">,</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>    <span class="s2">"A tech company with 1000 employees, payroll, and 4 departments"</span><span class="p">,</span>
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span>
 <a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="p">)</span>
 <a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="c1"># tenure_years derived from hire_date: no employees have negative tenure</span>
@@ -5670,7 +5692,7 @@
 <hr />
 <h2 id="social-media">Social Media</h2>
 <p><strong>Trigger keywords:</strong> <code>social media</code>, <code>instagram</code>, <code>tiktok</code>, <code>twitter</code>, <code>feed</code>, <code>followers</code>, <code>likes</code>, <code>influencer</code>, <code>content creator</code>, <code>reels</code></p>
-<p><strong>Tables:</strong> <code>users</code>, <code>posts</code>, <code>follows</code>, <code>reactions</code>, <code>comments</code></p>
+<p><strong>Tables:</strong> <code>follows</code>, <code>reactions</code>, <code>users</code>, <code>posts</code>, <code>comments</code></p>
 <table>
 <thead>
 <tr>
@@ -5680,29 +5702,30 @@
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;"><code>users</code></td>
-<td style="text-align: left;"><code>user_id</code>, <code>username</code>, <code>display_name</code>, <code>bio</code>, <code>follower_count</code>, <code>following_count</code>, <code>is_verified</code>, <code>joined_at</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>posts</code></td>
-<td style="text-align: left;"><code>post_id</code>, <code>user_id</code>, <code>caption</code>, <code>media_type</code>, <code>like_count</code>, <code>comment_count</code>, <code>share_count</code>, <code>posted_at</code></td>
-</tr>
-<tr>
 <td style="text-align: left;"><code>follows</code></td>
-<td style="text-align: left;"><code>follow_id</code>, <code>follower_id</code>, <code>followee_id</code>, <code>followed_at</code></td>
+<td style="text-align: left;"><code>follow_id</code>, <code>follower_id</code>, <code>followee_id</code>, <code>followed_at</code>, <code>is_mutual</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>reactions</code></td>
-<td style="text-align: left;"><code>reaction_id</code>, <code>post_id</code>, <code>user_id</code>, <code>type</code>, <code>reacted_at</code></td>
+<td style="text-align: left;"><code>reaction_id</code>, <code>post_id</code>, <code>user_id</code>, <code>reaction_type</code>, <code>reacted_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>users</code></td>
+<td style="text-align: left;"><code>user_id</code>, <code>username</code>, <code>display_name</code>, <code>email</code>, <code>bio</code>, <code>account_type</code>, <code>follower_count</code>, <code>following_count</code>, <code>post_count</code>, <code>verified</code>, <code>joined_date</code>, <code>is_active</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>posts</code></td>
+<td style="text-align: left;"><code>post_id</code>, <code>user_id</code>, <code>content_type</code>, <code>caption</code>, <code>like_count</code>, <code>comment_count</code>, <code>share_count</code>, <code>view_count</code>, <code>engagement_rate</code>, <code>hashtag_count</code>, <code>posted_at</code>, <code>is_sponsored</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>comments</code></td>
-<td style="text-align: left;"><code>comment_id</code>, <code>post_id</code>, <code>user_id</code>, <code>text</code>, <code>parent_comment_id</code>, <code>posted_at</code></td>
+<td style="text-align: left;"><code>comment_id</code>, <code>post_id</code>, <code>user_id</code>, <code>commented_at</code>, <code>body</code>, <code>like_count</code>, <code>parent_comment_id</code>, <code>is_reply</code></td>
 </tr>
 </tbody>
 </table>
+<p><strong>Coherence rules:</strong> every follower, followee, reacting user and commenter is a real user. A reply's <code>parent_comment_id</code> is an earlier comment on the same post, <code>is_reply</code> is true exactly when it is set, and a comment comes after its post.</p>
 <p><strong>Distributions:</strong> Follower counts follow a Pareto (power-law), a small fraction of accounts captures most reach. Engagement rates beta-distributed (~1–5%). Captions are realistic social media text with hashtags and emoji, not lorem ipsum.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A social media app with 10k users, posts, and viral content"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A social media app with 10k users, posts and comments"</span><span class="p">)</span>
 </code></pre></div>
 <hr />
 <h2 id="real-estate">Real Estate</h2>
@@ -5718,26 +5741,26 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>agents</code></td>
-<td style="text-align: left;"><code>agent_id</code>, <code>name</code>, <code>email</code>, <code>agency</code>, <code>rating</code>, <code>listings_sold</code>, <code>years_experience</code></td>
+<td style="text-align: left;"><code>agent_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>years_experience</code>, <code>rating</code>, <code>total_sales</code>, <code>agency</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>properties</code></td>
-<td style="text-align: left;"><code>property_id</code>, <code>agent_id</code>, <code>address</code>, <code>city</code>, <code>state</code>, <code>price</code>, <code>bedrooms</code>, <code>bathrooms</code>, <code>sqft</code>, <code>listing_date</code>, <code>status</code></td>
+<td style="text-align: left;"><code>property_id</code>, <code>agent_id</code>, <code>property_type</code>, <code>bedrooms</code>, <code>bathrooms</code>, <code>sqft</code>, <code>list_price</code>, <code>city</code>, <code>state</code>, <code>listed_date</code>, <code>status</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>transactions</code></td>
-<td style="text-align: left;"><code>transaction_id</code>, <code>property_id</code>, <code>buyer_name</code>, <code>sale_price</code>, <code>close_date</code>, <code>commission_rate</code>, <code>days_on_market</code></td>
+<td style="text-align: left;"><code>transaction_id</code>, <code>property_id</code>, <code>sale_price</code>, <code>days_on_market</code>, <code>close_date</code>, <code>commission_pct</code>, <code>financing_type</code></td>
 </tr>
 </tbody>
 </table>
 <p><strong>Distributions:</strong> Home prices lognormal (US median ~$410k, heavy right tail). Days-on-market lognormal (median ~23 days). Agent ratings beta-distributed (skewed toward 4–5). ~60% of listings close.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A real estate agency with 500 properties and 50 agents"</span><span class="p">)</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"properties"</span><span class="p">][[</span><span class="s2">"price"</span><span class="p">,</span> <span class="s2">"bedrooms"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"properties"</span><span class="p">][[</span><span class="s2">"list_price"</span><span class="p">,</span> <span class="s2">"bedrooms"</span><span class="p">,</span> <span class="s2">"sqft"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <hr />
 <h2 id="pharma-research">Pharma / Research</h2>
 <p><strong>Trigger keywords:</strong> <code>pharma</code>, <code>research</code>, <code>clinical</code>, <code>trials</code>, <code>timesheet</code></p>
-<p><strong>Tables:</strong> <code>researchers</code>, <code>projects</code>, <code>trials</code>, <code>timesheets</code></p>
+<p><strong>Tables:</strong> <code>clients</code>, <code>employees</code>, <code>research_projects</code>, <code>timesheets</code></p>
 <table>
 <thead>
 <tr>
@@ -5747,20 +5770,20 @@
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;"><code>researchers</code></td>
-<td style="text-align: left;"><code>researcher_id</code>, <code>name</code>, <code>email</code>, <code>department</code>, <code>seniority</code>, <code>publications</code></td>
+<td style="text-align: left;"><code>clients</code></td>
+<td style="text-align: left;"><code>client_id</code>, <code>company</code>, <code>country</code></td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>projects</code></td>
-<td style="text-align: left;"><code>project_id</code>, <code>name</code>, <code>status</code>, <code>phase</code>, <code>budget</code>, <code>start_date</code>, <code>end_date</code></td>
+<td style="text-align: left;"><code>employees</code></td>
+<td style="text-align: left;"><code>employee_id</code>, <code>name</code>, <code>role</code>, <code>hire_date</code>, <code>hourly_rate</code></td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>trials</code></td>
-<td style="text-align: left;"><code>trial_id</code>, <code>project_id</code>, <code>phase</code>, <code>participants</code>, <code>success_rate</code>, <code>duration_weeks</code></td>
+<td style="text-align: left;"><code>research_projects</code></td>
+<td style="text-align: left;"><code>project_id</code>, <code>client_id</code>, <code>project_name</code>, <code>phase</code>, <code>start_date</code>, <code>status</code>, <code>total_hours</code>, <code>revenue_usd</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>timesheets</code></td>
-<td style="text-align: left;"><code>timesheet_id</code>, <code>researcher_id</code>, <code>project_id</code>, <code>week_start</code>, <code>hours_logged</code>, <code>task_type</code></td>
+<td style="text-align: left;"><code>entry_id</code>, <code>employee_id</code>, <code>project_id</code>, <code>date</code>, <code>hours</code>, <code>billed_usd</code></td>
 </tr>
 </tbody>
 </table>
@@ -5769,7 +5792,7 @@
 <hr />
 <h2 id="food-delivery">Food Delivery</h2>
 <p><strong>Trigger keywords:</strong> <code>food delivery</code>, <code>ubereats</code>, <code>doordash</code>, <code>grubhub</code>, <code>restaurant delivery</code>, <code>meal delivery</code>, <code>takeout</code>, <code>restaurants</code>, <code>menu items</code></p>
-<p><strong>Tables:</strong> <code>restaurants</code>, <code>customers</code>, <code>couriers</code>, <code>orders</code>, <code>order_items</code></p>
+<p><strong>Tables:</strong> <code>restaurants</code>, <code>couriers</code>, <code>customers</code>, <code>orders</code>, <code>order_items</code></p>
 <table>
 <thead>
 <tr>
@@ -5780,27 +5803,27 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>restaurants</code></td>
-<td style="text-align: left;"><code>restaurant_id</code>, <code>name</code>, <code>cuisine</code>, <code>city</code>, <code>rating</code>, <code>avg_prep_time</code>, <code>is_active</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>customers</code></td>
-<td style="text-align: left;"><code>customer_id</code>, <code>name</code>, <code>email</code>, <code>phone</code>, <code>city</code>, <code>joined_at</code></td>
+<td style="text-align: left;"><code>restaurant_id</code>, <code>name</code>, <code>cuisine_type</code>, <code>city</code>, <code>rating</code>, <code>delivery_fee</code>, <code>min_order</code>, <code>avg_prep_minutes</code>, <code>is_active</code>, <code>joined_date</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>couriers</code></td>
-<td style="text-align: left;"><code>courier_id</code>, <code>name</code>, <code>vehicle_type</code>, <code>rating</code>, <code>deliveries_completed</code></td>
+<td style="text-align: left;"><code>courier_id</code>, <code>first_name</code>, <code>last_name</code>, <code>vehicle_type</code>, <code>rating</code>, <code>total_deliveries</code>, <code>status</code>, <code>joined_date</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>customers</code></td>
+<td style="text-align: left;"><code>customer_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>city</code>, <code>signup_date</code>, <code>total_orders</code>, <code>is_premium</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>orders</code></td>
-<td style="text-align: left;"><code>order_id</code>, <code>customer_id</code>, <code>restaurant_id</code>, <code>courier_id</code>, <code>total_amount</code>, <code>delivery_fee</code>, <code>status</code>, <code>placed_at</code>, <code>delivered_at</code></td>
+<td style="text-align: left;"><code>order_id</code>, <code>customer_id</code>, <code>restaurant_id</code>, <code>courier_id</code>, <code>status</code>, <code>subtotal</code>, <code>delivery_fee</code>, <code>tip_rate</code>, <code>tip_amount</code>, <code>payment_method</code>, <code>placed_at</code>, <code>delivery_minutes</code>, <code>delivered_at</code>, <code>customer_rating</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>order_items</code></td>
-<td style="text-align: left;"><code>item_id</code>, <code>order_id</code>, <code>name</code>, <code>quantity</code>, <code>unit_price</code></td>
+<td style="text-align: left;"><code>item_id</code>, <code>order_id</code>, <code>item_name</code>, <code>category</code>, <code>quantity</code>, <code>unit_price</code>, <code>line_total</code>, <code>special_instructions</code></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Coherence rules:</strong> <code>delivered_at</code> is always after <code>placed_at</code>, no negative delivery times. Cuisines drawn from realistic distribution (pizza, sushi, burgers, indian, chinese, …).</p>
+<p><strong>Coherence rules:</strong> <code>delivered_at</code> is set on delivered orders only, <code>delivery_minutes</code> after <code>placed_at</code>, so no delivery is instant or negative. Cuisines drawn from realistic distribution (pizza, sushi, burgers, indian, chinese, …).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>    <span class="s2">"A food delivery app with 500 restaurants, 2k customers, and 1k couriers"</span>
 <a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="p">)</span>
@@ -5808,7 +5831,7 @@
 <hr />
 <h2 id="edtech">EdTech</h2>
 <p><strong>Trigger keywords:</strong> <code>edtech</code>, <code>e-learning</code>, <code>lms</code>, <code>courses</code>, <code>students</code>, <code>instructors</code>, <code>lessons</code>, <code>enrollments</code>, <code>quizzes</code>, <code>learning platform</code></p>
-<p><strong>Tables:</strong> <code>instructors</code>, <code>courses</code>, <code>students</code>, <code>enrollments</code>, <code>quiz_attempts</code></p>
+<p><strong>Tables:</strong> <code>students</code>, <code>enrollments</code>, <code>quiz_attempts</code>, <code>instructors</code>, <code>courses</code></p>
 <table>
 <thead>
 <tr>
@@ -5818,27 +5841,28 @@
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;"><code>instructors</code></td>
-<td style="text-align: left;"><code>instructor_id</code>, <code>name</code>, <code>email</code>, <code>specialty</code>, <code>rating</code>, <code>courses_taught</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>courses</code></td>
-<td style="text-align: left;"><code>course_id</code>, <code>instructor_id</code>, <code>title</code>, <code>category</code>, <code>price</code>, <code>difficulty</code>, <code>duration_hours</code>, <code>rating</code></td>
-</tr>
-<tr>
 <td style="text-align: left;"><code>students</code></td>
-<td style="text-align: left;"><code>student_id</code>, <code>name</code>, <code>email</code>, <code>country</code>, <code>joined_at</code>, <code>total_courses_enrolled</code></td>
+<td style="text-align: left;"><code>student_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>country</code>, <code>signup_date</code>, <code>is_premium</code>, <code>total_courses_enrolled</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>enrollments</code></td>
-<td style="text-align: left;"><code>enrollment_id</code>, <code>student_id</code>, <code>course_id</code>, <code>enrolled_at</code>, <code>completion_pct</code>, <code>completed_at</code>, <code>certificate_issued</code></td>
+<td style="text-align: left;"><code>enrollment_id</code>, <code>student_id</code>, <code>course_id</code>, <code>enrolled_at</code>, <code>status</code>, <code>progress_pct</code>, <code>completed_at</code>, <code>certificate_issued</code>, <code>rating_given</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>quiz_attempts</code></td>
-<td style="text-align: left;"><code>attempt_id</code>, <code>enrollment_id</code>, <code>quiz_name</code>, <code>score</code>, <code>passed</code>, <code>attempted_at</code></td>
+<td style="text-align: left;"><code>attempt_id</code>, <code>enrollment_id</code>, <code>quiz_number</code>, <code>score_pct</code>, <code>passed</code>, <code>time_taken_minutes</code>, <code>attempted_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>instructors</code></td>
+<td style="text-align: left;"><code>instructor_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>expertise</code>, <code>rating</code>, <code>total_courses</code>, <code>joined_date</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>courses</code></td>
+<td style="text-align: left;"><code>course_id</code>, <code>instructor_id</code>, <code>title</code>, <code>category</code>, <code>level</code>, <code>price</code>, <code>duration_hours</code>, <code>num_lessons</code>, <code>rating</code>, <code>enrolled_count</code>, <code>is_free</code>, <code>published_at</code></td>
 </tr>
 </tbody>
 </table>
+<p><strong>Coherence rules:</strong> a completed enrollment has <code>progress_pct</code> 100, a <code>completed_at</code> and, usually, a certificate; any other enrollment is short of 100% and has neither.</p>
 <p><strong>Narrative support:</strong> none yet. The EdTech template declares no outcome curve, so a seasonal phrase such as <code>back to school surge</code> is reported as not honoured, with the reason that a trend needs an outcome curve.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>    <span class="s2">"An edtech platform with 5k students and 200 courses"</span>
@@ -5847,7 +5871,7 @@
 <hr />
 <h2 id="gaming">Gaming</h2>
 <p><strong>Trigger keywords:</strong> <code>gaming</code>, <code>game</code>, <code>players</code>, <code>leaderboard</code>, <code>achievements</code>, <code>quests</code>, <code>guilds</code>, <code>matches</code>, <code>sessions</code>, <code>levels</code>, <code>esports</code>, <code>rpg</code></p>
-<p><strong>Tables:</strong> <code>players</code>, <code>matches</code>, <code>sessions</code>, <code>achievements</code></p>
+<p><strong>Tables:</strong> <code>sessions</code>, <code>achievements</code>, <code>players</code>, <code>matches</code></p>
 <table>
 <thead>
 <tr>
@@ -5857,20 +5881,20 @@
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;"><code>players</code></td>
-<td style="text-align: left;"><code>player_id</code>, <code>username</code>, <code>level</code>, <code>xp</code>, <code>rank</code>, <code>country</code>, <code>joined_at</code>, <code>last_active</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>matches</code></td>
-<td style="text-align: left;"><code>match_id</code>, <code>game_mode</code>, <code>map</code>, <code>duration_seconds</code>, <code>winner_team</code>, <code>started_at</code></td>
-</tr>
-<tr>
 <td style="text-align: left;"><code>sessions</code></td>
-<td style="text-align: left;"><code>session_id</code>, <code>player_id</code>, <code>match_id</code>, <code>kills</code>, <code>deaths</code>, <code>assists</code>, <code>score</code>, <code>result</code></td>
+<td style="text-align: left;"><code>session_id</code>, <code>player_id</code>, <code>started_at</code>, <code>duration_minutes</code>, <code>device</code>, <code>region</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>achievements</code></td>
-<td style="text-align: left;"><code>achievement_id</code>, <code>player_id</code>, <code>name</code>, <code>category</code>, <code>unlocked_at</code>, <code>points</code></td>
+<td style="text-align: left;"><code>achievement_id</code>, <code>player_id</code>, <code>achievement_name</code>, <code>rarity</code>, <code>xp_reward</code>, <code>unlocked_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>players</code></td>
+<td style="text-align: left;"><code>player_id</code>, <code>username</code>, <code>email</code>, <code>country</code>, <code>level</code>, <code>rank</code>, <code>total_matches</code>, <code>win_rate</code>, <code>total_hours_played</code>, <code>account_type</code>, <code>is_banned</code>, <code>registered_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>matches</code></td>
+<td style="text-align: left;"><code>match_id</code>, <code>player_id</code>, <code>game_mode</code>, <code>result</code>, <code>duration_minutes</code>, <code>kills</code>, <code>deaths</code>, <code>assists</code>, <code>score</code>, <code>xp_earned</code>, <code>played_at</code></td>
 </tr>
 </tbody>
 </table>
@@ -5891,25 +5915,26 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>companies</code></td>
-<td style="text-align: left;"><code>company_id</code>, <code>name</code>, <code>industry</code>, <code>size</code>, <code>country</code>, <code>revenue</code>, <code>website</code></td>
+<td style="text-align: left;"><code>company_id</code>, <code>name</code>, <code>industry</code>, <code>size</code>, <code>country</code>, <code>website</code>, <code>annual_revenue</code>, <code>created_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>contacts</code></td>
-<td style="text-align: left;"><code>contact_id</code>, <code>company_id</code>, <code>name</code>, <code>email</code>, <code>phone</code>, <code>title</code>, <code>lead_source</code>, <code>created_at</code></td>
+<td style="text-align: left;"><code>contact_id</code>, <code>company_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>job_title</code>, <code>phone</code>, <code>lead_source</code>, <code>lifecycle_stage</code>, <code>created_at</code>, <code>last_activity_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>deals</code></td>
-<td style="text-align: left;"><code>deal_id</code>, <code>contact_id</code>, <code>company_id</code>, <code>name</code>, <code>value</code>, <code>stage</code>, <code>probability</code>, <code>close_date</code>, <code>owner</code></td>
+<td style="text-align: left;"><code>deal_id</code>, <code>contact_id</code>, <code>company_id</code>, <code>name</code>, <code>stage</code>, <code>amount</code>, <code>probability</code>, <code>created_at</code>, <code>close_date</code>, <code>owner</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>activities</code></td>
-<td style="text-align: left;"><code>activity_id</code>, <code>deal_id</code>, <code>contact_id</code>, <code>type</code>, <code>subject</code>, <code>outcome</code>, <code>activity_date</code></td>
+<td style="text-align: left;"><code>activity_id</code>, <code>deal_id</code>, <code>type</code>, <code>outcome</code>, <code>duration_minutes</code>, <code>notes</code>, <code>occurred_at</code></td>
 </tr>
 </tbody>
 </table>
+<p><strong>Coherence rules:</strong> a deal is with its contact's company.</p>
 <p><strong>Distributions:</strong> Deal values lognormal (median ~$25k). Pipeline stages: prospecting 35%, qualification 25%, proposal 20%, negotiation 12%, closed-won 8%. Activity types: email 40%, call 30%, meeting 20%, demo 10%.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A CRM with 500 companies, contacts, deals pipeline, and activities"</span><span class="p">)</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"deals"</span><span class="p">][[</span><span class="s2">"stage"</span><span class="p">,</span> <span class="s2">"value"</span><span class="p">,</span> <span class="s2">"probability"</span><span class="p">]]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"stage"</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"deals"</span><span class="p">][[</span><span class="s2">"stage"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">,</span> <span class="s2">"probability"</span><span class="p">]]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"stage"</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span>
 </code></pre></div>
 <hr />
 <h2 id="crypto-web3">Crypto / Web3</h2>
@@ -5925,33 +5950,33 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>wallets</code></td>
-<td style="text-align: left;"><code>wallet_id</code>, <code>address</code>, <code>chain</code>, <code>balance_usd</code>, <code>created_at</code>, <code>wallet_type</code></td>
+<td style="text-align: left;"><code>wallet_id</code>, <code>address</code>, <code>chain</code>, <code>wallet_type</code>, <code>eth_balance</code>, <code>usd_balance</code>, <code>is_defi_active</code>, <code>created_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>tokens</code></td>
-<td style="text-align: left;"><code>token_id</code>, <code>symbol</code>, <code>name</code>, <code>chain</code>, <code>contract_address</code>, <code>market_cap</code></td>
+<td style="text-align: left;"><code>token_id</code>, <code>symbol</code>, <code>name</code>, <code>category</code>, <code>market_cap</code>, <code>listed_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>transactions</code></td>
-<td style="text-align: left;"><code>tx_id</code>, <code>wallet_id</code>, <code>token_id</code>, <code>tx_hash</code>, <code>type</code>, <code>amount</code>, <code>gas_fee</code>, <code>timestamp</code>, <code>status</code></td>
+<td style="text-align: left;"><code>txn_id</code>, <code>from_wallet</code>, <code>token_id</code>, <code>txn_type</code>, <code>amount</code>, <code>usd_value</code>, <code>gas_fee_usd</code>, <code>status</code>, <code>block_number</code>, <code>txn_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>token_prices</code></td>
-<td style="text-align: left;"><code>price_id</code>, <code>token_id</code>, <code>price_usd</code>, <code>volume_24h</code>, <code>market_cap</code>, <code>recorded_at</code></td>
+<td style="text-align: left;"><code>price_id</code>, <code>token_id</code>, <code>price_usd</code>, <code>volume_24h</code>, <code>market_cap</code>, <code>pct_change_24h</code>, <code>recorded_at</code></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Distributions:</strong> Wallet addresses are hex-format (40 chars, <code>0x</code> prefix). Gas fees lognormal. Token prices lognormal with high variance. Transaction types: transfer 60%, swap 25%, stake 10%, bridge 5%.</p>
+<p><strong>Distributions:</strong> Wallet addresses are hex-format (40 chars, <code>0x</code> prefix). A token's <code>name</code> and <code>category</code> are the ones its <code>symbol</code> stands for (ETH is Ethereum, a layer1). Gas fees lognormal. Token prices lognormal with high variance. Transaction types: transfer 35%, swap 28%, stake 12%, unstake 8%, bridge 7%, mint 4%, burn 4%, claim 2%.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>    <span class="s2">"A crypto trading platform with wallets, blockchain transactions, and token prices"</span><span class="p">,</span>
 <a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span>
 <a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="p">)</span>
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"wallets"</span><span class="p">][[</span><span class="s2">"chain"</span><span class="p">,</span> <span class="s2">"balance_usd"</span><span class="p">]]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"chain"</span><span class="p">)</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"wallets"</span><span class="p">][[</span><span class="s2">"chain"</span><span class="p">,</span> <span class="s2">"usd_balance"</span><span class="p">]]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"chain"</span><span class="p">)</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <hr />
 <h2 id="insurance">Insurance</h2>
 <p><strong>Trigger keywords:</strong> <code>insurance</code>, <code>policy</code>, <code>claim</code>, <code>premium</code>, <code>coverage</code>, <code>underwriting</code>, <code>actuary</code>, <code>policyholder</code></p>
-<p><strong>Tables:</strong> <code>customers</code>, <code>policies</code>, <code>claims</code>, <code>payments</code></p>
+<p><strong>Tables:</strong> <code>customers</code>, <code>payments</code>, <code>policies</code>, <code>claims</code></p>
 <table>
 <thead>
 <tr>
@@ -5962,30 +5987,30 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>customers</code></td>
-<td style="text-align: left;"><code>customer_id</code>, <code>name</code>, <code>email</code>, <code>date_of_birth</code>, <code>gender</code>, <code>state</code>, <code>credit_score</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>policies</code></td>
-<td style="text-align: left;"><code>policy_id</code>, <code>customer_id</code>, <code>type</code>, <code>premium</code>, <code>coverage_amount</code>, <code>start_date</code>, <code>end_date</code>, <code>status</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>claims</code></td>
-<td style="text-align: left;"><code>claim_id</code>, <code>policy_id</code>, <code>incident_date</code>, <code>claim_date</code>, <code>amount</code>, <code>status</code>, <code>description</code></td>
+<td style="text-align: left;"><code>customer_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>date_of_birth</code>, <code>gender</code>, <code>credit_score</code>, <code>state</code>, <code>customer_since</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>payments</code></td>
-<td style="text-align: left;"><code>payment_id</code>, <code>policy_id</code>, <code>amount</code>, <code>payment_date</code>, <code>method</code>, <code>status</code></td>
+<td style="text-align: left;"><code>payment_id</code>, <code>policy_id</code>, <code>amount</code>, <code>method</code>, <code>status</code>, <code>paid_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>policies</code></td>
+<td style="text-align: left;"><code>policy_id</code>, <code>customer_id</code>, <code>policy_type</code>, <code>status</code>, <code>premium_monthly</code>, <code>coverage_amount</code>, <code>deductible</code>, <code>risk_score</code>, <code>start_date</code>, <code>end_date</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>claims</code></td>
+<td style="text-align: left;"><code>claim_id</code>, <code>policy_id</code>, <code>claim_type</code>, <code>status</code>, <code>amount_claimed</code>, <code>settlement_ratio</code>, <code>amount_paid</code>, <code>is_fraudulent</code>, <code>filed_at</code>, <code>resolved_at</code></td>
 </tr>
 </tbody>
 </table>
 <p><strong>Distributions:</strong> Premiums lognormal by policy type (auto ~$1.2k/yr, home ~$1.5k/yr, life ~$800/yr). Claim rate ~8% of active policies. Coverage amounts lognormal (heavy right tail).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"An insurance company with 2k customers, policies, and claims"</span><span class="p">)</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"claims"</span><span class="p">][[</span><span class="s2">"status"</span><span class="p">,</span> <span class="s2">"amount"</span><span class="p">]]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"claims"</span><span class="p">][[</span><span class="s2">"status"</span><span class="p">,</span> <span class="s2">"amount_claimed"</span><span class="p">]]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <hr />
 <h2 id="travel">Travel</h2>
 <p><strong>Trigger keywords:</strong> <code>travel</code>, <code>hotel</code>, <code>flights</code>, <code>bookings</code>, <code>airline</code>, <code>airbnb</code>, <code>booking.com</code>, <code>expedia</code>, <code>hospitality</code>, <code>reservations</code>, <code>trips</code></p>
-<p><strong>Tables:</strong> <code>users</code>, <code>hotels</code>, <code>flights</code>, <code>bookings</code>, <code>reviews</code></p>
+<p><strong>Tables:</strong> <code>users</code>, <code>hotels</code>, <code>bookings</code>, <code>reviews</code>, <code>flights</code></p>
 <table>
 <thead>
 <tr>
@@ -5996,29 +6021,29 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>users</code></td>
-<td style="text-align: left;"><code>user_id</code>, <code>name</code>, <code>email</code>, <code>country</code>, <code>loyalty_tier</code>, <code>joined_at</code></td>
+<td style="text-align: left;"><code>user_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>phone</code>, <code>country</code>, <code>loyalty_tier</code>, <code>points_balance</code>, <code>signup_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>hotels</code></td>
-<td style="text-align: left;"><code>hotel_id</code>, <code>name</code>, <code>city</code>, <code>country</code>, <code>stars</code>, <code>price_per_night</code>, <code>total_rooms</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>flights</code></td>
-<td style="text-align: left;"><code>flight_id</code>, <code>origin</code>, <code>destination</code>, <code>airline</code>, <code>departure_at</code>, <code>arrival_at</code>, <code>seat_class</code>, <code>price</code></td>
+<td style="text-align: left;"><code>hotel_id</code>, <code>name</code>, <code>city</code>, <code>country</code>, <code>star_rating</code>, <code>price_per_night</code>, <code>review_score</code>, <code>total_rooms</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>bookings</code></td>
-<td style="text-align: left;"><code>booking_id</code>, <code>user_id</code>, <code>hotel_id</code>, <code>flight_id</code>, <code>check_in</code>, <code>check_out</code>, <code>total_price</code>, <code>status</code>, <code>cancellation_reason</code></td>
+<td style="text-align: left;"><code>booking_id</code>, <code>user_id</code>, <code>booking_type</code>, <code>status</code>, <code>total_price</code>, <code>currency</code>, <code>num_travelers</code>, <code>booked_at</code>, <code>travel_date</code>, <code>cancellation_reason</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>reviews</code></td>
-<td style="text-align: left;"><code>review_id</code>, <code>booking_id</code>, <code>rating</code>, <code>title</code>, <code>body</code>, <code>reviewed_at</code></td>
+<td style="text-align: left;"><code>review_id</code>, <code>booking_id</code>, <code>rating</code>, <code>title</code>, <code>body</code>, <code>helpful_votes</code>, <code>posted_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>flights</code></td>
+<td style="text-align: left;"><code>flight_id</code>, <code>origin</code>, <code>destination</code>, <code>airline</code>, <code>cabin</code>, <code>price</code>, <code>duration_minutes</code>, <code>departure_at</code>, <code>seats_total</code>, <code>load_factor</code>, <code>seats_booked</code></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Coherence rules:</strong> <code>cancellation_reason</code> is <code>null</code> for non-cancelled bookings. Hotel <code>check_out</code> is always after <code>check_in</code>. Flight <code>arrival_at</code> is always after <code>departure_at</code>. Airport codes are realistic IATA format.</p>
+<p><strong>Coherence rules:</strong> <code>cancellation_reason</code> is set on cancelled bookings and only on them. <code>travel_date</code> is always after <code>booked_at</code>. A flight's <code>seats_booked</code> never exceeds its <code>seats_total</code>, and its <code>destination</code> is never its <code>origin</code>; airport codes are realistic IATA format. Reviews are of confirmed or completed hotel and package bookings.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>    <span class="s2">"A travel booking platform with 5k users, hotels, and international flights"</span><span class="p">,</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>    <span class="s2">"A travel booking platform with 5k users, hotels, and flights"</span><span class="p">,</span>
 <a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span>
 <a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="p">)</span>
 <a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="c1"># cancellation_reason is only non-null for cancelled bookings</span>
@@ -6039,19 +6064,19 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><code>subscribers</code></td>
-<td style="text-align: left;"><code>subscriber_id</code>, <code>name</code>, <code>email</code>, <code>plan</code>, <code>country</code>, <code>joined_at</code>, <code>is_churned</code>, <code>churned_at</code></td>
+<td style="text-align: left;"><code>subscriber_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>plan</code>, <code>country</code>, <code>signup_at</code>, <code>last_active_at</code>, <code>is_churned</code>, <code>churned_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>content</code></td>
-<td style="text-align: left;"><code>content_id</code>, <code>title</code>, <code>type</code>, <code>genre</code>, <code>release_year</code>, <code>duration_minutes</code>, <code>rating</code>, <code>language</code></td>
+<td style="text-align: left;"><code>content_id</code>, <code>title</code>, <code>type</code>, <code>genre</code>, <code>language</code>, <code>release_year</code>, <code>duration_minutes</code>, <code>rating_mpaa</code>, <code>imdb_score</code>, <code>added_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>watch_history</code></td>
-<td style="text-align: left;"><code>view_id</code>, <code>subscriber_id</code>, <code>content_id</code>, <code>watched_at</code>, <code>watch_duration_minutes</code>, <code>completed</code>, <code>device</code></td>
+<td style="text-align: left;"><code>history_id</code>, <code>subscriber_id</code>, <code>content_id</code>, <code>started_at</code>, <code>watch_duration_minutes</code>, <code>completed</code>, <code>device</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>ratings</code></td>
-<td style="text-align: left;"><code>rating_id</code>, <code>subscriber_id</code>, <code>content_id</code>, <code>score</code>, <code>rated_at</code></td>
+<td style="text-align: left;"><code>rating_id</code>, <code>subscriber_id</code>, <code>content_id</code>, <code>stars</code>, <code>rated_at</code></td>
 </tr>
 </tbody>
 </table>

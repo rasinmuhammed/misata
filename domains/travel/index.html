@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Generate realistic travel synthetic datasets in Python, users, hotels, flights, bookings, and reviews with temporal coherence, conditional cancellation reasons, and loyalty tier distributions. No real booking data required.">
+        <meta name="description" content="Generate realistic travel synthetic datasets in Python, users, hotels, flights, bookings, and reviews with temporal coherence, cancellation reasons on cancelled bookings only, and loyalty tier distributions. No real booking data required.">
       
       
       
@@ -3928,6 +3928,8 @@
       
         
       
+        
+      
     
     
     
@@ -4016,6 +4018,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4151,7 +4181,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4173,14 +4203,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5149,61 +5179,69 @@
 
 
 <h1 id="generate-travel-synthetic-data-in-python">Generate Travel Synthetic Data in Python</h1>
-<p>Travel platform data has subtle but critical coherence requirements: <code>check_out</code> must be after <code>check_in</code>, <code>arrival_at</code> must be after <code>departure_at</code>, and <code>cancellation_reason</code> should only be populated for cancelled bookings, never for active or completed ones. Get any of these wrong and your analytics will look broken from the first query. Misata generates a five-table travel dataset where all of these invariants are enforced from the start, across users, hotels, flights, bookings, and reviews.</p>
+<p>Travel platform data has subtle but critical coherence requirements: a trip's <code>travel_date</code> must come after it was booked, <code>cancellation_reason</code> should only be populated for cancelled bookings, never for active, completed or refunded ones, and a flight cannot sell more seats than it has. Get any of these wrong and your analytics will look broken from the first query. Misata generates a five-table travel dataset where these invariants hold from the start, across users, hotels, flights, bookings, and reviews.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="s2">"A travel booking platform with 5k users, hotels, and international flights"</span><span class="p">,</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="s2">"A travel booking platform with 5k users, hotels, and flights"</span><span class="p">,</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['users', 'hotels', 'flights', 'bookings', 'reviews']</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="c1"># Cancellation reason is only set for cancelled bookings</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="n">cancelled</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"bookings"</span><span class="p">][</span><span class="n">tables</span><span class="p">[</span><span class="s2">"bookings"</span><span class="p">][</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"cancelled"</span><span class="p">]</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="n">active</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"bookings"</span><span class="p">][</span><span class="n">tables</span><span class="p">[</span><span class="s2">"bookings"</span><span class="p">][</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"cancelled"</span><span class="p">]</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="k">assert</span> <span class="n">cancelled</span><span class="p">[</span><span class="s2">"cancellation_reason"</span><span class="p">]</span><span class="o">.</span><span class="n">notna</span><span class="p">()</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="k">assert</span> <span class="n">active</span><span class="p">[</span><span class="s2">"cancellation_reason"</span><span class="p">]</span><span class="o">.</span><span class="n">isna</span><span class="p">()</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="c1"># Every cancelled booking, and only a cancelled booking, has a reason</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="n">bookings</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"bookings"</span><span class="p">]</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="n">cancelled</span> <span class="o">=</span> <span class="n">bookings</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"cancelled"</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="k">assert</span> <span class="p">(</span><span class="n">bookings</span><span class="p">[</span><span class="s2">"cancellation_reason"</span><span class="p">]</span><span class="o">.</span><span class="n">notna</span><span class="p">()</span> <span class="o">==</span> <span class="n">cancelled</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="nb">print</span><span class="p">(</span><span class="n">bookings</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">cancelled</span><span class="p">,</span> <span class="s2">"cancellation_reason"</span><span class="p">]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">(</span><span class="n">normalize</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="c1"># No flight is overbooked, and none lands where it took off</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="n">flights</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"flights"</span><span class="p">]</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="k">assert</span> <span class="p">(</span><span class="n">flights</span><span class="p">[</span><span class="s2">"seats_booked"</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">flights</span><span class="p">[</span><span class="s2">"seats_total"</span><span class="p">])</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="k">assert</span> <span class="p">(</span><span class="n">flights</span><span class="p">[</span><span class="s2">"origin"</span><span class="p">]</span> <span class="o">!=</span> <span class="n">flights</span><span class="p">[</span><span class="s2">"destination"</span><span class="p">])</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
 </code></pre></div>
 <h2 id="what-misata-generates">What Misata generates</h2>
-<p>Five tables: <code>users</code> → <code>bookings</code> (linking users, hotels, and flights) → <code>reviews</code>. Hotel star ratings and prices are correlated; flight prices vary by seat class; users are distributed across loyalty tiers.</p>
+<p>Five tables: <code>users</code> → <code>bookings</code> → <code>reviews</code>, and the <code>hotels</code> and <code>flights</code> catalogues. A booking's <code>booking_type</code> says whether it is a hotel stay, a flight or a package; bookings do not reference a hotel or flight row. Users are distributed across loyalty tiers.</p>
 <h3 id="tables-and-columns">Tables and columns</h3>
 <table>
 <thead>
 <tr>
 <th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;"><code>users</code></td>
-<td style="text-align: left;"><code>user_id</code>, <code>name</code>, <code>email</code>, <code>country</code>, <code>loyalty_tier</code>, <code>joined_at</code></td>
+<td style="text-align: left;"><code>user_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>phone</code>, <code>country</code>, <code>loyalty_tier</code>, <code>points_balance</code>, <code>signup_at</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>hotels</code></td>
-<td style="text-align: left;"><code>hotel_id</code>, <code>name</code>, <code>city</code>, <code>country</code>, <code>stars</code>, <code>price_per_night</code>, <code>total_rooms</code></td>
+<td style="text-align: left;"><code>hotel_id</code>, <code>name</code>, <code>city</code>, <code>country</code>, <code>star_rating</code>, <code>price_per_night</code>, <code>review_score</code>, <code>total_rooms</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>flights</code></td>
-<td style="text-align: left;"><code>flight_id</code>, <code>origin</code>, <code>destination</code>, <code>airline</code>, <code>departure_at</code>, <code>arrival_at</code>, <code>seat_class</code>, <code>price</code></td>
+<td style="text-align: left;"><code>flight_id</code>, <code>origin</code>, <code>destination</code>, <code>airline</code>, <code>cabin</code>, <code>price</code>, <code>duration_minutes</code>, <code>departure_at</code>, <code>seats_total</code>, <code>load_factor</code>, <code>seats_booked</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>bookings</code></td>
-<td style="text-align: left;"><code>booking_id</code>, <code>user_id</code>, <code>hotel_id</code>, <code>flight_id</code>, <code>check_in</code>, <code>check_out</code>, <code>total_price</code>, <code>status</code>, <code>cancellation_reason</code></td>
+<td style="text-align: left;"><code>booking_id</code>, <code>user_id</code>, <code>booking_type</code>, <code>status</code>, <code>total_price</code>, <code>currency</code>, <code>num_travelers</code>, <code>booked_at</code>, <code>travel_date</code>, <code>cancellation_reason</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>reviews</code></td>
-<td style="text-align: left;"><code>review_id</code>, <code>booking_id</code>, <code>rating</code>, <code>title</code>, <code>body</code>, <code>reviewed_at</code></td>
+<td style="text-align: left;"><code>review_id</code>, <code>booking_id</code>, <code>rating</code>, <code>title</code>, <code>body</code>, <code>helpful_votes</code>, <code>posted_at</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
-<li><strong><code>cancellation_reason</code> is null for non-cancelled bookings</strong>: conditional null enforced consistently</li>
-<li><strong><code>check_out</code></strong> always after <code>check_in</code>; <strong><code>arrival_at</code></strong> always after <code>departure_at</code></li>
-<li><strong>Hotel <code>price_per_night</code></strong> is correlated with <code>stars</code>, 5-star hotels cost more than 2-star</li>
-<li><strong>Loyalty tier</strong> follows a realistic pyramid: most users are base tier, fewer are gold/platinum</li>
+<li><strong><code>cancellation_reason</code> is set on every cancelled booking and on no other</strong>: a refunded, pending, confirmed or completed booking has none</li>
+<li><strong><code>seats_booked</code></strong> is the flight's <code>load_factor</code> (most flights 70-90% full) of its <code>seats_total</code>, never more than the seats it has; the certificate <code>misata.attest</code> writes checks it on every flight</li>
+<li><strong><code>destination</code></strong> is always another of the twelve airports than <code>origin</code></li>
+<li><strong>Reviews</strong> are of stays that went ahead: only confirmed and completed hotel or package bookings have one</li>
+<li><strong><code>travel_date</code></strong> falls one day to a year after <code>booked_at</code></li>
+<li><strong>Hotel <code>star_rating</code></strong> is mostly 3 and 4 stars; <code>price_per_night</code> is lognormal (median near $140), drawn independently of the stars</li>
+<li><strong>Loyalty tier</strong> follows a realistic pyramid: bronze 55%, silver 28%, gold 12%, platinum 5%</li>
 <li><strong>Review ratings</strong> slightly right-skewed with a realistic 1-star tail</li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
@@ -5211,13 +5249,13 @@
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="s2">"Global travel platform with 3k users, hotels, and flights"</span><span class="p">,</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="s2">"A travel platform with 3k users, hotels, and flights"</span><span class="p">,</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">3000</span><span class="p">,</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="p">)</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="c1"># Hotel price by star rating</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"hotels"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"stars"</span><span class="p">)[</span><span class="s2">"price_per_night"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"hotels"</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"star_rating"</span><span class="p">)[</span><span class="s2">"price_per_night"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>
 <a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="c1"># Booking status distribution</span>
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"bookings"</span><span class="p">][</span><span class="s2">"status"</span><span class="p">]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">(</span><span class="n">normalize</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
@@ -5240,17 +5278,17 @@
 <li><strong>Loyalty program analytics</strong>: analyse tier upgrade patterns and booking frequency across a realistic loyalty tier distribution</li>
 </ul>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Southeast Asian travel platform: SEA destinations, regional airlines</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Southeast Asian travel platform with flights to Bangkok and Bali"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Japanese travel platform: "Japanese" selects the ja_JP locale</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Japanese travel platform with flights and hotels"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># European OTA: European cities, EU airlines, EUR pricing</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"European travel agency with flights and hotels across EU cities"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">3000</span><span class="p">)</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># French OTA: "French" selects the fr_FR locale</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"French travel agency with flights and hotels"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">3000</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-quality-guaranteed-generation">Advanced: quality-guaranteed generation</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="s2">"Travel platform with 5k users"</span><span class="p">,</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">min_quality_score</span><span class="o">=</span><span class="mi">85</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># auto-adds hotel_stars↔total_price, loyalty_tier↔rating</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># infers correlations between related numeric columns of a table</span>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">)</span>

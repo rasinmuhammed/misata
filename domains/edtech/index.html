@@ -3928,6 +3928,8 @@
       
         
       
+        
+      
     
     
     
@@ -4016,6 +4018,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4151,7 +4181,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4173,14 +4203,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5149,7 +5179,7 @@
 
 
 <h1 id="generate-edtech-synthetic-data-in-python">Generate EdTech Synthetic Data in Python</h1>
-<p>EdTech platforms have a distinctive data model: instructors create courses, students enroll and progress at non-uniform rates, quiz scores cluster toward passing (most students who attempt pass), and enrollment spikes around the new year and back-to-school season. Misata generates a five-table EdTech dataset with all of this built in, instructors, courses, students, enrollments, and quiz attempts, with no orphaned foreign keys and realistic completion and certificate issuance rates.</p>
+<p>EdTech platforms have a distinctive data model: instructors create courses, students enroll and progress at non-uniform rates, and quiz scores cluster toward passing. Misata generates a five-table EdTech dataset, instructors, courses, students, enrollments, and quiz attempts, with no orphaned foreign keys, and a completion date, full progress and a certificate only on enrollments that were completed.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
@@ -5158,7 +5188,7 @@
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['instructors', 'courses', 'students', 'enrollments', 'quiz_attempts']</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"enrollments"</span><span class="p">][[</span><span class="s2">"completion_pct"</span><span class="p">,</span> <span class="s2">"certificate_issued"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"enrollments"</span><span class="p">][[</span><span class="s2">"progress_pct"</span><span class="p">,</span> <span class="s2">"certificate_issued"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="what-misata-generates">What Misata generates</h2>
 <p>Five tables: <code>instructors</code> → <code>courses</code> → <code>enrollments</code> (linking students to courses) → <code>quiz_attempts</code>. Every enrollment references a real student and course; every quiz attempt references a real enrollment.</p>
@@ -5167,39 +5197,39 @@
 <thead>
 <tr>
 <th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;"><code>instructors</code></td>
-<td style="text-align: left;"><code>instructor_id</code>, <code>name</code>, <code>email</code>, <code>specialty</code>, <code>rating</code>, <code>courses_taught</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>courses</code></td>
-<td style="text-align: left;"><code>course_id</code>, <code>instructor_id</code>, <code>title</code>, <code>category</code>, <code>price</code>, <code>difficulty</code>, <code>duration_hours</code>, <code>rating</code></td>
-</tr>
-<tr>
 <td style="text-align: left;"><code>students</code></td>
-<td style="text-align: left;"><code>student_id</code>, <code>name</code>, <code>email</code>, <code>country</code>, <code>joined_at</code>, <code>total_courses_enrolled</code></td>
+<td style="text-align: left;"><code>student_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>country</code>, <code>signup_date</code>, <code>is_premium</code>, <code>total_courses_enrolled</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>enrollments</code></td>
-<td style="text-align: left;"><code>enrollment_id</code>, <code>student_id</code>, <code>course_id</code>, <code>enrolled_at</code>, <code>completion_pct</code>, <code>completed_at</code>, <code>certificate_issued</code></td>
+<td style="text-align: left;"><code>enrollment_id</code>, <code>student_id</code>, <code>course_id</code>, <code>enrolled_at</code>, <code>status</code>, <code>progress_pct</code>, <code>completed_at</code>, <code>certificate_issued</code>, <code>rating_given</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>quiz_attempts</code></td>
-<td style="text-align: left;"><code>attempt_id</code>, <code>enrollment_id</code>, <code>quiz_name</code>, <code>score</code>, <code>passed</code>, <code>attempted_at</code></td>
+<td style="text-align: left;"><code>attempt_id</code>, <code>enrollment_id</code>, <code>quiz_number</code>, <code>score_pct</code>, <code>passed</code>, <code>time_taken_minutes</code>, <code>attempted_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>instructors</code></td>
+<td style="text-align: left;"><code>instructor_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>expertise</code>, <code>rating</code>, <code>total_courses</code>, <code>joined_date</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>courses</code></td>
+<td style="text-align: left;"><code>course_id</code>, <code>instructor_id</code>, <code>title</code>, <code>category</code>, <code>level</code>, <code>price</code>, <code>duration_hours</code>, <code>num_lessons</code>, <code>rating</code>, <code>enrolled_count</code>, <code>is_free</code>, <code>published_at</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
-<li><strong>Enrollment timing</strong> peaks in January (New Year learning resolutions) and August-September (back to school)</li>
-<li><strong>Completion rates</strong> follow a realistic dropout curve: ~30% of enrollments reach 100% completion</li>
-<li><strong><code>certificate_issued</code></strong> is only true for completed enrollments, conditional logic enforced</li>
-<li><strong>Quiz scores</strong> cluster toward passing (60–85 range) with a realistic fail tail</li>
-<li><strong>Course prices</strong> lognormal, free courses plus premium paid content</li>
+<li><strong>Enrollment <code>status</code></strong> is completed 41%, active 39%, dropped 12%, paused 8%; <code>completed_at</code> falls one week to a year after <code>enrolled_at</code> and is empty on about 60% of enrollments, as is <code>rating_given</code></li>
+<li><strong><code>progress_pct</code></strong> follows <code>status</code>: 100 on every completed enrollment, short of 100 on every other, with a median near 58% for active and paused learners and near 25% for those who dropped out; <code>certificate_issued</code> is true on about 85% of completed enrollments and on no other</li>
+<li><strong><code>score_pct</code></strong> clusters toward passing (half of attempts score 55–81) with a fail tail; <code>passed</code> is true on about 72% of attempts</li>
+<li><strong>Course <code>price</code></strong> is lognormal with a median near $31; <code>is_free</code> flags about 14% of courses</li>
+<li><strong><code>level</code></strong> is beginner 38%, intermediate 37%, advanced 18%, all_levels 7%</li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
@@ -5210,22 +5240,25 @@
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="p">)</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="c1"># Enrollment seasonality</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="c1"># Enrollments per month</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="n">enrollments</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"enrollments"</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="n">enrollments</span><span class="p">[</span><span class="s2">"month"</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">to_datetime</span><span class="p">(</span><span class="n">enrollments</span><span class="p">[</span><span class="s2">"enrolled_at"</span><span class="p">])</span><span class="o">.</span><span class="n">dt</span><span class="o">.</span><span class="n">month</span>
 <a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="nb">print</span><span class="p">(</span><span class="n">enrollments</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"month"</span><span class="p">)</span><span class="o">.</span><span class="n">size</span><span class="p">())</span>
 <a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="c1"># Certificate issuance rate</span>
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="n">cert_rate</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"enrollments"</span><span class="p">][</span><span class="s2">"certificate_issued"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
-<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Certificate issuance rate: </span><span class="si">{</span><span class="n">cert_rate</span><span class="si">:</span><span class="s2">.1%</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>
-<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="c1"># Quiz pass rate by difficulty</span>
-<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="n">merged</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"quiz_attempts"</span><span class="p">]</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span>
-<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>    <span class="n">tables</span><span class="p">[</span><span class="s2">"enrollments"</span><span class="p">]</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"courses"</span><span class="p">][[</span><span class="s2">"course_id"</span><span class="p">,</span> <span class="s2">"difficulty"</span><span class="p">]],</span> <span class="n">on</span><span class="o">=</span><span class="s2">"course_id"</span><span class="p">),</span>
-<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a>    <span class="n">on</span><span class="o">=</span><span class="s2">"enrollment_id"</span>
-<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="p">)</span>
-<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a><span class="nb">print</span><span class="p">(</span><span class="n">merged</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"difficulty"</span><span class="p">)[</span><span class="s2">"passed"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span>
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="c1"># Certificate issuance rate among completions; nobody else holds a certificate</span>
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="n">completed</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"enrollments"</span><span class="p">][</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"completed"</span>
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="n">cert_rate</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"enrollments"</span><span class="p">]</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">completed</span><span class="p">,</span> <span class="s2">"certificate_issued"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Certificate issuance rate: </span><span class="si">{</span><span class="n">cert_rate</span><span class="si">:</span><span class="s2">.1%</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="k">assert</span> <span class="ow">not</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"enrollments"</span><span class="p">]</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="o">~</span><span class="n">completed</span><span class="p">,</span> <span class="s2">"certificate_issued"</span><span class="p">]</span><span class="o">.</span><span class="n">any</span><span class="p">()</span>
+<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="k">assert</span> <span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"enrollments"</span><span class="p">]</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">completed</span><span class="p">,</span> <span class="s2">"progress_pct"</span><span class="p">]</span> <span class="o">==</span> <span class="mi">100</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
+<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>
+<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="c1"># Quiz pass rate by course level</span>
+<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="n">merged</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"quiz_attempts"</span><span class="p">]</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span>
+<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a>    <span class="n">tables</span><span class="p">[</span><span class="s2">"enrollments"</span><span class="p">]</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"courses"</span><span class="p">][[</span><span class="s2">"course_id"</span><span class="p">,</span> <span class="s2">"level"</span><span class="p">]],</span> <span class="n">on</span><span class="o">=</span><span class="s2">"course_id"</span><span class="p">),</span>
+<a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a>    <span class="n">on</span><span class="o">=</span><span class="s2">"enrollment_id"</span>
+<a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a><span class="p">)</span>
+<a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a><span class="nb">print</span><span class="p">(</span><span class="n">merged</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"level"</span><span class="p">)[</span><span class="s2">"passed"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="common-use-cases">Common use cases</h2>
 <ul>
@@ -5237,17 +5270,18 @@
 <li><strong>Integrations without student records</strong>: test vendor integrations against a generated student body instead of real records</li>
 </ul>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Indian edtech: Indian student names, INR course pricing, regional subjects</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Indian edtech platform with 5k students and coding courses"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Indian edtech: "Indian" selects the hi_IN locale for student names</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Indian edtech platform with 5k students and courses"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># Global MOOC: students from US, UK, India, Nigeria, Brazil</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Global online learning platform with 10k students"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">)</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># No locale covers several countries: "Global" is reported as not understood</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="c1"># and names follow the default locale</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Global online learning platform with 10k students"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-quality-guaranteed-generation">Advanced: quality-guaranteed generation</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="s2">"EdTech platform with 5k students"</span><span class="p">,</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">min_quality_score</span><span class="o">=</span><span class="mi">85</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># auto-adds completion_pct↔quiz score correlations</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># infers correlations between related numeric columns of a table</span>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">)</span>

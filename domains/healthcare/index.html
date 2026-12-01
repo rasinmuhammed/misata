@@ -3895,6 +3895,8 @@
       
         
       
+        
+      
     
     
     
@@ -3983,6 +3985,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4118,7 +4148,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4140,14 +4170,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5142,18 +5172,18 @@
 <table>
 <thead>
 <tr>
-<th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Example table</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;"><code>doctors</code></td>
-<td style="text-align: left;"><code>doctor_id</code>, <code>specialty</code>, <code>years_experience</code>, <code>total_admissions</code></td>
+<td style="text-align: left;"><code>doctor_id</code>, <code>first_name</code>, <code>last_name</code>, <code>specialty</code>, <code>years_experience</code>, <code>total_admissions</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>patients</code></td>
-<td style="text-align: left;"><code>patient_id</code>, <code>date_of_birth</code>, <code>blood_type</code>, <code>insurance_provider</code></td>
+<td style="text-align: left;"><code>patient_id</code>, <code>first_name</code>, <code>last_name</code>, <code>date_of_birth</code>, <code>gender</code>, <code>blood_type</code>, <code>insurance_provider</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>admissions</code></td>
@@ -5165,11 +5195,11 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>diagnoses</code></td>
-<td style="text-align: left;"><code>diagnosis_row_id</code>, <code>admission_id</code>, <code>diagnosis_name</code>, <code>icd_code</code>, <code>is_primary</code></td>
+<td style="text-align: left;"><code>diagnosis_row_id</code>, <code>admission_id</code>, <code>is_primary</code>, <code>diagnosis_name</code>, <code>icd_code</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>lab_tests</code></td>
-<td style="text-align: left;"><code>lab_test_id</code>, <code>admission_id</code>, <code>test_name</code>, <code>unit</code>, <code>result_value</code>, <code>result_flag</code></td>
+<td style="text-align: left;"><code>lab_test_id</code>, <code>admission_id</code>, <code>test_name</code>, <code>result_value</code>, <code>unit</code>, <code>result_flag</code></td>
 </tr>
 </tbody>
 </table>
@@ -5184,7 +5214,7 @@
 <li><strong>No real patient data is sourced</strong>, so there is no PHI to protect.</li>
 </ul>
 <h2 id="comorbidity-clusters-and-severity-driven-length-of-stay">Comorbidity clusters and severity-driven length of stay</h2>
-<p>The five-table example above draws each admission's diagnoses independently of the others. Real EHR data does not work that way: a patient with chronic kidney disease is far more likely to also carry hypertension and type 2 diabetes than an unrelated diagnosis, because these conditions cluster in real physiology, not by chance. And length of stay is not independent of how sick the admission actually was.</p>
+<p>The six-table example above draws each admission's diagnoses independently of the others. Real EHR data does not work that way: a patient with chronic kidney disease is far more likely to also carry hypertension and type 2 diabetes than an unrelated diagnosis, because these conditions cluster in real physiology, not by chance. And length of stay is not independent of how sick the admission actually was.</p>
 <p><a href="https://github.com/rasinmuhammed/misata/blob/main/examples/healthcare_comorbidity.py"><code>examples/healthcare_comorbidity.py</code></a> extends the hospital schema with both, and grounds each number rather than inventing it:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>patients: 2000  admissions: 4000  diagnoses: 5600
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
@@ -5205,6 +5235,7 @@
 <p><strong>Severity-driven length of stay.</strong> Every admission gets one of the four real APR-DRG (All Patient Refined Diagnosis Related Groups) severity-of-illness tiers: minor, moderate, major, extreme. Only one tier has a specific cited figure: patients at APR severity level 4 ("extreme") have a mean length of stay of almost 17 days. The other three tiers are a designed, monotonically increasing progression anchored at that one real number (minor≈2.5d, moderate≈5d, major≈9d, extreme≈17d), not independently cited each, the same honesty split used for the bearing damage trajectory in the <a href="../predictive-maintenance/">predictive maintenance capability</a>, where the geometry is textbook and the growth curve is declared.</p>
 <h2 id="declaring-an-exact-operational-kpi">Declaring an exact operational KPI</h2>
 <p>Most synthetic patient-record generators build bottom-up: draw a plausible patient, walk them through plausible events, and whatever aggregate falls out, falls out. That works until a hospital-analytics demo needs to show something specific, bed-days trending up through a defined quarter for a capacity-planning story. Misata declares the aggregate first and solves the rows to satisfy it exactly, then measures the real result to prove it held:</p>
+<!-- stranger: skip (a fragment of the schema in examples/healthcare_declared_kpi.py) -->
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="s2">"__outcome_curves__"</span><span class="p">:</span> <span class="p">[{</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"admissions"</span><span class="p">,</span> <span class="s2">"column"</span><span class="p">:</span> <span class="s2">"length_of_stay_days"</span><span class="p">,</span> <span class="s2">"time_column"</span><span class="p">:</span> <span class="s2">"admit_date"</span><span class="p">,</span>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="s2">"time_unit"</span><span class="p">:</span> <span class="s2">"month"</span><span class="p">,</span> <span class="s2">"pattern_type"</span><span class="p">:</span> <span class="s2">"custom"</span><span class="p">,</span> <span class="s2">"value_mode"</span><span class="p">:</span> <span class="s2">"absolute"</span><span class="p">,</span>
@@ -5223,6 +5254,36 @@
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A hospital with 500 patients and 50 doctors"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['doctors', 'patients', 'appointments', 'encounters', 'claims']</span>
 </code></pre></div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Table</th>
+<th style="text-align: left;">Columns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>doctors</code></td>
+<td style="text-align: left;"><code>doctor_id</code>, <code>first_name</code>, <code>last_name</code>, <code>specialty</code>, <code>years_experience</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>patients</code></td>
+<td style="text-align: left;"><code>patient_id</code>, <code>first_name</code>, <code>last_name</code>, <code>age</code>, <code>gender</code>, <code>blood_type</code>, <code>registered_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>appointments</code></td>
+<td style="text-align: left;"><code>appointment_id</code>, <code>patient_id</code>, <code>doctor_id</code>, <code>appointment_date</code>, <code>status</code>, <code>duration_minutes</code>, <code>type</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>encounters</code></td>
+<td style="text-align: left;"><code>encounter_id</code>, <code>patient_id</code>, <code>doctor_id</code>, <code>encounter_type</code>, <code>admitted_at</code>, <code>status</code>, <code>discharged_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>claims</code></td>
+<td style="text-align: left;"><code>claim_id</code>, <code>encounter_id</code>, <code>encounter_type</code>, <code>submitted_at</code>, <code>decided_at</code>, <code>outcome</code>, <code>amount_billed</code>, <code>allowed_ratio</code>, <code>amount_allowed</code></td>
+</tr>
+</tbody>
+</table>
 <p>This one-line, story-based form is the fastest way to get a plausible hospital dataset for prototyping. Encounters are outpatient, emergency or inpatient and last as long as that kind of encounter does; the patients still in the hospital when the data ends are <code>admitted</code>, with no discharge time. Claims bill every discharged encounter (about one in six twice) by the end of the data, are decided by the payer days to weeks after submission, and are priced by encounter type. The template binds the three <code>healthcare</code> rules, so <code>misata attest</code> certifies them by name. It has no diagnoses or lab tests. For the complete hospital schema with reconciled length of stay, real ICD-10 codes, and lab reference ranges, use <code>generate_from_schema</code> with an explicit schema as shown above, or run <code>examples/healthcare_hospital.py</code> directly.</p>
 
 

@@ -3939,6 +3939,8 @@
       
         
       
+        
+      
     
     
     
@@ -4027,6 +4029,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4162,7 +4192,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4184,14 +4214,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5171,7 +5201,7 @@
 
 
 <h1 id="generate-marketplace-synthetic-data-in-python">Generate Marketplace Synthetic Data in Python</h1>
-<p>Online marketplaces have a distinctive data shape: a small number of power sellers drive most of the volume, buyer ratings cluster high, and listing prices follow a long-tailed distribution. If you generate seller, buyer, and listing data independently you lose all of this structure, and your marketplace analytics tool will look wrong from the first dashboard query. Misata generates a fully wired marketplace dataset where seller volume follows a power-law, ratings are beta-distributed toward 4–5 stars, and every order references a real buyer and listing.</p>
+<p>Online marketplaces have a distinctive data shape: a small number of power sellers drive most of the volume, buyer ratings cluster high, and listing prices follow a long-tailed distribution. If you generate seller, buyer, and listing data independently you lose all of this structure, and your marketplace analytics tool will look wrong from the first dashboard query. Misata generates a fully wired marketplace dataset where seller volume is heavy-tailed, ratings are beta-distributed toward 4–5 stars, and every order references a real buyer and listing.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A freelance marketplace with 500 sellers and 2000 buyers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
@@ -5179,23 +5209,23 @@
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][[</span><span class="s2">"amount"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="what-misata-generates">What Misata generates</h2>
-<p>Four tables: <code>sellers</code>, <code>buyers</code>, <code>listings</code> (linked to sellers), and <code>orders</code> (linked to buyers and listings). Order completion rate is ~85% by default.</p>
+<p>Four tables: <code>sellers</code>, <code>buyers</code>, <code>listings</code> (linked to sellers), and <code>orders</code> (linked to buyers and listings). About 65% of orders are completed.</p>
 <h3 id="tables-and-columns">Tables and columns</h3>
 <table>
 <thead>
 <tr>
 <th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;"><code>sellers</code></td>
-<td style="text-align: left;"><code>seller_id</code>, <code>name</code>, <code>email</code>, <code>rating</code>, <code>total_sales</code>, <code>joined_at</code>, <code>country</code></td>
+<td style="text-align: left;"><code>seller_id</code>, <code>name</code>, <code>rating</code>, <code>total_sales</code>, <code>joined_at</code>, <code>verified</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>buyers</code></td>
-<td style="text-align: left;"><code>buyer_id</code>, <code>name</code>, <code>email</code>, <code>total_spent</code>, <code>joined_at</code></td>
+<td style="text-align: left;"><code>buyer_id</code>, <code>name</code>, <code>email</code>, <code>joined_at</code>, <code>country</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>listings</code></td>
@@ -5203,31 +5233,30 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>orders</code></td>
-<td style="text-align: left;"><code>order_id</code>, <code>buyer_id</code>, <code>listing_id</code>, <code>amount</code>, <code>status</code>, <code>created_at</code>, <code>completed_at</code></td>
+<td style="text-align: left;"><code>order_id</code>, <code>buyer_id</code>, <code>listing_id</code>, <code>amount</code>, <code>status</code>, <code>ordered_at</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
-<li><strong>Seller volume</strong> follows a power-law, top 10% of sellers account for ~60% of total_sales</li>
+<li><strong>Seller volume</strong> is lognormal: the top 10% of sellers account for about half of <code>total_sales</code></li>
 <li><strong>Seller ratings</strong> beta-distributed (skewed toward 4–5 stars), matching real platform rating inflation</li>
-<li><strong>Listing prices</strong> lognormal, affordable commodities plus premium service listings</li>
-<li><strong>Order completion rate</strong> ~85%, remaining 15% in pending, disputed, or cancelled states</li>
-<li><strong><code>completed_at</code></strong> is always after <code>created_at</code> for completed orders</li>
+<li><strong>Listing prices</strong> lognormal, median near $90, affordable commodities plus premium listings up to the tens of thousands</li>
+<li><strong>Order <code>status</code>:</strong> completed 65%, shipped 15%, pending 10%, refunded 6%, cancelled 4%</li>
+<li><strong><code>verified</code></strong> is true on about two sellers in three</li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A freelance marketplace with 500 sellers and 2000 buyers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="c1"># Power-law seller distribution</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">total_sales</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"sellers"</span><span class="p">][</span><span class="s2">"total_sales"</span><span class="p">]</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="n">ascending</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="n">top10_pct</span> <span class="o">=</span> <span class="n">total_sales</span><span class="o">.</span><span class="n">head</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">total_sales</span><span class="p">)</span> <span class="o">//</span> <span class="mi">10</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">/</span> <span class="n">total_sales</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Top 10% sellers: </span><span class="si">{</span><span class="n">top10_pct</span><span class="si">:</span><span class="s2">.0%</span><span class="si">}</span><span class="s2"> of total sales"</span><span class="p">)</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="c1"># Order completion rate</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][</span><span class="s2">"status"</span><span class="p">]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">(</span><span class="n">normalize</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="c1"># Heavy-tailed seller distribution</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">total_sales</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"sellers"</span><span class="p">][</span><span class="s2">"total_sales"</span><span class="p">]</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="n">ascending</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">top10_pct</span> <span class="o">=</span> <span class="n">total_sales</span><span class="o">.</span><span class="n">head</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">total_sales</span><span class="p">)</span> <span class="o">//</span> <span class="mi">10</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">/</span> <span class="n">total_sales</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Top 10% sellers: </span><span class="si">{</span><span class="n">top10_pct</span><span class="si">:</span><span class="s2">.0%</span><span class="si">}</span><span class="s2"> of total sales"</span><span class="p">)</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="c1"># Order completion rate</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">][</span><span class="s2">"status"</span><span class="p">]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">(</span><span class="n">normalize</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
 </code></pre></div>
 <h2 id="common-use-cases">Common use cases</h2>
 <ul>
@@ -5236,7 +5265,7 @@
 <li><strong>Commission and fee calculation testing</strong>: validate fee structures against thousands of orders with varied amounts and statuses</li>
 <li><strong>Seller analytics dashboard development</strong>: build GMV, conversion rate, and listing performance reports on realistic power-law distributed seller data</li>
 <li><strong>Buyer recommendation systems</strong>: use <code>orders</code> history to prototype collaborative filtering before real purchase data exists</li>
-<li><strong>Dispute resolution workflow testing</strong>: generate orders in all status states including disputed for testing escalation logic</li>
+<li><strong>Refund and cancellation workflow testing</strong>: generate orders in every status, including refunded and cancelled, for testing escalation logic</li>
 </ul>
 <h2 id="advanced-gmv-narrative-curves">Advanced: GMV narrative curves</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
@@ -5246,11 +5275,11 @@
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Latin American marketplace: BRL/MXN pricing, regional product categories</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Brazilian ecommerce marketplace with 500 sellers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Brazilian marketplace: "Brazilian" selects the pt_BR locale</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Brazilian marketplace with 500 sellers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Southeast Asian gig marketplace: SGD pricing, regional skills</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Freelance platform in Southeast Asia with 300 sellers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Japanese gig marketplace: "Japan" selects the ja_JP locale</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Freelance platform in Japan with 300 sellers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-quality-guaranteed-generation">Advanced: quality-guaranteed generation</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>

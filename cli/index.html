@@ -3784,6 +3784,8 @@
       
         
       
+        
+      
     
     
     
@@ -4294,6 +4296,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../reference/declarations/" class="md-nav__link">
         
   
@@ -4412,7 +4442,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4434,14 +4464,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5696,7 +5726,8 @@ exactly one JSON document on stdout:</p>
 <p><code>data</code> holds the command's result (<code>generate</code> lists each table's rows and
 files, <code>attest</code> the summary and the Statement, <code>check</code> every rule's outcome,
 <code>explain</code> the plan, <code>lint</code> the findings). <code>warnings</code> collects every warning raised during the run. The JSON
-Schema ships in the package at <code>misata/_schemas/cli-envelope.schema.json</code>.</p>
+Schema is <code>spec/cli-envelope.schema.json</code>, and an installed package carries it as
+<code>misata/_schemas/cli-envelope.schema.json</code>.</p>
 <p>The exit code means the same thing with or without <code>--json</code>:</p>
 <table>
 <thead>
@@ -6121,8 +6152,9 @@ to the rule parser when <code>misata[llm]</code> or the Groq API key is missing.
 <p>A recipe is a YAML file that pins one reproducible run: a sentence or an
 embedded schema, the seed, the output folder, an optional database to seed
 and which reports to write. <code>recipe init</code> writes a starter recipe
-(<code>recipe.yaml</code>); <code>--schema-config</code> embeds a schema in the layout
-<code>misata parse</code> writes. <code>recipe run</code> generates from it and writes
+(<code>recipe.yaml</code>); <code>--schema-config</code> embeds a schema file, read as
+<code>generate --config</code> reads it (<code>misata.yaml</code>, a <code>SchemaConfig</code> dump, the dict
+schema form or DDL), and exits 2 when the file is not a schema. <code>recipe run</code> generates from it and writes
 <code>run_manifest.json</code> beside the data, with <code>validation_report.json</code>,
 <code>quality_report.json</code>, <code>oracle_report.json</code> and, with <code>--audit</code>,
 <code>audit_report.json</code> as the recipe asks.</p>
@@ -6136,15 +6168,18 @@ and which reports to write. <code>recipe init</code> writes a starter recipe
 <code>--limit</code> rows per table) and print a report. <code>validate-data</code> runs the
 validation checks of <code>misata.validation</code>; <code>quality</code> checks distribution plausibility,
 temporal consistency and time-series shape, and gives a score. With <code>--config</code>, both
-also check the relationships the schema declares; the file is read in the
-layout <code>misata parse</code> writes, field for field.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>misata<span class="w"> </span>validate-data<span class="w"> </span>--data-dir<span class="w"> </span>./generated_data
-<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a>misata<span class="w"> </span>validate-data<span class="w"> </span>--db-url<span class="w"> </span>sqlite:///./misata.db<span class="w"> </span>--config<span class="w"> </span>schema.yaml
+also check the relationships the schema declares; the file is read as
+<code>generate --config</code> reads it (<code>misata.yaml</code>, a <code>SchemaConfig</code> dump, the dict
+schema form or DDL).</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>misata<span class="w"> </span>validate-data<span class="w"> </span>--data-dir<span class="w"> </span>./generated_data<span class="w"> </span>--config<span class="w"> </span>misata.yaml
+<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a>misata<span class="w"> </span>validate-data<span class="w"> </span>--db-url<span class="w"> </span>sqlite:///./misata.db<span class="w"> </span>--config<span class="w"> </span>misata.yaml
 <a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a>misata<span class="w"> </span>quality<span class="w"> </span>--data-dir<span class="w"> </span>./generated_data
 </code></pre></div>
-<p>Both print their findings and exit 0 whatever they find. To fail a CI step
-on the data, use <a href="#misata-attest"><code>misata attest</code></a> or
-<a href="#misata-check"><code>misata check</code></a>.</p>
+<p>Both print their findings and exit 1 when a finding is an error, 0 when
+none is (warnings alone exit 0), and 2 when there is no <code>--data-dir</code> or
+<code>--db-url</code>, the folder holds no CSV file, or the schema file cannot be read.
+To certify the declarations themselves, use <a href="#misata-attest"><code>misata attest</code></a>
+or <a href="#misata-check"><code>misata check</code></a>.</p>
 <hr />
 <h2 id="misata-graph"><code>misata graph</code></h2>
 <p>Generate data from a description of a chart ("monthly revenue from $100K to

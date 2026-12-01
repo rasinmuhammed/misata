@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://www.misata.studio/docs/reference/declarations">
       
       
-        <link rel="prev" href="../../generation/yaml/">
+        <link rel="prev" href="../spec/">
       
       
         <link rel="next" href="../python-api/">
@@ -3784,6 +3784,8 @@
       
         
       
+        
+      
     
     
     
@@ -3875,6 +3877,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4509,7 +4539,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4531,14 +4561,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5911,7 +5941,7 @@ your tables. The same document in YAML uses the bare name:</p>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">rows</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5000</span>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="nt">columns</span><span class="p">:</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">      </span><span class="nt">order_date</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">date</span><span class="p p-Indicator">}</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">      </span><span class="nt">category</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">string</span><span class="p p-Indicator">,</span><span class="nt"> enum</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">Electronics</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">Home</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">Apparel</span><span class="p p-Indicator">]}</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">      </span><span class="nt">category</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">categorical</span><span class="p p-Indicator">,</span><span class="nt"> choices</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">Electronics</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">Home</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">Apparel</span><span class="p p-Indicator">]}</span>
 <a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">      </span><span class="nt">revenue</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">float</span><span class="p p-Indicator">,</span><span class="nt"> min</span><span class="p">:</span><span class="w"> </span><span class="nv">10</span><span class="p p-Indicator">,</span><span class="nt"> max</span><span class="p">:</span><span class="w"> </span><span class="nv">900</span><span class="p p-Indicator">}</span>
 <a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>
 <a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="nt">outcome_curves</span><span class="p">:</span>
@@ -6002,7 +6032,7 @@ child reaching the <code>child_time_table</code> (<code>eligibility_via_ambiguou
 or on columns that are not times (<code>containment_wiring</code>). Attestation
 certifies each relationship as a <code>temporal_eligibility</code> invariant, or
 <code>temporal_containment</code> with <code>parent_end</code>.</p>
-<p>Three fields on a relationship shape which parents the children land on, and
+<p>Four fields on a relationship shape which parents the children land on, and
 they answer different questions:</p>
 <table>
 <thead>
@@ -6022,6 +6052,11 @@ they answer different questions:</p>
 <td><code>min_children</code></td>
 <td>How many children is each parent owed?</td>
 <td>None: every candidate parent is owed them.</td>
+</tr>
+<tr>
+<td><code>max_children</code></td>
+<td>How many children may each parent hold at most?</td>
+<td>None: every parent is bounded.</td>
 </tr>
 <tr>
 <td><code>min_children_when</code></td>
@@ -6068,6 +6103,33 @@ which counts only the matching parents, each condition compared as the
 column's declared type. When a dirt declaration or noise disturbs a
 condition column, the claim is listed under <code>skipped</code> with the reason
 instead.</p>
+<p><code>max_children</code> bounds every parent's children from above, and with
+<code>min_children</code> to a range. Each customer has 3 to 5 orders:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nt">relationships</span><span class="p">:</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">parent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">customers.customer_id</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span><span class="nt">child</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">orders.customer_id</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span><span class="nt">min_children</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span><span class="nt">max_children</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
+</code></pre></div>
+<p>Keys are drawn with the usual popularity weighting; the rows a parent holds
+past the maximum then move to parents below it, drawn with the same weights,
+and <code>min_children</code> coverage runs after, so the skew survives under the cap.
+The bound holds across the batches of a streamed child table. Under
+temporal eligibility (<code>parent_time</code> and <code>child_time</code>) the rows are settled in
+time order: a row keeps its drawn parent while it has room, and otherwise
+draws among the parents that had started by its moment, so the bound and
+the minimum hold whenever the rows' moments allow it. When they do not (an
+order placed before any customer with room had signed up), the row goes to
+the earliest parent that can take it and containment moves its time into
+that parent's span. Refused before any row exists: a child table with more
+rows than <code>max_children</code> × parents (<code>max_children_exceeds_capacity</code>), a
+<code>max_children</code> below <code>min_children</code>, a <code>max_children</code> combined with
+<code>filters</code>, <code>partition_by</code>, <code>min_children_when</code>, a self-reference or temporal
+eligibility read on another table (<code>max_children_scope</code>), and parents whose
+time can run past the end of the child time's window, which no row could
+reference (<code>max_children_out_of_reach</code>). Attestation
+certifies it as the relationship's <code>max_children</code> invariant: no child key
+appears more than <code>max_children</code> times.</p>
 <p><code>first_child</code> names the values each parent's first child holds. It needs
 temporal eligibility, <code>parent_time</code> and <code>child_time</code> on the child itself:
 that child is placed at the parent's own time, a date child on its day, so
@@ -6076,13 +6138,13 @@ outside <code>child_time</code>'s declared <code>start</code> and <code>end</cod
 drawn after the key, whatever order they are declared in, so the columns
 drawn after them read its values: an account's first posting is its opening
 deposit, with an opening deposit's amount.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nt">relationships</span><span class="p">:</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">parent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">accounts.account_id</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span><span class="nt">child</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">postings.account_id</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span><span class="nt">parent_time</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">opened_on</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span><span class="nt">child_time</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">posted_on</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">    </span><span class="nt">min_children</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">    </span><span class="nt">first_child</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="nv">opening_deposit</span><span class="p p-Indicator">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nt">relationships</span><span class="p">:</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">parent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">accounts.account_id</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">    </span><span class="nt">child</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">postings.account_id</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">    </span><span class="nt">parent_time</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">opened_on</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">    </span><span class="nt">child_time</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">posted_on</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">    </span><span class="nt">min_children</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">    </span><span class="nt">first_child</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="nv">opening_deposit</span><span class="p p-Indicator">}</span>
 </code></pre></div>
 <p>Give the values no weight in the columns' own draw (<code>opening_deposit</code> at
 probability 0) so the first child alone holds them; <code>misata lint</code> and
@@ -6110,22 +6172,22 @@ See <a href="../../constraints/">Constraints</a>.</p>
 <h3 id="dag_edges-an-edge-table-with-no-cycles"><code>dag_edges</code>, an edge table with no cycles</h3>
 <p>Guarantees the edge table is a directed acyclic graph. Required before a
 closure table can mean anything.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="s2">"__dag_edges__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"org_tree"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"edges"</span><span class="p">,</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>    <span class="s2">"node_table"</span><span class="p">:</span> <span class="s2">"nodes"</span><span class="p">,</span> <span class="s2">"node_key"</span><span class="p">:</span> <span class="s2">"id"</span><span class="p">,</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="s2">"from_column"</span><span class="p">:</span> <span class="s2">"parent"</span><span class="p">,</span> <span class="s2">"to_column"</span><span class="p">:</span> <span class="s2">"child"</span><span class="p">,</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="s2">"__dag_edges__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"org_tree"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"edges"</span><span class="p">,</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>    <span class="s2">"node_table"</span><span class="p">:</span> <span class="s2">"nodes"</span><span class="p">,</span> <span class="s2">"node_key"</span><span class="p">:</span> <span class="s2">"id"</span><span class="p">,</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>    <span class="s2">"from_column"</span><span class="p">:</span> <span class="s2">"parent"</span><span class="p">,</span> <span class="s2">"to_column"</span><span class="p">:</span> <span class="s2">"child"</span><span class="p">,</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="p">}]</span>
 </code></pre></div>
 <h3 id="closures-a-closure-table-that-equals-its-closure"><code>closures</code>, a closure table that equals its closure</h3>
 <p>A closure (or "ancestor") table is the classic place where hand-made test data
 lies: it looks plausible and does not actually equal the transitive closure of
 the edges beside it. Here it does, at every depth.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="s2">"__closures__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"org_closure"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"tree_closure"</span><span class="p">,</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>    <span class="s2">"edge_table"</span><span class="p">:</span> <span class="s2">"edges"</span><span class="p">,</span> <span class="s2">"edge_from"</span><span class="p">:</span> <span class="s2">"parent"</span><span class="p">,</span> <span class="s2">"edge_to"</span><span class="p">:</span> <span class="s2">"child"</span><span class="p">,</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>    <span class="s2">"ancestor_column"</span><span class="p">:</span> <span class="s2">"ancestor"</span><span class="p">,</span> <span class="s2">"descendant_column"</span><span class="p">:</span> <span class="s2">"descendant"</span><span class="p">,</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>    <span class="s2">"depth_column"</span><span class="p">:</span> <span class="s2">"depth"</span><span class="p">,</span>
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="s2">"__closures__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"org_closure"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"tree_closure"</span><span class="p">,</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>    <span class="s2">"edge_table"</span><span class="p">:</span> <span class="s2">"edges"</span><span class="p">,</span> <span class="s2">"edge_from"</span><span class="p">:</span> <span class="s2">"parent"</span><span class="p">,</span> <span class="s2">"edge_to"</span><span class="p">:</span> <span class="s2">"child"</span><span class="p">,</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    <span class="s2">"ancestor_column"</span><span class="p">:</span> <span class="s2">"ancestor"</span><span class="p">,</span> <span class="s2">"descendant_column"</span><span class="p">:</span> <span class="s2">"descendant"</span><span class="p">,</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    <span class="s2">"depth_column"</span><span class="p">:</span> <span class="s2">"depth"</span><span class="p">,</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="p">}]</span>
 </code></pre></div>
 <p>Verified by recomputing the closure independently from the edge table and
 comparing triple for triple.</p>
@@ -6134,14 +6196,14 @@ comparing triple for triple.</p>
 detector, because the shapes worth finding are the ones a DAG forbids. This
 rewrites a declared fraction of the edges into rings, fan-in, fan-out,
 scatter-gather and chains at an exact mix, each labelled with a case id.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a># A declared 2% of edges become motifs; the rest stay acyclic
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>  background (98%)          declared motifs (2%)
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>   a → b → c → d       ring:  p → q → r → p        case M000044
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>   e → f → g                  ▲___________|
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>   h → i                fan-in: s ┐
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>   (no cycles,                  t ┼→ w              case M000208
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>    ever)                       u ┘
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a># A declared 2% of edges become motifs; the rest stay acyclic
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>  background (98%)          declared motifs (2%)
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>   a → b → c → d       ring:  p → q → r → p        case M000044
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>   e → f → g                  ▲___________|
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>   h → i                fan-in: s ┐
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>   (no cycles,                  t ┼→ w              case M000208
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>    ever)                       u ┘
 </code></pre></div>
 <p>The property is exact rather than statistical: <strong>the subgraph of edges carrying
 no case id is acyclic</strong>, so every cycle in the output belongs to a case somebody
@@ -6154,12 +6216,12 @@ fraction of an edge table; they do not make the rest of it acyclic, and only
 879 cycles, and with <code>dag_edges</code> beside it, zero. The audit reports
 <code>motif_background_not_declared_acyclic</code> when the spec is missing, because
 without it "no accidental pattern can exist" is not true.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="s2">"__dag_edges__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"flow"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"transfers"</span><span class="p">,</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>    <span class="s2">"node_table"</span><span class="p">:</span> <span class="s2">"accounts"</span><span class="p">,</span> <span class="s2">"node_key"</span><span class="p">:</span> <span class="s2">"id"</span><span class="p">,</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>    <span class="s2">"from_column"</span><span class="p">:</span> <span class="s2">"src"</span><span class="p">,</span> <span class="s2">"to_column"</span><span class="p">:</span> <span class="s2">"dst"</span><span class="p">,</span>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="p">}],</span>
-<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="s2">"__graph_motifs__"</span><span class="p">:</span> <span class="p">[{</span> <span class="o">...</span> <span class="p">}],</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="s2">"__dag_edges__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"flow"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"transfers"</span><span class="p">,</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>    <span class="s2">"node_table"</span><span class="p">:</span> <span class="s2">"accounts"</span><span class="p">,</span> <span class="s2">"node_key"</span><span class="p">:</span> <span class="s2">"id"</span><span class="p">,</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>    <span class="s2">"from_column"</span><span class="p">:</span> <span class="s2">"src"</span><span class="p">,</span> <span class="s2">"to_column"</span><span class="p">:</span> <span class="s2">"dst"</span><span class="p">,</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="p">}],</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="s2">"__graph_motifs__"</span><span class="p">:</span> <span class="p">[{</span> <span class="o">...</span> <span class="p">}],</span>
 </code></pre></div>
 <p>Full guide: <a href="../../guides/declared-vocabulary-and-structure/">Lexicons, motifs and joint margins</a>.
 Worked example: <a href="https://misata.studio/case-studies">the AML case study</a>.</p>
@@ -6171,13 +6233,13 @@ it, rather than generating rows and hoping.</p>
 <p>"Revenue grows from 50k to 200k over twelve months" becomes rows whose monthly
 sums equal those targets to the cent. Closed-form conditional sampling, not
 rejection sampling and not approximation.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="s2">"__outcome_curves__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"orders"</span><span class="p">,</span> <span class="s2">"column"</span><span class="p">:</span> <span class="s2">"revenue"</span><span class="p">,</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>    <span class="s2">"time_column"</span><span class="p">:</span> <span class="s2">"order_date"</span><span class="p">,</span> <span class="s2">"time_unit"</span><span class="p">:</span> <span class="s2">"month"</span><span class="p">,</span>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>    <span class="s2">"value_mode"</span><span class="p">:</span> <span class="s2">"absolute"</span><span class="p">,</span>
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>    <span class="s2">"curve_points"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"date"</span><span class="p">:</span> <span class="s2">"2026-01-01"</span><span class="p">,</span> <span class="s2">"target_value"</span><span class="p">:</span> <span class="mi">50000</span><span class="p">},</span>
-<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>                     <span class="p">{</span><span class="s2">"date"</span><span class="p">:</span> <span class="s2">"2026-12-01"</span><span class="p">,</span> <span class="s2">"target_value"</span><span class="p">:</span> <span class="mi">200000</span><span class="p">}],</span>
-<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="s2">"__outcome_curves__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"orders"</span><span class="p">,</span> <span class="s2">"column"</span><span class="p">:</span> <span class="s2">"revenue"</span><span class="p">,</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>    <span class="s2">"time_column"</span><span class="p">:</span> <span class="s2">"order_date"</span><span class="p">,</span> <span class="s2">"time_unit"</span><span class="p">:</span> <span class="s2">"month"</span><span class="p">,</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>    <span class="s2">"value_mode"</span><span class="p">:</span> <span class="s2">"absolute"</span><span class="p">,</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>    <span class="s2">"curve_points"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"date"</span><span class="p">:</span> <span class="s2">"2026-01-01"</span><span class="p">,</span> <span class="s2">"target_value"</span><span class="p">:</span> <span class="mi">50000</span><span class="p">},</span>
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>                     <span class="p">{</span><span class="s2">"date"</span><span class="p">:</span> <span class="s2">"2026-12-01"</span><span class="p">,</span> <span class="s2">"target_value"</span><span class="p">:</span> <span class="mi">200000</span><span class="p">}],</span>
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="p">}]</span>
 </code></pre></div>
 <p>Full guide: <a href="../../guides/outcome_curves/">Outcome curves</a>.</p>
 <h3 id="rate_curves-a-rate-over-time-hit-exactly"><code>rate_curves</code>, a rate over time, hit exactly</h3>
@@ -6187,10 +6249,10 @@ declared per period and true per period.</p>
 <h3 id="group_shares-exact-shares-of-a-measure"><code>group_shares</code>, exact shares of a measure</h3>
 <p>"Electronics is 50% of revenue, Home 30%, Apparel 20%", true on the emitted
 rows, and composing with any curve above it.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="s2">"__group_shares__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"sales"</span><span class="p">,</span> <span class="s2">"measure"</span><span class="p">:</span> <span class="s2">"revenue"</span><span class="p">,</span> <span class="s2">"group_column"</span><span class="p">:</span> <span class="s2">"category"</span><span class="p">,</span>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>    <span class="s2">"shares"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"Electronics"</span><span class="p">:</span> <span class="mf">0.5</span><span class="p">,</span> <span class="s2">"Home"</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">,</span> <span class="s2">"Apparel"</span><span class="p">:</span> <span class="mf">0.2</span><span class="p">},</span>
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="s2">"__group_shares__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"sales"</span><span class="p">,</span> <span class="s2">"measure"</span><span class="p">:</span> <span class="s2">"revenue"</span><span class="p">,</span> <span class="s2">"group_column"</span><span class="p">:</span> <span class="s2">"category"</span><span class="p">,</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>    <span class="s2">"shares"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"Electronics"</span><span class="p">:</span> <span class="mf">0.5</span><span class="p">,</span> <span class="s2">"Home"</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">,</span> <span class="s2">"Apparel"</span><span class="p">:</span> <span class="mf">0.2</span><span class="p">},</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="p">}]</span>
 </code></pre></div>
 <p>Measured on 900 rows: <code>{Electronics: 0.5, Home: 0.3, Apparel: 0.2}</code> exactly.</p>
 <h3 id="joint_distributions-several-margins-at-once"><code>joint_distributions</code>, several margins at once</h3>
@@ -6198,32 +6260,32 @@ rows, and composing with any curve above it.</p>
 together. This solves for the unique maximum-entropy table consistent with every
 declared margin, by iterative proportional fitting, and refuses up front when
 they cannot all hold.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="s2">"__joint_distributions__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"region_by_tier"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"accounts"</span><span class="p">,</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>    <span class="s2">"margins"</span><span class="p">:</span> <span class="p">{</span>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>        <span class="s2">"region"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"emea"</span><span class="p">:</span> <span class="mf">0.42</span><span class="p">,</span> <span class="s2">"apac"</span><span class="p">:</span> <span class="mf">0.31</span><span class="p">,</span> <span class="s2">"amer"</span><span class="p">:</span> <span class="mf">0.27</span><span class="p">},</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>        <span class="s2">"tier"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"free"</span><span class="p">:</span> <span class="mf">0.70</span><span class="p">,</span> <span class="s2">"pro"</span><span class="p">:</span> <span class="mf">0.22</span><span class="p">,</span> <span class="s2">"enterprise"</span><span class="p">:</span> <span class="mf">0.08</span><span class="p">},</span>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>    <span class="p">},</span>
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="s2">"__joint_distributions__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"region_by_tier"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"accounts"</span><span class="p">,</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>    <span class="s2">"margins"</span><span class="p">:</span> <span class="p">{</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>        <span class="s2">"region"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"emea"</span><span class="p">:</span> <span class="mf">0.42</span><span class="p">,</span> <span class="s2">"apac"</span><span class="p">:</span> <span class="mf">0.31</span><span class="p">,</span> <span class="s2">"amer"</span><span class="p">:</span> <span class="mf">0.27</span><span class="p">},</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>        <span class="s2">"tier"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"free"</span><span class="p">:</span> <span class="mf">0.70</span><span class="p">,</span> <span class="s2">"pro"</span><span class="p">:</span> <span class="mf">0.22</span><span class="p">,</span> <span class="s2">"enterprise"</span><span class="p">:</span> <span class="mf">0.08</span><span class="p">},</span>
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>    <span class="p">},</span>
+<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="p">}]</span>
 </code></pre></div>
 <h3 id="waterfalls-movements-that-reconcile-to-a-balance"><code>waterfalls</code>, movements that reconcile to a balance</h3>
 <p>A movements table whose signed rows per period equal that period's declared
 delta, so the running balance recomputed from raw rows hits every declared
 ending value.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="s2">"__waterfalls__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"mrr_movements"</span><span class="p">,</span> <span class="s2">"starting_value"</span><span class="p">:</span> <span class="mi">100000</span><span class="p">,</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>    <span class="s2">"points"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"period"</span><span class="p">:</span> <span class="s2">"2026-01"</span><span class="p">,</span> <span class="s2">"ending_value"</span><span class="p">:</span> <span class="mi">106000</span><span class="p">},</span>
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>               <span class="p">{</span><span class="s2">"period"</span><span class="p">:</span> <span class="s2">"2026-02"</span><span class="p">,</span> <span class="s2">"ending_value"</span><span class="p">:</span> <span class="mi">112000</span><span class="p">},</span>
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>               <span class="p">{</span><span class="s2">"period"</span><span class="p">:</span> <span class="s2">"2026-03"</span><span class="p">,</span> <span class="s2">"ending_value"</span><span class="p">:</span> <span class="mi">118000</span><span class="p">}],</span>
-<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>    <span class="s2">"inflow_shares"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"new"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span> <span class="s2">"expansion"</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">},</span>
-<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a>    <span class="s2">"outflow_shares"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"churn"</span><span class="p">:</span> <span class="mf">1.0</span><span class="p">},</span>
-<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="s2">"__waterfalls__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"mrr_movements"</span><span class="p">,</span> <span class="s2">"starting_value"</span><span class="p">:</span> <span class="mi">100000</span><span class="p">,</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>    <span class="s2">"points"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"period"</span><span class="p">:</span> <span class="s2">"2026-01"</span><span class="p">,</span> <span class="s2">"ending_value"</span><span class="p">:</span> <span class="mi">106000</span><span class="p">},</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>               <span class="p">{</span><span class="s2">"period"</span><span class="p">:</span> <span class="s2">"2026-02"</span><span class="p">,</span> <span class="s2">"ending_value"</span><span class="p">:</span> <span class="mi">112000</span><span class="p">},</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>               <span class="p">{</span><span class="s2">"period"</span><span class="p">:</span> <span class="s2">"2026-03"</span><span class="p">,</span> <span class="s2">"ending_value"</span><span class="p">:</span> <span class="mi">118000</span><span class="p">}],</span>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a>    <span class="s2">"inflow_shares"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"new"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">,</span> <span class="s2">"expansion"</span><span class="p">:</span> <span class="mf">0.3</span><span class="p">},</span>
+<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a>    <span class="s2">"outflow_shares"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"churn"</span><span class="p">:</span> <span class="mf">1.0</span><span class="p">},</span>
+<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="p">}]</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a># The running balance is recomputed from the rows, not stored
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>  100,000  ├─ new +8,200 ─ expansion +1,900 ─ churn -4,100 ──▶  106,000  ✓ declared
-<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>  106,000  ├─ new +7,400 ─ expansion +2,300 ─ churn -3,700 ──▶  112,000  ✓ declared
-<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>  112,000  ├─ new +6,900 ─ expansion +2,600 ─ churn -3,500 ──▶  118,000  ✓ declared
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a># The running balance is recomputed from the rows, not stored
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>  100,000  ├─ new +8,200 ─ expansion +1,900 ─ churn -4,100 ──▶  106,000  ✓ declared
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>  106,000  ├─ new +7,400 ─ expansion +2,300 ─ churn -3,700 ──▶  112,000  ✓ declared
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>  112,000  ├─ new +6,900 ─ expansion +2,600 ─ churn -3,500 ──▶  118,000  ✓ declared
 </code></pre></div>
 <p>Measured over six periods: every recomputed balance matched its declared value
 with a delta of 0.0000.</p>
@@ -6232,13 +6294,13 @@ with a delta of 0.0000.</p>
 <h3 id="stock_flows-an-inventory-ledger-that-reconciles-per-unit"><code>stock_flows</code>, an inventory ledger that reconciles per unit</h3>
 <p><code>closing = opening + received - shipped</code>, chained across periods per SKU, so the
 closing balance of one period is the opening balance of the next.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="s2">"__stock_flows__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"inventory"</span><span class="p">,</span> <span class="s2">"sku_column"</span><span class="p">:</span> <span class="s2">"sku"</span><span class="p">,</span> <span class="s2">"period_column"</span><span class="p">:</span> <span class="s2">"period"</span><span class="p">,</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>    <span class="s2">"open_column"</span><span class="p">:</span> <span class="s2">"opening"</span><span class="p">,</span> <span class="s2">"received_column"</span><span class="p">:</span> <span class="s2">"received"</span><span class="p">,</span>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>    <span class="s2">"shipped_column"</span><span class="p">:</span> <span class="s2">"shipped"</span><span class="p">,</span> <span class="s2">"close_column"</span><span class="p">:</span> <span class="s2">"closing"</span><span class="p">,</span>
-<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>    <span class="s2">"periods"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"2026-01"</span><span class="p">,</span> <span class="s2">"2026-02"</span><span class="p">,</span> <span class="s2">"2026-03"</span><span class="p">],</span>
-<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a>    <span class="s2">"starting_min"</span><span class="p">:</span> <span class="mi">50</span><span class="p">,</span> <span class="s2">"starting_max"</span><span class="p">:</span> <span class="mi">500</span><span class="p">,</span>
-<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="s2">"__stock_flows__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"inventory"</span><span class="p">,</span> <span class="s2">"sku_column"</span><span class="p">:</span> <span class="s2">"sku"</span><span class="p">,</span> <span class="s2">"period_column"</span><span class="p">:</span> <span class="s2">"period"</span><span class="p">,</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>    <span class="s2">"open_column"</span><span class="p">:</span> <span class="s2">"opening"</span><span class="p">,</span> <span class="s2">"received_column"</span><span class="p">:</span> <span class="s2">"received"</span><span class="p">,</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>    <span class="s2">"shipped_column"</span><span class="p">:</span> <span class="s2">"shipped"</span><span class="p">,</span> <span class="s2">"close_column"</span><span class="p">:</span> <span class="s2">"closing"</span><span class="p">,</span>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>    <span class="s2">"periods"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"2026-01"</span><span class="p">,</span> <span class="s2">"2026-02"</span><span class="p">,</span> <span class="s2">"2026-03"</span><span class="p">],</span>
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>    <span class="s2">"starting_min"</span><span class="p">:</span> <span class="mi">50</span><span class="p">,</span> <span class="s2">"starting_max"</span><span class="p">:</span> <span class="mi">500</span><span class="p">,</span>
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="p">}]</span>
 </code></pre></div>
 <p>Measured on 300 rows: maximum residual of <code>opening + received - shipped -
 closing</code> was 0.0000000000. Note <code>periods</code> is a list of period labels, not a
@@ -6249,26 +6311,26 @@ posted: one row per entity and period, its received and shipped columns the
 period's postings, its first opening the entity's opening balance and every
 later opening the previous closing. This is a bank account's daily balances,
 a customer's monthly statements, or stock moved by real shipment rows.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="s2">"__stock_flows__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"daily_balances"</span><span class="p">,</span> <span class="s2">"sku_column"</span><span class="p">:</span> <span class="s2">"account_id"</span><span class="p">,</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>    <span class="s2">"period_column"</span><span class="p">:</span> <span class="s2">"balance_date"</span><span class="p">,</span> <span class="s2">"open_column"</span><span class="p">:</span> <span class="s2">"opening_balance"</span><span class="p">,</span>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>    <span class="s2">"received_column"</span><span class="p">:</span> <span class="s2">"credits"</span><span class="p">,</span> <span class="s2">"shipped_column"</span><span class="p">:</span> <span class="s2">"debits"</span><span class="p">,</span>
-<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>    <span class="s2">"close_column"</span><span class="p">:</span> <span class="s2">"closing_balance"</span><span class="p">,</span>
-<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>    <span class="s2">"period_unit"</span><span class="p">:</span> <span class="s2">"day"</span><span class="p">,</span> <span class="s2">"rows"</span><span class="p">:</span> <span class="s2">"active"</span><span class="p">,</span> <span class="s2">"allow_negative"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>    <span class="s2">"sources"</span><span class="p">:</span> <span class="p">[</span>
-<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a>        <span class="p">{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"transactions"</span><span class="p">,</span> <span class="s2">"key"</span><span class="p">:</span> <span class="s2">"account_id"</span><span class="p">,</span>
-<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a>         <span class="s2">"time_column"</span><span class="p">:</span> <span class="s2">"transaction_date"</span><span class="p">,</span> <span class="s2">"amount_column"</span><span class="p">:</span> <span class="s2">"signed_amount"</span><span class="p">,</span>
-<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a>         <span class="s2">"direction"</span><span class="p">:</span> <span class="s2">"signed"</span><span class="p">,</span> <span class="s2">"where"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"completed"</span><span class="p">}},</span>
-<a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a>        <span class="p">{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"fees"</span><span class="p">,</span> <span class="s2">"key"</span><span class="p">:</span> <span class="s2">"account_id"</span><span class="p">,</span> <span class="s2">"time_column"</span><span class="p">:</span> <span class="s2">"fee_date"</span><span class="p">,</span>
-<a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a>         <span class="s2">"amount_column"</span><span class="p">:</span> <span class="s2">"amount"</span><span class="p">,</span> <span class="s2">"direction"</span><span class="p">:</span> <span class="s2">"out"</span><span class="p">},</span>
-<a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a>    <span class="p">],</span>
-<a id="__codelineno-17-14" name="__codelineno-17-14" href="#__codelineno-17-14"></a>    <span class="s2">"entity"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"accounts"</span><span class="p">,</span> <span class="s2">"key"</span><span class="p">:</span> <span class="s2">"account_id"</span><span class="p">,</span>
-<a id="__codelineno-17-15" name="__codelineno-17-15" href="#__codelineno-17-15"></a>               <span class="s2">"opening_column"</span><span class="p">:</span> <span class="s2">"opening_balance"</span><span class="p">,</span> <span class="s2">"balance_column"</span><span class="p">:</span> <span class="s2">"balance"</span><span class="p">},</span>
-<a id="__codelineno-17-16" name="__codelineno-17-16" href="#__codelineno-17-16"></a>    <span class="s2">"fee"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"fees"</span><span class="p">,</span> <span class="s2">"trigger"</span><span class="p">:</span> <span class="s2">"transactions"</span><span class="p">,</span>
-<a id="__codelineno-17-17" name="__codelineno-17-17" href="#__codelineno-17-17"></a>            <span class="s2">"trigger_id"</span><span class="p">:</span> <span class="s2">"transaction_id"</span><span class="p">,</span> <span class="s2">"reference_column"</span><span class="p">:</span> <span class="s2">"transaction_id"</span><span class="p">,</span>
-<a id="__codelineno-17-18" name="__codelineno-17-18" href="#__codelineno-17-18"></a>            <span class="s2">"amount"</span><span class="p">:</span> <span class="mf">35.0</span><span class="p">,</span> <span class="s2">"where"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"channel"</span><span class="p">:</span> <span class="s2">"card"</span><span class="p">},</span>
-<a id="__codelineno-17-19" name="__codelineno-17-19" href="#__codelineno-17-19"></a>            <span class="s2">"entity_where"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"overdraft_opt_in"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}},</span>
-<a id="__codelineno-17-20" name="__codelineno-17-20" href="#__codelineno-17-20"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="s2">"__stock_flows__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"daily_balances"</span><span class="p">,</span> <span class="s2">"sku_column"</span><span class="p">:</span> <span class="s2">"account_id"</span><span class="p">,</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>    <span class="s2">"period_column"</span><span class="p">:</span> <span class="s2">"balance_date"</span><span class="p">,</span> <span class="s2">"open_column"</span><span class="p">:</span> <span class="s2">"opening_balance"</span><span class="p">,</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a>    <span class="s2">"received_column"</span><span class="p">:</span> <span class="s2">"credits"</span><span class="p">,</span> <span class="s2">"shipped_column"</span><span class="p">:</span> <span class="s2">"debits"</span><span class="p">,</span>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a>    <span class="s2">"close_column"</span><span class="p">:</span> <span class="s2">"closing_balance"</span><span class="p">,</span>
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>    <span class="s2">"period_unit"</span><span class="p">:</span> <span class="s2">"day"</span><span class="p">,</span> <span class="s2">"rows"</span><span class="p">:</span> <span class="s2">"active"</span><span class="p">,</span> <span class="s2">"allow_negative"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>    <span class="s2">"sources"</span><span class="p">:</span> <span class="p">[</span>
+<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a>        <span class="p">{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"transactions"</span><span class="p">,</span> <span class="s2">"key"</span><span class="p">:</span> <span class="s2">"account_id"</span><span class="p">,</span>
+<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a>         <span class="s2">"time_column"</span><span class="p">:</span> <span class="s2">"transaction_date"</span><span class="p">,</span> <span class="s2">"amount_column"</span><span class="p">:</span> <span class="s2">"signed_amount"</span><span class="p">,</span>
+<a id="__codelineno-18-10" name="__codelineno-18-10" href="#__codelineno-18-10"></a>         <span class="s2">"direction"</span><span class="p">:</span> <span class="s2">"signed"</span><span class="p">,</span> <span class="s2">"where"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"completed"</span><span class="p">}},</span>
+<a id="__codelineno-18-11" name="__codelineno-18-11" href="#__codelineno-18-11"></a>        <span class="p">{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"fees"</span><span class="p">,</span> <span class="s2">"key"</span><span class="p">:</span> <span class="s2">"account_id"</span><span class="p">,</span> <span class="s2">"time_column"</span><span class="p">:</span> <span class="s2">"fee_date"</span><span class="p">,</span>
+<a id="__codelineno-18-12" name="__codelineno-18-12" href="#__codelineno-18-12"></a>         <span class="s2">"amount_column"</span><span class="p">:</span> <span class="s2">"amount"</span><span class="p">,</span> <span class="s2">"direction"</span><span class="p">:</span> <span class="s2">"out"</span><span class="p">},</span>
+<a id="__codelineno-18-13" name="__codelineno-18-13" href="#__codelineno-18-13"></a>    <span class="p">],</span>
+<a id="__codelineno-18-14" name="__codelineno-18-14" href="#__codelineno-18-14"></a>    <span class="s2">"entity"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"accounts"</span><span class="p">,</span> <span class="s2">"key"</span><span class="p">:</span> <span class="s2">"account_id"</span><span class="p">,</span>
+<a id="__codelineno-18-15" name="__codelineno-18-15" href="#__codelineno-18-15"></a>               <span class="s2">"opening_column"</span><span class="p">:</span> <span class="s2">"opening_balance"</span><span class="p">,</span> <span class="s2">"balance_column"</span><span class="p">:</span> <span class="s2">"balance"</span><span class="p">},</span>
+<a id="__codelineno-18-16" name="__codelineno-18-16" href="#__codelineno-18-16"></a>    <span class="s2">"fee"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"fees"</span><span class="p">,</span> <span class="s2">"trigger"</span><span class="p">:</span> <span class="s2">"transactions"</span><span class="p">,</span>
+<a id="__codelineno-18-17" name="__codelineno-18-17" href="#__codelineno-18-17"></a>            <span class="s2">"trigger_id"</span><span class="p">:</span> <span class="s2">"transaction_id"</span><span class="p">,</span> <span class="s2">"reference_column"</span><span class="p">:</span> <span class="s2">"transaction_id"</span><span class="p">,</span>
+<a id="__codelineno-18-18" name="__codelineno-18-18" href="#__codelineno-18-18"></a>            <span class="s2">"amount"</span><span class="p">:</span> <span class="mf">35.0</span><span class="p">,</span> <span class="s2">"where"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"channel"</span><span class="p">:</span> <span class="s2">"card"</span><span class="p">},</span>
+<a id="__codelineno-18-19" name="__codelineno-18-19" href="#__codelineno-18-19"></a>            <span class="s2">"entity_where"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"overdraft_opt_in"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}},</span>
+<a id="__codelineno-18-20" name="__codelineno-18-20" href="#__codelineno-18-20"></a><span class="p">}]</span>
 </code></pre></div>
 <table>
 <thead>
@@ -6364,10 +6426,10 @@ transactions minus its fees.</p>
 <h3 id="time_grids-timestamps-that-land-where-real-ones-do"><code>time_grids</code>, timestamps that land where real ones do</h3>
 <p>Appointments at 09:00, 09:15, 09:30, inside business hours. Real systems do not
 scatter timestamps uniformly across the clock, and uniform ones are a tell.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="s2">"__time_grids__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"appointments"</span><span class="p">,</span> <span class="s2">"column"</span><span class="p">:</span> <span class="s2">"slot"</span><span class="p">,</span>
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>    <span class="s2">"minute_grid"</span><span class="p">:</span> <span class="mi">15</span><span class="p">,</span> <span class="s2">"hours"</span><span class="p">:</span> <span class="p">[</span><span class="mi">9</span><span class="p">,</span> <span class="mi">17</span><span class="p">],</span>
-<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="s2">"__time_grids__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"appointments"</span><span class="p">,</span> <span class="s2">"column"</span><span class="p">:</span> <span class="s2">"slot"</span><span class="p">,</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>    <span class="s2">"minute_grid"</span><span class="p">:</span> <span class="mi">15</span><span class="p">,</span> <span class="s2">"hours"</span><span class="p">:</span> <span class="p">[</span><span class="mi">9</span><span class="p">,</span> <span class="mi">17</span><span class="p">],</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="p">}]</span>
 </code></pre></div>
 <p>Measured on 400 rows: 0 off-grid, 0 outside hours.</p>
 <h3 id="lifecycles-a-state-machine-that-held"><code>lifecycles</code>, a state machine that held</h3>
@@ -6375,42 +6437,42 @@ scatter timestamps uniformly across the clock, and uniform ones are a tell.</p>
 there. Declare the states and the legal transitions, and every row's state is
 reachable, with the timestamps of the states on its path populated and the rest
 null.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="s2">"__lifecycles__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"order_flow"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"orders"</span><span class="p">,</span>
-<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>    <span class="s2">"state_column"</span><span class="p">:</span> <span class="s2">"status"</span><span class="p">,</span> <span class="s2">"start_column"</span><span class="p">:</span> <span class="s2">"placed_at"</span><span class="p">,</span>
-<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>    <span class="s2">"states"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"placed"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"paid"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"shipped"</span><span class="p">},</span>
-<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>               <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"delivered"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"refunded"</span><span class="p">,</span> <span class="s2">"terminal"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}],</span>
-<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>    <span class="s2">"transitions"</span><span class="p">:</span> <span class="p">[[</span><span class="s2">"placed"</span><span class="p">,</span> <span class="s2">"paid"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"paid"</span><span class="p">,</span> <span class="s2">"shipped"</span><span class="p">],</span>
-<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>                    <span class="p">[</span><span class="s2">"shipped"</span><span class="p">,</span> <span class="s2">"delivered"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"delivered"</span><span class="p">,</span> <span class="s2">"refunded"</span><span class="p">]],</span>
-<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a>    <span class="s2">"initial"</span><span class="p">:</span> <span class="s2">"placed"</span><span class="p">,</span>
-<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="s2">"__lifecycles__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"order_flow"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"orders"</span><span class="p">,</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>    <span class="s2">"state_column"</span><span class="p">:</span> <span class="s2">"status"</span><span class="p">,</span> <span class="s2">"start_column"</span><span class="p">:</span> <span class="s2">"placed_at"</span><span class="p">,</span>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>    <span class="s2">"states"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"placed"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"paid"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"shipped"</span><span class="p">},</span>
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>               <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"delivered"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"refunded"</span><span class="p">,</span> <span class="s2">"terminal"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}],</span>
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>    <span class="s2">"transitions"</span><span class="p">:</span> <span class="p">[[</span><span class="s2">"placed"</span><span class="p">,</span> <span class="s2">"paid"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"paid"</span><span class="p">,</span> <span class="s2">"shipped"</span><span class="p">],</span>
+<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a>                    <span class="p">[</span><span class="s2">"shipped"</span><span class="p">,</span> <span class="s2">"delivered"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"delivered"</span><span class="p">,</span> <span class="s2">"refunded"</span><span class="p">]],</span>
+<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a>    <span class="s2">"initial"</span><span class="p">:</span> <span class="s2">"placed"</span><span class="p">,</span>
+<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a><span class="p">}]</span>
 </code></pre></div>
 <p><code>states</code> takes objects, not bare strings. Give a state a <code>timestamp</code> column to
 have entry times recorded and null-correct.</p>
 <p>Three optional fields make a lifecycle end with the data and give each state
 a realistic length:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="nt">lifecycles</span><span class="p">:</span>
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">encounter_status</span>
-<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="w">    </span><span class="nt">table</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">encounters</span>
-<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="w">    </span><span class="nt">state_column</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">status</span>
-<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="w">    </span><span class="nt">start_column</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">admitted_at</span>
-<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a><span class="w">    </span><span class="nt">initial</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">admitted</span>
-<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="w">    </span><span class="nt">end</span><span class="p">:</span><span class="w"> </span><span class="s">"2024-12-31T23:59:59"</span>
-<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="w">    </span><span class="nt">overrun</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stop</span>
-<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a><span class="w">    </span><span class="nt">states</span><span class="p">:</span>
-<a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">admitted</span>
-<a id="__codelineno-20-11" name="__codelineno-20-11" href="#__codelineno-20-11"></a><span class="w">        </span><span class="nt">duration</span><span class="p">:</span><span class="w">               </span><span class="c1"># hours: a visit lasts about 1.5, a stay about 84</span>
-<a id="__codelineno-20-12" name="__codelineno-20-12" href="#__codelineno-20-12"></a><span class="w">          </span><span class="nt">unit</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hours</span>
-<a id="__codelineno-20-13" name="__codelineno-20-13" href="#__codelineno-20-13"></a><span class="w">          </span><span class="nt">distribution</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">lognormal</span>
-<a id="__codelineno-20-14" name="__codelineno-20-14" href="#__codelineno-20-14"></a><span class="w">          </span><span class="nt">mu</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.405</span>
-<a id="__codelineno-20-15" name="__codelineno-20-15" href="#__codelineno-20-15"></a><span class="w">          </span><span class="nt">sigma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.5</span>
-<a id="__codelineno-20-16" name="__codelineno-20-16" href="#__codelineno-20-16"></a><span class="w">          </span><span class="nt">min</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.25</span>
-<a id="__codelineno-20-17" name="__codelineno-20-17" href="#__codelineno-20-17"></a><span class="w">          </span><span class="nt">max</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2160</span>
-<a id="__codelineno-20-18" name="__codelineno-20-18" href="#__codelineno-20-18"></a><span class="w">          </span><span class="nt">profiles</span><span class="p">:</span>
-<a id="__codelineno-20-19" name="__codelineno-20-19" href="#__codelineno-20-19"></a><span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">when</span><span class="p">:</span><span class="w"> </span><span class="s">"encounter_type</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">'inpatient'"</span><span class="p p-Indicator">,</span><span class="nt"> mu</span><span class="p">:</span><span class="w"> </span><span class="nv">4.43</span><span class="p p-Indicator">,</span><span class="nt"> sigma</span><span class="p">:</span><span class="w"> </span><span class="nv">0.7</span><span class="p p-Indicator">}</span>
-<a id="__codelineno-20-20" name="__codelineno-20-20" href="#__codelineno-20-20"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">discharged</span><span class="p p-Indicator">,</span><span class="nt"> timestamp</span><span class="p">:</span><span class="w"> </span><span class="nv">discharged_at</span><span class="p p-Indicator">,</span><span class="nt"> terminal</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">}</span>
-<a id="__codelineno-20-21" name="__codelineno-20-21" href="#__codelineno-20-21"></a><span class="w">    </span><span class="nt">transitions</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[[</span><span class="nv">admitted</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">discharged</span><span class="p p-Indicator">]]</span>
-<a id="__codelineno-20-22" name="__codelineno-20-22" href="#__codelineno-20-22"></a><span class="w">    </span><span class="nt">weights</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">admitted</span><span class="p">:</span><span class="w"> </span><span class="nv">0.0</span><span class="p p-Indicator">,</span><span class="nt"> discharged</span><span class="p">:</span><span class="w"> </span><span class="nv">1.0</span><span class="p p-Indicator">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="nt">lifecycles</span><span class="p">:</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">encounter_status</span>
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="w">    </span><span class="nt">table</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">encounters</span>
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="w">    </span><span class="nt">state_column</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">status</span>
+<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="w">    </span><span class="nt">start_column</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">admitted_at</span>
+<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a><span class="w">    </span><span class="nt">initial</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">admitted</span>
+<a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a><span class="w">    </span><span class="nt">end</span><span class="p">:</span><span class="w"> </span><span class="s">"2024-12-31T23:59:59"</span>
+<a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="w">    </span><span class="nt">overrun</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stop</span>
+<a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a><span class="w">    </span><span class="nt">states</span><span class="p">:</span>
+<a id="__codelineno-21-10" name="__codelineno-21-10" href="#__codelineno-21-10"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">admitted</span>
+<a id="__codelineno-21-11" name="__codelineno-21-11" href="#__codelineno-21-11"></a><span class="w">        </span><span class="nt">duration</span><span class="p">:</span><span class="w">               </span><span class="c1"># hours: a visit lasts about 1.5, a stay about 84</span>
+<a id="__codelineno-21-12" name="__codelineno-21-12" href="#__codelineno-21-12"></a><span class="w">          </span><span class="nt">unit</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hours</span>
+<a id="__codelineno-21-13" name="__codelineno-21-13" href="#__codelineno-21-13"></a><span class="w">          </span><span class="nt">distribution</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">lognormal</span>
+<a id="__codelineno-21-14" name="__codelineno-21-14" href="#__codelineno-21-14"></a><span class="w">          </span><span class="nt">mu</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.405</span>
+<a id="__codelineno-21-15" name="__codelineno-21-15" href="#__codelineno-21-15"></a><span class="w">          </span><span class="nt">sigma</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.5</span>
+<a id="__codelineno-21-16" name="__codelineno-21-16" href="#__codelineno-21-16"></a><span class="w">          </span><span class="nt">min</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.25</span>
+<a id="__codelineno-21-17" name="__codelineno-21-17" href="#__codelineno-21-17"></a><span class="w">          </span><span class="nt">max</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2160</span>
+<a id="__codelineno-21-18" name="__codelineno-21-18" href="#__codelineno-21-18"></a><span class="w">          </span><span class="nt">profiles</span><span class="p">:</span>
+<a id="__codelineno-21-19" name="__codelineno-21-19" href="#__codelineno-21-19"></a><span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">when</span><span class="p">:</span><span class="w"> </span><span class="s">"encounter_type</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">'inpatient'"</span><span class="p p-Indicator">,</span><span class="nt"> mu</span><span class="p">:</span><span class="w"> </span><span class="nv">4.43</span><span class="p p-Indicator">,</span><span class="nt"> sigma</span><span class="p">:</span><span class="w"> </span><span class="nv">0.7</span><span class="p p-Indicator">}</span>
+<a id="__codelineno-21-20" name="__codelineno-21-20" href="#__codelineno-21-20"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">discharged</span><span class="p p-Indicator">,</span><span class="nt"> timestamp</span><span class="p">:</span><span class="w"> </span><span class="nv">discharged_at</span><span class="p p-Indicator">,</span><span class="nt"> terminal</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">}</span>
+<a id="__codelineno-21-21" name="__codelineno-21-21" href="#__codelineno-21-21"></a><span class="w">    </span><span class="nt">transitions</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[[</span><span class="nv">admitted</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">discharged</span><span class="p p-Indicator">]]</span>
+<a id="__codelineno-21-22" name="__codelineno-21-22" href="#__codelineno-21-22"></a><span class="w">    </span><span class="nt">weights</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">admitted</span><span class="p">:</span><span class="w"> </span><span class="nv">0.0</span><span class="p p-Indicator">,</span><span class="nt"> discharged</span><span class="p">:</span><span class="w"> </span><span class="nv">1.0</span><span class="p p-Indicator">}</span>
 </code></pre></div>
 <p>Every encounter heads for discharge; the ones still under way at the end of
 2024 stay <code>admitted</code>, with no <code>discharged_at</code>.</p>
@@ -6447,20 +6509,23 @@ float column would refuse, and durations together with an <code>end</code> under
 resolved after it was filed (<code>after_column</code>, a column of the same row), or
 submitted after its encounter's discharge (<code>relative_to</code>, a parent's column
 reached through the relationship).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="nt">submitted_at</span><span class="p">:</span>
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="w">  </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">datetime</span>
-<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="w">  </span><span class="nt">relative_to</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">encounters.discharged_at</span>
-<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="w">  </span><span class="nt">min_delta_days</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
-<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="w">  </span><span class="nt">max_delta_days</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">31</span>
-<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a><span class="w">  </span><span class="nt">delta_shape</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">skewed</span>
-<a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a><span class="w">  </span><span class="nt">latest</span><span class="p">:</span><span class="w"> </span><span class="s">"2024-12-31T23:59:59"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="nt">submitted_at</span><span class="p">:</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="w">  </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">datetime</span>
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="w">  </span><span class="nt">relative_to</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">encounters.discharged_at</span>
+<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="w">  </span><span class="nt">min_delta_days</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a><span class="w">  </span><span class="nt">max_delta_days</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">31</span>
+<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a><span class="w">  </span><span class="nt">delta_shape</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">skewed</span>
+<a id="__codelineno-22-7" name="__codelineno-22-7" href="#__codelineno-22-7"></a><span class="w">  </span><span class="nt">latest</span><span class="p">:</span><span class="w"> </span><span class="s">"2024-12-31T23:59:59"</span>
 </code></pre></div>
 <ul>
-<li>The gap is whole days: from <code>min_delta_days</code> to <code>max_delta_days</code>
-  inclusive for <code>after_column</code> (defaults 1 and 30), and up to but not
-  including <code>max_delta_days</code> for <code>relative_to</code> (defaults 0 and 365). It is
-  uniform, or with <code>delta_shape: skewed</code> mostly short with a few long, as
-  the wait for a decision or a delivery is.</li>
+<li>The gap is whole days from <code>min_delta_days</code> to <code>max_delta_days</code>, both
+  included, for either form (defaults 1 and 30 for <code>after_column</code>, 0 and 365
+  for <code>relative_to</code>), so equal bounds give exactly that gap. It is uniform,
+  or with <code>delta_shape: skewed</code> mostly short with a few long, as the wait
+  for a decision or a delivery is. A minimum above the maximum is refused
+  (<code>delta_days_inverted</code>), as are a <code>relative_to</code> that names no column of a
+  parent the table has a relationship to (<code>relative_to_unreachable</code>) and an
+  <code>after_column</code> the table does not declare (<code>after_column_unknown</code>).</li>
 <li>A <code>date</code> holds a calendar day, and its gap is counted in calendar days
   from its base's day: it is the base's date plus the gap, whatever time of
   day the base carries, so <code>min_delta_days: 1, max_delta_days: 1</code> is the
@@ -6486,24 +6551,24 @@ reached through the relationship).</p>
 <p>The same guarantee projected onto an event-sourced child table. In one audited
 corpus this class of defect produced 602 done tasks with no completion event and
 667 completions that happened before the work started.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="s2">"__event_logs__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"case_trail"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"case_events"</span><span class="p">,</span>
-<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>    <span class="s2">"entity_table"</span><span class="p">:</span> <span class="s2">"cases"</span><span class="p">,</span> <span class="s2">"entity_key"</span><span class="p">:</span> <span class="s2">"case_id"</span><span class="p">,</span>
-<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a>    <span class="s2">"event_type_column"</span><span class="p">:</span> <span class="s2">"event"</span><span class="p">,</span> <span class="s2">"event_time_column"</span><span class="p">:</span> <span class="s2">"at"</span><span class="p">,</span>
-<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a>    <span class="s2">"state_events"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"submitted"</span><span class="p">:</span> <span class="s2">"case_submitted"</span><span class="p">,</span>
-<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a>                     <span class="s2">"reviewed"</span><span class="p">:</span> <span class="s2">"case_reviewed"</span><span class="p">,</span>
-<a id="__codelineno-22-7" name="__codelineno-22-7" href="#__codelineno-22-7"></a>                     <span class="s2">"approved"</span><span class="p">:</span> <span class="s2">"case_approved"</span><span class="p">},</span>
-<a id="__codelineno-22-8" name="__codelineno-22-8" href="#__codelineno-22-8"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="s2">"__event_logs__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"case_trail"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"case_events"</span><span class="p">,</span>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a>    <span class="s2">"entity_table"</span><span class="p">:</span> <span class="s2">"cases"</span><span class="p">,</span> <span class="s2">"entity_key"</span><span class="p">:</span> <span class="s2">"case_id"</span><span class="p">,</span>
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a>    <span class="s2">"event_type_column"</span><span class="p">:</span> <span class="s2">"event"</span><span class="p">,</span> <span class="s2">"event_time_column"</span><span class="p">:</span> <span class="s2">"at"</span><span class="p">,</span>
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a>    <span class="s2">"state_events"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"submitted"</span><span class="p">:</span> <span class="s2">"case_submitted"</span><span class="p">,</span>
+<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a>                     <span class="s2">"reviewed"</span><span class="p">:</span> <span class="s2">"case_reviewed"</span><span class="p">,</span>
+<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a>                     <span class="s2">"approved"</span><span class="p">:</span> <span class="s2">"case_approved"</span><span class="p">},</span>
+<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a><span class="p">}]</span>
 </code></pre></div>
 <p><code>state_events</code> maps state name to event type name, and pairs with a
 <code>lifecycles</code> declaration on the parent table.</p>
 <h3 id="retention-a-cohort-curve-the-cohort-table-actually-shows"><code>retention</code>, a cohort curve the cohort table actually shows</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="s2">"__retention__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"sessions"</span><span class="p">,</span> <span class="s2">"event_time"</span><span class="p">:</span> <span class="s2">"occurred_at"</span><span class="p">,</span>
-<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a>    <span class="s2">"cohort_key"</span><span class="p">:</span> <span class="s2">"user_id"</span><span class="p">,</span> <span class="s2">"cohort_table"</span><span class="p">:</span> <span class="s2">"users"</span><span class="p">,</span>
-<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a>    <span class="s2">"cohort_time"</span><span class="p">:</span> <span class="s2">"signed_up"</span><span class="p">,</span> <span class="s2">"unit"</span><span class="p">:</span> <span class="s2">"month"</span><span class="p">,</span>
-<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a>    <span class="s2">"curve"</span><span class="p">:</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span> <span class="mf">0.55</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span> <span class="mf">0.40</span><span class="p">,</span> <span class="mi">3</span><span class="p">:</span> <span class="mf">0.32</span><span class="p">,</span> <span class="mi">4</span><span class="p">:</span> <span class="mf">0.28</span><span class="p">,</span> <span class="mi">5</span><span class="p">:</span> <span class="mf">0.25</span><span class="p">},</span>
-<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="s2">"__retention__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"sessions"</span><span class="p">,</span> <span class="s2">"event_time"</span><span class="p">:</span> <span class="s2">"occurred_at"</span><span class="p">,</span>
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>    <span class="s2">"cohort_key"</span><span class="p">:</span> <span class="s2">"user_id"</span><span class="p">,</span> <span class="s2">"cohort_table"</span><span class="p">:</span> <span class="s2">"users"</span><span class="p">,</span>
+<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>    <span class="s2">"cohort_time"</span><span class="p">:</span> <span class="s2">"signed_up"</span><span class="p">,</span> <span class="s2">"unit"</span><span class="p">:</span> <span class="s2">"month"</span><span class="p">,</span>
+<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a>    <span class="s2">"curve"</span><span class="p">:</span> <span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span> <span class="mf">0.55</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span> <span class="mf">0.40</span><span class="p">,</span> <span class="mi">3</span><span class="p">:</span> <span class="mf">0.32</span><span class="p">,</span> <span class="mi">4</span><span class="p">:</span> <span class="mf">0.28</span><span class="p">,</span> <span class="mi">5</span><span class="p">:</span> <span class="mf">0.25</span><span class="p">},</span>
+<a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a><span class="p">}]</span>
 </code></pre></div>
 <p><code>curve</code> is a mapping of period offset to retained fraction. <code>unit</code> is <code>day</code>,
 <code>week</code> or <code>month</code>.</p>
@@ -6511,30 +6576,30 @@ corpus this class of defect produced 602 done tasks with no completion event and
 <p>When a fact was true, and when you knew it. The shape every slowly-changing
 dimension and every audited price history really has, and the one hand-made
 fixtures almost never get right.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="s2">"__bitemporal__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"price_history"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"prices"</span><span class="p">,</span>
-<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>    <span class="s2">"entity_columns"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"sku"</span><span class="p">],</span>
-<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>    <span class="s2">"valid_from"</span><span class="p">:</span> <span class="s2">"valid_from"</span><span class="p">,</span> <span class="s2">"valid_to"</span><span class="p">:</span> <span class="s2">"valid_to"</span><span class="p">,</span>
-<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a>    <span class="s2">"recorded_at"</span><span class="p">:</span> <span class="s2">"recorded_at"</span><span class="p">,</span> <span class="s2">"superseded_at"</span><span class="p">:</span> <span class="s2">"superseded_at"</span><span class="p">,</span>
-<a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a>    <span class="s2">"avg_versions"</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span>
-<a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="s2">"__bitemporal__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>    <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"price_history"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"prices"</span><span class="p">,</span>
+<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>    <span class="s2">"entity_columns"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"sku"</span><span class="p">],</span>
+<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a>    <span class="s2">"valid_from"</span><span class="p">:</span> <span class="s2">"valid_from"</span><span class="p">,</span> <span class="s2">"valid_to"</span><span class="p">:</span> <span class="s2">"valid_to"</span><span class="p">,</span>
+<a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a>    <span class="s2">"recorded_at"</span><span class="p">:</span> <span class="s2">"recorded_at"</span><span class="p">,</span> <span class="s2">"superseded_at"</span><span class="p">:</span> <span class="s2">"superseded_at"</span><span class="p">,</span>
+<a id="__codelineno-25-6" name="__codelineno-25-6" href="#__codelineno-25-6"></a>    <span class="s2">"avg_versions"</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span>
+<a id="__codelineno-25-7" name="__codelineno-25-7" href="#__codelineno-25-7"></a><span class="p">}]</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a># Two axes, so "what did we believe on 3 March about 1 January?" has an answer
-<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>
-<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>  valid time  ──▶   Jan          Feb          Mar
-<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a>                    ├────────────┤
-<a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a>  recorded    Feb 2 │  price 40  │                    superseded Mar 9
-<a id="__codelineno-25-6" name="__codelineno-25-6" href="#__codelineno-25-6"></a>                    ├────────────┼────────────┐
-<a id="__codelineno-25-7" name="__codelineno-25-7" href="#__codelineno-25-7"></a>  recorded    Mar 9 │  price 42 (correction)  │       current
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a># Two axes, so "what did we believe on 3 March about 1 January?" has an answer
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>
+<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>  valid time  ──▶   Jan          Feb          Mar
+<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a>                    ├────────────┤
+<a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a>  recorded    Feb 2 │  price 40  │                    superseded Mar 9
+<a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a>                    ├────────────┼────────────┐
+<a id="__codelineno-26-7" name="__codelineno-26-7" href="#__codelineno-26-7"></a>  recorded    Mar 9 │  price 42 (correction)  │       current
 </code></pre></div>
 <h3 id="late_arrivals-events-that-land-after-the-fact"><code>late_arrivals</code>, events that land after the fact</h3>
 <p>A declared fraction of events arrive with an ingest time later than their event
 time, which is what breaks naive incremental pipelines.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="s2">"__late_arrivals__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"events"</span><span class="p">,</span> <span class="s2">"event_time"</span><span class="p">:</span> <span class="s2">"occurred_at"</span><span class="p">,</span>
-<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>    <span class="s2">"ingest_time"</span><span class="p">:</span> <span class="s2">"ingested_at"</span><span class="p">,</span>
-<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a>    <span class="s2">"late_fraction"</span><span class="p">:</span> <span class="mf">0.05</span><span class="p">,</span> <span class="s2">"max_delay_days"</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span>
-<a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="s2">"__late_arrivals__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"events"</span><span class="p">,</span> <span class="s2">"event_time"</span><span class="p">:</span> <span class="s2">"occurred_at"</span><span class="p">,</span>
+<a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a>    <span class="s2">"ingest_time"</span><span class="p">:</span> <span class="s2">"ingested_at"</span><span class="p">,</span>
+<a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a>    <span class="s2">"late_fraction"</span><span class="p">:</span> <span class="mf">0.05</span><span class="p">,</span> <span class="s2">"max_delay_days"</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span>
+<a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a><span class="p">}]</span>
 </code></pre></div>
 <h3 id="window_labels-a-label-exact-from-when-the-next-event-falls"><code>window_labels</code>, a label exact from when the next event falls</h3>
 <p>A window label marks each row with 1 when an event of the same entity falls in
@@ -6542,24 +6607,24 @@ the closed interval <code>[t, t + window]</code> after the row's time <code>t</c
 otherwise. The event row itself is labelled, since its event falls at <code>t</code>.
 Churn within 30 days, fraud within a week and failure within 24 cycles are all
 this shape.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="s2">"__window_labels__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"sessions"</span><span class="p">,</span> <span class="s2">"time_column"</span><span class="p">:</span> <span class="s2">"started_at"</span><span class="p">,</span> <span class="s2">"entity_key"</span><span class="p">:</span> <span class="s2">"user_id"</span><span class="p">,</span>
-<a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a>    <span class="s2">"label_column"</span><span class="p">:</span> <span class="s2">"buys_within_7d"</span><span class="p">,</span> <span class="s2">"window"</span><span class="p">:</span> <span class="s2">"7d"</span><span class="p">,</span>
-<a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a>    <span class="s2">"event"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"purchases"</span><span class="p">,</span> <span class="s2">"time_column"</span><span class="p">:</span> <span class="s2">"purchased_at"</span><span class="p">,</span>
-<a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a>              <span class="s2">"entity_key"</span><span class="p">:</span> <span class="s2">"user_id"</span><span class="p">,</span> <span class="s2">"where"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"paid"</span><span class="p">}},</span>
-<a id="__codelineno-27-6" name="__codelineno-27-6" href="#__codelineno-27-6"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="s2">"__window_labels__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"sessions"</span><span class="p">,</span> <span class="s2">"time_column"</span><span class="p">:</span> <span class="s2">"started_at"</span><span class="p">,</span> <span class="s2">"entity_key"</span><span class="p">:</span> <span class="s2">"user_id"</span><span class="p">,</span>
+<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a>    <span class="s2">"label_column"</span><span class="p">:</span> <span class="s2">"buys_within_7d"</span><span class="p">,</span> <span class="s2">"window"</span><span class="p">:</span> <span class="s2">"7d"</span><span class="p">,</span>
+<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a>    <span class="s2">"event"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"purchases"</span><span class="p">,</span> <span class="s2">"time_column"</span><span class="p">:</span> <span class="s2">"purchased_at"</span><span class="p">,</span>
+<a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a>              <span class="s2">"entity_key"</span><span class="p">:</span> <span class="s2">"user_id"</span><span class="p">,</span> <span class="s2">"where"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"paid"</span><span class="p">}},</span>
+<a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a><span class="p">}]</span>
 </code></pre></div>
 <p>The events may live in the labelled table itself. A degradation's failure
 rows are one event source, so a remaining-life dataset gets its classification
 label from the same failures:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="nt">window_labels</span><span class="p">:</span>
-<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">table</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">readings</span>
-<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="w">    </span><span class="nt">time_column</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cycle</span>
-<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="w">    </span><span class="nt">entity_key</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">unit_id</span>
-<a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a><span class="w">    </span><span class="nt">label_column</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">failure_within_24</span>
-<a id="__codelineno-28-6" name="__codelineno-28-6" href="#__codelineno-28-6"></a><span class="w">    </span><span class="nt">window</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">24</span>
-<a id="__codelineno-28-7" name="__codelineno-28-7" href="#__codelineno-28-7"></a><span class="w">    </span><span class="nt">event</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">table</span><span class="p">:</span><span class="w"> </span><span class="nv">readings</span><span class="p p-Indicator">,</span><span class="nt"> time_column</span><span class="p">:</span><span class="w"> </span><span class="nv">cycle</span><span class="p p-Indicator">,</span><span class="nt"> entity_key</span><span class="p">:</span><span class="w"> </span><span class="nv">unit_id</span><span class="p p-Indicator">,</span>
-<a id="__codelineno-28-8" name="__codelineno-28-8" href="#__codelineno-28-8"></a><span class="nt">            where</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">machine_failure</span><span class="p">:</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">}}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="nt">window_labels</span><span class="p">:</span>
+<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">table</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">readings</span>
+<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="w">    </span><span class="nt">time_column</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cycle</span>
+<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="w">    </span><span class="nt">entity_key</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">unit_id</span>
+<a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a><span class="w">    </span><span class="nt">label_column</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">failure_within_24</span>
+<a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a><span class="w">    </span><span class="nt">window</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">24</span>
+<a id="__codelineno-29-7" name="__codelineno-29-7" href="#__codelineno-29-7"></a><span class="w">    </span><span class="nt">event</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">table</span><span class="p">:</span><span class="w"> </span><span class="nv">readings</span><span class="p p-Indicator">,</span><span class="nt"> time_column</span><span class="p">:</span><span class="w"> </span><span class="nv">cycle</span><span class="p p-Indicator">,</span><span class="nt"> entity_key</span><span class="p">:</span><span class="w"> </span><span class="nv">unit_id</span><span class="p p-Indicator">,</span>
+<a id="__codelineno-29-8" name="__codelineno-29-8" href="#__codelineno-29-8"></a><span class="nt">            where</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">machine_failure</span><span class="p">:</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">}}</span>
 </code></pre></div>
 <ul>
 <li><code>window</code> is a positive number in the time column's units, or a duration of
@@ -6604,24 +6669,28 @@ declare <code>floor</code> and <code>ceiling</code>, applied before rounding and
 exercises a pipeline from one that only exercises the happy path.</p>
 <h3 id="missingness-why-values-are-missing-not-just-how-often"><code>missingness</code>, why values are missing, not just how often</h3>
 <p>Missing-at-random is the easy case and the rare one. Declare the condition.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="s2">"__missingness__"</span><span class="p">:</span> <span class="p">[{</span>
-<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"patients"</span><span class="p">,</span> <span class="s2">"column"</span><span class="p">:</span> <span class="s2">"discharge_note"</span><span class="p">,</span>
-<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a>    <span class="s2">"rate"</span><span class="p">:</span> <span class="mf">0.9</span><span class="p">,</span> <span class="s2">"else_rate"</span><span class="p">:</span> <span class="mf">0.05</span><span class="p">,</span>
-<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a>    <span class="s2">"when_column"</span><span class="p">:</span> <span class="s2">"admitted"</span><span class="p">,</span> <span class="s2">"when_op"</span><span class="p">:</span> <span class="s2">"=="</span><span class="p">,</span> <span class="s2">"when_value"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="s2">"__missingness__"</span><span class="p">:</span> <span class="p">[{</span>
+<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a>    <span class="s2">"table"</span><span class="p">:</span> <span class="s2">"patients"</span><span class="p">,</span> <span class="s2">"column"</span><span class="p">:</span> <span class="s2">"discharge_note"</span><span class="p">,</span>
+<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a>    <span class="s2">"rate"</span><span class="p">:</span> <span class="mf">0.9</span><span class="p">,</span> <span class="s2">"else_rate"</span><span class="p">:</span> <span class="mf">0.05</span><span class="p">,</span>
+<a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a>    <span class="s2">"when_column"</span><span class="p">:</span> <span class="s2">"admitted"</span><span class="p">,</span> <span class="s2">"when_op"</span><span class="p">:</span> <span class="s2">"=="</span><span class="p">,</span> <span class="s2">"when_value"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-30-5" name="__codelineno-30-5" href="#__codelineno-30-5"></a><span class="p">}]</span>
 </code></pre></div>
 <p>Measured on 2,000 rows: 0.9 missing where admitted, 0.05 elsewhere.</p>
 <h3 id="typos-exactly-this-many-corrupted-values"><code>typos</code>, exactly this many corrupted values</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="s2">"__typos__"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"contacts"</span><span class="p">,</span> <span class="s2">"column"</span><span class="p">:</span> <span class="s2">"city"</span><span class="p">,</span> <span class="s2">"count"</span><span class="p">:</span> <span class="mi">25</span><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="s2">"__typos__"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"contacts"</span><span class="p">,</span> <span class="s2">"column"</span><span class="p">:</span> <span class="s2">"city"</span><span class="p">,</span> <span class="s2">"count"</span><span class="p">:</span> <span class="mi">25</span><span class="p">}]</span>
 </code></pre></div>
 <p>Exactly 25 of the values become corrupted versions of a legal value, so a
 dedupe or cleaning step has a known number of things to find. Use <code>fraction</code>
 instead of <code>count</code> for a proportion.</p>
 <h3 id="duplicates-exactly-this-many-duplicate-rows"><code>duplicates</code>, exactly this many duplicate rows</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="s2">"__duplicates__"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"contacts"</span><span class="p">,</span> <span class="s2">"count"</span><span class="p">:</span> <span class="mi">10</span><span class="p">}]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="s2">"__duplicates__"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"table"</span><span class="p">:</span> <span class="s2">"contacts"</span><span class="p">,</span> <span class="s2">"count"</span><span class="p">:</span> <span class="mi">10</span><span class="p">}]</span>
 </code></pre></div>
 <p>Pass <code>subset</code> or <code>keys</code> to duplicate on a partial match, which is the harder
-and more realistic case for a matching algorithm.</p>
+and more realistic case for a matching algorithm. Without a <code>subset</code>, copies
+keep the keys and every column an exact aggregate totals (a curve's value and
+time, a group share's measure, a roll-up's summed and join columns, a ledger's
+postings) as generated, so every declared total still holds; a <code>subset</code> that
+names one of them is refused as <code>duplicates_on_aggregate</code>.</p>
 <h3 id="noise-outliers"><code>noise</code>, <code>outliers</code></h3>
 <p>Measurement noise and declared outliers, with counts you can assert against.</p>
 <h3 id="realism-vocabularies-locale"><code>realism</code>, <code>vocabularies</code>, <code>locale</code></h3>
@@ -6639,16 +6708,16 @@ vocabulary keeps growing with the table instead of cycling a fixed pool. See
 schema's tables and columns. Each binding compiles into the declarations
 that make the rule hold, or the schema is refused with the rule named, and
 <code>misata attest</code> certifies it by name (<code>accounting.journal_balanced@1</code>).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="nt">rules</span><span class="p">:</span>
-<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">rule</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">insurance.paid_le_claimed</span>
-<a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a><span class="w">    </span><span class="nt">roles</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">claims</span><span class="p">:</span><span class="w"> </span><span class="nv">claims</span><span class="p p-Indicator">,</span><span class="nt"> paid</span><span class="p">:</span><span class="w"> </span><span class="nv">amount_paid</span><span class="p p-Indicator">,</span><span class="nt"> claimed</span><span class="p">:</span><span class="w"> </span><span class="nv">amount_claimed</span><span class="p p-Indicator">}</span>
-<a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">rule</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">accounting.statement_totals_match</span>
-<a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a><span class="w">    </span><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
-<a id="__codelineno-32-6" name="__codelineno-32-6" href="#__codelineno-32-6"></a><span class="w">    </span><span class="nt">roles</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">statements</span><span class="p">:</span><span class="w"> </span><span class="nv">statements</span><span class="p p-Indicator">,</span><span class="nt"> entity</span><span class="p">:</span><span class="w"> </span><span class="nv">account_id</span><span class="p p-Indicator">,</span><span class="nt"> period</span><span class="p">:</span><span class="w"> </span><span class="nv">period</span><span class="p p-Indicator">,</span>
-<a id="__codelineno-32-7" name="__codelineno-32-7" href="#__codelineno-32-7"></a><span class="nt">            credits</span><span class="p">:</span><span class="w"> </span><span class="nv">credits</span><span class="p p-Indicator">,</span><span class="nt"> debits</span><span class="p">:</span><span class="w"> </span><span class="nv">debits</span><span class="p p-Indicator">,</span><span class="nt"> postings</span><span class="p">:</span><span class="w"> </span><span class="nv">postings</span><span class="p p-Indicator">,</span>
-<a id="__codelineno-32-8" name="__codelineno-32-8" href="#__codelineno-32-8"></a><span class="nt">            posting_entity</span><span class="p">:</span><span class="w"> </span><span class="nv">account_id</span><span class="p p-Indicator">,</span><span class="nt"> posting_time</span><span class="p">:</span><span class="w"> </span><span class="nv">posted_on</span><span class="p p-Indicator">,</span>
-<a id="__codelineno-32-9" name="__codelineno-32-9" href="#__codelineno-32-9"></a><span class="nt">            posting_amount</span><span class="p">:</span><span class="w"> </span><span class="nv">signed_amount</span><span class="p p-Indicator">}</span>
-<a id="__codelineno-32-10" name="__codelineno-32-10" href="#__codelineno-32-10"></a><span class="w">    </span><span class="nt">params</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">period_unit</span><span class="p">:</span><span class="w"> </span><span class="nv">month</span><span class="p p-Indicator">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="nt">rules</span><span class="p">:</span>
+<a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">rule</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">insurance.paid_le_claimed</span>
+<a id="__codelineno-33-3" name="__codelineno-33-3" href="#__codelineno-33-3"></a><span class="w">    </span><span class="nt">roles</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">claims</span><span class="p">:</span><span class="w"> </span><span class="nv">claims</span><span class="p p-Indicator">,</span><span class="nt"> paid</span><span class="p">:</span><span class="w"> </span><span class="nv">amount_paid</span><span class="p p-Indicator">,</span><span class="nt"> claimed</span><span class="p">:</span><span class="w"> </span><span class="nv">amount_claimed</span><span class="p p-Indicator">}</span>
+<a id="__codelineno-33-4" name="__codelineno-33-4" href="#__codelineno-33-4"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">rule</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">accounting.statement_totals_match</span>
+<a id="__codelineno-33-5" name="__codelineno-33-5" href="#__codelineno-33-5"></a><span class="w">    </span><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<a id="__codelineno-33-6" name="__codelineno-33-6" href="#__codelineno-33-6"></a><span class="w">    </span><span class="nt">roles</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">statements</span><span class="p">:</span><span class="w"> </span><span class="nv">statements</span><span class="p p-Indicator">,</span><span class="nt"> entity</span><span class="p">:</span><span class="w"> </span><span class="nv">account_id</span><span class="p p-Indicator">,</span><span class="nt"> period</span><span class="p">:</span><span class="w"> </span><span class="nv">period</span><span class="p p-Indicator">,</span>
+<a id="__codelineno-33-7" name="__codelineno-33-7" href="#__codelineno-33-7"></a><span class="nt">            credits</span><span class="p">:</span><span class="w"> </span><span class="nv">credits</span><span class="p p-Indicator">,</span><span class="nt"> debits</span><span class="p">:</span><span class="w"> </span><span class="nv">debits</span><span class="p p-Indicator">,</span><span class="nt"> postings</span><span class="p">:</span><span class="w"> </span><span class="nv">postings</span><span class="p p-Indicator">,</span>
+<a id="__codelineno-33-8" name="__codelineno-33-8" href="#__codelineno-33-8"></a><span class="nt">            posting_entity</span><span class="p">:</span><span class="w"> </span><span class="nv">account_id</span><span class="p p-Indicator">,</span><span class="nt"> posting_time</span><span class="p">:</span><span class="w"> </span><span class="nv">posted_on</span><span class="p p-Indicator">,</span>
+<a id="__codelineno-33-9" name="__codelineno-33-9" href="#__codelineno-33-9"></a><span class="nt">            posting_amount</span><span class="p">:</span><span class="w"> </span><span class="nv">signed_amount</span><span class="p p-Indicator">}</span>
+<a id="__codelineno-33-10" name="__codelineno-33-10" href="#__codelineno-33-10"></a><span class="w">    </span><span class="nt">params</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">period_unit</span><span class="p">:</span><span class="w"> </span><span class="nv">month</span><span class="p p-Indicator">}</span>
 </code></pre></div>
 <p><code>roles</code> maps each of the rule's roles to a table, a column or, for a join,
 <code>{keys: [[from column, to column]]}</code>; a join left out is completed from the
@@ -6695,13 +6764,13 @@ above, and a window label whose events are selected by one column. See
 <h2 id="when-a-declaration-cannot-hold">When a declaration cannot hold</h2>
 <p>Misata refuses rather than picking one. A generator picks and carries on; a
 declarative engine names both declarations and shows the arithmetic:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>Infeasible: orders.revenue
-<a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a>  outcome_curves  declares  January total = 50,000.00
-<a id="__codelineno-33-3" name="__codelineno-33-3" href="#__codelineno-33-3"></a>  group_shares    declares  Electronics = 50% of revenue
-<a id="__codelineno-33-4" name="__codelineno-33-4" href="#__codelineno-33-4"></a>  constraints     declares  revenue &lt;= 900 per row
-<a id="__codelineno-33-5" name="__codelineno-33-5" href="#__codelineno-33-5"></a>  arithmetic      50,000.00 x 0.5 = 25,000.00 needs &gt;= 28 rows at the cap,
-<a id="__codelineno-33-6" name="__codelineno-33-6" href="#__codelineno-33-6"></a>                  January has 20
-<a id="__codelineno-33-7" name="__codelineno-33-7" href="#__codelineno-33-7"></a>  remedy          raise the cap, lower the share, or add rows
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>Infeasible: orders.revenue
+<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a>  outcome_curves  declares  January total = 50,000.00
+<a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a>  group_shares    declares  Electronics = 50% of revenue
+<a id="__codelineno-34-4" name="__codelineno-34-4" href="#__codelineno-34-4"></a>  constraints     declares  revenue &lt;= 900 per row
+<a id="__codelineno-34-5" name="__codelineno-34-5" href="#__codelineno-34-5"></a>  arithmetic      50,000.00 x 0.5 = 25,000.00 needs &gt;= 28 rows at the cap,
+<a id="__codelineno-34-6" name="__codelineno-34-6" href="#__codelineno-34-6"></a>                  January has 20
+<a id="__codelineno-34-7" name="__codelineno-34-7" href="#__codelineno-34-7"></a>  remedy          raise the cap, lower the share, or add rows
 </code></pre></div>
 <p>A column declared <code>nullable: false</code> that another declaration leaves NULL on
 some rows is refused the same way (<code>not_null_column_emptied</code>), naming that
@@ -6711,6 +6780,15 @@ timestamp of a state some route skips (any but the initial state's under
 nonzero <code>rate</code> or <code>else_rate</code>, or a time declared <code>relative_to</code> or
 <code>after_column</code> such a column. The certificate holds a
 declared NOT NULL, so such a schema could not pass it.</p>
+<p>A <code>when_then</code> that sets, nulls or fills a column with a <code>formula</code> is refused
+(<code>when_then_on_formula</code>): formulas run again after constraints and recompute
+every row, so the rule could never hold. Write the condition into the formula
+(<code>formula: "where(outcome == 'denied', 0, round(billed * ratio, 2))"</code>), or
+declare <code>null_if</code> on the formula column to blank it. A <code>when_then</code> on one of
+the formula's inputs, and an <code>inequality</code> on the formula column, stay legal.
+The inequality checks the formula's values and never rewrites them; a
+formula that breaks it on any row is refused at generation
+(<code>inequality_on_formula</code>).</p>
 <p>See <a href="../../failure-modes/">When Misata refuses</a> and
 <a href="https://misata.studio/limitations">Known limitations</a>.</p>
 <hr />

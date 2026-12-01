@@ -3928,6 +3928,8 @@
       
         
       
+        
+      
     
     
     
@@ -4016,6 +4018,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4151,7 +4181,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4173,14 +4203,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5149,50 +5179,50 @@
 
 
 <h1 id="generate-gaming-synthetic-data-in-python">Generate Gaming Synthetic Data in Python</h1>
-<p>Gaming data has a distinctive statistical signature: player levels and XP follow heavy-tailed distributions (most players are low-level, a small elite dominates leaderboards), K/D ratios are beta-distributed around 1.0, and achievement unlock patterns follow the player's progression timeline. Misata generates a four-table gaming dataset, players, matches, sessions, and achievements, where all of this is built in and every FK relationship is valid.</p>
+<p>Gaming data has a distinctive statistical signature: player levels and hours played follow heavy-tailed distributions (most players are low-level, a small elite dominates leaderboards), kills and deaths per match are skewed around a K/D near 1, and every match, session and achievement falls after the player registered. Misata generates a four-table gaming dataset, players, matches, sessions, and achievements, where all of this is built in and every FK relationship is valid.</p>
 <p>Whether you're testing a leaderboard API, training a churn prediction model on player activity, or building a game analytics dashboard, you can have a statistically accurate gaming dataset running in seconds.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"A competitive FPS game with 10k players and ranked matches"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">10_000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">tables</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>   <span class="c1"># ['players', 'matches', 'sessions', 'achievements']</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"players"</span><span class="p">][[</span><span class="s2">"level"</span><span class="p">,</span> <span class="s2">"xp"</span><span class="p">,</span> <span class="s2">"rank"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"players"</span><span class="p">][[</span><span class="s2">"level"</span><span class="p">,</span> <span class="s2">"total_hours_played"</span><span class="p">,</span> <span class="s2">"win_rate"</span><span class="p">]]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 </code></pre></div>
 <h2 id="what-misata-generates">What Misata generates</h2>
-<p>Four tables: <code>players</code>, <code>matches</code>, <code>sessions</code> (linking players to matches with per-game stats), and <code>achievements</code> (player milestone records). All FKs are valid; achievement <code>unlocked_at</code> is always after player <code>joined_at</code>.</p>
+<p>Four tables: <code>players</code>, and for each player their <code>matches</code> (per-game stats: kills, deaths, assists, score), <code>sessions</code> (play time by device and region) and <code>achievements</code> (milestone records). All FKs are valid; <code>played_at</code>, <code>started_at</code> and <code>unlocked_at</code> are never before the player's <code>registered_at</code>.</p>
 <h3 id="tables-and-columns">Tables and columns</h3>
 <table>
 <thead>
 <tr>
 <th style="text-align: left;">Table</th>
-<th style="text-align: left;">Key columns</th>
+<th style="text-align: left;">Columns</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;"><code>players</code></td>
-<td style="text-align: left;"><code>player_id</code>, <code>username</code>, <code>level</code>, <code>xp</code>, <code>rank</code>, <code>country</code>, <code>joined_at</code>, <code>last_active</code></td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>matches</code></td>
-<td style="text-align: left;"><code>match_id</code>, <code>game_mode</code>, <code>map</code>, <code>duration_seconds</code>, <code>winner_team</code>, <code>started_at</code></td>
-</tr>
-<tr>
 <td style="text-align: left;"><code>sessions</code></td>
-<td style="text-align: left;"><code>session_id</code>, <code>player_id</code>, <code>match_id</code>, <code>kills</code>, <code>deaths</code>, <code>assists</code>, <code>score</code>, <code>result</code></td>
+<td style="text-align: left;"><code>session_id</code>, <code>player_id</code>, <code>started_at</code>, <code>duration_minutes</code>, <code>device</code>, <code>region</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>achievements</code></td>
-<td style="text-align: left;"><code>achievement_id</code>, <code>player_id</code>, <code>name</code>, <code>category</code>, <code>unlocked_at</code>, <code>points</code></td>
+<td style="text-align: left;"><code>achievement_id</code>, <code>player_id</code>, <code>achievement_name</code>, <code>rarity</code>, <code>xp_reward</code>, <code>unlocked_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>players</code></td>
+<td style="text-align: left;"><code>player_id</code>, <code>username</code>, <code>email</code>, <code>country</code>, <code>level</code>, <code>rank</code>, <code>total_matches</code>, <code>win_rate</code>, <code>total_hours_played</code>, <code>account_type</code>, <code>is_banned</code>, <code>registered_at</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>matches</code></td>
+<td style="text-align: left;"><code>match_id</code>, <code>player_id</code>, <code>game_mode</code>, <code>result</code>, <code>duration_minutes</code>, <code>kills</code>, <code>deaths</code>, <code>assists</code>, <code>score</code>, <code>xp_earned</code>, <code>played_at</code></td>
 </tr>
 </tbody>
 </table>
 <h3 id="realistic-distributions">Realistic distributions</h3>
 <ul>
-<li><strong>Player levels</strong> follow a right-skewed lognormal, most players are low-to-mid level, a long elite tail reaches max level</li>
-<li><strong>XP</strong> follows a Pareto distribution, top players have disproportionately high experience totals</li>
-<li><strong>K/D ratio</strong> (kills/deaths per session) beta-distributed around 1.0, with correct shape for ranked play</li>
-<li><strong><code>last_active</code></strong> is always after <code>joined_at</code>, temporal coherence enforced</li>
-<li><strong>Achievement <code>unlocked_at</code></strong> is always after <code>joined_at</code>, no achievements before registration</li>
+<li><strong>Player <code>level</code></strong> follows a right-skewed lognormal, median 25, with a long elite tail to level 100</li>
+<li><strong><code>total_hours_played</code></strong> is lognormal: a median near 300 hours and a few players with thousands</li>
+<li><strong>Kills and deaths</strong> per match are lognormal (medians 7 and 6), so K/D centres near 1 with a long tail</li>
+<li><strong><code>rank</code>:</strong> bronze 28%, silver 25%, gold 22%, platinum 13%, diamond 6%, master 4%, grandmaster 2%</li>
+<li><strong>Achievement <code>rarity</code>:</strong> common 55%, rare 27%, epic 12%, legendary 5%</li>
 </ul>
 <h2 id="quick-start">Quick start</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
@@ -5200,38 +5230,39 @@
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"An esports platform with 5k players and ranked matches"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="c1"># K/D analysis</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">sessions</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"sessions"</span><span class="p">]</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">sessions</span><span class="p">[</span><span class="s2">"kd_ratio"</span><span class="p">]</span> <span class="o">=</span> <span class="n">sessions</span><span class="p">[</span><span class="s2">"kills"</span><span class="p">]</span> <span class="o">/</span> <span class="p">(</span><span class="n">sessions</span><span class="p">[</span><span class="s2">"deaths"</span><span class="p">]</span> <span class="o">+</span> <span class="mf">0.001</span><span class="p">)</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">sessions</span><span class="p">[</span><span class="s2">"kd_ratio"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">matches</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"matches"</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">matches</span><span class="p">[</span><span class="s2">"kd_ratio"</span><span class="p">]</span> <span class="o">=</span> <span class="n">matches</span><span class="p">[</span><span class="s2">"kills"</span><span class="p">]</span> <span class="o">/</span> <span class="n">matches</span><span class="p">[</span><span class="s2">"deaths"</span><span class="p">]</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">lower</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">matches</span><span class="p">[</span><span class="s2">"kd_ratio"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 <a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="c1"># Player level distribution</span>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="nb">print</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"players"</span><span class="p">][</span><span class="s2">"level"</span><span class="p">]</span><span class="o">.</span><span class="n">describe</span><span class="p">())</span>
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="c1"># Top players by XP</span>
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="n">top_players</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"players"</span><span class="p">]</span><span class="o">.</span><span class="n">nlargest</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="s2">"xp"</span><span class="p">)[[</span><span class="s2">"username"</span><span class="p">,</span> <span class="s2">"level"</span><span class="p">,</span> <span class="s2">"xp"</span><span class="p">,</span> <span class="s2">"rank"</span><span class="p">]]</span>
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="nb">print</span><span class="p">(</span><span class="n">top_players</span><span class="p">)</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="c1"># Top players by hours played</span>
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="n">top_players</span> <span class="o">=</span> <span class="n">tables</span><span class="p">[</span><span class="s2">"players"</span><span class="p">]</span><span class="o">.</span><span class="n">nlargest</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="s2">"total_hours_played"</span><span class="p">)[</span>
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>    <span class="p">[</span><span class="s2">"username"</span><span class="p">,</span> <span class="s2">"level"</span><span class="p">,</span> <span class="s2">"total_hours_played"</span><span class="p">,</span> <span class="s2">"rank"</span><span class="p">]]</span>
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="nb">print</span><span class="p">(</span><span class="n">top_players</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="common-use-cases">Common use cases</h2>
 <ul>
-<li><strong>Leaderboard and ranking API testing</strong>: populate leaderboards with thousands of players across realistic level and XP distributions to stress-test sorting and pagination</li>
-<li><strong>Churn prediction models</strong>: generate players with <code>last_active</code> timestamps and session frequency for training binary retention classifiers</li>
-<li><strong>Matchmaking algorithm development</strong>: use session data with kills, deaths, and scores to prototype skill-based matchmaking without production logs</li>
+<li><strong>Leaderboard and ranking API testing</strong>: populate leaderboards with thousands of players across realistic level and rank distributions to stress-test sorting and pagination</li>
+<li><strong>Churn prediction models</strong>: generate players with session histories and frequency for training binary retention classifiers</li>
+<li><strong>Matchmaking algorithm development</strong>: use match data with kills, deaths, and scores to prototype skill-based matchmaking without production logs</li>
 <li><strong>Game analytics dashboards</strong>: seed BI tools with player activity data that produces sensible DAU/MAU and retention funnel metrics</li>
-<li><strong>Achievement system QA</strong>: validate badge unlock logic against thousands of achievements across varied categories and point values</li>
-<li><strong>Anti-cheat detection training</strong>: inject anomalous K/D ratios and XP progression patterns to develop detection rule classifiers</li>
+<li><strong>Achievement system QA</strong>: validate badge unlock logic against thousands of achievements across rarities and XP rewards</li>
+<li><strong>Anti-cheat detection training</strong>: inject anomalous K/D ratios and progression patterns to develop detection rule classifiers</li>
 </ul>
 <h2 id="advanced-locale-aware-generation">Advanced: locale-aware generation</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Southeast Asian mobile game: regional usernames, Asian country distribution</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"MOBA game popular in Southeast Asia with 5k players"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Japanese mobile game: "Japanese" selects the ja_JP locale</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"Japanese mobile game with 5k players"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># European esports: European player distribution, competitive ranks</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"European esports platform with 3k players and ranked matches"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">3000</span><span class="p">)</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># German esports: "German" selects the de_DE locale</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"German esports platform with 3k players and ranked matches"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">3000</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="advanced-quality-guaranteed-generation">Advanced: quality-guaranteed generation</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="s2">"Competitive gaming platform with 5k players"</span><span class="p">,</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">min_quality_score</span><span class="o">=</span><span class="mi">85</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># auto-adds level↔xp, rank↔kills correlations</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">smart_correlations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># infers correlations between related numeric columns of a table</span>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">,</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">)</span>

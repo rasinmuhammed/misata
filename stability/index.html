@@ -3782,6 +3782,8 @@
       
         
       
+        
+      
     
     
     
@@ -3870,6 +3872,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4005,7 +4035,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4027,14 +4057,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5228,7 +5258,9 @@ across every MINOR and PATCH release of the same MAJOR:</p>
 <h2 id="what-may-change">What may change</h2>
 <ul>
 <li><strong>Individual rows.</strong> The same schema and seed produce byte-identical output
-  within one MINOR series (all 1.5.x), at the same <code>batch_size</code>. A MINOR release may change rows: new
+  within one MINOR series (all 1.5.x), at any <code>batch_size</code>, held in memory or
+  streamed (<code>generate_stream</code>, <code>bounded_memory=True</code>, <code>misata generate -o</code>).
+  A MINOR release may change rows: new
   realism defaults, better priors, fixed bugs. Pin the MINOR version
   (<code>misata~=1.5.0</code>) when exact bytes matter; record the version with any
   fixture you check in. <code>misata.fingerprint(tables)</code> gives one canonical

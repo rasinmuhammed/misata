@@ -3784,6 +3784,8 @@
       
         
       
+        
+      
     
     
     
@@ -3875,6 +3877,34 @@
     
   
     YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specification
   
 
     
@@ -4259,7 +4289,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4281,14 +4311,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="">
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_6">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5398,9 +5428,9 @@ explains the behaviour in full.</p>
 <td>Introspects a live database, foreign keys included. <a href="../../generation/database/">Guide</a></td>
 </tr>
 <tr>
-<td><code>misata.parse(story, rows=10000)</code></td>
+<td><code>misata.parse(story, rows=10000, today=None)</code></td>
 <td><code>SchemaConfig</code></td>
-<td>Turns a sentence into a schema without generating. <a href="../../generation/story/">Guide</a></td>
+<td>Turns a sentence into a schema without generating. <code>today</code> is the reference date relative windows end on (2024-12-31 when omitted). <a href="../../generation/story/">Guide</a></td>
 </tr>
 <tr>
 <td><code>misata.SchemaConfig</code></td>
@@ -5439,9 +5469,9 @@ when the source did not declare one, or pass <code>seed=</code> to <code>load_sc
 </thead>
 <tbody>
 <tr>
-<td><code>misata.generate(story, rows=10000, seed=None, ..., strict=False)</code></td>
+<td><code>misata.generate(story, rows=10000, seed=None, ..., strict=False, today=None)</code></td>
 <td><code>SentenceResult</code></td>
-<td>One sentence to a set of related tables. The result is a <code>dict</code> of table name to DataFrame; <code>result.report</code> says how each phrase was read, and <code>strict=True</code> raises when a phrase is not honoured.</td>
+<td>One sentence to a set of related tables. The result is a <code>dict</code> of table name to DataFrame; <code>result.report</code> says how each phrase was read, and <code>strict=True</code> raises when a phrase is not honoured. <code>today</code> (a date or ISO string, 2024-12-31 when omitted) is the day relative windows such as "over the last 18 months" end on, so rows never depend on the clock.</td>
 </tr>
 <tr>
 <td><code>misata.generate_from_schema(schema, ..., strict=True, preset=None, seed=None)</code></td>
