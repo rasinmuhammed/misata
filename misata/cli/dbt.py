@@ -282,7 +282,7 @@ def _seed_project(project, seeds_path: Path, *, rows: int, seed: int, force: boo
     tables: dict = collect_batches(DataSimulator(schema_config).generate_all())
     apply_date_only_columns(tables, report)
 
-    sources = sorted(t for t in tables if t in report.placements)
+    sources = [t for t in tables if t in report.placements]
     loaded: dict = {}
     if target_schema:
         try:

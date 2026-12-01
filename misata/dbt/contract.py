@@ -38,7 +38,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Tuple, cast
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Tuple, Union, cast
 
 import yaml
 
@@ -1033,7 +1033,7 @@ def _entities_for(project: DbtProjectInfo, manifest: Optional[Path],
 
 
 def read_project(
-    project_dir: Optional[Path] = None,
+    project_dir: Optional[Union[str, Path]] = None,
     *,
     rows: int = 200,
     seed: int = 42,
@@ -1052,7 +1052,7 @@ def read_project(
         ValueError: The project declares no seed or source columns to generate.
         ManifestError: ``manifest`` is not a readable dbt manifest.
     """
-    project = detect_dbt_project(project_dir)
+    project = detect_dbt_project(Path(project_dir) if project_dir is not None else None)
     if project is None:
         raise FileNotFoundError(f"No dbt_project.yml found at or above {project_dir or Path.cwd()}")
     entities, read = _entities_for(project, manifest, use_manifest)

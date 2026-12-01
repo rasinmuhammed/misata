@@ -244,10 +244,12 @@ def write_tables_to_schema(
 ) -> Dict[str, int]:
     """Insert each generated source table into ``<schema>.<identifier>``.
 
-    One transaction covers every table: on any error nothing is written. A
-    table that already has rows is refused unless ``replace`` is true, in which
-    case its rows are deleted first and its definition kept. Missing tables are
-    created from the generated columns.
+    One transaction covers every table: on any error nothing is written.
+    Tables are filled in the order given, parents before children, so foreign
+    keys the database declares hold. A table that already has rows is refused
+    unless ``replace`` is true, in which case its rows are deleted first
+    (children first) and its definition kept. Missing tables are created from
+    the generated columns.
 
     Returns:
         Rows written per relation, keyed ``schema.identifier``.
@@ -271,11 +273,11 @@ def write_tables_to_schema(
             raise ConfigurationError(
                 f"{len(filled)} table(s) already have rows ({', '.join(filled)}). Pass "
                 f"--force to replace their rows; nothing was written.")
+        for table in reversed([t for t in targets if present[t]]):
+            db.run(f"DELETE FROM {quote_qualified(schema, targets[table])}")
         for table, ident in targets.items():
             df, qualified = tables[table], quote_qualified(schema, ident)
-            if present[table]:
-                db.run(f"DELETE FROM {qualified}")
-            else:
+            if not present[table]:
                 cols = ", ".join(
                     f"{quote_ident(str(c))} {_sql_type(df[c], (table, c) in date_only)}"
                     for c in df.columns)

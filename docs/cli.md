@@ -661,8 +661,9 @@ misata mcp status
 
 | Command | What it does | Read |
 |---|---|---|
-| `misata dbt-seed` | generate into a dbt `seeds/` directory | [dbt seed integration](guides/dbt-seed.md) |
-| `misata dbt-unit-test` | fixtures for dbt `unit_tests:` from your project's `target/manifest.json` | [Known-answer tests for dbt](usecases/dbt-known-answer-tests.md) |
+| `misata dbt-seed` | generate a dbt project's seeds and sources from its own contract, or a story into `seeds/` | [dbt seed integration](guides/dbt-seed.md) |
+| `misata dbt-unit-test` | fixtures for dbt `unit_tests:` from your project's `target/manifest.json` that pass its own tests | [dbt seed integration](guides/dbt-seed.md#unit-test-fixtures) |
+| `misata dbt-known-answer` | an answer-key seed and singular test from a declared curve, rate or share | [Known-answer tests for dbt](usecases/dbt-known-answer-tests.md) |
 | `misata dbt-fixture` | dbt 1.8+ unit test fixture CSVs from a story or schema | [dbt seed integration](guides/dbt-seed.md) |
 | `misata dbt-mutate` | measure whether your data tells correct SQL from plausible wrong SQL | |
 | `misata prisma-seed` | seed data from a Prisma schema | |

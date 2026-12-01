@@ -180,3 +180,26 @@ def test_target_schema_needs_a_database(project: Path):
     result = CliRunner().invoke(main, ["dbt-seed", "--from-project", "--target-schema", "raw"])
     assert result.exit_code == 2
     assert "--db-url" in result.output
+
+
+def test_target_schema_writes_into_postgres(project: Path):
+    import os
+
+    url = os.environ.get("MISATA_TEST_POSTGRES_URL")
+    if not url:
+        pytest.skip("set MISATA_TEST_POSTGRES_URL to a scratch Postgres database")
+    psycopg = pytest.importorskip("psycopg")
+    with psycopg.connect(url, autocommit=True) as con:
+        con.execute("DROP SCHEMA IF EXISTS misata_dbt_test CASCADE")
+    _run("--target-schema", "misata_dbt_test", "--db-url", url)
+    _run("--target-schema", "misata_dbt_test", "--db-url", url, "--force")
+    with psycopg.connect(url, autocommit=True) as con:
+        try:
+            orphans = con.execute(
+                "select count(*) from misata_dbt_test.orders o "
+                "left join misata_dbt_test.raw_customers c using (customer_id) "
+                "where c.customer_id is null").fetchone()[0]
+            count = con.execute("select count(*) from misata_dbt_test.raw_customers").fetchone()[0]
+        finally:
+            con.execute("DROP SCHEMA misata_dbt_test CASCADE")
+    assert (orphans, count) == (0, 30)

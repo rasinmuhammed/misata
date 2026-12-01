@@ -9,6 +9,41 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Added
 
+- `misata.dbt.contract` reads a dbt project's declared contract into a schema,
+  from `target/manifest.json` when the project has one (with
+  `target/catalog.json` for warehouse types and undocumented columns) and from
+  the properties YAML otherwise. It reads `sources:`, `relationships` to
+  models, seeds and sources, `accepted_values`, `unique`, `not_null`, the
+  dbt_utils `accepted_range` (including `inclusive: false`),
+  `expression_is_true`, `unique_combination_of_columns`, `not_empty_string`
+  and `relationships_where`, in both the dbt 1.9+ `arguments:` form and the
+  inline form, and model contracts (`data_type` and `constraints:`:
+  `primary_key`, `unique`, `not_null`, single-column `foreign_key`, `check`).
+  Expressions go through the CHECK translator `from_ddl` uses. Anything it
+  cannot translate is listed in `ContractReport.untranslated` with the reason.
+- `misata dbt-seed --from-project` generates the tables a project declares
+  under `sources:` and writes each where its source reads it: as a seed named
+  after the source's identifier, configured in `seeds/_misata_sources.yml`
+  with the source's schema and alias, plus `macros/misata_source_schema.sql`
+  so dbt loads it into exactly that schema (a project's own
+  `generate_schema_name` is left in place and named in the output). With
+  `--target-schema SCHEMA --db-url URL` it inserts them into a DuckDB or
+  Postgres schema in one transaction instead, refusing tables that already
+  have rows unless `--force` is passed. `--from-manifest PATH` reads a
+  particular manifest. `tests/test_dbt_build.py` runs `dbt build` on a
+  jaffle-shop-style project whose models read their raw tables through
+  `source()`, green in each mode.
+- `misata dbt-known-answer -c misata.yaml --declaration <table.column> --model
+  <model> --column <col>` writes an answer-key seed and a singular test from a
+  declared outcome curve (period totals), group share (each group's part of
+  them) or rate curve (rates, held to one row). `--grain` sums whole periods
+  into a coarser grain and refuses one the declaration only partly covers.
+  `examples/dbt` and the dbt known-answer recipe now generate their answer
+  keys with it, and `dbt build` stays green when a curve point changes and
+  fails when the model's month boundary breaks.
+- `misata dbt-unit-test` fixtures satisfy the project's own `accepted_values`,
+  `unique`, `not_null`, `relationships` (to seeds and sources too) and
+  dbt_utils tests: the inputs are translated by the same contract reader.
 - The certificate checks every `after_column` gap
   (`<table>.<column>.after_column`, kind `after_column_gap`): a `date`
   follower lies `min_delta_days` to `max_delta_days` calendar days after its
@@ -442,6 +477,14 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Changed
 
+- `misata dbt-seed --from-project` never generates models. A project that
+  declares only models is refused with the reason, and
+  `build_schema_from_dbt(target="models")` is refused. It reads
+  `target/manifest.json` when the project has one, and warns when the
+  manifest is older than a properties file.
+- `misata.dbt` is a package. `misata.dbt_import` keeps its names as
+  re-exports of `misata.dbt.contract`, and `misata.dbt_unit` takes its
+  manifest readers and type mapping from it.
 - The sentence templates and the composer declare every `*_at` column as
   the `datetime` they generate; 49 were declared `date` and retyped by the
   parser. Rows and interpretation reports are unchanged at every template's
@@ -741,6 +784,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- `misata dbt-seed --from-project` ignored `sources:` and generated the
+  project's models as seeds, so `dbt build` failed on any project that reads
+  its raw tables through `source()`.
+- `misata dbt-unit-test` fixtures ignored the project's tests: values outside
+  `accepted_values`, and keys that did not resolve to a seed the model joins.
+- The two dbt translators disagreed: the unit-test one typed `interval` as an
+  integer and read relationships only to models. A conjunct of an
+  `expression_is_true` the translator could not read dropped silently; it is
+  now reported on its own while the rest of the expression holds.
 - A time declared `after_column` keeps its gap when a `time_grids` slot or a
   `no_overlap` timeline moves its base. The grid carried only the row's
   times that sat between the old and new slot, so a `date` follower one day
