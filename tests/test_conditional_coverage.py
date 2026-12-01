@@ -10,7 +10,6 @@ that recomputes the requirement on the written files.
 from __future__ import annotations
 
 import copy
-import json
 import warnings
 from pathlib import Path
 
@@ -18,6 +17,7 @@ import pandas as pd
 import pytest
 
 import misata
+from misata import _schemas
 from misata.attestation import attest
 from misata.feasibility import InfeasibleSchema, find_conflicts
 from misata.schema import Relationship
@@ -357,8 +357,7 @@ def test_yaml_relationship_carries_the_condition(tmp_path):
 
 def test_the_published_json_schema_accepts_the_condition():
     jsonschema = pytest.importorskip("jsonschema")
-    schema = json.loads((Path(misata.__file__).parent / "_schemas" /
-                         "misata.schema.json").read_text())
+    schema = _schemas.load("misata.schema.json")
     document = {"name": "care", "tables": {
         "encounters": {"rows": 10, "columns": {
             "encounter_type": {"type": "categorical", "choices": ["outpatient", "inpatient"]}}},

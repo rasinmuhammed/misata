@@ -934,25 +934,6 @@ def json_schema() -> Dict[str, Any]:
         import json, misata
         print(json.dumps(misata.experimental.json_schema(), indent=2))
     """
-    import json as _json
+    from misata import _schemas
 
-    # Prefer the packaged copy (works from a wheel install)
-    try:
-        from importlib import resources
-
-        with resources.files("misata._schemas").joinpath(
-            "misata.schema.json"
-        ).open("r", encoding="utf-8") as fh:
-            return dict(_json.load(fh))
-    except Exception:
-        pass
-
-    # Fall back to the repo copy for editable installs
-    repo_path = Path(__file__).parent.parent / "schema" / "misata.schema.json"
-    if repo_path.exists():
-        return dict(_json.loads(repo_path.read_text(encoding="utf-8")))
-
-    raise FileNotFoundError(
-        "misata.schema.json not found. Reinstall misata or fetch it from "
-        f"{JSON_SCHEMA_URL}"
-    )
+    return _schemas.load("misata.schema.json")

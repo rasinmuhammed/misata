@@ -61,7 +61,7 @@ RECIPE_COPIES = ROOT / "docs" / "usecases"
 # `# solve.yaml`, is that file: the commands after it on the page read it.
 NAMED_FILE = re.compile(r"\A#\s*([\w.-]+\.ya?ml)\s*$", re.M)
 
-ENVELOPE_SCHEMA = ROOT / "misata" / "_schemas" / "cli-envelope.schema.json"
+ENVELOPE_SCHEMA = ROOT / "spec" / "cli-envelope.schema.json"
 EXIT_CODES = {0: "ok", 1: "failed", 2: "usage", 3: "infeasible"}
 
 # Command groups: their subcommand is part of what makes a command distinct.

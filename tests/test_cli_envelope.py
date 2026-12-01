@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import warnings
-from importlib import resources
 from pathlib import Path
 
 import click
@@ -13,6 +12,7 @@ from click.testing import CliRunner
 
 jsonschema = pytest.importorskip("jsonschema")
 
+from misata import _schemas
 from misata.cli import main
 from misata.cli_output import (
     EXIT_FAILED,
@@ -25,8 +25,7 @@ from misata.cli_output import (
 )
 from misata.exceptions import ConformanceWarning
 
-SCHEMA = json.loads(resources.files("misata._schemas")
-                    .joinpath("cli-envelope.schema.json").read_text(encoding="utf-8"))
+SCHEMA = _schemas.load("cli-envelope.schema.json")
 
 #: Commands whose stdout belongs to something else: a protocol or a server log.
 NO_ENVELOPE = {"misata serve", "misata studio", "misata mcp run"}

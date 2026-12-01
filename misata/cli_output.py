@@ -31,8 +31,8 @@ code  ``code``     meaning
 ====  ===========  =====================================================
 
 A command adds structured results to the envelope with :func:`emit`. The
-JSON Schema of the envelope ships in the package as
-``misata/_schemas/cli-envelope.schema.json``.
+JSON Schema of the envelope is ``spec/cli-envelope.schema.json``, loaded with
+``misata._schemas.load("cli-envelope.schema.json")``.
 """
 
 from __future__ import annotations

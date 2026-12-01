@@ -59,7 +59,7 @@ from misata.exceptions import ConformanceWarning, warn
 
 
 # Envelope keys hoisted into their dunder form by ``_normalise_envelope``.
-# Every top-level key published by ``schema/misata.schema.json`` must appear
+# Every top-level key published by ``spec/misata.schema.json`` must appear
 # here, or it would be accepted and then ignored, the worst outcome a
 # declarative tool can produce. `tests/test_schema_contract.py` compares this
 # list against the published schema and fails when they drift apart.

@@ -39,7 +39,8 @@ exactly one JSON document on stdout:
 `data` holds the command's result (`generate` lists each table's rows and
 files, `attest` the summary and the Statement, `check` every rule's outcome,
 `explain` the plan, `lint` the findings). `warnings` collects every warning raised during the run. The JSON
-Schema ships in the package at `misata/_schemas/cli-envelope.schema.json`.
+Schema is `spec/cli-envelope.schema.json`, and an installed package carries it as
+`misata/_schemas/cli-envelope.schema.json`.
 
 The exit code means the same thing with or without `--json`:
 

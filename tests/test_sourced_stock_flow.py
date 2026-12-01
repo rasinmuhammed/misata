@@ -17,6 +17,7 @@ import pandas as pd
 import pytest
 
 import misata
+from misata import _schemas
 from misata.attestation import attest
 from misata.feasibility import find_conflicts
 from misata.schema import StockFlowIdentity
@@ -542,11 +543,7 @@ def test_the_accounting_example_refuses_duplicated_postings(tmp_path):
 
 def test_the_json_schema_takes_a_sourced_ledger_without_periods():
     jsonschema = pytest.importorskip("jsonschema")
-    import json
-    from pathlib import Path
-
-    schema = json.loads((Path(misata.__file__).parent / "_schemas" /
-                         "misata.schema.json").read_text())
+    schema = _schemas.load("misata.schema.json")
     item = {"type": "array", "items": schema["properties"]["stock_flows"]["items"]}
     jsonschema.validate([LEDGER], item)
     jsonschema.validate(STOCK_SPEC["stock_flows"], item)

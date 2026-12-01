@@ -1,18 +1,17 @@
 """Listing the shipped rules: what each binds and takes, from Python, the CLI and MCP."""
 
 import json
-from importlib import resources
 
 import pytest
 from click.testing import CliRunner
 
+from misata import _schemas
 from misata.cli import main
 from misata.rules import builtin_packs, rule_catalog
 
 jsonschema = pytest.importorskip("jsonschema")
 
-ENVELOPE = json.loads(resources.files("misata._schemas")
-                      .joinpath("cli-envelope.schema.json").read_text(encoding="utf-8"))
+ENVELOPE = _schemas.load("cli-envelope.schema.json")
 SHIPPED = [rule.id for pack in builtin_packs().values() for rule in pack.rules]
 
 

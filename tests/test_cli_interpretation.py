@@ -3,18 +3,17 @@
 from __future__ import annotations
 
 import json
-from importlib import resources
 
 import pytest
 from click.testing import CliRunner
 
 jsonschema = pytest.importorskip("jsonschema")
 
+from misata import _schemas
 from misata.cli import main
 from misata.cli_output import EXIT_OK, EXIT_REFUSED
 
-SCHEMA = json.loads(resources.files("misata._schemas")
-                    .joinpath("cli-envelope.schema.json").read_text(encoding="utf-8"))
+SCHEMA = _schemas.load("cli-envelope.schema.json")
 
 HONORED = "A SaaS company with 200 users and 20% churn in Q3"
 REFUND = "SaaS startup with 500 users and 7% refund rate"

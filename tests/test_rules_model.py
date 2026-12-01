@@ -1,12 +1,11 @@
 """Rule packs: the model, the loader and the published JSON Schema."""
 
-import json
 from pathlib import Path
 
 import pytest
 import yaml
 
-import misata
+from misata import _schemas
 from misata.rules import RuleError, builtin_packs, get_rule, load_pack
 
 PACK = """
@@ -36,7 +35,7 @@ NEGATIVE_LINE = (
 
 
 def _pack_schema():
-    return json.loads((Path(misata.__file__).parent / "_schemas" / "rule-pack.schema.json").read_text())
+    return _schemas.load("rule-pack.schema.json")
 
 
 def _write(tmp_path, text, name="demo.yaml"):
@@ -168,7 +167,7 @@ def test_the_insurance_pack_ships_with_joined_rules():
 def test_pack_schema_copies_match():
     root = Path(__file__).resolve().parents[1]
     assert (root / "schema" / "rule-pack.schema.json").read_text() == \
-        (root / "misata" / "_schemas" / "rule-pack.schema.json").read_text()
+        (root / "spec" / "rule-pack.schema.json").read_text()
 
 
 def test_packs_validate_against_the_json_schema():
