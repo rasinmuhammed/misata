@@ -371,11 +371,13 @@ def generate_from_schema(
     """
     import copy
 
-    # A plain dict is the shape an LLM emits and the shape the MCP tool takes,
-    # so it is the first thing anyone tries here. It used to reach the
-    # validator untouched and die on `'dict' object has no attribute 'tables'`,
-    # which tells the caller nothing about what to do instead. Convert it.
-    if isinstance(schema, dict):
+    # A plain dict is the shape an LLM emits and the shape the MCP tool takes.
+    # A SchemaConfig dump (tables as a list) is read as one; any other mapping
+    # is a dict schema.
+    if isinstance(schema, dict) and isinstance(schema.get("tables"), list):
+        from misata.yaml_schema import schema_from_dump
+        schema = schema_from_dump(schema)
+    elif isinstance(schema, dict):
         from misata.compat import from_dict_schema
         schema = from_dict_schema(schema)
     # Presets, capsules and quality retries all adjust the schema; they work

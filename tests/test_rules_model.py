@@ -338,3 +338,15 @@ def test_fixture_params_must_be_declared(tmp_path):
     data["rules"][0]["fixtures"]["positive"]["params"] = {"window": 3}
     with pytest.raises(RuleError, match="positive fixture.*window"):
         load_pack(_write(tmp_path, yaml.safe_dump(data)))
+
+
+def test_a_pack_takes_extension_keys_at_every_level(tmp_path):
+    marked = PACK.replace("pack: demo\n", "pack: demo\nx-owner: rules team\n", 1)
+    path = _write(tmp_path, marked)
+    assert load_pack(path).pack == "demo"
+
+
+def test_a_pack_with_an_unknown_key_is_refused_with_a_suggestion(tmp_path):
+    path = _write(tmp_path, PACK.replace("pack: demo\n", "pack: demo\ndescriptoin: x\n", 1))
+    with pytest.raises(RuleError, match="did you mean 'description'"):
+        load_pack(path)

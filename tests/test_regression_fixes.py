@@ -1347,8 +1347,8 @@ def test_a_malformed_directive_still_generates_when_strict_is_off():
 
 
 def test_a_directive_with_keys_it_does_not_define_is_refused_at_parse():
-    """The shape an old studio build sent: keys no rate curve has. They are
-    named, with where they are, before anything is generated."""
+    """Keys no rate curve has are named, with where they are, before anything
+    is generated."""
     from misata.errors import SchemaValidationError
 
     schema = {

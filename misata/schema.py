@@ -2508,14 +2508,13 @@ class SchemaConfig(BaseModel):
     def spec_json(self) -> str:
         """The schema as JSON, the text its spec digests are computed over.
 
-        ``spec_version`` is left out at version 1, ``rules`` and
-        ``window_labels`` while empty, a
-        relationship's ``max_children``, ``min_children_when`` and ``first_child`` and a
-        lifecycle's ``end``, ``overrun`` and state ``duration`` while unset,
-        a stock flow's sourced-ledger fields while they hold their defaults,
-        and a sensor response's ``floor`` and ``ceiling`` while unset, so a
-        schema that declares none of them digests exactly as it did before
-        they existed.
+        ``spec_version`` is left out at version 1; ``rules`` and
+        ``window_labels`` while empty; a relationship's ``max_children``,
+        ``min_children_when`` and ``first_child``, a lifecycle's ``end``,
+        ``overrun`` and state ``duration``, and a sensor response's ``floor``
+        and ``ceiling`` while unset; and a stock flow's sourced-ledger fields
+        while they hold their defaults. A schema that declares none of them
+        digests exactly as it did before they existed.
         """
         exclude: dict[str, Any] = {name: True for name in ("rules", "window_labels")
                                    if not getattr(self, name)}

@@ -7,6 +7,7 @@ the loader mappings that record which keys it looks up.
 
 from __future__ import annotations
 
+import json
 import re
 import typing
 from pathlib import Path
@@ -21,7 +22,7 @@ from misata.compat import _ENVELOPE_KEYS, HANDLED_TOP_LEVEL_KEYS, UNHANDLED_TOP_
 from misata.schema import Relationship, SchemaConfig
 from misata.simulator.columns.text import _LEGACY_ONLY, _REALISTIC_TYPE_MAP
 from misata.yaml_schema import (
-    _RELATIONSHIP_ALIASES,
+    _parse_relationship,
     _STRUCTURAL_COLUMN_KEYS,
     _schema_from_yaml,
     load_yaml_schema,
@@ -141,7 +142,13 @@ def test_every_text_type_the_engine_maps_is_published():
 
 
 def test_relationship_fields_match_the_loader():
-    assert set(RELATIONSHIP["properties"]) == set(Relationship.model_fields) | _RELATIONSHIP_ALIASES
+    """The published relationship keys are the model's fields and the short
+    spellings the parser looks up, no more and no fewer."""
+    read: Set[str] = set()
+    _parse_relationship(Recording({"parent": "a.id", "child": "b.a_id"}, read))
+    published = set(RELATIONSHIP["properties"])
+    assert published - set(Relationship.model_fields) == read - set(Relationship.model_fields)
+    assert set(Relationship.model_fields) <= published
 
 
 # ── Table-scoped declarations are honoured ───────────────────────────────────
@@ -239,26 +246,26 @@ def test_every_declaration_entry_publishes_exactly_its_model_fields():
     assert constraint == set(Constraint.model_fields) | {"table"}
 
 
-def test_every_closed_object_accepts_extensions():
-    """A mapping that refuses unknown keys still takes ``x-`` keys."""
-    closed = []
+@pytest.mark.parametrize("name", ["misata.schema.json", "rule-pack.schema.json",
+                                  "cli-envelope.schema.json", "v1/misata.schema.json"])
+def test_every_closed_object_accepts_extensions(name):
+    """An object that refuses unknown keys still takes ``x-`` keys, in every spec schema."""
+    schema = json.loads((ROOT / "spec" / name).read_text(encoding="utf-8"))
+    missing = []
 
     def walk(node, where):
         if isinstance(node, dict):
-            if node.get("additionalProperties") is False and "properties" in node:
-                closed.append((where, node))
+            if node.get("additionalProperties") is False:
+                if node.get("patternProperties") != {"^x-": {}}:
+                    missing.append(where)
             for key, value in node.items():
                 walk(value, f"{where}/{key}")
         elif isinstance(node, list):
             for i, value in enumerate(node):
                 walk(value, f"{where}/{i}")
 
-    walk(SCHEMA, "#")
-    loader_levels = ["#", "#/$defs/table", "#/$defs/column", "#/$defs/constraint",
-                     "#/$defs/noise_config", "#/$defs/realism_config"]
-    found = {where: node for where, node in closed}
-    for where in loader_levels:
-        assert found[where].get("patternProperties") == {"^x-": {}}, where
+    walk(schema, "#")
+    assert missing == []
 
 
 def test_every_dunder_key_the_dict_loader_reads_is_known():
@@ -268,3 +275,68 @@ def test_every_dunder_key_the_dict_loader_reads_is_known():
     read = set(re.findall(r"[\"'](__[a-z_]+__)[\"']", source))
     known = compat.TOP_LEVEL_DUNDER_KEYS | compat.TABLE_DUNDER_KEYS
     assert read - known == set()
+
+
+def test_the_table_dunder_keys_are_exactly_what_a_table_is_read_with():
+    from misata import compat
+
+    read: Set[str] = set()
+    table = Recording({"__rows__": None, "id": {"type": "int"}}, read)
+    compat._table_from_def({}, "t", table, 10, [])
+    compat._table_vocabulary(table)
+    assert {key for key in read if key.startswith("__")} == set(compat._TABLE_DIRECT_DUNDER_KEYS)
+
+
+def _model_nodes(model, node, where):
+    """Each pydantic model reachable from ``model`` paired with its schema object."""
+    from misata.format_keys import branch, resolve
+
+    node = branch(SCHEMA, resolve(SCHEMA, node), "object")
+    yield where, model, node
+    for name, info in model.model_fields.items():
+        sub = (node.get("properties") or {}).get(name)
+        if sub is None:
+            continue
+        for nested, nested_node in _nested(info.annotation, sub):
+            yield from _model_nodes(nested, nested_node, f"{where}.{name}")
+
+
+def _nested(annotation, node):
+    from pydantic import BaseModel
+
+    from misata.format_keys import branch, resolve
+
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        yield annotation, node
+        return
+    origin, args = typing.get_origin(annotation), typing.get_args(annotation)
+    if origin is list and args:
+        items = branch(SCHEMA, resolve(SCHEMA, node), "array").get("items")
+        if items is not None:
+            yield from _nested(args[0], items)
+    elif origin is dict and len(args) == 2:
+        values = branch(SCHEMA, resolve(SCHEMA, node), "object").get("additionalProperties")
+        if isinstance(values, dict):
+            yield from _nested(args[1], values)
+    else:
+        for arg in args:
+            yield from _nested(arg, node)
+
+
+def test_every_nested_model_publishes_exactly_its_fields():
+    """A closed object in the schema lists exactly the fields its model reads, at
+    every depth, so the document check and the model agree."""
+    from misata.format_keys import declaration_fields
+    from misata.schema import SchemaConfig
+
+    mismatched = []
+    for key in declaration_fields():
+        (model,) = typing.get_args(SchemaConfig.model_fields[key].annotation)
+        items = SCHEMA["properties"][key]["items"]
+        for where, nested, node in _model_nodes(model, items, key):
+            if node.get("additionalProperties") is False:
+                if set(node.get("properties") or {}) != set(nested.model_fields):
+                    mismatched.append(where)
+            else:
+                mismatched.append(f"{where} (open)")
+    assert mismatched == []

@@ -31,12 +31,12 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Dict, FrozenSet, List, Optional, Tuple, Type, TypeVar, Union, get_args
+from typing import Any, Dict, List, Optional, Tuple, Type, TypeVar, Union, get_args
 
 
 import yaml
 
-from misata.compat import resolve_column_type
+from misata.compat import _table_correlations, resolve_column_type
 from misata.schema import (
     Column,
     Constraint,
@@ -61,15 +61,12 @@ from misata.schema import (
 )
 from misata.exceptions import ConformanceWarning, warn
 from misata.format_keys import (
+    check_document,
     column_keys,
-    declaration_fields,
-    document_keys,
-    model_keys,
+    model_problems,
     refuse,
     relationship_keys,
-    table_keys,
-    unknown_keys,
-    without_extensions,
+    unknown_key_message,
 )
 
 
@@ -220,10 +217,6 @@ _STRUCTURAL_COLUMN_KEYS = frozenset({
 })
 
 
-#: The short spellings a relationship mapping accepts besides the model's own fields.
-_RELATIONSHIP_ALIASES = frozenset({"parent", "child", "parent_col", "child_col", "temporal"})
-
-
 def _parse_relationship(raw: Union[str, Dict[str, Any]]) -> Relationship:
     """Accept both shorthand string and dict form."""
     if isinstance(raw, str):
@@ -257,7 +250,7 @@ def _parse_relationship(raw: Union[str, Dict[str, Any]]) -> Relationship:
         )
     fields = {k: v for k, v in raw.items()
               if k in Relationship.model_fields and v is not None}
-    unknown = sorted(set(raw) - set(Relationship.model_fields) - _RELATIONSHIP_ALIASES)
+    unknown = sorted(set(raw) - relationship_keys())
     if unknown:
         raise ValueError(f"relationship {parent} -> {child} has unknown field(s) {unknown}")
     # `parent: orders.order_id` names the key the way the arrow shorthand does.
@@ -327,32 +320,16 @@ def _parse_column(col_name: str, col_def: Dict[str, Any],
         params["start"] = col_def.get("start", "2020-01-01")
         params["end"] = col_def.get("end", "2024-12-31")
 
-    # Generation features that may appear on any column type: pass them through
-    # so they survive load. These are validated at generation time, not here.
-    #
-    # The engine reads more than fifty parameters from `distribution_params`
-    # (`null_rate`, `pattern`, `templates`, `null_when`, `quantiles` and the
-    # rest), so this names the keys consumed above and passes everything else
-    # through rather than enumerating what to keep.
-    #
-    # Passing through is also the safer direction. An unknown key carried into
-    # distribution_params is ignored by the engine; a known key dropped here is
-    # a declaration that does nothing while the file still looks authoritative.
+    # Every other column key is a parameter the engine reads from
+    # `distribution_params` (`null_rate`, `pattern`, `templates`, `quantiles`
+    # and the rest). The document check has already refused any key the
+    # published schema does not list, so each one is carried through as written.
     for k, v in col_def.items():
         if k not in _STRUCTURAL_COLUMN_KEYS and v is not None:
             params.setdefault(k, v)
 
-    # A primary key is unique, and it is drawn from a range wide enough to stay
-    # that way. This was doing neither: `primary_key` was not a structural key,
-    # so it fell through into distribution_params, the column kept the default
-    # normal distribution, and a declared key produced 142 distinct values
-    # across 2,000 rows. The dict path had always honoured it, so the same
-    # document behaved differently depending on which door it came through,
-    # which is the failure this project keeps finding.
-    #
-    # Nothing catches it downstream either: an orphan check asks whether a
-    # child's value exists in the parent, never whether the parent's key is
-    # unique, so integrity still reported clean.
+    # A primary key is unique, never null, and drawn from a range wide enough
+    # to stay unique; the dict loader reads `primary_key` the same way.
     is_pk = bool(col_def.get("primary_key", False))
     if is_pk:
         params.pop("primary_key", None)
@@ -443,87 +420,6 @@ def _parse_rule_binding(raw: Any) -> RuleBinding:
         _model_from(RuleBinding, raw, f"rule binding {raw.get('rule', '<unnamed>')!r}"))
 
 
-#: Keys whose right place is not where they were written, with where it is.
-_TABLE_KEY_NOTES = {
-    "noise": "noise applies to the whole dataset and is declared at the top level, as `noise:`",
-}
-
-
-def _entries_checked(entries: Any, known: FrozenSet[str], where: str,
-                     problems: List[str]) -> Any:
-    """``entries``, a declaration list, with each entry's unknown keys added to ``problems``
-    and its extension keys removed."""
-    if not isinstance(entries, list):
-        return entries
-    out = []
-    for i, entry in enumerate(entries):
-        problems.extend(unknown_keys(entry, known, f"{where}[{i}]"))
-        out.append(without_extensions(entry) if isinstance(entry, dict) else entry)
-    return out if any(a is not b for a, b in zip(out, entries, strict=True)) else entries
-
-
-def _block_checked(block: Any, where: str, problems: List[str]) -> Any:
-    """The declarations, constraints, noise and realism of ``block`` (the document
-    or a table block) checked and stripped of extension keys."""
-    if not isinstance(block, dict):
-        return block
-    prefix = f"{where}." if where else ""
-    known = dict(declaration_fields())
-    known["constraints"] = model_keys(Constraint) | {"table"}
-    known["relationships"] = relationship_keys()
-    changed = {}
-    for key, value in block.items():
-        if key in known:
-            checked = _entries_checked(value, known[key], f"{prefix}{key}", problems)
-        elif key in ("noise", "realism") and not where:
-            model = NoiseConfig if key == "noise" else RealismConfig
-            problems.extend(unknown_keys(value, model_keys(model), key))
-            checked = without_extensions(value) if isinstance(value, dict) else value
-        else:
-            continue
-        if checked is not value:
-            changed[key] = checked
-    return {**block, **changed} if changed else block
-
-
-def _table_checked(name: str, tdef: Any, problems: List[str]) -> Any:
-    """A table block with its unknown keys reported and extension keys removed."""
-    if not isinstance(tdef, dict):
-        return tdef
-    where = f"tables.{name}"
-    problems.extend(unknown_keys(tdef, table_keys(), where, _TABLE_KEY_NOTES))
-    tdef = _block_checked(tdef, where, problems)
-    columns = tdef.get("columns")
-    if not isinstance(columns, dict):
-        return tdef
-    stripped = {}
-    for column, cdef in columns.items():
-        problems.extend(unknown_keys(cdef, column_keys(), f"{where}.columns.{column}"))
-        stripped[column] = without_extensions(cdef) if isinstance(cdef, dict) else cdef
-    if all(stripped[c] is columns[c] for c in columns):
-        return tdef
-    return {**tdef, "columns": stripped}
-
-
-def _checked_document(raw: Dict[str, Any], source: str) -> Dict[str, Any]:
-    """``raw`` with every extension key removed, after refusing every unknown key.
-
-    The document, its tables, columns, relationships, declaration entries,
-    constraints, ``noise`` and ``realism`` are checked. All problems are
-    reported in one :class:`~misata.errors.SchemaValidationError`. ``raw``
-    itself is returned when it carries no extension key.
-    """
-    problems = unknown_keys(raw, document_keys(), "")
-    checked: Dict[str, Any] = _block_checked(raw, "", problems)
-    tables = checked.get("tables")
-    if isinstance(tables, dict):
-        new_tables = {name: _table_checked(name, tdef, problems) for name, tdef in tables.items()}
-        if any(new_tables[n] is not tables[n] for n in tables):
-            checked = {**checked, "tables": new_tables}
-    refuse(problems, source)
-    return checked
-
-
 def _parse_table(table_name: str, tdef: Dict[str, Any],
                  default_rows: int) -> Tuple[Table, List[Column]]:
     """A table block as its :class:`Table` and columns.
@@ -536,7 +432,8 @@ def _parse_table(table_name: str, tdef: Dict[str, Any],
     scd2 = SCD2Config(**tdef["scd2"]) if isinstance(tdef.get("scd2"), dict) else None
     table = Table(name=table_name, row_count=t_rows, description=tdef.get("description"),
                   scd2=scd2, is_reference=bool(tdef.get("is_reference") or inline),
-                  inline_data=inline, correlations=list(tdef.get("correlations") or []))
+                  inline_data=inline,
+                  correlations=_table_correlations({"__correlations__": tdef.get("correlations")}))
     if "rows" not in tdef and not inline:
         # The schema-wide default, not a count this table declares.
         table.model_fields_set.discard("row_count")
@@ -631,7 +528,7 @@ def _schema_from_yaml(
     mapping came from in warnings about declarations that were skipped.
     """
     spec_version = check_spec_version(raw.get("spec_version", SUPPORTED_SPEC_VERSIONS[0]))
-    raw = _checked_document(raw, source)
+    raw = check_document(raw, source=source)
     name = raw.get("name", name)
     generation_mode = raw.get("generation_mode", "anchored")
     domain = raw.get("domain")
@@ -855,6 +752,16 @@ def load_schema_file(
     return _schema_from_mapping(raw, name=path.stem, source=path.name, seed=seed, rows=rows)
 
 
+def schema_from_dump(raw: Dict[str, Any], *, source: Optional[str] = None) -> SchemaConfig:
+    """A :class:`SchemaConfig` from its own JSON form, such as ``schema.solved.json``.
+
+    Raises:
+        SchemaValidationError: a key no model of the schema defines, at any level.
+    """
+    refuse(model_problems(raw, SchemaConfig), source)
+    return SchemaConfig(**raw)
+
+
 def _schema_from_mapping(
     raw: Dict[str, Any],
     *,
@@ -869,11 +776,11 @@ def _schema_from_mapping(
         return _schema_from_yaml(raw, name=name, source=source, seed=seed,
                                  rows=1000 if rows is None else rows)
     if isinstance(tables, list):
-        schema = SchemaConfig(**raw)
+        schema = schema_from_dump(raw, source=source)
     else:
         from misata.compat import from_dict_schema
 
-        schema = from_dict_schema(raw, row_count=rows)
+        schema = from_dict_schema(raw, row_count=rows, source=source)
     if seed is not None:
         schema.seed = seed
     return schema
@@ -939,6 +846,10 @@ def save_yaml_schema(
     Returns:
         ``Path`` of the written file.
 
+    Raises:
+        SchemaValidationError: a column carries a parameter misata.yaml does
+            not define, so the file would not load back. Nothing is written.
+
     Example::
 
         schema = misata.parse("A SaaS company with 5k users")
@@ -950,11 +861,14 @@ def save_yaml_schema(
 
     # Tables
     tables_doc: Dict[str, Any] = {}
+    problems: List[str] = []
     for table in schema.tables:
         cols = schema.get_columns(table.name)
         col_doc: Dict[str, Any] = {}
         for col in cols:
             col_doc[col.name] = _column_to_dict(col)
+            problems.extend(_unwritable_keys(f"tables.{table.name}.columns.{col.name}",
+                                             col_doc[col.name]))
         entry: Dict[str, Any] = {"rows": table.row_count, "columns": col_doc}
         if table.description:
             entry["description"] = table.description
@@ -964,6 +878,9 @@ def save_yaml_schema(
             entry["constraints"] = [_dump(c) for c in table.constraints]
         tables_doc[table.name] = entry
     doc["tables"] = tables_doc
+    # A parameter misata.yaml does not define would make a file that does not
+    # load back, so the schema is refused before anything is written.
+    refuse(problems, path.name)
 
     if schema.relationships:
         doc["relationships"] = [_relationship_to_yaml(r) for r in schema.relationships]
@@ -1063,6 +980,12 @@ _DEFAULT_MARKERS: Dict[str, Tuple[str, ...]] = {
     "_text_type_is_default": ("text_type",),
     "_semantic_default_bounds": ("min", "max"),
 }
+
+
+def _unwritable_keys(where: str, column: Dict[str, Any]) -> List[str]:
+    """One problem per key of a written column that misata.yaml does not define."""
+    known = column_keys()
+    return [unknown_key_message(where, key, sorted(known)) for key in column if key not in known]
 
 
 def _column_to_dict(col: Column) -> Dict[str, Any]:

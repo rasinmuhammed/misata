@@ -212,6 +212,9 @@
                 "ending_value": {
                   "type": "number"
                 }
+              },
+              "patternProperties": {
+                "^x-": {}
               }
             }
           },
@@ -382,6 +385,9 @@
                   "minProperties": 1,
                   "description": "Only rows holding these values: a value means equality, a list membership."
                 }
+              },
+              "patternProperties": {
+                "^x-": {}
               }
             }
           },
@@ -423,6 +429,9 @@
                 "type": "string",
                 "description": "Written with the entity's last closing, or its opening when nothing posted."
               }
+            },
+            "patternProperties": {
+              "^x-": {}
             }
           },
           "allow_negative": {
@@ -508,6 +517,9 @@
                 "minimum": 1,
                 "description": "At most this many fees per entity per UTC day; debits beyond the cap post no fee."
               }
+            },
+            "patternProperties": {
+              "^x-": {}
             }
           }
         },
@@ -588,7 +600,11 @@
               "required": [
                 "name"
               ],
-              "type": "object"
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {}
+              }
             },
             "type": "array",
             "description": "Every reachable state; names are unique."
@@ -1659,8 +1675,36 @@
           },
           "failure_modes": {
             "type": "object",
+            "description": "Failure mode name to its weight, or to {weight, accentuates}: a relative weight (1 when omitted) and, per measured column, the multiplier on how far that column travels for units failing this way.",
             "additionalProperties": {
-              "type": "number"
+              "oneOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^x-": {}
+                  },
+                  "required": [
+                    "accentuates"
+                  ],
+                  "properties": {
+                    "weight": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "accentuates": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              ]
             }
           },
           "description": {
@@ -1723,6 +1767,9 @@
                   ],
                   "description": "Highest reading, applied before rounding. Unset by default."
                 }
+              },
+              "patternProperties": {
+                "^x-": {}
               }
             }
           },
@@ -2039,6 +2086,9 @@
                 "type": "object",
                 "description": "Which rows are events: equality for a value, membership for a list. Every row when omitted."
               }
+            },
+            "patternProperties": {
+              "^x-": {}
             }
           },
           "window": {
@@ -2112,29 +2162,81 @@
           }
         },
         "correlations": {
-          "type": "array",
-          "description": "Pearson correlations held between pairs of numeric columns.",
-          "items": {
-            "type": "object",
-            "required": [
-              "col_a",
-              "col_b",
-              "r"
-            ],
-            "properties": {
-              "col_a": {
-                "type": "string"
-              },
-              "col_b": {
-                "type": "string"
-              },
-              "r": {
-                "type": "number",
-                "minimum": -1,
-                "maximum": 1
+          "description": "Pearson correlations held between numeric columns: a list of {col_a, col_b, r} pairs, or a full matrix whose values are keyed by column, one row per column in columns order.",
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^x-": {}
+                },
+                "properties": {
+                  "col_a": {
+                    "type": "string"
+                  },
+                  "col_b": {
+                    "type": "string"
+                  },
+                  "r": {
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "col_a",
+                  "col_b",
+                  "r"
+                ]
               }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {}
+              },
+              "properties": {
+                "method": {
+                  "type": "string",
+                  "description": "How the matrix is imposed, such as cholesky."
+                },
+                "matrix": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^x-": {}
+                  },
+                  "properties": {
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "values": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "columns",
+                    "values"
+                  ]
+                }
+              },
+              "required": [
+                "matrix"
+              ]
             }
-          }
+          ]
         },
         "scd2": {
           "type": "object",
@@ -2173,6 +2275,9 @@
               "type": "boolean",
               "default": true
             }
+          },
+          "patternProperties": {
+            "^x-": {}
           }
         },
         "outcome_curves": {
@@ -2261,33 +2366,50 @@
     },
     "column": {
       "type": "object",
-      "required": [
-        "type"
-      ],
       "properties": {
         "type": {
           "type": "string",
-          "description": "Column data type.",
+          "description": "Column data type; text when omitted. SQL and JSON Schema spellings (varchar, bigint, timestamp, ...) are read as the type they name.",
           "enum": [
-            "int",
-            "integer",
-            "float",
-            "number",
+            "address",
+            "array",
+            "bigint",
+            "bool",
+            "boolean",
+            "categorical",
+            "char",
             "date",
             "datetime",
-            "time",
-            "categorical",
-            "string",
-            "text",
-            "boolean",
-            "bool",
-            "foreign_key",
+            "decimal",
+            "double",
             "email",
-            "uuid",
+            "float",
+            "foreign_key",
+            "int",
+            "integer",
             "json",
-            "array",
-            "object"
-          ]
+            "jsonb",
+            "list",
+            "map",
+            "money",
+            "number",
+            "numeric",
+            "object",
+            "phone",
+            "real",
+            "serial",
+            "smallint",
+            "string",
+            "struct",
+            "text",
+            "time",
+            "timestamp",
+            "url",
+            "uuid",
+            "varchar",
+            "zipcode"
+          ],
+          "default": "text"
         },
         "description": {
           "type": "string",
@@ -2538,11 +2660,10 @@
         },
         "null_if": {
           "type": "object",
-          "description": "Conditional NULL: set this column to NULL when a sibling matches.",
-          "required": [
-            "column",
-            "values"
-          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
           "properties": {
             "column": {
               "type": "string",
@@ -2553,7 +2674,8 @@
               "description": "Set this column to NULL where the sibling equals any of these values.",
               "items": {}
             }
-          }
+          },
+          "description": "Conditional NULL: set this column to NULL when a sibling matches."
         },
         "date_diff_to": {
           "type": "string",
@@ -2619,6 +2741,54 @@
         },
         "rollup": {
           "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
+          "properties": {
+            "from_table": {
+              "type": "string",
+              "description": "Child table aggregated."
+            },
+            "fk": {
+              "type": "string",
+              "description": "Child column referencing this table's key."
+            },
+            "agg": {
+              "enum": [
+                "sum",
+                "count",
+                "mean",
+                "min",
+                "max"
+              ],
+              "default": "sum"
+            },
+            "column": {
+              "type": "string",
+              "description": "Child column aggregated; omitted for count."
+            },
+            "where": {
+              "type": "object",
+              "description": "Only child rows holding these values: a value means equality, a list membership."
+            },
+            "via": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Intermediate tables between this table and from_table."
+            },
+            "parent_key": {
+              "type": "string",
+              "description": "This table's key column; the table's primary key when omitted."
+            },
+            "fillna": {
+              "type": "number",
+              "default": 0,
+              "description": "Value of a parent with no children."
+            }
+          },
           "description": "The column equals an aggregate of a child table's rows: from_table, fk, agg (sum, count, mean, min or max), column, and an optional via chain of intermediate tables."
         },
         "profiles": {
@@ -2643,6 +2813,43 @@
         },
         "missing_if": {
           "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
+          "properties": {
+            "predictor": {
+              "type": "string",
+              "description": "Column whose value drives the missing rate."
+            },
+            "mechanism": {
+              "enum": [
+                "MAR",
+                "MNAR",
+                "mar",
+                "mnar"
+              ],
+              "default": "MAR"
+            },
+            "base_rate": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.05
+            },
+            "max_rate": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.3
+            },
+            "relationship": {
+              "enum": [
+                "higher_increases_probability",
+                "lower_increases_probability"
+              ]
+            }
+          },
           "description": "Values missing at a rate driven by another column: predictor, mechanism (MAR or MNAR), base_rate, max_rate and relationship."
         },
         "pattern": {
@@ -2728,10 +2935,82 @@
         },
         "exact_incidence": {
           "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
+          "properties": {
+            "mode": {
+              "enum": [
+                "exact",
+                "probabilistic"
+              ]
+            },
+            "rate": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "group_by": {
+              "type": "string"
+            },
+            "rates": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              }
+            }
+          },
           "description": "An exact share of rows holding the positive value: mode exact with a rate, or with group_by and rates per group. Each total is the rate times the rows, rounded half up."
         },
         "time_series": {
           "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
+          "properties": {
+            "entity_id": {
+              "type": "string",
+              "description": "Column identifying each series."
+            },
+            "order_by": {
+              "type": "string",
+              "description": "Column ordering each series."
+            },
+            "model": {
+              "type": "string",
+              "default": "AR1"
+            },
+            "phi": {
+              "type": "number",
+              "default": 0.7
+            },
+            "noise_std": {
+              "type": "number",
+              "minimum": 0,
+              "default": 0.3
+            },
+            "anchor_column": {
+              "type": "string"
+            },
+            "trend": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {}
+              },
+              "properties": {
+                "slope_mean": {
+                  "type": "number"
+                },
+                "slope_std": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
+          },
           "description": "Values autocorrelated within each entity: entity_id, order_by and model (AR1 by default)."
         },
         "inherits_curve_from": {
@@ -3341,7 +3620,11 @@
                   "relative_value"
                 ]
               }
-            ]
+            ],
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
+            }
           }
         }
       },
@@ -3475,6 +3758,10 @@
                 "maximum": 1,
                 "description": "Target rate (proportion) for the positive class in this period."
               }
+            },
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
             }
           }
         }
@@ -3615,6 +3902,9 @@
                       "maxItems": 2
                     }
                   }
+                },
+                "patternProperties": {
+                  "^x-": {}
                 }
               }
             ]
