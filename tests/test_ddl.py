@@ -332,3 +332,63 @@ def test_a_composite_foreign_key_draws_pairs_that_exist_in_the_parent():
     items = set(map(tuple, tables["order_items"][["order_id", "line_no"]].to_numpy().tolist()))
     shipped = set(map(tuple, tables["shipments"][["order_id", "line_no"]].to_numpy().tolist()))
     assert shipped and shipped <= items
+
+
+# --------------------------------------------------------------------------- #
+# Generated columns hold their expression, or nothing
+# --------------------------------------------------------------------------- #
+
+EXPRESSIONS = """
+CREATE TABLE items (
+  item_id INTEGER PRIMARY KEY,
+  quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 9),
+  discount REAL,
+  total NUMERIC GENERATED ALWAYS AS (quantity * 2.5 + 1) STORED,
+  label TEXT GENERATED ALWAYS AS ('Q-' || quantity) VIRTUAL,
+  bucket TEXT AS (CASE WHEN quantity > 5 THEN 'big' WHEN quantity > 2 THEN 'mid' ELSE 'small' END),
+  safe REAL AS (COALESCE(discount, 0)),
+  shout TEXT AS (UPPER(label)),
+  digest TEXT AS (md5(label))
+);
+"""
+
+
+def _expressions():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        schema = from_ddl(EXPRESSIONS, default_rows=300)
+        schema.seed = 6
+        for col in schema.columns["items"]:
+            if col.name == "discount":
+                col.distribution_params.update(null_rate=0.3)
+                col.nullable = True
+        return schema, misata.generate_from_schema(schema)["items"]
+
+
+def test_a_generated_column_holds_its_expression_in_files():
+    _, items = _expressions()
+    q = items["quantity"].astype(int)
+    assert (items["total"].astype(float) == q * 2.5 + 1).all()
+    assert (items["label"] == "Q-" + q.astype(str)).all()
+    expected = q.map(lambda v: "big" if v > 5 else ("mid" if v > 2 else "small"))
+    assert (items["bucket"] == expected).all()
+    assert (items["safe"].astype(float) == items["discount"].fillna(0).astype(float)).all()
+    assert (items["shout"] == items["label"].str.upper()).all()
+
+
+def test_an_expression_that_does_not_translate_is_null_and_reported():
+    schema, items = _expressions()
+    assert items["digest"].isna().all()
+    reported = [(i.table, i.kind, i.expression) for i in schema.report.untranslated]
+    assert reported == [("items", "GENERATED", "md5(label)")]
+
+
+def test_postgres_and_duckdb_renderings_translate():
+    from misata.sqlexpr import to_formula
+
+    columns = {"quantity", "price"}
+    assert to_formula("((quantity)::numeric * 2.0)", columns)[0] is not None
+    assert to_formula("CAST((quantity * 2) AS DOUBLE)", columns)[0] is not None
+    formula, reason = to_formula("quantity / 2", columns)
+    assert formula is None and "division" in reason
+    assert to_formula("nope + 1", columns)[1].startswith("cannot translate")

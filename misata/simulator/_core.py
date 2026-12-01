@@ -864,6 +864,14 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
             df_batch = self._run_pass("null_rates", table_name, rows_generated,
                                       self._apply_null_rates, df_batch, table_name)
 
+            # A column the DDL declares as an expression is computed once more
+            # from the final values, nulls included, as the database computes it.
+            generated = self._generated_columns(table_name)
+            if generated:
+                df_batch = self._run_pass("generated", table_name, rows_generated,
+                                          self._apply_formula_columns, df_batch, table_name,
+                                          generated, None, rows_generated)
+
             # Update context for future batches/tables
             self._update_context(table_name, df_batch)
             output_df = self._run_pass("noise", table_name, rows_generated,
@@ -1028,6 +1036,11 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
                 yield table_name, batch
         for table_name in process_tables:
             yield table_name, self._normalise_float_zeros(buffered[table_name])
+
+    def _generated_columns(self, table_name: str) -> set:
+        """Columns of ``table_name`` declared as a database expression with a formula."""
+        return {c.name for c in self.config.get_columns(table_name)
+                if c.computed == "generated" and (c.distribution_params or {}).get("formula")}
 
     def _stream_table(self, table_name: str, rollup_acc: Any, held: set,
                       held_batches: Dict[str, List[pd.DataFrame]]):

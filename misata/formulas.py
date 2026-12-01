@@ -31,6 +31,55 @@ def _duration(values: Any, unit: str) -> np.ndarray:
     return pd.to_timedelta(amounts.ravel(), unit=unit).to_numpy().reshape(amounts.shape)
 
 
+def _size(*values: Any) -> int:
+    """The row count of the array arguments; 1 when every argument is a scalar."""
+    return max((len(v) for v in values if np.ndim(v)), default=1)
+
+
+def _series(value: Any, rows: int) -> pd.Series:
+    """``value`` as a Series of ``rows`` rows, a scalar repeated."""
+    if np.ndim(value):
+        return pd.Series(np.asarray(value))
+    return pd.Series([value] * rows, dtype=object)
+
+
+def _sql_text(value: Any) -> Any:
+    if value is None or (isinstance(value, float) and np.isnan(value)):
+        return None
+    if isinstance(value, (float, np.floating)) and float(value).is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _concat(*parts: Any) -> np.ndarray:
+    """SQL ``a || b``: text joined row by row, NULL when any part is NULL."""
+    rows = _size(*parts)
+    cols = [_series(p, rows).map(_sql_text) for p in parts]
+    joined = cols[0].astype(object)
+    missing = cols[0].isna()
+    for col in cols[1:]:
+        missing |= col.isna()
+        joined = joined.fillna("") + col.fillna("")
+    return joined.where(~missing, None).to_numpy(dtype=object)
+
+
+def _coalesce(*values: Any) -> np.ndarray:
+    """SQL ``COALESCE``: the first argument that is not NULL, row by row."""
+    rows = _size(*values)
+    out = _series(values[0], rows)
+    for value in values[1:]:
+        out = out.where(out.notna(), _series(value, rows))
+    return out.to_numpy()
+
+
+def _text_function(method: str) -> Any:
+    def apply(values: Any) -> np.ndarray:
+        text = _series(values, _size(values)).map(_sql_text).astype(object)
+        out = getattr(text.str, method)()
+        return out.where(text.notna(), None).to_numpy(dtype=object)
+    return apply
+
+
 # Whitelist of safe functions
 SAFE_FUNCTIONS = {
     'where': np.where,
@@ -53,6 +102,12 @@ SAFE_FUNCTIONS = {
     'minutes': lambda values: _duration(values, "m"),
     'hours': lambda values: _duration(values, "h"),
     'days': lambda values: _duration(values, "D"),
+    # SQL text and NULL handling, for columns a DDL declares as expressions.
+    'concat': _concat,
+    'coalesce': _coalesce,
+    'upper': _text_function("upper"),
+    'lower': _text_function("lower"),
+    'length': _text_function("len"),
 }
 
 #: Functions that draw: bound per evaluation to the engine's seeded generator,

@@ -199,7 +199,7 @@ verbatim, so the database gets your exact keys, CHECKs and types.
 
 ## Limitations
 
-- **Computed / generated columns**: the expression is not evaluated; files written by `generate` carry drawn values for the column, and a database computes its own
+- **Generated columns**: an expression made of arithmetic, `||`, comparisons, `CASE`, `COALESCE`, `ABS`, `ROUND`, `UPPER`, `LOWER`, `LENGTH` or a non-integer `CAST` becomes a `formula`, so files carry the value the database would compute (this needs `pip install "misata[formulas]"`). Any other expression, and a division where no operand is a float, leaves the column NULL in files and is listed in the report (kind `GENERATED`); seeding is not refused over it, because the database computes the column itself
 - **Untranslatable `CHECK` constraints**: see above; declare the rule in `misata.yaml` instead
 - **A multi-column foreign key whose columns are named differently from the parent's**: reported, not drawn
 - **Complex DEFAULT expressions**: `DEFAULT NOW()`, `DEFAULT uuid_generate_v4()` are ignored; Misata generates values from type-appropriate distributions

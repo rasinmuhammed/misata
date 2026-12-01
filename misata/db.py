@@ -253,7 +253,10 @@ def _refuse_untranslated(config: SchemaConfig, skip_tables: Optional[set],
         return
     written = ({t.name for t in config.tables} if only is None else set(only)) \
         - (skip_tables or set())
-    items = [item for item in config.report.untranslated if item.table in written]
+    # A generated column is computed by the database, never inserted, so its
+    # expression cannot be violated by the rows a seed writes.
+    items = [item for item in config.report.untranslated
+             if item.table in written and item.kind != "GENERATED"]
     if not items:
         return
     listed = "\n".join(f"  - {item}" for item in items)

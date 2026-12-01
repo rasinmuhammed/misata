@@ -611,3 +611,19 @@ def test_duckdb_truncate_names_the_foreign_keys_it_cannot_empty(tmp_path):
     with pytest.raises(ConfigurationError, match="players -> teams"):
         seed_database(schema, url, use_llm=False, truncate=True)
     assert misata_rows(url, "players") == 5
+
+
+def test_an_untranslated_generated_column_does_not_block_seeding(tmp_path):
+    ddl = ("CREATE TABLE notes (note_id INTEGER PRIMARY KEY, body TEXT NOT NULL, "
+           "body_len INTEGER GENERATED ALWAYS AS (length(body)) VIRTUAL, "
+           "odd TEXT GENERATED ALWAYS AS (hex(body)) VIRTUAL);")
+    url = _sqlite(tmp_path, ddl)
+    schema = schema_from_db(url, default_rows=15)
+    assert [i.kind for i in schema.report.untranslated] == ["GENERATED"]
+    written = seed_database(schema, url, use_llm=False).table_rows["notes"]
+    with sqlite3.connect(url[len("sqlite:///"):]) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM notes WHERE body_len = length(body) "
+                            "AND odd = hex(body)").fetchone()[0] == written > 0
+    tables = misata.generate_from_schema(schema)["notes"]
+    assert (tables["body_len"] == tables["body"].str.len()).all()
+    assert tables["odd"].isna().all()

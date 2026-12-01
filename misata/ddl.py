@@ -14,8 +14,8 @@ from typing import Dict, List, Optional, Tuple
 from misata.schema import Column, Constraint, Relationship, SchemaConfig, Table
 from misata.exceptions import ConformanceWarning, warn
 from misata.sqlcheck import (
-    CheckTranslation, SchemaReport, Untranslated, apply_rules, check_bodies, list_literals,
-    normalise, translate_check,
+    CheckTranslation, SchemaReport, Untranslated, apply_rules, balanced, check_bodies,
+    list_literals, normalise, translate_check,
 )
 
 
@@ -300,6 +300,7 @@ def from_ddl(
         unique_sets: List[List[str]] = []
         composite_fks: List[Tuple[List[str], str, List[str]]] = []
         precision: Dict[str, Tuple[int, int]] = {}
+        expressions: Dict[str, Optional[str]] = {}
 
         for line in _split_column_defs(body):
             # CHECK constraints, inline or table-level: fold what generation
@@ -365,6 +366,8 @@ def from_ddl(
                 unique_cols.add(col_name)
             length = _length_of(sql_type) if misata_type == "text" else None
             computed = _computed_kind(upper)
+            if computed == "generated":
+                expressions[col_name] = _generated_expression(line)
 
             # Inline REFERENCES
             inline = fk_inline.search(line)
@@ -492,6 +495,7 @@ def from_ddl(
                 by_name[late] = Column(name=lc.name, type=lc.type, nullable=lc.nullable,
                                        unique=lc.unique, distribution_params=params)
         cols = [by_name[c.name] for c in cols]
+        cols = _evaluated(table_name, cols, expressions, report)
 
         # Rules across columns: CHECK (a > b) and composite keys.
         col_names = {c.name for c in cols}
@@ -633,6 +637,48 @@ def _within_precision(col: Column, precision: int, scale: int) -> Column:
         return col
     bounded: Column = col.model_copy(update={"distribution_params": params})
     return bounded
+
+
+def _generated_expression(definition: str) -> Optional[str]:
+    """The expression of a ``[GENERATED ALWAYS] AS (expr)`` column definition."""
+    m = _GENERATED.search(definition)
+    return balanced(definition, m.end() - 1) if m else None
+
+
+def _evaluated(table: str, cols: List[Column], expressions: Dict[str, Optional[str]],
+               report: SchemaReport) -> List[Column]:
+    """Generated columns given the formula their expression translates to.
+
+    A column whose expression has no formula is left NULL in generated files
+    and reported, so no drawn value ever stands in for a declared expression.
+    The database computes its own value either way.
+    """
+    if not expressions:
+        return cols
+    from misata.sqlexpr import to_formula
+
+    types = {c.name: c.type for c in cols if c.name not in expressions
+             or to_formula(expressions[c.name] or "", {})[0] is not None
+             or "no such column" in str(to_formula(expressions[c.name] or "", {})[1])}
+    out = []
+    for col in cols:
+        if col.name not in expressions:
+            out.append(col)
+            continue
+        expression = expressions[col.name] or ""
+        formula, reason = to_formula(expression, types)
+        params = {"computed": "generated"}
+        if formula is not None:
+            params["formula"] = formula
+        else:
+            params["null_rate"] = 1.0
+            report.untranslated.append(Untranslated(
+                table, normalise(expression), f"{reason}; the column is left NULL in "
+                f"generated files, and the database computes it", kind="GENERATED"))
+        out.append(Column(name=col.name, type=col.type, nullable=formula is None or col.nullable,
+                          unique=col.unique, description=col.description,
+                          distribution_params=params))
+    return out
 
 
 def _computed_kind(definition: str) -> Optional[str]:

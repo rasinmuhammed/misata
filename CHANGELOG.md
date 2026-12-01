@@ -848,6 +848,14 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- A generated column (`GENERATED ALWAYS AS (expr)`) no longer carries drawn
+  values in generated files. Its expression becomes a `formula` (arithmetic,
+  `||`, comparisons, `AND`/`OR`/`NOT`, `IS NULL`, `CASE`, `COALESCE`, `ABS`,
+  `ROUND`, `UPPER`, `LOWER`, `LENGTH`, a non-integer `CAST`; a division only
+  where an operand is a float), evaluated after nulls are placed; any other
+  expression leaves the column NULL and is listed in `schema.report` with
+  kind `GENERATED`. The formula engine gains `concat`, `coalesce`, `upper`,
+  `lower` and `length`.
 - Introspection no longer invents values that break the database's own
   CHECKs, turns a composite primary key into per-column uniques, crosses a
   composite foreign key into single-column relationships, lists Postgres
