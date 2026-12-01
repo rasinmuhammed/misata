@@ -2632,6 +2632,66 @@ def _check_declared_not_null(config: Any) -> List[Conflict]:
     return out
 
 
+def _gap_conflict(where: str, params: dict[str, Any]) -> Conflict | None:
+    """A derived time whose ``min_delta_days`` exceeds its ``max_delta_days``."""
+    base = "relative_to" if params.get("relative_to") else "after_column"
+    low = params.get("min_delta_days", 0 if base == "relative_to" else 1)
+    high = params.get("max_delta_days", 365 if base == "relative_to" else 30)
+    if not isinstance(low, (int, float)) or not isinstance(high, (int, float)) or low <= high:
+        return None
+    return Conflict(
+        kind="delta_days_inverted", where=where,
+        declarations=[f"{where} {base}: {params[base]}",
+                      f"min_delta_days: {low}", f"max_delta_days: {high}"],
+        arithmetic=(f"the gap runs from min_delta_days to max_delta_days, both "
+                    f"included; {low} > {high} leaves no gap"),
+        remedy=f"swap the bounds, or set both to {high} for a gap of exactly {high} days")
+
+
+def _reach_conflict(config: Any, table: str, where: str, target: str) -> Conflict | None:
+    """A ``relative_to`` that names no parent time reachable from ``table``."""
+    parent, _, column = target.partition(".")
+    linked = any(r.child_table == table and r.parent_table == parent
+                 for r in getattr(config, "relationships", None) or [])
+    if column and linked and column in _columns_of(config, parent):
+        return None
+    if not column:
+        why = f"{target!r} is not written parent_table.column"
+    elif not linked:
+        why = f"no relationship makes {table} a child of {parent}"
+    else:
+        why = f"{parent} declares no column {column}"
+    return Conflict(
+        kind="relative_to_unreachable", where=where,
+        declarations=[f"{where} relative_to: {target}"],
+        arithmetic=f"{why}, so the time has no parent time to follow",
+        remedy=(f"name a column of a parent table that {table} has a relationship to, "
+                f"or use after_column for a time of the same row"))
+
+
+def _check_derived_time_gaps(config: Any) -> List[Conflict]:
+    """Gaps a ``relative_to`` or ``after_column`` time cannot draw, or a parent it cannot reach."""
+    out: List[Conflict] = []
+    for table, columns in (getattr(config, "columns", None) or {}).items():
+        for column in columns or []:
+            params = column.distribution_params or {}
+            if not (params.get("relative_to") or params.get("after_column")):
+                continue
+            where = f"{table}.{column.name}"
+            found = [_gap_conflict(where, params)]
+            base = params.get("after_column")
+            if base and str(base) not in _columns_of(config, table):
+                found.append(Conflict(
+                    kind="after_column_unknown", where=where,
+                    declarations=[f"{where} after_column: {base}"],
+                    arithmetic=f"{table} declares no column {base} for the time to follow",
+                    remedy=f"name a date or datetime column of {table}"))
+            elif not base:
+                found.append(_reach_conflict(config, table, where, str(params["relative_to"])))
+            out.extend(c for c in found if c is not None)
+    return out
+
+
 def _when_text(rule: Any) -> str:
     """A ``when_then`` condition written as a formula expression."""
     op = {"in": "in", "not_in": "not in"}.get(rule.when_op, rule.when_op)
@@ -2680,6 +2740,7 @@ def _check_when_then_on_formula(config: Any) -> List[Conflict]:
 _CHECKS = _CHECKS + (
     _check_first_child,
     _check_when_then_on_formula,
+    _check_derived_time_gaps,
     _check_intervals,
     _check_process_wiring,
     _check_injected_counts,

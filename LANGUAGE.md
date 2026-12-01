@@ -780,11 +780,11 @@ Column(name="submitted_at", type="datetime", distribution_params={
     "latest": "2024-12-31T23:59:59"})
 ```
 
-**Guarantees.** The column follows its base by a whole number of days:
-`after_column` names a column of the same row (gap from `min_delta_days` to
-`max_delta_days` inclusive, defaults 1 and 30), `relative_to` a parent's
-column reached through the relationship (up to but not including
-`max_delta_days`, defaults 0 and 365). The gap is uniform, or mostly short
+**Guarantees.** The column follows its base by a whole number of days, from
+`min_delta_days` to `max_delta_days` with both included, so equal bounds give
+exactly that gap: `after_column` names a column of the same row (defaults 1
+and 30), `relative_to` a parent's column reached through the relationship
+(defaults 0 and 365). The gap is uniform, or mostly short
 with a few long under `delta_shape="skewed"`. A `date` is its base's
 calendar day plus the gap in days, whatever time of day the base carries;
 a `datetime` keeps a time of day of its own. With `latest` (on either form), a time the gap would carry past it
@@ -800,6 +800,10 @@ moves with it and keeps its gap.
 
 **Refuses.** When the schema loads, a `latest` that is not a date or
 timestamp, or on a column with neither `relative_to` nor `after_column`.
+Before generating, a `min_delta_days` above `max_delta_days`
+(`delta_days_inverted`), a `relative_to` that names no column of a parent
+the table has a relationship to (`relative_to_unreachable`), and an
+`after_column` the table does not declare (`after_column_unknown`).
 
 ### `window_labels`: a label exact from the next event
 

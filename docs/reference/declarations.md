@@ -689,11 +689,14 @@ submitted_at:
   latest: "2024-12-31T23:59:59"
 ```
 
-- The gap is whole days: from `min_delta_days` to `max_delta_days`
-  inclusive for `after_column` (defaults 1 and 30), and up to but not
-  including `max_delta_days` for `relative_to` (defaults 0 and 365). It is
-  uniform, or with `delta_shape: skewed` mostly short with a few long, as
-  the wait for a decision or a delivery is.
+- The gap is whole days from `min_delta_days` to `max_delta_days`, both
+  included, for either form (defaults 1 and 30 for `after_column`, 0 and 365
+  for `relative_to`), so equal bounds give exactly that gap. It is uniform,
+  or with `delta_shape: skewed` mostly short with a few long, as the wait
+  for a decision or a delivery is. A minimum above the maximum is refused
+  (`delta_days_inverted`), as are a `relative_to` that names no column of a
+  parent the table has a relationship to (`relative_to_unreachable`) and an
+  `after_column` the table does not declare (`after_column_unknown`).
 - A `date` holds a calendar day, and its gap is counted in calendar days
   from its base's day: it is the base's date plus the gap, whatever time of
   day the base carries, so `min_delta_days: 1, max_delta_days: 1` is the

@@ -2612,11 +2612,11 @@
         },
         "min_delta_days": {
           "type": "integer",
-          "description": "Minimum days after `after_column`, or after the `relative_to` parent time."
+          "description": "Minimum days after `after_column`, or after the `relative_to` parent time. Inclusive; at most max_delta_days."
         },
         "max_delta_days": {
           "type": "integer",
-          "description": "Maximum days after `after_column`, or after the `relative_to` parent time."
+          "description": "Maximum days after `after_column`, or after the `relative_to` parent time. Inclusive, so equal bounds give exactly that gap."
         },
         "delta_shape": {
           "enum": [

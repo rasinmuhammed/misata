@@ -138,6 +138,12 @@ dependencies between columns (`after_column`, `relative_to`, `depends_on` with
 `templates`, `generator`). The schema lists every column key with its
 meaning; a column holds no other key but extensions.
 
+A time declared `after_column` (a column of the same row) or `relative_to`
+(`parent_table.column`, reached through a relationship) follows that base by
+a whole number of days from `min_delta_days` to `max_delta_days`, both
+included, so equal bounds give exactly that gap. A minimum above the maximum,
+or a base the table cannot reach, is refused before any row exists.
+
 ## Relationships
 
 A relationship makes a child column a foreign key to a parent column. It is

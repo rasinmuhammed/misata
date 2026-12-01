@@ -97,49 +97,53 @@ class TemporalMixin(SimulatorHost):
 
         ``relative_to`` names the parent's column (``"encounters.discharged_at"``),
         reached through the relationship from ``table_name`` to that parent,
-        and ``min_delta_days`` up to, not including, ``max_delta_days`` bound
-        the gap; ``delta_shape: "skewed"`` makes most gaps short. A ``date`` is
-        its parent's calendar day plus the gap in days; a ``datetime`` takes
-        the daily and weekly rhythm of its own mechanism within its gap, so it
-        does not repeat its parent's time of day. ``latest`` bounds the result: a time the gap would carry
-        past it lands at a uniform point before ``latest`` instead (see
+        and ``min_delta_days`` to ``max_delta_days``, both included, bound the
+        gap, as they do for ``after_column``; ``delta_shape: "skewed"`` makes
+        most gaps short. A ``date`` is its parent's calendar day plus the gap
+        in days; a ``datetime`` takes the daily and weekly rhythm of its own
+        mechanism within its gap, so it does not repeat its parent's time of
+        day. ``latest`` bounds the result: a time the gap would carry past it
+        lands at a uniform point before ``latest`` instead (see
         :meth:`_no_later_than`), so the data does not reach beyond its end and
         gathers no pile of rows there. Returns None when the column declares
-        no parent time or the parent or the key is not available yet, so the
-        column falls back to its declared range.
+        no parent time or is drawn without its row (``table_data`` is None).
+
+        Raises:
+            SchemaValidationError: when the parent time cannot be reached. The
+                feasibility check refuses such a schema first; this guards a
+                run that skipped it, since the column's own range could place
+                a child before its parent.
         """
-        if "relative_to" not in params:
+        if "relative_to" not in params or table_data is None:
             return None
-        try:
-            rel_table, rel_col = params["relative_to"].split(".")
-            relationship = next((rel for rel in self.config.relationships
-                                 if rel.child_table == table_name
-                                 and rel.parent_table == rel_table), None)
-            parent_df = self.context.get(rel_table)
-            if (relationship is None or table_data is None
-                    or relationship.child_key not in table_data.columns
-                    or parent_df is None or rel_col not in parent_df.columns):
-                return None
-            parent_times = parent_df.set_index(relationship.parent_key)[rel_col]
-            base = pd.DatetimeIndex(pd.to_datetime(
-                parent_times.reindex(table_data[relationship.child_key].values).values))
-            if date_only:
-                base = base.normalize()
-            min_delta = params.get("min_delta_days", 0)
-            max_delta = params.get("max_delta_days", 365)
-            shifted = base + pd.to_timedelta(self._gap_days(params, min_delta, max_delta, size),
-                                             unit="D")
-        except Exception as e:  # noqa: BLE001 - falls back to the declared range with a warning
-            warn(f"Failed to generate relative date: {e}. Falling back to random range.",
-                 ConformanceWarning)
-            return None
-        earliest = base + pd.Timedelta(days=min_delta)
+        rel_table, _, rel_col = str(params["relative_to"]).partition(".")
+        relationship = next((rel for rel in self.config.relationships
+                             if rel.child_table == table_name
+                             and rel.parent_table == rel_table), None)
+        parent_df = self.context.get(rel_table)
         where = f"{table_name}.{column.name}"
+        if (relationship is None or relationship.child_key not in table_data.columns
+                or parent_df is None or rel_col not in parent_df.columns):
+            from misata.errors import SchemaValidationError
+
+            raise SchemaValidationError(
+                f"{where}: relative_to {params['relative_to']!r} names no parent time "
+                f"reachable through a relationship from {table_name}")
+        parent_times = parent_df.set_index(relationship.parent_key)[rel_col]
+        base = pd.DatetimeIndex(pd.to_datetime(
+            parent_times.reindex(table_data[relationship.child_key].values).values))
+        if date_only:
+            base = base.normalize()
+        min_delta = params.get("min_delta_days", 0)
+        max_delta = params.get("max_delta_days", 365)
+        shifted = base + pd.to_timedelta(self._gap_days(params, min_delta, max_delta + 1, size),
+                                         unit="D")
+        earliest = base + pd.Timedelta(days=min_delta)
         if date_only:
             return self._no_later_than(shifted, earliest, base,
                                        params.get("latest"), date_only=True,
                                        where=where, parent=params["relative_to"]).values
-        latest = base + pd.Timedelta(days=max(max_delta - 1, min_delta))
+        latest = base + pd.Timedelta(days=max_delta)
         if earliest.notna().any():
             shaped = self._shape_activity_times(
                 shifted, table_name, column, earliest.min(), latest.max(), date_only=False)
@@ -190,11 +194,14 @@ class TemporalMixin(SimulatorHost):
     def _gap_days(self, params: dict[str, Any], low: int, high: int, size: int) -> np.ndarray:
         """Whole-day gaps from ``low`` up to, not including, ``high``.
 
+        Callers pass ``max_delta_days + 1`` as ``high``, so the declared
+        maximum is a gap that occurs.
+
         Uniform by default; ``delta_shape: "skewed"`` makes most gaps short
         and a few long, as the wait for a claim's decision or a delivery is.
         """
         if params.get("delta_shape") == "skewed":
-            span = max(high - 1 - low, 1)
+            span = max(high - 1 - low, 0)
             return low + np.minimum(np.floor(self.rng.exponential(span / 4.0, size)),
                                     span).astype(int)
         return self.rng.integers(low, high, size=size)

@@ -516,7 +516,7 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         for child_table in self.config.tables:
             child_cols = self.config.get_columns(child_table.name)
             for col in child_cols:
-                if col.type == "date" and "relative_to" in col.distribution_params:
+                if "relative_to" in col.distribution_params:
                     try:
                         parent_table, parent_col = col.distribution_params["relative_to"].split(".")
                     except ValueError:

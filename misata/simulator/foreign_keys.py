@@ -243,8 +243,10 @@ class ForeignKeysMixin(SimulatorHost):
         after that time, or, when the time lives on another table
         (``child_time_table``), after the key that reaches it. A time derived
         from the parent itself (``relative_to``, ``inherits_curve_from``) needs
-        the key first and keeps declared order. A column a ``first_child``
-        sets comes after the key, which chooses the rows it is set on.
+        the key first: a ``relative_to`` time comes after the key that reaches
+        its parent, and an ``after_column`` time after its base. A column a
+        ``first_child`` sets comes after the key, which chooses the rows it is
+        set on.
         """
         params = {c.name: c.distribution_params or {}
                   for c in self.config.columns.get(table_name, [])}
@@ -263,6 +265,14 @@ class ForeignKeysMixin(SimulatorHost):
                 follows[rel.child_key] = rel.child_time
             for column in rel.first_child or {}:
                 follows.setdefault(column, rel.child_key)
+        for name, declared in params.items():
+            parent = str(declared.get("relative_to") or "").partition(".")[0]
+            rel = next((r for r in self.config.relationships
+                        if r.child_table == table_name and r.parent_table == parent), None)
+            if declared.get("after_column"):
+                follows.setdefault(name, str(declared["after_column"]))
+            elif rel is not None:
+                follows.setdefault(name, rel.child_key)
         return follows
 
     def _get_parent_ids(self, relationship: Relationship) -> np.ndarray:

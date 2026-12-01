@@ -403,6 +403,20 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Changed
 
+- **A `relative_to` gap includes `max_delta_days`**, as `after_column`'s
+  always has: one rule for both, from `min_delta_days` to `max_delta_days`
+  with both bounds included, stated in `spec/README.md`, the language
+  reference and the JSON Schema. `min_delta_days == max_delta_days` gives
+  exactly that gap; it was an empty range that fell back to the column's own
+  window, placing children before their parent with only a warning. A
+  minimum above the maximum is refused (`delta_days_inverted`), and so are a
+  `relative_to` that names no column of a parent reached through a
+  relationship (`relative_to_unreachable`) and an `after_column` the table
+  does not declare (`after_column_unknown`); generation no longer falls back
+  to the column's range for any of them. A time declared before the key or
+  base it follows is drawn after it. The healthcare template and
+  `examples/healthcare_hospital.py` declare their claim window as 1 to 30
+  days, which is the window they generated before (#15).
 - **Breaking: a `when_then` on a formula column is refused.** A `when_then`
   that sets, nulls or fills a column with a `formula` was overwritten without
   a word, because formulas run again after constraints. It is now the
@@ -658,6 +672,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- The pharma template (`timesheets.date`, `relative_to` its project's start
+  with `max_delta_days: 540`) can now land on day 540, since a `relative_to`
+  gap includes its maximum; its fingerprints at seeds 42 and 7 change, and
+  with the dates the hours a per-employee daily cap trims, the billed
+  amounts and the project totals rolled up from them.
+  Every other template, golden case, conformance suite and example is
+  unchanged.
 - A misata.yaml table block that carries `correlations`, `inline_data`,
   `is_reference` or a nested declaration now generates with it; these keys
   were accepted by the JSON Schema and left out of the generated data. A dict

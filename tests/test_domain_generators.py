@@ -79,8 +79,7 @@ def test_a_date_after_a_moment_is_its_base_s_day_plus_the_declared_gap(follow, l
     if follow == "after_column":
         schema["t"]["on"].update(after_column="at", max_delta_days=high)
     else:
-        # relative_to excludes its max_delta_days.
-        schema["t"]["on"].update(relative_to="p.at", max_delta_days=high + 1)
+        schema["t"]["on"].update(relative_to="p.at", max_delta_days=high)
     tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema))
     t = tables["t"]
     base = (pd.to_datetime(t["at"]) if follow == "after_column"
