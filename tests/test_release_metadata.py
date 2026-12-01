@@ -10,7 +10,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
-import tomllib
+import sys
 from pathlib import Path
 from typing import Iterator, Tuple
 
@@ -20,6 +20,11 @@ import pytest
 import misata
 from misata import _tiers
 from misata.cli import main
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pytest depends on tomli below 3.11
+    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -109,5 +114,7 @@ def test_stability_page_mirrors_the_policy():
 
 
 def test_release_checklist_is_published():
-    assert (ROOT / "docs" / "release" / "1.0-checklist.md").is_file()
-    assert "release/1.0-checklist.md" in (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
+    nav = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
+    for page in ("0.9.9.md", "1.0-checklist.md"):
+        assert (ROOT / "docs" / "release" / page).is_file()
+        assert f"release/{page}" in nav
