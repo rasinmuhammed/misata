@@ -3896,6 +3896,8 @@
       
         
       
+        
+      
     
     
     
@@ -4059,6 +4061,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../reference/api-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -4091,7 +4121,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4113,14 +4143,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_5">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4696,6 +4726,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -4840,6 +4874,62 @@
     
   
     Stability Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../release/0.9.9/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.9.9 Release Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../release/1.0-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1.0 Release Checklist
   
 
     
@@ -5014,7 +5104,7 @@ shape process-mining tools read.</p>
 <code>activity</code>, <code>timestamp</code>; names configurable) next to <code>tickets</code>, from Python,
 YAML, dict schemas and the CLI alike.</p>
 <h2 id="what-is-exact-and-what-is-drawn">What is exact and what is drawn</h2>
-<p>Exact, and re-checked from the rows by <code>misata.process_audit(events, spec,
+<p>Exact, and re-checked from the rows by <code>misata.experimental.process_audit(events, spec,
 cases)</code>:</p>
 <ul>
 <li>every case starts in <code>initial</code>, at or after its <code>start_column</code>;</li>
@@ -5033,7 +5123,7 @@ which wins. Distributions: <code>lognormal</code> (<code>mu</code>, <code>sigma<
 (<code>value</code>), each with a <code>unit</code> of <code>seconds</code>, <code>minutes</code>, <code>hours</code> or <code>days</code>.
 Steps without one take lognormal(0, 1) hours.</p>
 <h2 id="export-for-process-mining">Export for process mining</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">misata</span><span class="o">.</span><span class="n">to_xes</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"ticket_flow_events"</span><span class="p">],</span> <span class="s2">"tickets.xes"</span><span class="p">,</span> <span class="n">case_column</span><span class="o">=</span><span class="s2">"ticket_id"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">misata</span><span class="o">.</span><span class="n">experimental</span><span class="o">.</span><span class="n">to_xes</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"ticket_flow_events"</span><span class="p">],</span> <span class="s2">"tickets.xes"</span><span class="p">,</span> <span class="n">case_column</span><span class="o">=</span><span class="s2">"ticket_id"</span><span class="p">)</span>
 </code></pre></div>
 <p>writes IEEE 1849 XES, which ProM, PM4Py, Disco and Celonis import.</p>
 <h2 id="what-it-is-not">What it is not</h2>

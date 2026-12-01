@@ -3949,6 +3949,8 @@
       
         
       
+        
+      
     
     
     
@@ -4112,6 +4114,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../reference/api-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -4144,7 +4174,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4166,14 +4196,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_5">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4749,6 +4779,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -4893,6 +4927,62 @@
     
   
     Stability Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../release/0.9.9/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.9.9 Release Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../release/1.0-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1.0 Release Checklist
   
 
     
@@ -5194,10 +5284,10 @@ written into the project folder. Needs <code>pip install dbt-duckdb</code>, and
 <a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="n">month</span> <span class="o">=</span> <span class="n">orders</span><span class="p">[</span><span class="s2">"ordered_at"</span><span class="p">]</span><span class="o">.</span><span class="n">dt</span><span class="o">.</span><span class="n">to_period</span><span class="p">(</span><span class="s2">"M"</span><span class="p">)</span>
 <a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    <span class="k">return</span> <span class="p">{</span><span class="s2">"net_revenue"</span><span class="p">:</span> <span class="n">orders</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="n">month</span><span class="p">)[</span><span class="s2">"amount"</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">*</span> <span class="mf">0.97</span><span class="p">}</span>
 <a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="n">result</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="n">result</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">experimental</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span>
 <a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>    <span class="n">schema</span><span class="p">,</span>
 <a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>    <span class="n">net_revenue</span><span class="p">,</span>
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>    <span class="p">[</span><span class="n">misata</span><span class="o">.</span><span class="n">Target</span><span class="p">(</span><span class="s2">"net_revenue"</span><span class="p">,</span> <span class="s2">"orders.amount"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"2025-01"</span><span class="p">:</span> <span class="mi">70000</span><span class="p">,</span> <span class="s2">"2025-02"</span><span class="p">:</span> <span class="mi">65000</span><span class="p">})],</span>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>    <span class="p">[</span><span class="n">misata</span><span class="o">.</span><span class="n">experimental</span><span class="o">.</span><span class="n">Target</span><span class="p">(</span><span class="s2">"net_revenue"</span><span class="p">,</span> <span class="s2">"orders.amount"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"2025-01"</span><span class="p">:</span> <span class="mi">70000</span><span class="p">,</span> <span class="s2">"2025-02"</span><span class="p">:</span> <span class="mi">65000</span><span class="p">})],</span>
 <a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>    <span class="n">tolerance</span><span class="o">=</span><span class="s2">"0.5%"</span><span class="p">,</span>
 <a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="p">)</span>
 <a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>

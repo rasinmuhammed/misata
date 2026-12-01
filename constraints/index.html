@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Keep rules such as price above cost, a value between two columns, child sums within a parent total, uniqueness and NOT NULL true on every generated row, enforced during generation.">
+        <meta name="description" content="Declare row and group rules such as price above cost, a value between two columns, a cap on a group's total, unique combinations and balanced ledgers, and have them hold on every generated row.">
       
       
       
@@ -2564,93 +2564,21 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#types" class="md-nav__link">
+  <a href="#declare-a-constraint" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Types
+        Declare a constraint
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#inequalityconstraint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        InequalityConstraint
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#columnrangeconstraint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ColumnRangeConstraint
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ratioconstraint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        RatioConstraint
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#uniqueconstraint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        UniqueConstraint
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#sumconstraint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        SumConstraint
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#notnullconstraint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        NotNullConstraint
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#applying-multiple-constraints" class="md-nav__link">
+  <a href="#dataframe-post-processors" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Applying multiple constraints
+        DataFrame post-processors
       
     </span>
   </a>
@@ -3946,6 +3874,8 @@
       
         
       
+        
+      
     
     
     
@@ -4109,6 +4039,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../reference/api-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -4141,7 +4099,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4163,14 +4121,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_5">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4746,6 +4704,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -4910,6 +4872,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../release/0.9.9/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.9.9 Release Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release/1.0-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1.0 Release Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../autopilot/" class="md-nav__link">
         
   
@@ -4965,93 +4983,21 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#types" class="md-nav__link">
+  <a href="#declare-a-constraint" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Types
+        Declare a constraint
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#inequalityconstraint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        InequalityConstraint
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#columnrangeconstraint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ColumnRangeConstraint
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ratioconstraint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        RatioConstraint
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#uniqueconstraint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        UniqueConstraint
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#sumconstraint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        SumConstraint
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#notnullconstraint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        NotNullConstraint
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#applying-multiple-constraints" class="md-nav__link">
+  <a href="#dataframe-post-processors" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Applying multiple constraints
+        DataFrame post-processors
       
     </span>
   </a>
@@ -5079,79 +5025,139 @@
 
 
 <h1 id="constraints">Constraints</h1>
-<p>Enforce business rules that survive every row of generation. Constraints run at generation time, not as post-processing.</p>
-<h2 id="types">Types</h2>
-<h3 id="inequalityconstraint">InequalityConstraint</h3>
-<p>Ensures <code>column_a OP column_b</code> on every row. Violations are fixed by nudging <code>column_a</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata.constraints</span><span class="w"> </span><span class="kn">import</span> <span class="n">InequalityConstraint</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">c</span> <span class="o">=</span> <span class="n">InequalityConstraint</span><span class="p">(</span><span class="s2">"price"</span><span class="p">,</span> <span class="s2">"&gt;"</span><span class="p">,</span> <span class="s2">"cost"</span><span class="p">)</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">df</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
+<p>A constraint is a business rule the generated rows must keep: a price above
+its cost, a discount between two columns, a cap on an employee's hours per
+day. Declare it on the schema and Misata enforces it while it generates the
+table it names, before the integrity and audit passes run.</p>
+<h2 id="declare-a-constraint">Declare a constraint</h2>
+<p>In <code>misata.yaml</code>, list constraints under <code>constraints:</code>, each naming its
+table:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">constraints</span><span class="p">:</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">profit_margin</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="nt">table</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">orders</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">inequality</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">    </span><span class="nt">column_a</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">amount</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">    </span><span class="nt">operator</span><span class="p">:</span><span class="w"> </span><span class="s">"&gt;"</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">    </span><span class="nt">column_b</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cost</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">daily_hours</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">    </span><span class="nt">table</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">shifts</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sum_limit</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">    </span><span class="nt">group_by</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">employee_id</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">day</span><span class="p p-Indicator">]</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">    </span><span class="nt">column</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hours</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">    </span><span class="nt">value</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
 </code></pre></div>
-<p>In YAML:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">constraints</span><span class="p">:</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">profit_margin</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">table</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">orders</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">inequality</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">    </span><span class="nt">column_a</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">amount</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">    </span><span class="nt">operator</span><span class="p">:</span><span class="w"> </span><span class="s">"&gt;"</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">    </span><span class="nt">column_b</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cost</span>
-</code></pre></div></p>
-<p>Operators: <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code>, <code>&lt;=</code></p>
-<hr />
-<h3 id="columnrangeconstraint">ColumnRangeConstraint</h3>
-<p>Clips a column to <code>[low_col, high_col]</code> per row.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata.constraints</span><span class="w"> </span><span class="kn">import</span> <span class="n">ColumnRangeConstraint</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">c</span> <span class="o">=</span> <span class="n">ColumnRangeConstraint</span><span class="p">(</span><span class="s2">"price"</span><span class="p">,</span> <span class="n">low_col</span><span class="o">=</span><span class="s2">"min_price"</span><span class="p">,</span> <span class="n">high_col</span><span class="o">=</span><span class="s2">"max_price"</span><span class="p">)</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">df</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
+<p>A dict schema takes the same entries under <code>__constraints__</code>, at the top
+level or inside the table they describe. In Python each entry is a
+<code>misata.experimental.Constraint</code>.</p>
+<table>
+<thead>
+<tr>
+<th><code>type</code></th>
+<th>Fields</th>
+<th>Holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inequality</code></td>
+<td><code>column_a</code>, <code>operator</code> (<code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code>, <code>&lt;=</code>), <code>column_b</code></td>
+<td><code>column_a OP column_b</code> on every row; a violating row moves <code>column_a</code> just past <code>column_b</code></td>
+</tr>
+<tr>
+<td><code>col_range</code></td>
+<td><code>column</code>, <code>low_column</code>, <code>high_column</code></td>
+<td><code>low_column &lt;= column &lt;= high_column</code> on every row, by clipping</td>
+</tr>
+<tr>
+<td><code>max_per_group</code></td>
+<td><code>group_by</code>, <code>column</code>, <code>value</code></td>
+<td>no row of <code>column</code> exceeds <code>value</code></td>
+</tr>
+<tr>
+<td><code>min_per_group</code></td>
+<td><code>group_by</code>, <code>column</code>, <code>value</code></td>
+<td>no row of <code>column</code> falls below <code>value</code></td>
+</tr>
+<tr>
+<td><code>sum_limit</code></td>
+<td><code>group_by</code>, <code>column</code>, <code>value</code></td>
+<td>each group's total of <code>column</code> is at most <code>value</code>; a group over the limit is scaled down</td>
+</tr>
+<tr>
+<td><code>unique_combination</code></td>
+<td><code>group_by</code>, <code>action: drop</code></td>
+<td>each combination of the <code>group_by</code> columns appears once; duplicates are dropped, so the table can end up with fewer rows than declared</td>
+</tr>
+<tr>
+<td><code>when_then</code></td>
+<td><code>when_column</code>, <code>when_op</code>, <code>when_value</code>, <code>then_column</code>, <code>then</code> (<code>null</code>, <code>not_null</code>, <code>set</code>), <code>then_value</code></td>
+<td>where the condition holds, <code>then_column</code> is NULL, filled, or set to <code>then_value</code></td>
+</tr>
+<tr>
+<td><code>balanced_ledger</code></td>
+<td><code>group_by</code>, <code>debit_column</code>, <code>credit_column</code>, <code>decimals</code></td>
+<td>every journal entry's debits equal its credits to the cent</td>
+</tr>
+<tr>
+<td><code>lte_parent</code></td>
+<td><code>column</code>, <code>parent_table</code>, <code>parent_column</code></td>
+<td>each child row's <code>column</code> is at most its parent's <code>parent_column</code></td>
+</tr>
+<tr>
+<td><code>sum_lte_parent</code></td>
+<td><code>column</code>, <code>parent_table</code>, <code>parent_column</code></td>
+<td>the child rows of each parent sum to at most its <code>parent_column</code></td>
+</tr>
+</tbody>
+</table>
+<p>A constraint that names a column the table lacks is skipped with a
+<code>ConformanceWarning</code>. <code>misata explain</code> lists constraints with the schema's
+other declarations, and <code>misata attest</code> re-checks <code>inequality</code>, <code>col_range</code>,
+<code>lte_parent</code> and <code>sum_lte_parent</code> against the files on disk (see
+<a href="../guides/attest/">Attest a dataset</a>). Every other declaration a schema can
+make is in the <a href="../reference/declarations/">declarations reference</a>.</p>
+<h2 id="dataframe-post-processors">DataFrame post-processors</h2>
+<p><code>misata.constraints</code> holds a separate set of classes that rewrite a single
+DataFrame you already have. Generation does not use them: they are not
+declarations, they know nothing of the schema, its relationships or the other
+tables, and an attestation does not see what they change. They are internal,
+so import them from <code>misata.constraints</code>; their signatures may change in any
+release.</p>
+<p>Each class has <code>apply(df)</code>, which returns a corrected copy, and
+<code>validate(df)</code>, which says whether the rule already holds. Both leave a
+DataFrame without the named columns as it is.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata.constraints</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    <span class="n">ConstraintEngine</span><span class="p">,</span> <span class="n">InequalityConstraint</span><span class="p">,</span> <span class="n">NotNullConstraint</span><span class="p">,</span> <span class="n">RangeConstraint</span><span class="p">,</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="n">RatioConstraint</span><span class="p">,</span> <span class="n">SumConstraint</span><span class="p">,</span> <span class="n">UniqueConstraint</span><span class="p">,</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="p">)</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="s2">"order_id"</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>    <span class="s2">"employee_id"</span><span class="p">:</span> <span class="p">[</span><span class="mi">7</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">8</span><span class="p">],</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>    <span class="s2">"price"</span><span class="p">:</span> <span class="p">[</span><span class="mf">12.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">,</span> <span class="mf">9.0</span><span class="p">,</span> <span class="kc">None</span><span class="p">],</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>    <span class="s2">"cost"</span><span class="p">:</span> <span class="p">[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">,</span> <span class="mf">6.0</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">],</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>    <span class="s2">"plan"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"free"</span><span class="p">,</span> <span class="s2">"pro"</span><span class="p">,</span> <span class="s2">"free"</span><span class="p">,</span> <span class="s2">"pro"</span><span class="p">],</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="p">})</span>
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="n">InequalityConstraint</span><span class="p">(</span><span class="s2">"price"</span><span class="p">,</span> <span class="s2">"&gt;"</span><span class="p">,</span> <span class="s2">"cost"</span><span class="p">)</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>      <span class="c1"># price 4.0 becomes 5.05, just above its cost</span>
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="n">RangeConstraint</span><span class="p">(</span><span class="s2">"cost"</span><span class="p">,</span> <span class="n">min_val</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">max_val</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>   <span class="c1"># cost clipped to [0, 8]</span>
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="n">SumConstraint</span><span class="p">(</span><span class="s2">"cost"</span><span class="p">,</span> <span class="n">max_sum</span><span class="o">=</span><span class="mi">12</span><span class="p">,</span> <span class="n">group_by</span><span class="o">=</span><span class="p">[</span><span class="s2">"employee_id"</span><span class="p">])</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>  <span class="c1"># employee 7's costs scaled to total 12</span>
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="n">UniqueConstraint</span><span class="p">([</span><span class="s2">"order_id"</span><span class="p">])</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>                  <span class="c1"># the second order 2 dropped</span>
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="n">NotNullConstraint</span><span class="p">(</span><span class="s2">"price"</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>      <span class="c1"># null price filled; without fill_value, the row is dropped</span>
+<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="n">RatioConstraint</span><span class="p">(</span><span class="s2">"plan"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"free"</span><span class="p">:</span> <span class="mf">0.75</span><span class="p">,</span> <span class="s2">"pro"</span><span class="p">:</span> <span class="mf">0.25</span><span class="p">})</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>  <span class="c1"># plan reassigned to the target shares</span>
+<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>
+<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="n">engine</span> <span class="o">=</span> <span class="n">ConstraintEngine</span><span class="p">([</span>
+<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a>    <span class="n">InequalityConstraint</span><span class="p">(</span><span class="s2">"price"</span><span class="p">,</span> <span class="s2">"&gt;"</span><span class="p">,</span> <span class="s2">"cost"</span><span class="p">),</span>
+<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a>    <span class="n">UniqueConstraint</span><span class="p">([</span><span class="s2">"order_id"</span><span class="p">]),</span>
+<a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a><span class="p">])</span>
+<a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a><span class="n">clean</span> <span class="o">=</span> <span class="n">engine</span><span class="o">.</span><span class="n">apply_all</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
+<a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a><span class="n">engine</span><span class="o">.</span><span class="n">validate_all</span><span class="p">(</span><span class="n">clean</span><span class="p">)</span>   <span class="c1"># {"InequalityConstraint": True, "UniqueConstraint": True}</span>
 </code></pre></div>
-<hr />
-<h3 id="ratioconstraint">RatioConstraint</h3>
-<p>Enforces a target proportion of a categorical value.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata.constraints</span><span class="w"> </span><span class="kn">import</span> <span class="n">RatioConstraint</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">c</span> <span class="o">=</span> <span class="n">RatioConstraint</span><span class="p">(</span><span class="n">column</span><span class="o">=</span><span class="s2">"plan"</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="s2">"free"</span><span class="p">,</span> <span class="n">ratio</span><span class="o">=</span><span class="mf">0.70</span><span class="p">)</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">df</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="c1"># 70% of rows will have plan == "free"</span>
-</code></pre></div>
-<hr />
-<h3 id="uniqueconstraint">UniqueConstraint</h3>
-<p>Removes duplicate values (or duplicate composite keys).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata.constraints</span><span class="w"> </span><span class="kn">import</span> <span class="n">UniqueConstraint</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">c</span> <span class="o">=</span> <span class="n">UniqueConstraint</span><span class="p">(</span><span class="n">columns</span><span class="o">=</span><span class="p">[</span><span class="s2">"user_id"</span><span class="p">,</span> <span class="s2">"date"</span><span class="p">])</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">df</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
-</code></pre></div>
-<hr />
-<h3 id="sumconstraint">SumConstraint</h3>
-<p>Ensures values in a column sum to a target within a group.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata.constraints</span><span class="w"> </span><span class="kn">import</span> <span class="n">SumConstraint</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">c</span> <span class="o">=</span> <span class="n">SumConstraint</span><span class="p">(</span><span class="n">column</span><span class="o">=</span><span class="s2">"hours"</span><span class="p">,</span> <span class="n">group_by</span><span class="o">=</span><span class="s2">"employee_id"</span><span class="p">,</span> <span class="n">target</span><span class="o">=</span><span class="mf">8.0</span><span class="p">)</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">df</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="c1"># Total hours per employee == 8.0</span>
-</code></pre></div>
-<hr />
-<h3 id="notnullconstraint">NotNullConstraint</h3>
-<p>Replaces nulls with a fallback value.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata.constraints</span><span class="w"> </span><span class="kn">import</span> <span class="n">NotNullConstraint</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">c</span> <span class="o">=</span> <span class="n">NotNullConstraint</span><span class="p">(</span><span class="n">column</span><span class="o">=</span><span class="s2">"email"</span><span class="p">,</span> <span class="n">fallback</span><span class="o">=</span><span class="s2">"unknown@example.com"</span><span class="p">)</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">df</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
-</code></pre></div>
-<hr />
-<h2 id="applying-multiple-constraints">Applying multiple constraints</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata.constraints</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConstraintEngine</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">engine</span> <span class="o">=</span> <span class="n">ConstraintEngine</span><span class="p">([</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="n">InequalityConstraint</span><span class="p">(</span><span class="s2">"price"</span><span class="p">,</span> <span class="s2">"&gt;"</span><span class="p">,</span> <span class="s2">"cost"</span><span class="p">),</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    <span class="n">RatioConstraint</span><span class="p">(</span><span class="s2">"status"</span><span class="p">,</span> <span class="s2">"active"</span><span class="p">,</span> <span class="mf">0.85</span><span class="p">),</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="n">UniqueConstraint</span><span class="p">([</span><span class="s2">"order_id"</span><span class="p">]),</span>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="p">])</span>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>
-<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="n">df</span> <span class="o">=</span> <span class="n">engine</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
-</code></pre></div>
+<p><code>ColumnRangeConstraint(column, low_column, high_column)</code> clips a column
+between two others. <code>RatioConstraint</code> reassigns the column through NumPy's
+global random generator, so a Misata seed does not reproduce its output;
+declare category shares on the schema when the result must be reproducible.</p>
 
 
 

@@ -3863,6 +3863,8 @@
       
         
       
+        
+      
     
     
     
@@ -4026,6 +4028,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../reference/api-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -4058,7 +4088,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4080,14 +4110,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_5">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4663,6 +4693,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -4807,6 +4841,62 @@
     
   
     Stability Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../release/0.9.9/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.9.9 Release Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../release/1.0-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1.0 Release Checklist
   
 
     
@@ -4986,9 +5076,9 @@ city, and a <code>pattern</code> a code of that shape.</p>
 <p>In a DataFrame, CSV or database the value is canonical JSON text, so every
 writer handles it: CSV cells parse with <code>json.loads</code>, and Postgres columns are
 created as <code>JSONB</code> and query with <code>-&gt;&gt;</code>. To work with the values as objects:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">misata</span><span class="o">.</span><span class="n">decode_json_columns</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"users"</span><span class="p">])</span>      <span class="c1"># dicts and lists in pandas</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">misata</span><span class="o">.</span><span class="n">to_jsonl</span><span class="p">(</span><span class="n">tables</span><span class="p">,</span> <span class="s2">"./out/"</span><span class="p">)</span>                <span class="c1"># nested objects, one per line</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">misata</span><span class="o">.</span><span class="n">to_polars</span><span class="p">(</span><span class="n">tables</span><span class="p">)[</span><span class="s2">"users"</span><span class="p">]</span>                <span class="c1"># Polars structs and lists</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">misata</span><span class="o">.</span><span class="n">experimental</span><span class="o">.</span><span class="n">decode_json_columns</span><span class="p">(</span><span class="n">tables</span><span class="p">[</span><span class="s2">"users"</span><span class="p">])</span>      <span class="c1"># dicts and lists in pandas</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">misata</span><span class="o">.</span><span class="n">experimental</span><span class="o">.</span><span class="n">to_jsonl</span><span class="p">(</span><span class="n">tables</span><span class="p">,</span> <span class="s2">"./out/"</span><span class="p">)</span>                <span class="c1"># nested objects, one per line</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">misata</span><span class="o">.</span><span class="n">experimental</span><span class="o">.</span><span class="n">to_polars</span><span class="p">(</span><span class="n">tables</span><span class="p">)[</span><span class="s2">"users"</span><span class="p">]</span>                <span class="c1"># Polars structs and lists</span>
 </code></pre></div>
 <p>A <code>json</code> column with no <code>fields</code> is refused rather than filled with a
 placeholder object.</p>

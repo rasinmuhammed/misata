@@ -3916,6 +3916,8 @@
       
         
       
+        
+      
     
     
     
@@ -4079,6 +4081,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../reference/api-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -4111,7 +4141,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4133,14 +4163,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_5">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4716,6 +4746,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -4860,6 +4894,62 @@
     
   
     Stability Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../release/0.9.9/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.9.9 Release Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../release/1.0-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1.0 Release Checklist
   
 
     
@@ -5159,9 +5249,9 @@ It is never a command-line option, and Misata never logs or writes it.</p>
 <h2 id="from-python">From Python</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">release</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">prepare_hub_release</span><span class="p">(</span><span class="s2">"out"</span><span class="p">,</span> <span class="s2">"acme/shop-orders"</span><span class="p">,</span> <span class="n">schema_path</span><span class="o">=</span><span class="s2">"misata.yaml"</span><span class="p">)</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">release</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">experimental</span><span class="o">.</span><span class="n">prepare_hub_release</span><span class="p">(</span><span class="s2">"out"</span><span class="p">,</span> <span class="s2">"acme/shop-orders"</span><span class="p">,</span> <span class="n">schema_path</span><span class="o">=</span><span class="s2">"misata.yaml"</span><span class="p">)</span>
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">release</span><span class="o">.</span><span class="n">write_card</span><span class="p">()</span>                  <span class="c1"># out/DATASET_CARD.md</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">url</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">publish_to_hub</span><span class="p">(</span><span class="n">release</span><span class="p">,</span> <span class="n">private</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">url</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">experimental</span><span class="o">.</span><span class="n">publish_to_hub</span><span class="p">(</span><span class="n">release</span><span class="p">,</span> <span class="n">private</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
 <p><code>prepare_hub_release</code> raises <code>misata.publish.PublishRefused</code> for everything
 in the table above. <code>verification_failed</code> is True when the data no longer

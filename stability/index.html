@@ -16,7 +16,7 @@
         <link rel="prev" href="../data-provenance/">
       
       
-        <link rel="next" href="../autopilot/">
+        <link rel="next" href="../release/0.9.9/">
       
       
         
@@ -3780,6 +3780,8 @@
       
         
       
+        
+      
     
     
     
@@ -3943,6 +3945,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../reference/api-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -3975,7 +4005,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -3997,14 +4027,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_5">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4582,6 +4612,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -4825,6 +4859,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#api-tiers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        API tiers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#sentences" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4872,6 +4917,62 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release/0.9.9/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.9.9 Release Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release/1.0-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1.0 Release Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -4976,6 +5077,17 @@
     <span class="md-ellipsis">
       
         What may change
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#api-tiers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        API tiers
       
     </span>
   </a>
@@ -5089,7 +5201,8 @@ does not, and how changes are announced.</p>
 </tr>
 </tbody>
 </table>
-<p>The four-part pre-1.0 versions (<code>0.9.6.60</code>) end at 1.0.</p>
+<p>Before 1.0 a release may carry a fourth part for a follow-up fix to the
+same MINOR (<code>0.9.8.1</code>). From 1.0 every version has exactly three parts.</p>
 <h2 id="release-cadence">Release cadence</h2>
 <p>Releases are batched: at most one MINOR a fortnight, and a PATCH only when a
 fix is worth shipping on its own. Several fixes a day go into one release, not
@@ -5129,6 +5242,18 @@ across every MINOR and PATCH release of the same MAJOR:</p>
   defaults improve. Declare it to make it a guarantee.</li>
 <li><strong>Warnings and messages.</strong> Wording is not API.</li>
 </ul>
+<h2 id="api-tiers">API tiers</h2>
+<p>Every name of the Python API belongs to one tier, listed in
+<a href="../reference/api-tiers/">API tiers</a>:</p>
+<ul>
+<li><strong>Core</strong> is <code>misata.__all__</code>. Core names and their signatures are promised
+  for all of 1.x: a change that would break a caller waits for 2.0.</li>
+<li><strong>Experimental</strong> is <code>misata.experimental</code>. These names work and are tested,
+  but a MINOR release may change their signatures; each such change has a
+  changelog entry.</li>
+<li><strong>Internal</strong> names are everything else. They are not public, and may
+  change or go in any release.</li>
+</ul>
 <h2 id="sentences">Sentences</h2>
 <p>A sentence given to <code>misata.generate()</code> is read by a rule parser, and what it
 recognises is a guarantee:</p>
@@ -5151,8 +5276,8 @@ recognises is a guarantee:</p>
 improve: a phrase reported as not honoured may become honoured in a later
 release. <code>SentenceResult</code>, <code>Interpretation</code>, <code>MisataInterpretationWarning</code> and
 <code>MisataInterpretationError</code> are imported from <code>misata.interpretation</code> and
-<code>misata.exceptions</code>, not from the top-level <code>misata</code> namespace; which names are
-public at 1.0 is the checklist item below.</p>
+<code>misata.errors</code>, not from the top-level <code>misata</code> namespace (see
+<a href="../reference/api-tiers/">API tiers</a>).</p>
 <h2 id="domain-rules">Domain rules</h2>
 <p>A domain rule is named <code>&lt;pack&gt;.&lt;name&gt;</code> and carries a <code>version</code>:</p>
 <ul>
@@ -5184,20 +5309,28 @@ public at 1.0 is the checklist item below.</p>
 </ul>
 <h2 id="deprecation">Deprecation</h2>
 <p>A public name, CLI flag or schema key that is going away first emits a
-<code>DeprecationWarning</code> naming its replacement, for at least two MINOR releases,
+<code>MisataDeprecationWarning</code> (a <code>DeprecationWarning</code>) naming its replacement, for at least two MINOR releases,
 and is removed only in the next MAJOR. The changelog lists every deprecation
 under <strong>Deprecated</strong>.</p>
 <h2 id="checklist-before-10">Checklist before 1.0</h2>
 <ul>
 <li>[x] Adopt this page.</li>
-<li>[x] Three-part versions (0.9.7) and batched releases.</li>
+<li>[x] Batched releases (0.9.7).</li>
 <li>[x] Changelog notes carry <strong>Output changes</strong> and <strong>Breaking</strong> sections.</li>
 <li>[x] Duplicate exports removed from <code>misata.__all__</code>.</li>
 <li>[ ] Flip <code>misata.generate(strict=...)</code> to <code>True</code> and update the examples that rely on the warning.</li>
-<li>[ ] Decide which of the ~160 names in <code>misata.__all__</code> are public at 1.0;
-      deprecate the rest with a warning first.</li>
-<li>[ ] Re-check the <code>Development Status</code> classifier against this policy at 1.0.</li>
+<li>[x] Decide which names are public at 1.0: the 30 core names in
+      <code>misata.__all__</code>, with the rest experimental or internal and
+      deprecated at the package root with a warning
+      (<a href="../reference/api-tiers/">API tiers</a>).</li>
+<li>[ ] Three-part versions from 1.0 (0.9.8.1 still has four).</li>
+<li>[ ] Set the <code>Development Status</code> classifier to <code>5 - Production/Stable</code> at
+      1.0 (it is <code>4 - Beta</code> until then).</li>
 </ul>
+<p>The next release is 0.9.9, for fixes, realism and value
+(<a href="../release/0.9.9/">0.9.9 release plan</a>). 1.0 follows only after 0.9.9 has
+been evaluated in use. The full list for 1.0, with who does each step of the
+release, is the <a href="../release/1.0-checklist/">1.0 release checklist</a>.</p>
 
 
 

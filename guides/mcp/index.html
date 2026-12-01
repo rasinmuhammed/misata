@@ -4205,6 +4205,8 @@
       
         
       
+        
+      
     
     
     
@@ -4368,6 +4370,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../reference/api-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -4400,7 +4430,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4422,14 +4452,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_5">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5005,6 +5035,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -5149,6 +5183,62 @@
     
   
     Stability Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../release/0.9.9/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.9.9 Release Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../release/1.0-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1.0 Release Checklist
   
 
     
@@ -6297,20 +6387,20 @@ that sum past 1.0, a period total below the sum of its parts).</p>
 <h2 id="how-it-works">How it works</h2>
 <p>The server is a thin protocol shim over Misata's existing public API. Each tool maps to library functions you could call yourself:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>list_domains          →  StoryParser.DOMAIN_KEYWORDS
-<a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a>preview_story          →  misata.preview()
+<a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a>preview_story          →  misata.experimental.preview()
 <a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a>inspect_schema         →  misata.parse()
-<a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a>generate_dataset       →  misata.generate() + coherence_audit() + to_csv()
-<a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a>generate_from_schema   →  misata.from_dict_schema() + generate_from_schema()
-<a id="__codelineno-36-6" name="__codelineno-36-6" href="#__codelineno-36-6"></a>                          + verify_integrity() + coherence_audit()
+<a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a>generate_dataset       →  misata.generate() + coherence_audit(), written as CSV
+<a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a>generate_from_schema   →  misata.load_schema() + generate_from_schema()
+<a id="__codelineno-36-6" name="__codelineno-36-6" href="#__codelineno-36-6"></a>                          + misata.experimental.verify_integrity() + coherence_audit()
 <a id="__codelineno-36-7" name="__codelineno-36-7" href="#__codelineno-36-7"></a>audit_dataset          →  misata.coherence_audit()
 <a id="__codelineno-36-8" name="__codelineno-36-8" href="#__codelineno-36-8"></a>explain_schema         →  misata.explain()
-<a id="__codelineno-36-9" name="__codelineno-36-9" href="#__codelineno-36-9"></a>solve_outcome          →  misata.solve() with SQLRunner
+<a id="__codelineno-36-9" name="__codelineno-36-9" href="#__codelineno-36-9"></a>solve_outcome          →  misata.experimental.solve() with SQLRunner
 <a id="__codelineno-36-10" name="__codelineno-36-10" href="#__codelineno-36-10"></a>attest_dataset         →  misata.attest()
 <a id="__codelineno-36-11" name="__codelineno-36-11" href="#__codelineno-36-11"></a>list_rules             →  misata.rules.rule_catalog()
 <a id="__codelineno-36-12" name="__codelineno-36-12" href="#__codelineno-36-12"></a>check_rules            →  misata.check()
-<a id="__codelineno-36-13" name="__codelineno-36-13" href="#__codelineno-36-13"></a>validate_domain        →  misata.validate_domain()
+<a id="__codelineno-36-13" name="__codelineno-36-13" href="#__codelineno-36-13"></a>validate_domain        →  misata.experimental.validate_domain()
 <a id="__codelineno-36-14" name="__codelineno-36-14" href="#__codelineno-36-14"></a>validate_yaml          →  json_schema() + validate_schema() + check_feasibility()
-<a id="__codelineno-36-15" name="__codelineno-36-15" href="#__codelineno-36-15"></a>seed_database          →  misata.introspect + misata.db.seed_database()
+<a id="__codelineno-36-15" name="__codelineno-36-15" href="#__codelineno-36-15"></a>seed_database          →  misata.schema_from_db() + misata.seed_database()
 </code></pre></div>
 <p>Because the MCP server is bundled inside the <code>misata</code> package itself, not a separate distribution, the server and library are always in sync. Update Misata, the MCP server updates automatically.</p>
 <hr />

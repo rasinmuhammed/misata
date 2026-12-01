@@ -1,0 +1,8114 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Declarative synthetic data generator for Python. State the facts a dataset must hold and get multi-table data from SQL DDL, YAML, a live database or a sentence that holds them exactly, with a DuckDB certificate anyone can rerun.">
+      
+      
+      
+        <link rel="canonical" href="https://www.misata.studio/docs/superpowers/audits/cli_surface">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/logo.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Misata CLI surface (0.9.8.1, origin/main 9bc35f8) - Misata</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,700,700i%7CJetBrains+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/custom.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    "name": "Misata",
+    "description": "Open-source Python library and MCP server that generates realistic, valid multi-table synthetic data from a schema, SQL DDL or a sentence, with no real data required.",
+    "codeRepository": "https://github.com/rasinmuhammed/misata",
+    "programmingLanguage": "Python",
+    "license": "https://opensource.org/licenses/MIT",
+    "softwareVersion": "0.9.8.1",
+    "applicationCategory": "DeveloperApplication",
+    "keywords": "synthetic data, test data, database seeding, relational data, foreign keys, SQL DDL, fixtures, MCP",
+    "url": "https://github.com/rasinmuhammed/misata",
+    "subjectOf": [
+      {"@type": "CreativeWork", "name": "Validity benchmark", "url": "https://github.com/rasinmuhammed/misata/blob/main/docs/validity-benchmark.md"},
+      {"@type": "CreativeWork", "name": "Realism benchmark", "url": "https://github.com/rasinmuhammed/misata/blob/main/docs/realism-benchmark.md"},
+      {"@type": "CreativeWork", "name": "Limitations", "url": "https://github.com/rasinmuhammed/misata/blob/main/LIMITATIONS.md"}
+    ]
+  }
+  </script>
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#misata-cli-surface-0981-originmain-9bc35f8" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="Misata" class="md-header__button md-logo" aria-label="Misata" data-md-component="logo">
+      
+  <img src="../../../assets/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Misata
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Misata CLI surface (0.9.8.1, origin/main 9bc35f8)
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/rasinmuhammed/misata" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    rasinmuhammed/misata
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../quickstart/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Get Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../usecases/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Use Cases
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guides/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../domains/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Domains
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../cli/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../benchmarks/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Benchmarks
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guides/faker-vs-sdv-vs-misata/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Comparisons
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../limitations/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Limitations
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="Misata" class="md-nav__button md-logo" aria-label="Misata" data-md-component="logo">
+      
+  <img src="../../../assets/logo.svg" alt="logo">
+
+    </a>
+    Misata
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/rasinmuhammed/misata" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    rasinmuhammed/misata
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Get Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Get Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../prompts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prompts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../generation/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ways to Describe Data
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Ways to Describe Data
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/story/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plain English
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/interpretation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading a Sentence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    From a Database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/dict/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python Dict
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/llm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LLM-Assisted
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/incremental/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Incremental
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../usecases/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use Cases
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Use Cases
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/seed-a-dev-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seed a Dev Database From DDL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/dbt-known-answer-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Known-Answer Tests for dbt
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/demo-tenant/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A Demo Tenant That Tells a Story
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/warehouse-before-users/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A Warehouse Before Users
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/eval-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    An Eval Database With an Answer Key
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/agent-sandbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A Sandbox for an AI Agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/fraud-aml/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fraud and AML With Labelled Truth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/load-testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load and Performance Test Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/pii-free-environments/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PII-Free Staging and Test Environments
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/ledgers-that-reconcile/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ledgers That Reconcile
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/take-home-exercises/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SQL Take-Home Exercises
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/example-data-for-docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Example Data for Docs and Mock APIs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../guides/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_2" id="__nav_4_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seed a Database
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Seed a Database
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/from-ddl/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SQL DDL to Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/seed-a-live-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seed a Live Database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/database-seeding-python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database Seeding in Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/django/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Django
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/dbt-seed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    dbt Seed Integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Test
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pytest Fixtures
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../validate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validate and Preview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../realism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Realism Report
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../failure-modes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    When Misata Refuses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Attest
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Attest
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/attest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Attest a Dataset
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../attestation/certificate-v1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Certificate Predicate v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/domain-rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/publish/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Publish to Hugging Face
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/solve/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Solve for a Pipeline's Output
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/evalpack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Build an Evalpack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_8" id="__nav_4_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stream and Export
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Stream and Export
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Streaming Large Datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../export/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Export
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../spark/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Databricks & Spark
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/mimic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mimic a Real File
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_10" id="__nav_4_10_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shape the Data
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Shape the Data
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/outcome_curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Outcome Curves
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/rate_curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rate Curves
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../timeseries/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Time Series
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/distributions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Distribution Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/correlations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Column Correlations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/conditional-columns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Conditional Columns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../constraints/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Constraints
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/narrative-patterns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Narrative Patterns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/processes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Processes and Event Logs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/nested-columns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Nested JSON and Arrays
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/long-form-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Long-Form Text
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/geospatial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Geospatial Realism
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../localisation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Localisation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/declared-vocabulary-and-structure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lexicons, Motifs and Joint Margins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/anomaly-injection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anomaly Injection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/custom-generators/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Custom Generators
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/presets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use-case Presets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_11" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_11" id="__nav_4_11_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agents and Tools
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Agents and Tools
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/rest-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/jupyter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Jupyter Magic
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domains
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Domains
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/saas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SaaS
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/ecommerce/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ecommerce
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/fintech/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fintech
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/healthcare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Healthcare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/predictive-maintenance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Predictive Maintenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/credit-risk/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Credit Risk
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/islamic-finance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Islamic Finance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/network-intrusion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Network Intrusion
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/contact-center/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contact Center
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/manufacturing-spc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Manufacturing SPC
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/hr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HR & Workforce
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/logistics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/marketplace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Marketplace
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/social/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Social Media
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/realestate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Real Estate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/pharma/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pharma & Research
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/fooddelivery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Food Delivery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/edtech/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    EdTech
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/gaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gaming
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/crm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CRM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/crypto/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crypto & Web3
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/insurance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insurance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/travel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Travel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Streaming
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/yaml/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../reference/declarations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Declarations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../reference/python-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../reference/api-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../rules/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rule Packs
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Rule Packs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../rules/accounting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../rules/banking/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Banking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../rules/event_labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Labels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../rules/healthcare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Healthcare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../rules/insurance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insurance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../rules/physical/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Physical
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Benchmarks
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../benchmarks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../validity-benchmark/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validity Benchmark
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../realism-benchmark/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Realism Benchmark
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/research-benchmarks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Research Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comparisons
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Comparisons
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/faker-vs-sdv-vs-misata/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Faker vs SDV vs Misata
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/multi-table-synthetic-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multi-table Synthetic Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/synthetic-data-for-bi-demos/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Synthetic Data for BI Demos
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../python-synthetic-data-generator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python Synthetic Data Generator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Limitations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Limitations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Limitations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../data-provenance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../stability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stability Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../release/0.9.9/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.9.9 Release Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../release/1.0-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1.0 Release Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../autopilot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Maintainer Autopilot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-attest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata attest
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata audit
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-capsule-group" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata capsule (group)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-capsule-create" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata capsule create
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-capsule-install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata capsule install
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-capsule-registry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata capsule registry
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-capsule-show" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata capsule show
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata check
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-dbt-fixture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata dbt-fixture
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-dbt-mutate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata dbt-mutate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-dbt-seed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata dbt-seed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-dbt-unit-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata dbt-unit-test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-evalpack" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata evalpack
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata examples
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-explain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata explain
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-generate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata generate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-graph" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata graph
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-init" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata init
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-lint" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata lint
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-mcp-group" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata mcp (group)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-mcp-install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata mcp install
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-mcp-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata mcp run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-mcp-status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata mcp status
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-mimic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata mimic
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-parse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata parse
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-prisma-seed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata prisma-seed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-provenance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata provenance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-publish" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata publish
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-quality" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata quality
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-realism" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata realism
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-recipe-group" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata recipe (group)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-recipe-init" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata recipe init
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-recipe-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata recipe run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-rules-group" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata rules (group)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-rules-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata rules list
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-rules-suggest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata rules suggest
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-rules-validate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata rules validate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-sandbox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata sandbox
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata schema
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-seed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata seed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-serve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata serve
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-solve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata solve
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-studio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata studio
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-synth-import" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata synth-import
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-template" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata template
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-templates-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata templates-list
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-validate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata validate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#misata-validate-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        misata validate-data
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="misata-cli-surface-0981-originmain-9bc35f8">Misata CLI surface (0.9.8.1, origin/main 9bc35f8)</h1>
+<p>Source: click tree walked from <code>misata.cli:main</code> (the <code>misata</code> console script), cross-checked against <code>docs/cli.md</code> and the rest of docs/, README, QUICKSTART, AGENTS.
+Console scripts in pyproject: <code>misata = misata.cli:main</code>, <code>misata-studio = misata.studio:launch</code>, <code>misata-mcp = misata.mcp.server:main</code>; pytest plugin entry point <code>misata = misata_pytest</code>.</p>
+<p>Global contract documented in docs/cli.md (freeze these too): every command except <code>serve</code>, <code>studio</code>, <code>mcp run</code> takes <code>--json</code> (or <code>MISATA_JSON=1</code>) and prints one envelope (<code>envelope: 1</code>, keys ok/command/exit_code/code/message/conflicts/hint/data/warnings/text/misata_version; JSON Schema at <code>misata/_schemas/cli-envelope.schema.json</code>); exit codes 0 ok, 1 failed, 2 usage, 3 infeasible. Global options: <code>--version</code>, <code>--plugin TEXT</code> (repeatable; also <code>MISATA_PLUGINS</code>).</p>
+<p>Legend for flags: <strong>D</strong> = named in this command's docs/cli.md section; d = named somewhere in docs/README/AGENTS; blank = only in <code>--help</code>.</p>
+<h2 id="summary">Summary</h2>
+<table>
+<thead>
+<tr>
+<th>command</th>
+<th>documented</th>
+<th>options</th>
+<th>--json</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>misata attest</code></td>
+<td>docs/cli.md section</td>
+<td>4</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata audit</code></td>
+<td>docs/cli.md section</td>
+<td>3</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata capsule</code></td>
+<td>elsewhere in docs</td>
+<td>0</td>
+<td>group</td>
+</tr>
+<tr>
+<td><code>misata capsule create</code></td>
+<td>undocumented</td>
+<td>10</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata capsule install</code></td>
+<td>undocumented</td>
+<td>1</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata capsule registry</code></td>
+<td>undocumented</td>
+<td>1</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata capsule show</code></td>
+<td>undocumented</td>
+<td>1</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata check</code></td>
+<td>docs/cli.md section</td>
+<td>5</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata dbt-fixture</code></td>
+<td>docs/cli.md 'Other commands'</td>
+<td>8</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata dbt-mutate</code></td>
+<td>docs/cli.md 'Other commands'</td>
+<td>9</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata dbt-seed</code></td>
+<td>docs/cli.md 'Other commands'</td>
+<td>12</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata dbt-unit-test</code></td>
+<td>docs/cli.md 'Other commands'</td>
+<td>8</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata evalpack</code></td>
+<td>docs/cli.md section</td>
+<td>5</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata examples</code></td>
+<td>undocumented</td>
+<td>1</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata explain</code></td>
+<td>docs/cli.md section</td>
+<td>2</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata generate</code></td>
+<td>docs/cli.md section</td>
+<td>26</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata graph</code></td>
+<td>undocumented</td>
+<td>2</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata init</code></td>
+<td>docs/cli.md section</td>
+<td>7</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata lint</code></td>
+<td>docs/cli.md section</td>
+<td>3</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata mcp</code></td>
+<td>docs/cli.md 'Other commands'</td>
+<td>0</td>
+<td>group</td>
+</tr>
+<tr>
+<td><code>misata mcp install</code></td>
+<td>elsewhere in docs</td>
+<td>4</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata mcp run</code></td>
+<td>undocumented</td>
+<td>0</td>
+<td><strong>no</strong></td>
+</tr>
+<tr>
+<td><code>misata mcp status</code></td>
+<td>undocumented</td>
+<td>1</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata mimic</code></td>
+<td>docs/cli.md section</td>
+<td>4</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata parse</code></td>
+<td>elsewhere in docs</td>
+<td>4</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata prisma-seed</code></td>
+<td>docs/cli.md 'Other commands'</td>
+<td>6</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata provenance</code></td>
+<td>docs/cli.md section</td>
+<td>1</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata publish</code></td>
+<td>docs/cli.md section</td>
+<td>7</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata quality</code></td>
+<td>undocumented</td>
+<td>5</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata realism</code></td>
+<td>docs/cli.md section</td>
+<td>4</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata recipe</code></td>
+<td>elsewhere in docs</td>
+<td>0</td>
+<td>group</td>
+</tr>
+<tr>
+<td><code>misata recipe init</code></td>
+<td>elsewhere in docs</td>
+<td>11</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata recipe run</code></td>
+<td>elsewhere in docs</td>
+<td>8</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata rules</code></td>
+<td>elsewhere in docs</td>
+<td>0</td>
+<td>group</td>
+</tr>
+<tr>
+<td><code>misata rules list</code></td>
+<td>docs/cli.md section</td>
+<td>2</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata rules suggest</code></td>
+<td>docs/cli.md section</td>
+<td>1</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata rules validate</code></td>
+<td>docs/cli.md section</td>
+<td>1</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata sandbox</code></td>
+<td>docs/cli.md section</td>
+<td>9</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata schema</code></td>
+<td>docs/cli.md section</td>
+<td>5</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata seed</code></td>
+<td>docs/cli.md section</td>
+<td>10</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata serve</code></td>
+<td>docs/cli.md 'Other commands'</td>
+<td>2</td>
+<td><strong>no</strong></td>
+</tr>
+<tr>
+<td><code>misata solve</code></td>
+<td>docs/cli.md section</td>
+<td>5</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata studio</code></td>
+<td>docs/cli.md section</td>
+<td>3</td>
+<td><strong>no</strong></td>
+</tr>
+<tr>
+<td><code>misata synth-import</code></td>
+<td>undocumented</td>
+<td>6</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata template</code></td>
+<td>docs/cli.md section</td>
+<td>4</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata templates-list</code></td>
+<td>docs/cli.md section</td>
+<td>1</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata validate</code></td>
+<td>docs/cli.md section</td>
+<td>4</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>misata validate-data</code></td>
+<td>undocumented</td>
+<td>5</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table>
+<p>Leaf commands without <code>--json</code> (other than the servers docs/cli.md exempts): none.</p>
+<h2 id="misata-attest"><code>misata attest</code></h2>
+<p>Attest that a written dataset holds what its schema declared.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>DATA_DIR</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--schema / -s</code></td>
+<td>file, required</td>
+<td></td>
+<td>D</td>
+<td>The schema that generated the data (misata.yaml or SchemaConfig JSON/YAML).</td>
+</tr>
+<tr>
+<td><code>--export</code></td>
+<td>choice {odcs, openlineage}, repeatable</td>
+<td></td>
+<td>D</td>
+<td>Also write the invariants as an ODCS data contract (datacontract.odcs.yaml, for <code>datacontract test</code>) or an OpenLineage RunEvent (openlineage.json). Repeatable.</td>
+</tr>
+<tr>
+<td><code>--require-exercised</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Fail a bound rule that applies to no row of the data, instead of only warning about it.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-audit"><code>misata audit</code></h2>
+<p>Audit a folder of CSVs for the contradictions that make data look fake.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>DATA_DIR</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--schema / -s</code></td>
+<td>path</td>
+<td></td>
+<td>D</td>
+<td>Optional schema (misata.yaml or SchemaConfig JSON/YAML). With it, relationship-level checks run too: FK orphans, cross-table causality, roll-up agreement.</td>
+</tr>
+<tr>
+<td><code>--strict</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Exit nonzero on ANY finding (default: only high severity). Use in CI to gate seed data.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-capsule-group"><code>misata capsule</code> (group)</h2>
+<p>Create, inspect, and use domain vocabulary capsules.<br />
+Documented: elsewhere in docs.</p>
+<h2 id="misata-capsule-create"><code>misata capsule create</code></h2>
+<p>Create a capsule from CSVs, named vocabularies, and/or Wikidata.<br />
+Documented: undocumented. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--domain</code></td>
+<td>text, required</td>
+<td></td>
+<td>d</td>
+<td>Domain name for the capsule (e.g. veterinary).</td>
+</tr>
+<tr>
+<td><code>--from-csv</code></td>
+<td>path</td>
+<td></td>
+<td></td>
+<td>CSV file or directory of CSVs to mine vocabularies from (no LLM).</td>
+</tr>
+<tr>
+<td><code>--vocab</code></td>
+<td>text, repeatable</td>
+<td></td>
+<td></td>
+<td>Vocabulary names to generate via LLM/curated pools (repeatable).</td>
+</tr>
+<tr>
+<td><code>--from-wikidata</code></td>
+<td>text</td>
+<td></td>
+<td></td>
+<td>Fetch real entity names from Wikidata for --column (topic search, e.g. 'watch'). Network runs ONCE here; generation stays offline.</td>
+</tr>
+<tr>
+<td><code>--wikidata-class</code></td>
+<td>text</td>
+<td></td>
+<td></td>
+<td>Explicit Wikidata class QID (skips topic search), e.g. Q178794.</td>
+</tr>
+<tr>
+<td><code>--column</code></td>
+<td>text</td>
+<td></td>
+<td></td>
+<td>Schema column the Wikidata values feed (e.g. model).</td>
+</tr>
+<tr>
+<td><code>--conditional-by</code></td>
+<td>text</td>
+<td></td>
+<td></td>
+<td>Wikidata property PID to group by (P176 = manufacturer) → parent→child map.</td>
+</tr>
+<tr>
+<td><code>--parent-column</code></td>
+<td>text</td>
+<td></td>
+<td></td>
+<td>Schema column the conditional parent feeds (e.g. brand).</td>
+</tr>
+<tr>
+<td><code>--output / -o</code></td>
+<td>path</td>
+<td></td>
+<td>d</td>
+<td>Output path (default: <domain>.capsule.json).</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-capsule-install"><code>misata capsule install</code></h2>
+<p>Copy a bundled registry capsule to ~/.misata/capsules for editing.<br />
+Documented: undocumented. <code>--json</code>: yes.
+Arguments: <code>NAME</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-capsule-registry"><code>misata capsule registry</code></h2>
+<p>List the curated capsules bundled with Misata.<br />
+Documented: undocumented. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-capsule-show"><code>misata capsule show</code></h2>
+<p>Summarise a capsule file: vocabularies, sizes, provenance.<br />
+Documented: undocumented. <code>--json</code>: yes.
+Arguments: <code>CAPSULE_PATH</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-check"><code>misata check</code></h2>
+<p>Check domain rules against any data folder, whoever wrote it.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>DATA_DIR</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--rules / -r</code></td>
+<td>file, required</td>
+<td></td>
+<td>D</td>
+<td>The rule bindings: a file with 'rules' (each join named by explicit keys) or a misata.yaml that binds rules.</td>
+</tr>
+<tr>
+<td><code>--require-exercised</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Fail a rule the data gives no row to check, instead of warning.</td>
+</tr>
+<tr>
+<td><code>--attest</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Also write the certificate <code>misata attest</code> writes, with verify.py, into DATA_DIR.</td>
+</tr>
+<tr>
+<td><code>--examples</code></td>
+<td>integer range</td>
+<td><code>5</code></td>
+<td>D</td>
+<td>Violating rows to show for each failing rule.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-dbt-fixture"><code>misata dbt-fixture</code></h2>
+<p>Generate dbt 1.8+ unit test fixture CSVs from a story or schema.<br />
+Documented: docs/cli.md 'Other commands'. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--story / -s</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>Plain-English story to generate data from.</td>
+</tr>
+<tr>
+<td><code>--config / -c</code></td>
+<td>path</td>
+<td></td>
+<td>d</td>
+<td>misata.yaml schema file.</td>
+</tr>
+<tr>
+<td><code>--output-dir / -o</code></td>
+<td>path</td>
+<td></td>
+<td>d</td>
+<td>Output directory for fixtures (auto-detected from dbt project, or tests/fixtures/).</td>
+</tr>
+<tr>
+<td><code>--rows / -n</code></td>
+<td>integer</td>
+<td><code>50</code></td>
+<td>d</td>
+<td>Max rows per fixture (default: 50 — unit tests should be small).</td>
+</tr>
+<tr>
+<td><code>--seed</code></td>
+<td>integer</td>
+<td><code>42</code></td>
+<td>d</td>
+<td>Random seed for reproducibility (default: 42).</td>
+</tr>
+<tr>
+<td><code>--tables / -t</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>Comma-separated list of tables to generate fixtures for (default: all).</td>
+</tr>
+<tr>
+<td><code>--locale</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>Locale for names, addresses, phone formats (e.g. de_DE, pt_BR).</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-dbt-mutate"><code>misata dbt-mutate</code></h2>
+<p>Measure whether your data can tell correct SQL from plausible wrong SQL.<br />
+Documented: docs/cli.md 'Other commands'. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--select</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>Comma-separated models to mutate. Default: every model.</td>
+</tr>
+<tr>
+<td><code>--project-dir</code></td>
+<td>path</td>
+<td></td>
+<td></td>
+<td>dbt project directory (default: search upward from here).</td>
+</tr>
+<tr>
+<td><code>--profiles-dir</code></td>
+<td>path</td>
+<td></td>
+<td>d</td>
+<td>Passed through to dbt.</td>
+</tr>
+<tr>
+<td><code>--target</code></td>
+<td>text</td>
+<td></td>
+<td></td>
+<td>dbt target to use.</td>
+</tr>
+<tr>
+<td><code>--rule</code></td>
+<td>text</td>
+<td></td>
+<td></td>
+<td>Comma-separated rule keys to run. Default: all five.</td>
+</tr>
+<tr>
+<td><code>--report-json</code></td>
+<td>path</td>
+<td></td>
+<td></td>
+<td>Write the full report as JSON to this file.</td>
+</tr>
+<tr>
+<td><code>--fail-under</code></td>
+<td>float</td>
+<td></td>
+<td></td>
+<td>Exit non-zero when the score is below this percentage (for CI).</td>
+</tr>
+<tr>
+<td><code>--dbt-bin</code></td>
+<td>text</td>
+<td></td>
+<td></td>
+<td>Path to the dbt executable (default: the one beside this interpreter).</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-dbt-seed"><code>misata dbt-seed</code></h2>
+<p>Generate synthetic data into a dbt seeds/ directory with full integration.<br />
+Documented: docs/cli.md 'Other commands'. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--story / -s</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>Plain-English story to generate data from.</td>
+</tr>
+<tr>
+<td><code>--config / -c</code></td>
+<td>path</td>
+<td></td>
+<td>d</td>
+<td>misata.yaml schema file.</td>
+</tr>
+<tr>
+<td><code>--seeds-dir</code></td>
+<td>path</td>
+<td></td>
+<td>d</td>
+<td>dbt seeds directory (auto-detected from dbt_project.yml, or 'seeds/').</td>
+</tr>
+<tr>
+<td><code>--rows / -n</code></td>
+<td>integer</td>
+<td><code>1000</code></td>
+<td>d</td>
+<td>Row count for the primary table (default: 1000).</td>
+</tr>
+<tr>
+<td><code>--seed</code></td>
+<td>integer</td>
+<td><code>42</code></td>
+<td>d</td>
+<td>Random seed for reproducibility (default: 42).</td>
+</tr>
+<tr>
+<td><code>--force</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Overwrite existing seed CSV files.</td>
+</tr>
+<tr>
+<td><code>--schema-yml / --no-schema-yml</code></td>
+<td>flag</td>
+<td><code>True</code></td>
+<td></td>
+<td>Generate a dbt schema.yml with tests (default: on).</td>
+</tr>
+<tr>
+<td><code>--save-misata-yaml / --no-save-misata-yaml</code></td>
+<td>flag</td>
+<td><code>True</code></td>
+<td></td>
+<td>Save misata.yaml alongside seeds for reproducibility (default: on).</td>
+</tr>
+<tr>
+<td><code>--locale</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>Locale for names, addresses, phone formats (e.g. de_DE, pt_BR, ja_JP).</td>
+</tr>
+<tr>
+<td><code>--capsule</code></td>
+<td>path</td>
+<td></td>
+<td></td>
+<td>Capsule JSON whose vocabularies override built-in pools.</td>
+</tr>
+<tr>
+<td><code>--from-project</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Build the schema from the dbt project's own schema.yml (relationships/accepted_values/unique/not_null tests) so the generated seeds pass the project's dbt test</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-dbt-unit-test"><code>misata dbt-unit-test</code></h2>
+<p>Generate dbt unit test fixtures from your project's own manifest.<br />
+Documented: docs/cli.md 'Other commands'. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--select</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>Model to generate a unit test for. Omit with --coverage.</td>
+</tr>
+<tr>
+<td><code>--coverage</code></td>
+<td>flag</td>
+<td></td>
+<td></td>
+<td>List models and whether they already have a unit test.</td>
+</tr>
+<tr>
+<td><code>--project-dir</code></td>
+<td>path</td>
+<td></td>
+<td></td>
+<td>dbt project directory (default: search upward from here).</td>
+</tr>
+<tr>
+<td><code>--rows / -n</code></td>
+<td>integer</td>
+<td><code>5</code></td>
+<td>d</td>
+<td>Rows per mocked input. Small is correct for unit tests (default: 5).</td>
+</tr>
+<tr>
+<td><code>--seed</code></td>
+<td>integer</td>
+<td><code>42</code></td>
+<td>d</td>
+<td>Random seed; the same seed reproduces the same fixtures.</td>
+</tr>
+<tr>
+<td><code>--write / --dry-run</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Write the files. Default is a dry run that prints them.</td>
+</tr>
+<tr>
+<td><code>--force</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Overwrite existing fixture files.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-evalpack"><code>misata evalpack</code></h2>
+<p>Build a verified evaluation pack: database + question/answer pairs.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--config / -c</code></td>
+<td>path, required</td>
+<td></td>
+<td>d</td>
+<td>Schema file (misata.yaml format or serialised SchemaConfig JSON/YAML). Must declare outcome curves, rate curves, or relationships.</td>
+</tr>
+<tr>
+<td><code>--output-dir / -o</code></td>
+<td>path</td>
+<td><code>./evalpack</code></td>
+<td>d</td>
+<td>Directory to write the pack to (default: ./evalpack)</td>
+</tr>
+<tr>
+<td><code>--seed</code></td>
+<td>integer</td>
+<td></td>
+<td>D</td>
+<td>Generation seed (recorded in the manifest for reproducibility)</td>
+</tr>
+<tr>
+<td><code>--rotations</code></td>
+<td>integer range</td>
+<td><code>1</code></td>
+<td>D</td>
+<td>Databases in the pack, from seeds SEED to SEED+N-1. They share every declared answer and differ in every row; a query is scored correct only when it matches on</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-examples"><code>misata examples</code></h2>
+<p>Show example stories and usage patterns.<br />
+Documented: undocumented. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-explain"><code>misata explain</code></h2>
+<p>Show what a schema will generate, without generating it.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>SCHEMA_FILE</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--seed</code></td>
+<td>integer</td>
+<td></td>
+<td>d</td>
+<td>Override the schema's seed.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-generate"><code>misata generate</code></h2>
+<p>Generate synthetic data from a story or configuration file.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--story / -s</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>Natural language description of the data to generate</td>
+</tr>
+<tr>
+<td><code>--config / -c</code></td>
+<td>path</td>
+<td></td>
+<td>D</td>
+<td>Path to YAML configuration file</td>
+</tr>
+<tr>
+<td><code>--sqlalchemy</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>SQLAlchemy target for schema (module:Base or module:metadata)</td>
+</tr>
+<tr>
+<td><code>--output-dir / -o</code></td>
+<td>path</td>
+<td><code>./generated_data</code></td>
+<td>D</td>
+<td>Output directory for CSV files (default: ./generated_data)</td>
+</tr>
+<tr>
+<td><code>--rows / -n</code></td>
+<td>integer</td>
+<td><code>10000</code></td>
+<td>D</td>
+<td>Default number of rows (if not specified in story/config)</td>
+</tr>
+<tr>
+<td><code>--seed</code></td>
+<td>integer</td>
+<td></td>
+<td>D</td>
+<td>Random seed for reproducibility</td>
+</tr>
+<tr>
+<td><code>--use-llm</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Use LLM for intelligent schema generation</td>
+</tr>
+<tr>
+<td><code>--provider / -p</code></td>
+<td groq_ ollama openai_>choice</td>
+<td></td>
+<td></td>
+<td>LLM provider (groq, openai, ollama). Default: MISATA_PROVIDER env or groq</td>
+</tr>
+<tr>
+<td><code>--model / -m</code></td>
+<td>text</td>
+<td></td>
+<td></td>
+<td>LLM model name (e.g., llama3, gpt-4o-mini)</td>
+</tr>
+<tr>
+<td><code>--export-script</code></td>
+<td>path</td>
+<td></td>
+<td></td>
+<td>Export a standalone Python script instead of generating data</td>
+</tr>
+<tr>
+<td><code>--scenario</code></td>
+<td>path</td>
+<td></td>
+<td></td>
+<td>Path to scenario YAML/JSON file to apply</td>
+</tr>
+<tr>
+<td><code>--db-url</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>Database URL to seed directly (e.g., sqlite:///tmp.db, postgresql://...)</td>
+</tr>
+<tr>
+<td><code>--db-create / --no-db-create</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Create tables in the database if missing</td>
+</tr>
+<tr>
+<td><code>--db-truncate / --no-db-truncate</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Truncate tables before inserting new data</td>
+</tr>
+<tr>
+<td><code>--db-batch-size</code></td>
+<td>integer</td>
+<td></td>
+<td></td>
+<td>Batch size for DB seeding (defaults to generator batch size)</td>
+</tr>
+<tr>
+<td><code>--smart / --no-smart</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Enable smart, domain-aware value generation</td>
+</tr>
+<tr>
+<td><code>--smart-no-llm</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Disable LLM for smart value generation (use curated pools only)</td>
+</tr>
+<tr>
+<td><code>--locale</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>Locale for names, addresses, phone formats, and salary distributions (e.g. de_DE, pt_BR, ja_JP, hi_IN). Auto-detected from story when not set.</td>
+</tr>
+<tr>
+<td><code>--oracle / --no-oracle</code></td>
+<td>flag</td>
+<td><code>True</code></td>
+<td></td>
+<td>Write a proof-oriented oracle_report.json with validation, quality, locale, privacy, and fidelity checks.</td>
+</tr>
+<tr>
+<td><code>--format</code></td>
+<td csv_ duckdb jsonl_ parquet_>choice</td>
+<td><code>csv</code></td>
+<td>D</td>
+<td>csv, jsonl and parquet write one file per table; duckdb writes every table into OUTPUT_DIR/data.duckdb. Rows are written as they are generated.</td>
+</tr>
+<tr>
+<td><code>--partition-by</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>With --format parquet, write each table that has this column Hive-style: TABLE/COLUMN=VALUE/part-00000.parquet.</td>
+</tr>
+<tr>
+<td><code>--attest</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Attest the written files against the schema: writes attestation.intoto.json, attestation.dsse.json and verify.py, and exits 1 if a declaration does not hold.</td>
+</tr>
+<tr>
+<td><code>--strict</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>With --story, refuse (exit 3, nothing written) when any part of the sentence is not honoured, judged from the parse and again from the generated rows, which are</td>
+</tr>
+<tr>
+<td><code>--capsule</code></td>
+<td>path</td>
+<td></td>
+<td></td>
+<td>Capsule JSON whose vocabularies override built-in pools (see <code>misata capsule</code>).</td>
+</tr>
+<tr>
+<td><code>--preset</code></td>
+<td demo_ eval load_ ml_ test_>choice</td>
+<td></td>
+<td>d</td>
+<td>Use-case defaults: demo (current dates, clean), test (small, fixed seed), load (x10 rows), ml (declared dirt), eval (current dates, modest dirt).</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-graph"><code>misata graph</code></h2>
+<p>REVERSE ENGINEERING: Generate data from a chart description.<br />
+Documented: undocumented. <code>--json</code>: yes.
+Arguments: <code>DESCRIPTION</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--output-dir / -o</code></td>
+<td>path</td>
+<td><code>./generated_data</code></td>
+<td>d</td>
+<td>Output directory for CSV files</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-init"><code>misata init</code></h2>
+<p>Scaffold a misata.yaml schema file in the current directory.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--db</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>Database URL to introspect (e.g., postgresql://localhost/myapp)</td>
+</tr>
+<tr>
+<td><code>--story / -s</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>Natural language description (e.g., "A SaaS company with users")</td>
+</tr>
+<tr>
+<td><code>--output / -o</code></td>
+<td>path</td>
+<td><code>misata.yaml</code></td>
+<td>D</td>
+<td>Output file path (default: misata.yaml)</td>
+</tr>
+<tr>
+<td><code>--rows / -n</code></td>
+<td>integer</td>
+<td><code>1000</code></td>
+<td>d</td>
+<td>Default row count per table (default: 1000)</td>
+</tr>
+<tr>
+<td><code>--seed</code></td>
+<td>integer</td>
+<td><code>42</code></td>
+<td>d</td>
+<td>Random seed (default: 42)</td>
+</tr>
+<tr>
+<td><code>--force</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Overwrite existing file without prompting</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-lint"><code>misata lint</code></h2>
+<p>Check a schema for infeasible declarations BEFORE generating anything.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>SCHEMA_FILE</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--strict</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Exit nonzero on ANY finding, not just errors.</td>
+</tr>
+<tr>
+<td><code>--rows</code></td>
+<td>integer</td>
+<td><code>1000</code></td>
+<td>d</td>
+<td>Default row count for schemas that omit it (default: 1000).</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-mcp-group"><code>misata mcp</code> (group)</h2>
+<p>Model Context Protocol (MCP) server for AI coding agents.<br />
+Documented: docs/cli.md 'Other commands'.</p>
+<h2 id="misata-mcp-install"><code>misata mcp install</code></h2>
+<p>Auto-configure Misata MCP in Cursor, Claude Desktop, and Windsurf.<br />
+Documented: elsewhere in docs. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--client</code></td>
+<td all_ claude_ cursor_ windsurf>choice</td>
+<td><code>all</code></td>
+<td>d</td>
+<td>Target AI client to configure.</td>
+</tr>
+<tr>
+<td><code>--scope</code></td>
+<td global project_>choice</td>
+<td><code>project</code></td>
+<td></td>
+<td>Configuration scope (project .cursor/mcp.json or global).</td>
+</tr>
+<tr>
+<td><code>--rules / --no-rules</code></td>
+<td>flag</td>
+<td><code>True</code></td>
+<td>d</td>
+<td>Generate agent rules for Cursor, Windsurf, and Claude Code (default: True).</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-mcp-run"><code>misata mcp run</code></h2>
+<p>Run the Misata MCP server over stdio.<br />
+Documented: undocumented. <code>--json</code>: NO.</p>
+<h2 id="misata-mcp-status"><code>misata mcp status</code></h2>
+<p>Check MCP server status and list registered tools.<br />
+Documented: undocumented. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-mimic"><code>misata mimic</code></h2>
+<p>Generate a synthetic twin of a CSV file (not a privacy guarantee).<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>SOURCE</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--rows / -n</code></td>
+<td>integer</td>
+<td></td>
+<td>D</td>
+<td>Rows to generate (default: same as source file)</td>
+</tr>
+<tr>
+<td><code>--output / -o</code></td>
+<td>path</td>
+<td><code>./synthetic</code></td>
+<td>D</td>
+<td>Output directory for CSV files (default: ./synthetic)</td>
+</tr>
+<tr>
+<td><code>--seed</code></td>
+<td>integer</td>
+<td></td>
+<td>D</td>
+<td>Random seed</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-parse"><code>misata parse</code></h2>
+<p>Parse a story and output the generated configuration.<br />
+Documented: elsewhere in docs. <code>--json</code>: yes.
+Arguments: <code>STORY</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--rows / -n</code></td>
+<td>integer</td>
+<td><code>10000</code></td>
+<td>d</td>
+<td>Default number of rows</td>
+</tr>
+<tr>
+<td><code>--output / -o</code></td>
+<td>path</td>
+<td><code>config.yaml</code></td>
+<td>d</td>
+<td>Output YAML configuration file</td>
+</tr>
+<tr>
+<td><code>--use-llm</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Use LLM for intelligent parsing</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-prisma-seed"><code>misata prisma-seed</code></h2>
+<p>Generate seed data from a Prisma schema.<br />
+Documented: docs/cli.md 'Other commands'. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--schema</code></td>
+<td>path</td>
+<td></td>
+<td>d</td>
+<td>Path to schema.prisma (auto-detected: prisma/schema.prisma, ./schema.prisma).</td>
+</tr>
+<tr>
+<td><code>--out</code></td>
+<td>path</td>
+<td><code>seed-data</code></td>
+<td></td>
+<td>Directory to write CSV seed files (default: seed-data/).</td>
+</tr>
+<tr>
+<td><code>--rows / -n</code></td>
+<td>integer</td>
+<td><code>200</code></td>
+<td>d</td>
+<td>Row count per model (default: 200).</td>
+</tr>
+<tr>
+<td><code>--seed</code></td>
+<td>integer</td>
+<td><code>42</code></td>
+<td>d</td>
+<td>Random seed for reproducibility (default: 42).</td>
+</tr>
+<tr>
+<td><code>--force</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Overwrite existing CSV files.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-provenance"><code>misata provenance</code></h2>
+<p>Print the data-provenance statement, plus what a folder was made from.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>DATA_DIR</code> (optional)</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-publish"><code>misata publish</code></h2>
+<p>Publish a verified dataset or evalpack to the Hugging Face Hub.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>DATA_DIR</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--hf</code></td>
+<td>text, required</td>
+<td></td>
+<td>D</td>
+<td>The Hugging Face dataset to create or update.</td>
+</tr>
+<tr>
+<td><code>--schema / -s</code></td>
+<td>file</td>
+<td></td>
+<td>D</td>
+<td>The spec the attestation pins, when it is not in DATA_DIR.</td>
+</tr>
+<tr>
+<td><code>--license</code></td>
+<td>text</td>
+<td><code>cc-by-4.0</code></td>
+<td>D</td>
+<td>Hub licence identifier for the dataset card.</td>
+</tr>
+<tr>
+<td><code>--private</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Create the dataset as private.</td>
+</tr>
+<tr>
+<td><code>--allow-fitted</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Publish <code>misata mimic</code> output; the card says it is not anonymous.</td>
+</tr>
+<tr>
+<td><code>--dry-run</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Verify and write DATASET_CARD.md locally; upload nothing.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-quality"><code>misata quality</code></h2>
+<p>Run data quality checks on CSV files or a database.<br />
+Documented: undocumented. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--data-dir / -d</code></td>
+<td>path</td>
+<td></td>
+<td></td>
+<td>Directory containing CSV files to analyze</td>
+</tr>
+<tr>
+<td><code>--db-url</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>Database URL to analyze directly</td>
+</tr>
+<tr>
+<td><code>--config / -c</code></td>
+<td>path</td>
+<td></td>
+<td>d</td>
+<td>Optional schema config for relationship checks</td>
+</tr>
+<tr>
+<td><code>--limit</code></td>
+<td>integer</td>
+<td></td>
+<td></td>
+<td>Optional per-table row limit when analyzing a database</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-realism"><code>misata realism</code></h2>
+<p>Scan a folder of CSVs for the statistical tells of generated data.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>DATA_DIR</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--schema / -s</code></td>
+<td>path</td>
+<td></td>
+<td>D</td>
+<td>Optional schema; its relationships drive the fan-out check.</td>
+</tr>
+<tr>
+<td><code>--skip</code></td>
+<td>text, repeatable</td>
+<td></td>
+<td>d</td>
+<td>Check to leave out (repeatable), e.g. --skip too_clean.</td>
+</tr>
+<tr>
+<td><code>--strict</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Exit nonzero on any warning too (default: only on failures).</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-recipe-group"><code>misata recipe</code> (group)</h2>
+<p>Create and run reusable Misata recipes.<br />
+Documented: elsewhere in docs.</p>
+<h2 id="misata-recipe-init"><code>misata recipe init</code></h2>
+<p>Create a starter YAML recipe.<br />
+Documented: elsewhere in docs. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--name</code></td>
+<td>text</td>
+<td><code>my_recipe</code></td>
+<td>d</td>
+<td>Recipe name</td>
+</tr>
+<tr>
+<td><code>--story</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>Natural language description for the dataset</td>
+</tr>
+<tr>
+<td><code>--schema-config</code></td>
+<td>path</td>
+<td></td>
+<td></td>
+<td>Existing schema configuration file to embed</td>
+</tr>
+<tr>
+<td><code>--seed</code></td>
+<td>integer</td>
+<td></td>
+<td>d</td>
+<td>Random seed for reproducibility</td>
+</tr>
+<tr>
+<td><code>--output-dir</code></td>
+<td>path</td>
+<td><code>./generated_data</code></td>
+<td>d</td>
+<td>Output directory for generated data and reports</td>
+</tr>
+<tr>
+<td><code>--db-url</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>Optional database URL to seed on recipe runs</td>
+</tr>
+<tr>
+<td><code>--validation / --no-validation</code></td>
+<td>flag</td>
+<td><code>True</code></td>
+<td></td>
+<td>Run validation checks after generation</td>
+</tr>
+<tr>
+<td><code>--quality / --no-quality</code></td>
+<td>flag</td>
+<td><code>True</code></td>
+<td></td>
+<td>Run quality checks after generation</td>
+</tr>
+<tr>
+<td><code>--audit / --no-audit</code></td>
+<td>flag</td>
+<td></td>
+<td></td>
+<td>Capture audit trail for recipe runs</td>
+</tr>
+<tr>
+<td><code>--output</code></td>
+<td>path</td>
+<td><code>recipe.yaml</code></td>
+<td>d</td>
+<td>Recipe file to create</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-recipe-run"><code>misata recipe run</code></h2>
+<p>Run a recipe and write report artifacts.<br />
+Documented: elsewhere in docs. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--config</code></td>
+<td>path, required</td>
+<td></td>
+<td>d</td>
+<td>Path to the YAML recipe file</td>
+</tr>
+<tr>
+<td><code>--rows</code></td>
+<td>integer</td>
+<td><code>10000</code></td>
+<td>d</td>
+<td>Default rows when the recipe uses story-based parsing</td>
+</tr>
+<tr>
+<td><code>--db-create / --no-db-create</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Create tables in the database if missing</td>
+</tr>
+<tr>
+<td><code>--db-truncate / --no-db-truncate</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Truncate tables before inserting new data</td>
+</tr>
+<tr>
+<td><code>--db-batch-size</code></td>
+<td>integer</td>
+<td><code>10000</code></td>
+<td></td>
+<td>Batch size for generation and DB seeding</td>
+</tr>
+<tr>
+<td><code>--smart / --no-smart</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Enable smart, domain-aware value generation</td>
+</tr>
+<tr>
+<td><code>--smart-no-llm</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Disable LLM for smart value generation (use curated pools only)</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-rules-group"><code>misata rules</code> (group)</h2>
+<p>Work with domain rule packs.<br />
+Documented: elsewhere in docs.</p>
+<h2 id="misata-rules-list"><code>misata rules list</code></h2>
+<p>List every shipped rule, with the roles a binding fills and its params.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--pack</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>List only the rules of this shipped pack.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-rules-suggest"><code>misata rules suggest</code></h2>
+<p>Propose rule bindings for a schema file or a data folder, as YAML.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>PATH</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-rules-validate"><code>misata rules validate</code></h2>
+<p>Prove every rule in each PACK on its fixtures and dry-run its SQL.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>PACKS</code> (optional)</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-sandbox"><code>misata sandbox</code></h2>
+<p>Create an instant, isolated sandbox database for testing.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--domain</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>Pre-built domain template (saas, ecommerce, fintech, healthcare).</td>
+</tr>
+<tr>
+<td><code>--story</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>Plain-English story description.</td>
+</tr>
+<tr>
+<td><code>--config / -c</code></td>
+<td>file</td>
+<td></td>
+<td>d</td>
+<td>Schema file (misata.yaml, JSON or SQL DDL); its row counts and seed are used as declared.</td>
+</tr>
+<tr>
+<td><code>--rows</code></td>
+<td>integer</td>
+<td><code>100</code></td>
+<td>D</td>
+<td>Base row count for a domain or story (default: 100).</td>
+</tr>
+<tr>
+<td><code>--seed</code></td>
+<td>integer</td>
+<td></td>
+<td>d</td>
+<td>Random seed (default: the schema's, else 42).</td>
+</tr>
+<tr>
+<td><code>--db</code></td>
+<td>path</td>
+<td><code>.misata/sandbox.db</code></td>
+<td>D</td>
+<td>Target SQLite file path.</td>
+</tr>
+<tr>
+<td><code>--sql</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>Execute a query directly against the created sandbox.</td>
+</tr>
+<tr>
+<td><code>--open</code></td>
+<td>flag</td>
+<td></td>
+<td></td>
+<td>Open sqlite3 shell directly.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-schema"><code>misata schema</code></h2>
+<p>Generate a Misata schema from a database or SQLAlchemy models.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--db-url</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>Database URL to introspect</td>
+</tr>
+<tr>
+<td><code>--sqlalchemy</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>SQLAlchemy target module:object</td>
+</tr>
+<tr>
+<td><code>--output / -o</code></td>
+<td>path, required</td>
+<td></td>
+<td>D</td>
+<td>Output YAML file</td>
+</tr>
+<tr>
+<td><code>--rows / -n</code></td>
+<td>integer</td>
+<td><code>1000</code></td>
+<td>d</td>
+<td>Default row count per table</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-seed"><code>misata seed</code></h2>
+<p>Fill a live database with realistic, referentially-intact data.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>DB_URL</code> (optional)</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--rows / -n</code></td>
+<td>integer</td>
+<td><code>1000</code></td>
+<td>D</td>
+<td>Base row count; reference/transaction tables scale from it.</td>
+</tr>
+<tr>
+<td><code>--tables</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>Comma-separated tables to seed (default: every table).</td>
+</tr>
+<tr>
+<td><code>--skip</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>Comma-separated tables to leave untouched (e.g. schema_migrations).</td>
+</tr>
+<tr>
+<td><code>--truncate</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Wipe target tables (children first) before seeding.</td>
+</tr>
+<tr>
+<td><code>--append</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Leave populated tables as-is; seed only empty tables, drawing foreign keys from the existing rows.</td>
+</tr>
+<tr>
+<td><code>--seed</code></td>
+<td>integer</td>
+<td><code>42</code></td>
+<td>d</td>
+<td>Random seed for reproducibility (default: 42).</td>
+</tr>
+<tr>
+<td><code>--dry-run</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Print the plan (tables, insert order, row counts) and exit.</td>
+</tr>
+<tr>
+<td><code>--sql-out</code></td>
+<td>path</td>
+<td></td>
+<td></td>
+<td>Export topologically ordered seed.sql script to this path.</td>
+</tr>
+<tr>
+<td><code>--yes / -y</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Skip the confirmation prompt.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-serve"><code>misata serve</code></h2>
+<p>Start the Misata API server for the web UI.<br />
+Documented: docs/cli.md 'Other commands'. <code>--json</code>: NO.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--port / -p</code></td>
+<td>integer</td>
+<td><code>8000</code></td>
+<td>d</td>
+<td>Port to run the API server</td>
+</tr>
+<tr>
+<td><code>--host / -h</code></td>
+<td>text</td>
+<td><code>127.0.0.1</code></td>
+<td>d</td>
+<td>Interface to bind to; pass 0.0.0.0 to accept remote connections</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-solve"><code>misata solve</code></h2>
+<p>Move outcome curves until a pipeline's metrics hit their targets.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--config / -c</code></td>
+<td>file, required</td>
+<td></td>
+<td>d</td>
+<td>The solve.yaml: schema, pipeline and targets.</td>
+</tr>
+<tr>
+<td><code>--output-dir / -o</code></td>
+<td>directory</td>
+<td></td>
+<td>d</td>
+<td>Write the closest dataset, the solved spec, the trajectory and a certificate here.</td>
+</tr>
+<tr>
+<td><code>--format</code></td>
+<td csv_ duckdb jsonl_ parquet_>choice</td>
+<td><code>csv</code></td>
+<td>D</td>
+<td>File format for the written tables.</td>
+</tr>
+<tr>
+<td><code>--max-iterations</code></td>
+<td>integer range</td>
+<td></td>
+<td>D</td>
+<td>Override the config's iteration budget.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-studio"><code>misata studio</code></h2>
+<p>Launch Misata Studio - the visual schema designer.<br />
+Documented: docs/cli.md section. <code>--json</code>: NO.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--port / -p</code></td>
+<td>integer</td>
+<td><code>8501</code></td>
+<td>D</td>
+<td>Port to run Studio on</td>
+</tr>
+<tr>
+<td><code>--host / -h</code></td>
+<td>text</td>
+<td><code>localhost</code></td>
+<td>d</td>
+<td>Host to bind to</td>
+</tr>
+<tr>
+<td><code>--no-browser</code></td>
+<td>flag</td>
+<td></td>
+<td>D</td>
+<td>Don't open browser automatically</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-synth-import"><code>misata synth-import</code></h2>
+<p>Translate a synth namespace into a Misata schema.<br />
+Documented: undocumented. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--namespace</code></td>
+<td>path</td>
+<td></td>
+<td></td>
+<td>Path to a synth namespace directory (auto-detected: ./synth, then upward).</td>
+</tr>
+<tr>
+<td><code>--out</code></td>
+<td>path</td>
+<td><code>misata.yaml</code></td>
+<td></td>
+<td>Where to write the translated schema (default: misata.yaml).</td>
+</tr>
+<tr>
+<td><code>--scale</code></td>
+<td>float</td>
+<td><code>1.0</code></td>
+<td>d</td>
+<td>Multiply every collection's length by this (default: 1.0).</td>
+</tr>
+<tr>
+<td><code>--seed</code></td>
+<td>integer</td>
+<td><code>42</code></td>
+<td>d</td>
+<td>Random seed written into the schema (default: 42).</td>
+</tr>
+<tr>
+<td><code>--force</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Overwrite the output file if it exists.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-template"><code>misata template</code></h2>
+<p>Generate data from an industry template.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>TEMPLATE_NAME</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--output-dir / -o</code></td>
+<td>path</td>
+<td><code>./generated_data</code></td>
+<td>D</td>
+<td>Output directory for CSV files</td>
+</tr>
+<tr>
+<td><code>--scale / -s</code></td>
+<td>float</td>
+<td><code>1.0</code></td>
+<td>D</td>
+<td>Row count multiplier (e.g., 0.1 for 10%, 2.0 for 2x)</td>
+</tr>
+<tr>
+<td><code>--validate / --no-validate</code></td>
+<td>flag</td>
+<td><code>True</code></td>
+<td></td>
+<td>Run post-generation validation</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-templates-list"><code>misata templates-list</code></h2>
+<p>List available industry templates.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-validate"><code>misata validate</code></h2>
+<p>Profile a CSV file and optionally check it against a schema.<br />
+Documented: docs/cli.md section. <code>--json</code>: yes.
+Arguments: <code>CSV_FILE</code></p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--schema / -s</code></td>
+<td>path</td>
+<td></td>
+<td>D</td>
+<td>misata.yaml (or JSON) schema to check conformance against.</td>
+</tr>
+<tr>
+<td><code>--story</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>Plain-English story — parsed to a schema for conformance checking.</td>
+</tr>
+<tr>
+<td><code>--table</code></td>
+<td>text</td>
+<td></td>
+<td>D</td>
+<td>Table name to look up in the schema (defaults to filename stem).</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="misata-validate-data"><code>misata validate-data</code></h2>
+<p>Validate a folder of CSVs or a live database against a schema.<br />
+Documented: undocumented. <code>--json</code>: yes.</p>
+<table>
+<thead>
+<tr>
+<th>flag</th>
+<th>type</th>
+<th>default</th>
+<th>doc</th>
+<th>help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--data-dir / -d</code></td>
+<td>path</td>
+<td></td>
+<td></td>
+<td>Directory containing CSV files to validate</td>
+</tr>
+<tr>
+<td><code>--db-url</code></td>
+<td>text</td>
+<td></td>
+<td>d</td>
+<td>Database URL to validate directly</td>
+</tr>
+<tr>
+<td><code>--config / -c</code></td>
+<td>path</td>
+<td></td>
+<td>d</td>
+<td>Optional schema config for relationship validation</td>
+</tr>
+<tr>
+<td><code>--limit</code></td>
+<td>integer</td>
+<td></td>
+<td></td>
+<td>Optional per-table row limit when validating a database</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td>flag</td>
+<td></td>
+<td>d</td>
+<td>Print one JSON envelope instead of text (also: MISATA_JSON=1).</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Built by <a href='https://github.com/rasinmuhammed'>Muhammed Rasin</a>
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/rasinmuhammed/misata" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://pypi.org/project/misata/" target="_blank" rel="noopener" title="pypi.org" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.8 200.5c-7.7-30.9-22.3-54.2-53.4-54.2h-40.1v47.4c0 36.8-31.2 67.8-66.8 67.8H172.7c-29.2 0-53.4 25-53.4 54.3v101.8c0 29 25.2 46 53.4 54.3 33.8 9.9 66.3 11.7 106.8 0 26.9-7.8 53.4-23.5 53.4-54.3v-40.7H226.2v-13.6h160.2c31.1 0 42.6-21.7 53.4-54.2 11.2-33.5 10.7-65.7 0-108.6M286.2 444.7a20.4 20.4 0 1 1 0-40.7 20.4 20.4 0 1 1 0 40.7M167.8 248.1h106.8c29.7 0 53.4-24.5 53.4-54.3V91.9c0-29-24.4-50.7-53.4-55.6-35.8-5.9-74.7-5.6-106.8.1-45.2 8-53.4 24.7-53.4 55.6v40.7h106.9v13.6h-147c-31.1 0-58.3 18.7-66.8 54.2-9.8 40.7-10.2 66.1 0 108.6 7.6 31.6 25.7 54.2 56.8 54.2H101v-48.8c0-35.3 30.5-66.4 66.8-66.4m-6.6-183.4a20.4 20.4 0 1 1 0 40.8 20.4 20.4 0 1 1 0-40.8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.instant", "navigation.indexes", "search.highlight", "search.suggest", "content.code.copy", "content.code.annotate", "content.tabs.link"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

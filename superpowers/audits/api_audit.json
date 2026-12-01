@@ -1,0 +1,6541 @@
+{
+ "version": "0.9.8.1",
+ "commit": "9bc35f8",
+ "count": 192,
+ "rows": [
+  {
+   "name": "parse",
+   "kind": "function",
+   "module": "misata",
+   "export_source": "misata (defined in __init__)",
+   "purpose": "Parse a plain-English story into a SchemaConfig.",
+   "import_ok": true,
+   "uses_top_level": {
+    "quickstart": 3,
+    "docs": 36,
+    "docs_superpowers": 3,
+    "examples": 4,
+    "tests": 35,
+    "mcp": 1,
+    "benchmarks": 1,
+    "internal": 4
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "quickstart": [
+     "QUICKSTART.md"
+    ],
+    "docs": [
+     "docs/database-seeding-python.md",
+     "docs/domains/ecommerce.md",
+     "docs/faker-vs-sdv-vs-misata.md",
+     "docs/generation/incremental.md",
+     "docs/generation/story.md",
+     "docs/generation/yaml.md",
+     "docs/guides/database-seeding-python.md",
+     "docs/guides/faker-vs-sdv-vs-misata.md",
+     "docs/guides/mcp.md",
+     "docs/guides/multi-table-synthetic-data.md",
+     "docs/guides/narrative-patterns.md",
+     "docs/guides/outcome_curves.md",
+     "docs/guides/streaming.md",
+     "docs/guides/synthetic-data-for-bi-demos.md",
+     "docs/guides/testing.md",
+     "docs/multi-table-synthetic-data.md",
+     "docs/python-synthetic-data-generator.md",
+     "docs/quickstart.md",
+     "docs/reference/python-api.md",
+     "docs/synthetic-data-for-bi-demos.md",
+     "docs/validate.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md"
+    ],
+    "examples": [
+     "examples/ecommerce_seasonal.py",
+     "examples/narrative_to_data.py",
+     "examples/provider_bakeoff.py",
+     "examples/saas_revenue_curve.py"
+    ],
+    "tests": [
+     "tests/test_coherence.py",
+     "tests/test_domain_generators.py",
+     "tests/test_domain_hardening.py",
+     "tests/test_json_schema.py",
+     "tests/test_locales.py",
+     "tests/test_outcome_curves.py",
+     "tests/test_public_api.py",
+     "tests/test_rollups.py",
+     "tests/test_spec_prompt_curves.py",
+     "tests/test_story_parser.py",
+     "tests/test_story_value_parsing.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ],
+    "benchmarks": [
+     "benchmarks/bench_research_moat.py"
+    ],
+    "internal": [
+     "misata/spark.py",
+     "misata/testing.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "core",
+   "reason": "Sentence to SchemaConfig without generating; QUICKSTART's two-step path and called as misata.parse by the MCP server.",
+   "flags": [
+    "documented-entry-point(QS)",
+    "python-api.md",
+    "used-by-MCP"
+   ]
+  },
+  {
+   "name": "preview",
+   "kind": "function",
+   "module": "misata",
+   "export_source": "misata (defined in __init__)",
+   "purpose": "Inspect what Misata would generate from a story \u2014 without generating any rows.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 19,
+    "examples": 1,
+    "internal": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/domains.md",
+     "docs/generation/story.md",
+     "docs/guides/mcp.md",
+     "docs/guides/narrative-patterns.md",
+     "docs/guides/testing.md",
+     "docs/quickstart.md",
+     "docs/reference/python-api.md",
+     "docs/validate.md"
+    ],
+    "examples": [
+     "examples/narrative_to_data.py"
+    ],
+    "internal": [
+     "misata/testing.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "DetectionReport for UI confirmation; overlaps generate(...).report and explain(); 19 doc mentions but no CLI/MCP use.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "generate",
+   "kind": "function",
+   "module": "misata",
+   "export_source": "misata (defined in __init__)",
+   "purpose": "One-liner: story \u2192 dict of DataFrames, with a report on the story.",
+   "import_ok": true,
+   "uses_top_level": {
+    "readme": 1,
+    "pypi": 1,
+    "quickstart": 2,
+    "agents": 1,
+    "docs": 211,
+    "docs_superpowers": 24,
+    "examples": 2,
+    "tests": 67,
+    "mcp": 1,
+    "benchmarks": 2,
+    "internal": 3
+   },
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {
+    "readme": [
+     "README.md"
+    ],
+    "pypi": [
+     "PYPI.md"
+    ],
+    "quickstart": [
+     "QUICKSTART.md"
+    ],
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/domains/crm.md",
+     "docs/domains/crypto.md",
+     "docs/domains/ecommerce.md",
+     "docs/domains/edtech.md",
+     "docs/domains/fintech.md",
+     "docs/domains/fooddelivery.md",
+     "docs/domains/gaming.md",
+     "docs/domains/healthcare.md",
+     "docs/domains/hr.md",
+     "docs/domains/insurance.md",
+     "docs/domains/logistics.md",
+     "docs/domains/marketplace.md",
+     "docs/domains/pharma.md",
+     "docs/domains/predictive-maintenance.md",
+     "docs/domains/realestate.md",
+     "docs/domains/saas.md",
+     "docs/domains/social.md",
+     "docs/domains/streaming.md",
+     "docs/domains/travel.md",
+     "docs/domains.md",
+     "docs/faker-vs-sdv-vs-misata.md",
+     "docs/generation/interpretation.md",
+     "docs/generation/story.md",
+     "docs/guides/dbt-seed.md",
+     "docs/guides/domain-rules.md",
+     "docs/guides/faker-vs-sdv-vs-misata.md",
+     "docs/guides/mcp.md",
+     "docs/guides/mimic.md",
+     "docs/guides/multi-table-synthetic-data.md",
+     "docs/guides/narrative-patterns.md",
+     "docs/guides/outcome_curves.md",
+     "docs/guides/streaming.md",
+     "docs/guides/synthetic-data-for-bi-demos.md",
+     "docs/guides/testing.md",
+     "docs/index.md",
+     "docs/localisation.md",
+     "docs/multi-table-synthetic-data.md",
+     "docs/prompts.md",
+     "docs/python-synthetic-data-generator.md",
+     "docs/quickstart.md",
+     "docs/realism.md",
+     "docs/reference/python-api.md",
+     "docs/resilience.md",
+     "docs/security.md",
+     "docs/stability.md",
+     "docs/synthetic-data-for-bi-demos.md",
+     "docs/validate.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-exact-sentences.md",
+     "docs/superpowers/specs/2026-11-28-domain-rules-design.md",
+     "docs/superpowers/specs/2026-11-28-exact-sentences-design.md"
+    ],
+    "examples": [
+     "examples/fintech_fraud_detection.py",
+     "examples/healthcare_multi_table.py"
+    ],
+    "tests": [
+     "tests/test_capsules.py",
+     "tests/test_coherence.py",
+     "tests/test_composer.py",
+     "tests/test_documented_sentences.py",
+     "tests/test_documents.py",
+     "tests/test_domain_generators.py",
+     "tests/test_domain_hardening.py",
+     "tests/test_enterprise_simulation.py",
+     "tests/test_geo_microtext.py",
+     "tests/test_gulf_names.py",
+     "tests/test_hardening.py",
+     "tests/test_interpretation.py",
+     "tests/test_locales.py",
+     "tests/test_numeric_quantization.py",
+     "tests/test_public_api.py",
+     "tests/test_regression_fixes.py",
+     "tests/test_seed_realism.py",
+     "tests/test_story_claims.py",
+     "tests/test_story_parser.py",
+     "tests/test_string_realism.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ],
+    "benchmarks": [
+     "benchmarks/golden.py",
+     "benchmarks/realism_bench.py"
+    ],
+    "internal": [
+     "misata/magic.py",
+     "misata/testing.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "internal": [
+     "misata/magic.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Sentence to tables; the headline entry point in every README/AGENTS/QUICKSTART example; MCP calls misata.generate.",
+   "flags": [
+    "documented-entry-point(README,PYPI,QS,AGENTS)",
+    "python-api.md",
+    "used-by-MCP"
+   ]
+  },
+  {
+   "name": "generate_stream",
+   "kind": "function",
+   "module": "misata",
+   "export_source": "misata (defined in __init__)",
+   "purpose": "Yield ``(table_name, batch_df)`` tuples without holding the dataset.",
+   "import_ok": true,
+   "uses_top_level": {
+    "readme": 1,
+    "pypi": 1,
+    "agents": 1,
+    "docs": 12,
+    "docs_superpowers": 3,
+    "tests": 13
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "readme": [
+     "README.md"
+    ],
+    "pypi": [
+     "PYPI.md"
+    ],
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/guides/streaming.md",
+     "docs/index.md",
+     "docs/limitations.md",
+     "docs/reference/python-api.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md"
+    ],
+    "tests": [
+     "tests/test_conditional_coverage.py",
+     "tests/test_dict_schema_formats.py",
+     "tests/test_domain_generators.py",
+     "tests/test_lifecycle.py",
+     "tests/test_rules_enforce.py",
+     "tests/test_sensor_bounds.py",
+     "tests/test_sourced_stock_flow.py",
+     "tests/test_window_labels.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "core",
+   "reason": "Bounded-memory generation; README and AGENTS recommend it for larger-than-memory data.",
+   "flags": [
+    "documented-entry-point(README,PYPI,AGENTS)",
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "generate_from_schema",
+   "kind": "function",
+   "module": "misata",
+   "export_source": "misata (defined in __init__)",
+   "purpose": "Generate data from an already-built SchemaConfig.",
+   "import_ok": true,
+   "uses_top_level": {
+    "readme": 2,
+    "pypi": 2,
+    "quickstart": 3,
+    "agents": 3,
+    "docs": 72,
+    "docs_superpowers": 20,
+    "examples": 15,
+    "examples_md": 1,
+    "tests": 608,
+    "mcp": 1,
+    "benchmarks": 12,
+    "internal": 8
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "readme": [
+     "README.md"
+    ],
+    "pypi": [
+     "PYPI.md"
+    ],
+    "quickstart": [
+     "QUICKSTART.md"
+    ],
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/database-seeding-python.md",
+     "docs/domains/contact-center.md",
+     "docs/domains/credit-risk.md",
+     "docs/domains/healthcare.md",
+     "docs/domains/islamic-finance.md",
+     "docs/domains/manufacturing-spc.md",
+     "docs/domains/network-intrusion.md",
+     "docs/failure-modes.md",
+     "docs/faker-vs-sdv-vs-misata.md",
+     "docs/generation/database.md",
+     "docs/generation/dict.md",
+     "docs/generation/incremental.md",
+     "docs/generation/llm.md",
+     "docs/generation/story.md",
+     "docs/generation/yaml.md",
+     "docs/guides/anomaly-injection.md",
+     "docs/guides/attest.md",
+     "docs/guides/conditional-columns.md",
+     "docs/guides/correlations.md",
+     "docs/guides/custom-generators.md",
+     "docs/guides/database-seeding-python.md",
+     "docs/guides/faker-vs-sdv-vs-misata.md",
+     "docs/guides/from-ddl.md",
+     "docs/guides/long-form-text.md",
+     "docs/guides/mcp.md",
+     "docs/guides/outcome_curves.md",
+     "docs/guides/presets.md",
+     "docs/guides/rate_curves.md",
+     "docs/guides/synthetic-data-for-bi-demos.md",
+     "docs/index.md",
+     "docs/limitations.md",
+     "docs/prompts.md",
+     "docs/python-synthetic-data-generator.md",
+     "docs/quickstart.md",
+     "docs/reference/declarations.md",
+     "docs/reference/python-api.md",
+     "docs/spark.md",
+     "docs/synthetic-data-for-bi-demos.md",
+     "docs/usecases/seed-a-dev-database.md",
+     "docs/validate.md",
+     "docs/validity-benchmark.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md",
+     "docs/superpowers/plans/2026-11-28-exact-sentences.md",
+     "docs/superpowers/specs/2026-11-28-exact-sentences-design.md"
+    ],
+    "examples": [
+     "examples/bank_in_a_box.py",
+     "examples/contact_center_queueing.py",
+     "examples/credit_risk_portfolio.py",
+     "examples/ecommerce_seasonal.py",
+     "examples/healthcare_comorbidity.py",
+     "examples/healthcare_declared_kpi.py",
+     "examples/healthcare_hospital.py",
+     "examples/islamic_finance_ijarah.py",
+     "examples/islamic_finance_mudarabah.py",
+     "examples/islamic_finance_murabahah.py",
+     "examples/islamic_finance_takaful.py",
+     "examples/manufacturing_spc.py",
+     "examples/narrative_to_data.py",
+     "examples/network_intrusion_netflow.py",
+     "examples/saas_revenue_curve.py"
+    ],
+    "examples_md": [
+     "examples/usecases/seed-a-dev-database/README.md"
+    ],
+    "tests": [
+     "tests/test_agent_schema_slips.py",
+     "tests/test_anchored.py",
+     "tests/test_attestation.py",
+     "tests/test_borough_conformance.py",
+     "tests/test_bound_conservation.py",
+     "tests/test_capsules.py",
+     "tests/test_coherence.py",
+     "tests/test_conditional_coverage.py",
+     "tests/test_conformance_warnings.py",
+     "tests/test_constraints.py",
+     "tests/test_correlations.py",
+     "tests/test_cross_table_rules.py",
+     "tests/test_custom_generators.py",
+     "tests/test_ddl.py",
+     "tests/test_declared_text_type.py",
+     "tests/test_declared_values_hold.py",
+     "tests/test_degradation.py",
+     "tests/test_dict_schema_formats.py",
+     "tests/test_domain_generators.py",
+     "tests/test_domain_hardening.py",
+     "tests/test_dynamics.py",
+     "tests/test_engine_conformance.py",
+     "tests/test_enterprise_identities.py",
+     "tests/test_enterprise_simulation.py",
+     "tests/test_exact_rates.py",
+     "tests/test_explain.py",
+     "tests/test_feasibility.py",
+     "tests/test_fuzz_dict_schema.py",
+     "tests/test_graph_motifs.py",
+     "tests/test_group_shares.py",
+     "tests/test_gulf_names.py",
+     "tests/test_hardening.py",
+     "tests/test_interpretation.py",
+     "tests/test_intervals.py",
+     "tests/test_joint.py",
+     "tests/test_ledger_composition.py",
+     "tests/test_lexicon.py",
+     "tests/test_lifecycle.py",
+     "tests/test_locale_naming.py",
+     "tests/test_locales.py",
+     "tests/test_mcp_server.py",
+     "tests/test_no_lorem_and_reference_rows.py",
+     "tests/test_outcome_curves.py",
+     "tests/test_partition_hierarchy.py",
+     "tests/test_pipeline_proofs.py",
+     "tests/test_price_bands.py",
+     "tests/test_public_api.py",
+     "tests/test_publish.py",
+     "tests/test_refusals_have_doors.py",
+     "tests/test_regression_fixes.py",
+     "tests/test_robustness.py",
+     "tests/test_rollups.py",
+     "tests/test_rule_packs.py",
+     "tests/test_rules_attestation.py",
+     "tests/test_rules_binding.py",
+     "tests/test_rules_enforce.py",
+     "tests/test_rules_schema.py",
+     "tests/test_schema_contract.py",
+     "tests/test_schema_roundtrip_lint.py",
+     "tests/test_seed_command.py",
+     "tests/test_seed_realism.py",
+     "tests/test_sensor_bounds.py",
+     "tests/test_shares_respect_bounds.py",
+     "tests/test_solve.py",
+     "tests/test_sourced_stock_flow.py",
+     "tests/test_spec_prompt_curves.py",
+     "tests/test_story_claims.py",
+     "tests/test_story_parser.py",
+     "tests/test_story_value_parsing.py",
+     "tests/test_string_realism.py",
+     "tests/test_synth_import.py",
+     "tests/test_temporal_eligibility.py",
+     "tests/test_text_enrichment_realism.py",
+     "tests/test_time_grid_duplicates.py",
+     "tests/test_vocab_architecture.py",
+     "tests/test_waterfall.py",
+     "tests/test_window_labels.py",
+     "tests/test_yaml_schema.py",
+     "tests/test_zero_inflation.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ],
+    "benchmarks": [
+     "benchmarks/bench_r3_volume.py",
+     "benchmarks/bench_research_moat.py",
+     "benchmarks/borough.py",
+     "benchmarks/gauntlet.py",
+     "benchmarks/gauntlet_compare.py",
+     "benchmarks/golden.py",
+     "benchmarks/ledger.py",
+     "benchmarks/realism_bench.py",
+     "benchmarks/validity_bench.py",
+     "benchmarks/warren.py"
+    ],
+    "internal": [
+     "misata/dbt_unit.py",
+     "misata/evalpack.py",
+     "misata/solve.py",
+     "misata/spark.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_exact_rates.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Dict/YAML/SchemaConfig to tables; the most used name everywhere (608 test uses); MCP calls it.",
+   "flags": [
+    "documented-entry-point(README,PYPI,QS,AGENTS)",
+    "python-api.md",
+    "used-by-MCP"
+   ]
+  },
+  {
+   "name": "generate_more",
+   "kind": "function",
+   "module": "misata",
+   "export_source": "misata (defined in __init__)",
+   "purpose": "Extend an existing dataset by generating additional rows.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/generation/incremental.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Heuristic append that offsets only a column literally named 'id'; one docs page; overlaps the unexported generate_diff. Candidate for deprecation.",
+   "flags": []
+  },
+  {
+   "name": "from_ddl",
+   "kind": "function",
+   "module": "misata.ddl",
+   "export_source": "misata.ddl",
+   "purpose": "Parse SQL DDL CREATE TABLE statements into a :class:`SchemaConfig`.",
+   "import_ok": true,
+   "uses_top_level": {
+    "readme": 1,
+    "pypi": 1,
+    "agents": 1,
+    "docs": 12,
+    "examples_md": 1,
+    "tests": 4,
+    "benchmarks": 2
+   },
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 1
+   },
+   "files": {
+    "readme": [
+     "README.md"
+    ],
+    "pypi": [
+     "PYPI.md"
+    ],
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/guides/from-ddl.md",
+     "docs/index.md",
+     "docs/reference/python-api.md",
+     "docs/usecases/seed-a-dev-database.md",
+     "docs/validity-benchmark.md"
+    ],
+    "examples_md": [
+     "examples/usecases/seed-a-dev-database/README.md"
+    ],
+    "tests": [
+     "tests/test_declared_values_hold.py",
+     "tests/test_feasibility.py",
+     "tests/test_string_realism.py"
+    ],
+    "benchmarks": [
+     "benchmarks/golden.py",
+     "benchmarks/validity_bench.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_ddl.py"
+    ],
+    "internal": [
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "SQL DDL to SchemaConfig; README/AGENTS first-row entry point.",
+   "flags": [
+    "documented-entry-point(README,PYPI,AGENTS)",
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "fingerprint",
+   "kind": "function",
+   "module": "misata.fingerprint",
+   "export_source": "misata.fingerprint",
+   "purpose": "Per-table and whole-dataset hashes of ``tables``.",
+   "import_ok": true,
+   "uses_top_level": {
+    "agents": 2,
+    "docs": 6,
+    "docs_superpowers": 10,
+    "examples_md": 1,
+    "tests": 66,
+    "benchmarks": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/benchmarks.md",
+     "docs/index.md",
+     "docs/limitations.md",
+     "docs/reference/python-api.md",
+     "docs/stability.md",
+     "docs/usecases/seed-a-dev-database.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md",
+     "docs/superpowers/plans/2026-11-28-exact-sentences.md"
+    ],
+    "examples_md": [
+     "examples/usecases/seed-a-dev-database/README.md"
+    ],
+    "tests": [
+     "tests/test_conditional_coverage.py",
+     "tests/test_dict_schema_formats.py",
+     "tests/test_domain_generators.py",
+     "tests/test_exact_rates.py",
+     "tests/test_interpretation.py",
+     "tests/test_intervals.py",
+     "tests/test_lifecycle.py",
+     "tests/test_rules_enforce.py",
+     "tests/test_sensor_bounds.py",
+     "tests/test_solve.py",
+     "tests/test_sourced_stock_flow.py",
+     "tests/test_story_claims.py",
+     "tests/test_window_labels.py",
+     "tests/test_yaml_schema.py"
+    ],
+    "benchmarks": [
+     "benchmarks/golden.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "core",
+   "reason": "Canonical per-table hash for committed fixtures; AGENTS recommends it; 66 test uses.",
+   "flags": [
+    "documented-entry-point(AGENTS)",
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "mimic",
+   "kind": "function",
+   "module": "misata.profiler",
+   "export_source": "misata.profiler",
+   "purpose": "Generate a synthetic twin of a CSV file or DataFrame.",
+   "import_ok": true,
+   "uses_top_level": {
+    "readme": 2,
+    "pypi": 2,
+    "agents": 2,
+    "docs": 13,
+    "tests": 16,
+    "benchmarks": 1
+   },
+   "uses_via_defining_module": {
+    "cli": 1
+   },
+   "files": {
+    "readme": [
+     "README.md"
+    ],
+    "pypi": [
+     "PYPI.md"
+    ],
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/data-provenance.md",
+     "docs/guides/mimic.md",
+     "docs/index.md",
+     "docs/realism-benchmark.md",
+     "docs/reference/python-api.md"
+    ],
+    "tests": [
+     "tests/test_mimic_fidelity.py"
+    ],
+    "benchmarks": [
+     "benchmarks/realism_bench.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Documented entry point in README and AGENTS, but fitted to real rows and explicitly not private; promote to core only if its signature and caveats are frozen.",
+   "flags": [
+    "documented-entry-point(README,PYPI,AGENTS)",
+    "python-api.md",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "DataProfiler",
+   "kind": "class",
+   "module": "misata.profiler",
+   "export_source": "misata.profiler",
+   "purpose": "Analyzes a DataFrame and produces a Misata ``SchemaConfig`` that mirrors",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "docs": [
+     "docs/guides/mimic.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_mimic_fidelity.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Implementation behind mimic(); one docs mention.",
+   "flags": []
+  },
+  {
+   "name": "fidelity_report",
+   "kind": "function",
+   "module": "misata.fidelity",
+   "export_source": "misata.fidelity",
+   "purpose": "Score how closely *synthetic* matches *real*.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3,
+    "tests": 10
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/limitations.md",
+     "docs/realism.md",
+     "docs/reference/python-api.md"
+    ],
+    "tests": [
+     "tests/test_mimic_fidelity.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Needs real data; useful but scoring may change; keep under misata.fidelity.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "FidelityReport",
+   "kind": "class",
+   "module": "misata.fidelity",
+   "export_source": "misata.fidelity",
+   "purpose": "Synthetic-vs-real fidelity, overall and per component.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Return type of fidelity_report.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "privacy_report",
+   "kind": "function",
+   "module": "misata.fidelity",
+   "export_source": "misata.fidelity",
+   "purpose": "Measure how safely the synthetic data hides the real rows.",
+   "import_ok": true,
+   "uses_top_level": {
+    "tests": 3
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "tests": [
+     "tests/test_mimic_fidelity.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Privacy metrics are a claim the project tells agents not to make; keep namespaced, not top-level.",
+   "flags": []
+  },
+  {
+   "name": "PrivacyReport",
+   "kind": "class",
+   "module": "misata.fidelity",
+   "export_source": "misata.fidelity",
+   "purpose": "How safely the synthetic data hides the real rows it learned from.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Return type of privacy_report; zero external use.",
+   "flags": []
+  },
+  {
+   "name": "realism_report",
+   "kind": "function",
+   "module": "misata.tells",
+   "export_source": "misata.tells",
+   "purpose": "Scan tables for the statistical tells of generated data.",
+   "import_ok": true,
+   "uses_top_level": {
+    "agents": 2,
+    "docs": 9,
+    "tests": 5,
+    "mcp": 1
+   },
+   "uses_via_defining_module": {
+    "cli": 1,
+    "benchmarks": 1
+   },
+   "files": {
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/guides/attest.md",
+     "docs/limitations.md",
+     "docs/quickstart.md",
+     "docs/realism-benchmark.md",
+     "docs/realism.md",
+     "docs/reference/python-api.md"
+    ],
+    "tests": [
+     "tests/test_domain_generators.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "cli": [
+     "misata/cli.py"
+    ],
+    "benchmarks": [
+     "benchmarks/realism_bench.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "AGENTS' 'check the result' step; MCP check_realism and CLI realism use it.",
+   "flags": [
+    "documented-entry-point(AGENTS)",
+    "python-api.md",
+    "used-by-MCP",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "RealismReport",
+   "kind": "class",
+   "module": "misata.tells",
+   "export_source": "misata.tells",
+   "purpose": "Every applicable tell check, with an overall score.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "core",
+   "reason": "Return type of a core function (score, passed, summary, to_dict).",
+   "flags": [
+    "python-api.md",
+    "core-return-type"
+   ]
+  },
+  {
+   "name": "generator",
+   "kind": "function",
+   "module": "misata.plugins",
+   "export_source": "misata.plugins",
+   "purpose": "Register a column generator under ``name``. Usable as a decorator",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/guides/custom-generators.md",
+     "docs/security.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "core",
+   "reason": "The @misata.generator decorator for custom column generators; the CLI --plugin flag documents it.",
+   "flags": []
+  },
+  {
+   "name": "register_generator",
+   "kind": "function",
+   "module": "misata.plugins",
+   "export_source": "misata.plugins",
+   "purpose": "Register a column generator under ``name``. Usable as a decorator",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Same object as generator (alias); keep one name.",
+   "flags": []
+  },
+  {
+   "name": "GenContext",
+   "kind": "class",
+   "module": "misata.plugins",
+   "export_source": "misata.plugins",
+   "purpose": "GenContext(table: 'str', column: 'str', size: 'int', rows: 'pd.DataFrame', rng: 'np.random.Generator', params: 'Dict[str, Any]', tables: 'Dict[str, pd.DataFrame]', _relationships: 'list' = <factory>)",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {
+    "docs": [
+     "docs/guides/custom-generators.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "internal": [
+     "misata/simulator.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "The argument a @generator function receives; part of the decorator contract.",
+   "flags": [
+    "core-return-type"
+   ]
+  },
+  {
+   "name": "Process",
+   "kind": "class",
+   "module": "misata.schema",
+   "export_source": "misata.schema",
+   "purpose": "A process each case moves through, written out as an event log.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "internal": 2
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "internal": [
+     "misata/compat.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Pydantic model for process declarations; the YAML key is the contract, not the class.",
+   "flags": []
+  },
+  {
+   "name": "simulate_process",
+   "kind": "function",
+   "module": "misata.process",
+   "export_source": "misata.process",
+   "purpose": "Return ``(events, final_state)`` for every row of ``cases``.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Process-mining niche; no doc/test/CLI use through the top level.",
+   "flags": []
+  },
+  {
+   "name": "process_audit",
+   "kind": "function",
+   "module": "misata.process",
+   "export_source": "misata.process",
+   "purpose": "Check an event log against a process declaration, from the rows alone.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {
+    "docs": [
+     "docs/guides/processes.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "internal": [
+     "misata/coherence.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Process-mining niche; one docs mention.",
+   "flags": []
+  },
+  {
+   "name": "to_xes",
+   "kind": "function",
+   "module": "misata.process",
+   "export_source": "misata.process",
+   "purpose": "Write an event log as IEEE 1849 XES (the format ProM, PM4Py, Disco and",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/guides/processes.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Process-mining export; one docs mention.",
+   "flags": []
+  },
+  {
+   "name": "from_django",
+   "kind": "function",
+   "module": "misata.django_import",
+   "export_source": "misata.django_import",
+   "purpose": "A :class:`SchemaConfig` for Django models.",
+   "import_ok": true,
+   "uses_top_level": {
+    "readme": 1,
+    "pypi": 1,
+    "agents": 1,
+    "docs": 5
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "readme": [
+     "README.md"
+    ],
+    "pypi": [
+     "PYPI.md"
+    ],
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/guides/django.md",
+     "docs/index.md",
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Documented entry point (README/AGENTS) but an optional framework integration; could be core if Django support is a 1.0 promise.",
+   "flags": [
+    "documented-entry-point(README,PYPI,AGENTS)",
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "apply_preset",
+   "kind": "function",
+   "module": "misata.presets",
+   "export_source": "misata.presets",
+   "purpose": "A copy of ``schema`` with the preset's defaults filled in.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3
+   },
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {
+    "docs": [
+     "docs/guides/presets.md",
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "internal": [
+     "misata/simulator.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Presets are reachable through generate_from_schema(preset=...) and --preset; the function itself is secondary.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "PRESETS",
+   "kind": "constant",
+   "module": "misata.presets",
+   "export_source": "misata.presets",
+   "purpose": "dict (len 5)",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Preset table constant; internal data.",
+   "flags": []
+  },
+  {
+   "name": "from_dict_schema",
+   "kind": "function",
+   "module": "misata.compat",
+   "export_source": "misata.compat",
+   "purpose": "Convert a plain dict schema definition to a Misata ``SchemaConfig``.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 21,
+    "docs_superpowers": 20,
+    "examples": 15,
+    "tests": 386,
+    "mcp": 4,
+    "internal": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 6
+   },
+   "files": {
+    "docs": [
+     "docs/domains/contact-center.md",
+     "docs/domains/credit-risk.md",
+     "docs/domains/healthcare.md",
+     "docs/domains/islamic-finance.md",
+     "docs/domains/manufacturing-spc.md",
+     "docs/domains/network-intrusion.md",
+     "docs/generation/dict.md",
+     "docs/guides/conditional-columns.md",
+     "docs/guides/correlations.md",
+     "docs/guides/long-form-text.md",
+     "docs/guides/mcp.md",
+     "docs/guides/rate_curves.md",
+     "docs/prompts.md",
+     "docs/reference/declarations.md",
+     "docs/reference/python-api.md",
+     "docs/spark.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md",
+     "docs/superpowers/plans/2026-11-28-exact-sentences.md"
+    ],
+    "examples": [
+     "examples/bank_in_a_box.py",
+     "examples/contact_center_queueing.py",
+     "examples/credit_risk_portfolio.py",
+     "examples/databricks/data_quality_pipeline.py",
+     "examples/databricks/medallion_fraud_pipeline.py",
+     "examples/databricks/saas_churn_pipeline.py",
+     "examples/healthcare_comorbidity.py",
+     "examples/healthcare_declared_kpi.py",
+     "examples/healthcare_hospital.py",
+     "examples/islamic_finance_ijarah.py",
+     "examples/islamic_finance_mudarabah.py",
+     "examples/islamic_finance_murabahah.py",
+     "examples/islamic_finance_takaful.py",
+     "examples/manufacturing_spc.py",
+     "examples/network_intrusion_netflow.py"
+    ],
+    "tests": [
+     "tests/test_agent_schema_slips.py",
+     "tests/test_anchored.py",
+     "tests/test_attestation.py",
+     "tests/test_capsules.py",
+     "tests/test_coherence.py",
+     "tests/test_conditional_coverage.py",
+     "tests/test_conformance_warnings.py",
+     "tests/test_constraints.py",
+     "tests/test_custom_generators.py",
+     "tests/test_declaration_contract.py",
+     "tests/test_declared_values_hold.py",
+     "tests/test_degradation.py",
+     "tests/test_dict_schema_formats.py",
+     "tests/test_domain_generators.py",
+     "tests/test_engine_conformance.py",
+     "tests/test_enterprise_identities.py",
+     "tests/test_enterprise_simulation.py",
+     "tests/test_exact_rates.py",
+     "tests/test_explain.py",
+     "tests/test_feasibility.py",
+     "tests/test_fuzz_dict_schema.py",
+     "tests/test_group_shares.py",
+     "tests/test_gulf_names.py",
+     "tests/test_locale_naming.py",
+     "tests/test_no_lorem_and_reference_rows.py",
+     "tests/test_numeric_quantization.py",
+     "tests/test_outcome_curves.py",
+     "tests/test_partition_hierarchy.py",
+     "tests/test_pipeline_proofs.py",
+     "tests/test_refusals_have_doors.py",
+     "tests/test_regression_fixes.py",
+     "tests/test_rule_packs.py",
+     "tests/test_rules_attestation.py",
+     "tests/test_rules_binding.py",
+     "tests/test_rules_enforce.py",
+     "tests/test_rules_schema.py",
+     "tests/test_rules_suggest.py",
+     "tests/test_schema_contract.py",
+     "tests/test_seed_command.py",
+     "tests/test_seed_realism.py",
+     "tests/test_sensor_bounds.py",
+     "tests/test_shares_respect_bounds.py",
+     "tests/test_sinks.py",
+     "tests/test_solve.py",
+     "tests/test_sourced_stock_flow.py",
+     "tests/test_spec_digest.py",
+     "tests/test_temporal_eligibility.py",
+     "tests/test_time_grid_duplicates.py",
+     "tests/test_vocab_architecture.py",
+     "tests/test_waterfall.py",
+     "tests/test_window_labels.py",
+     "tests/test_yaml_schema.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ],
+    "internal": [
+     "misata/dbt_unit.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_schema_roundtrip_lint.py"
+    ],
+    "internal": [
+     "misata/explain.py",
+     "misata/sandbox.py",
+     "misata/solve.py",
+     "misata/spark.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Dict to SchemaConfig; MCP calls misata.from_dict_schema 4x; 386 test uses; needed to pass a dict spec to seed_database/attest.",
+   "flags": [
+    "python-api.md",
+    "used-by-MCP"
+   ]
+  },
+  {
+   "name": "verify_integrity",
+   "kind": "function",
+   "module": "misata.compat",
+   "export_source": "misata.compat",
+   "purpose": "Verify referential integrity across all FK relationships.",
+   "import_ok": true,
+   "uses_top_level": {
+    "tests": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1,
+    "mcp": 1
+   },
+   "files": {
+    "tests": [
+     "tests/test_regression_fixes.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_time_grid_duplicates.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "FK integrity check, used by MCP via misata.compat; overlaps attest().",
+   "flags": [
+    "used-by-MCP"
+   ]
+  },
+  {
+   "name": "IntegrityReport",
+   "kind": "class",
+   "module": "misata.compat",
+   "export_source": "misata.compat",
+   "purpose": "Result of a referential integrity check across FK relationships.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Return type of verify_integrity.",
+   "flags": []
+  },
+  {
+   "name": "Column",
+   "kind": "class",
+   "module": "misata.schema",
+   "export_source": "misata.schema",
+   "purpose": "Defines a single column in a table.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 6,
+    "tests": 8
+   },
+   "uses_via_defining_module": {
+    "tests": 66,
+    "benchmarks": 7,
+    "internal": 29
+   },
+   "files": {
+    "docs": [
+     "docs/guides/anomaly-injection.md",
+     "docs/guides/correlations.md",
+     "docs/guides/geospatial.md",
+     "docs/guides/multi-table-synthetic-data.md",
+     "docs/multi-table-synthetic-data.md"
+    ],
+    "tests": [
+     "tests/test_interpretation.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_anchored.py",
+     "tests/test_assets.py",
+     "tests/test_attestation.py",
+     "tests/test_bound_conservation.py",
+     "tests/test_conditional_coverage.py",
+     "tests/test_constraints.py",
+     "tests/test_correlations.py",
+     "tests/test_cross_table_rules.py",
+     "tests/test_dbt.py",
+     "tests/test_declared_values_hold.py",
+     "tests/test_dict_schema_formats.py",
+     "tests/test_domain_generators.py",
+     "tests/test_dynamics.py",
+     "tests/test_enterprise_identities.py",
+     "tests/test_enterprise_simulation.py",
+     "tests/test_evalpack.py",
+     "tests/test_evalpack_rotations.py",
+     "tests/test_feasibility.py",
+     "tests/test_gaps.py",
+     "tests/test_geo_microtext.py",
+     "tests/test_graph_motifs.py",
+     "tests/test_group_shares.py",
+     "tests/test_integration_scale.py",
+     "tests/test_intervals.py",
+     "tests/test_joint.py",
+     "tests/test_ledger_composition.py",
+     "tests/test_lexicon.py",
+     "tests/test_lifecycle.py",
+     "tests/test_mimic_fidelity.py",
+     "tests/test_numeric_quantization.py",
+     "tests/test_partition_hierarchy.py",
+     "tests/test_price_bands.py",
+     "tests/test_realism_rules.py",
+     "tests/test_regression_fixes.py",
+     "tests/test_reporting.py",
+     "tests/test_robustness.py",
+     "tests/test_rollups.py",
+     "tests/test_rules_schema.py",
+     "tests/test_schema.py",
+     "tests/test_schema_roundtrip_lint.py",
+     "tests/test_seed_command.py",
+     "tests/test_seed_realism.py",
+     "tests/test_simulator.py",
+     "tests/test_story_parser.py",
+     "tests/test_string_realism.py",
+     "tests/test_template_text.py",
+     "tests/test_temporal_eligibility.py",
+     "tests/test_text_enrichment_realism.py",
+     "tests/test_time_grid_duplicates.py",
+     "tests/test_validation.py",
+     "tests/test_waterfall.py",
+     "tests/test_window_labels.py",
+     "tests/test_yaml_schema.py",
+     "tests/test_zero_inflation.py"
+    ],
+    "benchmarks": [
+     "benchmarks/bench_generation.py",
+     "benchmarks/bench_r3_volume.py",
+     "benchmarks/borough.py",
+     "benchmarks/gauntlet.py",
+     "benchmarks/ledger.py",
+     "benchmarks/realism_bench.py",
+     "benchmarks/warren.py"
+    ],
+    "internal": [
+     "misata/compat.py",
+     "misata/composer.py",
+     "misata/dbt_import.py",
+     "misata/ddl.py",
+     "misata/django_import.py",
+     "misata/introspect.py",
+     "misata/llm_parser.py",
+     "misata/prisma_import.py",
+     "misata/profiler.py",
+     "misata/semantic.py",
+     "misata/simulator.py",
+     "misata/spec_prompt.py",
+     "misata/story_attributes.py",
+     "misata/story_banking.py",
+     "misata/story_defaults.py",
+     "misata/story_healthcare.py",
+     "misata/story_parser.py",
+     "misata/studio/components/inspector.py",
+     "misata/studio/inference.py",
+     "misata/synth_import.py",
+     "misata/templates/__init__.py",
+     "misata/templates/library.py",
+     "misata/windowlabels.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Spec model; heavily used via misata.schema (66 test files) but freezing the pydantic constructor is a bigger promise than freezing the YAML spec.",
+   "flags": []
+  },
+  {
+   "name": "Constraint",
+   "kind": "class",
+   "module": "misata.schema",
+   "export_source": "misata.schema",
+   "purpose": "Defines a business rule constraint to enforce during generation.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs_superpowers": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 11,
+    "benchmarks": 4,
+    "internal": 12
+   },
+   "files": {
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_bound_conservation.py",
+     "tests/test_constraints.py",
+     "tests/test_cross_table_rules.py",
+     "tests/test_enterprise_simulation.py",
+     "tests/test_evalpack.py",
+     "tests/test_feasibility.py",
+     "tests/test_intervals.py",
+     "tests/test_lifecycle.py",
+     "tests/test_rules_enforce.py"
+    ],
+    "benchmarks": [
+     "benchmarks/borough.py",
+     "benchmarks/gauntlet.py",
+     "benchmarks/ledger.py",
+     "benchmarks/warren.py"
+    ],
+    "internal": [
+     "misata/compat.py",
+     "misata/dbt_import.py",
+     "misata/ddl.py",
+     "misata/django_import.py",
+     "misata/introspect.py",
+     "misata/llm_parser.py",
+     "misata/prisma_import.py",
+     "misata/rules/enforce.py",
+     "misata/story_healthcare.py",
+     "misata/story_parser.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Spec model (declared constraints).",
+   "flags": []
+  },
+  {
+   "name": "NoiseConfig",
+   "kind": "class",
+   "module": "misata.schema",
+   "export_source": "misata.schema",
+   "purpose": "Configuration for optional realism noise injection.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 2,
+    "internal": 3
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_schema.py",
+     "tests/test_simulator.py"
+    ],
+    "internal": [
+     "misata/compat.py",
+     "misata/presets.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Nested spec model; reach it via misata.schema.",
+   "flags": []
+  },
+  {
+   "name": "GroupShares",
+   "kind": "class",
+   "module": "misata.schema",
+   "export_source": "misata.schema",
+   "purpose": "Declare exact shares of a measure across the values of a categorical",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 5,
+    "benchmarks": 2,
+    "internal": 2
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_anchored.py",
+     "tests/test_bound_conservation.py",
+     "tests/test_feasibility.py",
+     "tests/test_group_shares.py",
+     "tests/test_schema_roundtrip_lint.py"
+    ],
+    "benchmarks": [
+     "benchmarks/borough.py",
+     "benchmarks/gauntlet.py"
+    ],
+    "internal": [
+     "misata/compat.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Spec model for a documented declaration.",
+   "flags": []
+  },
+  {
+   "name": "WaterfallIdentity",
+   "kind": "class",
+   "module": "misata.schema",
+   "export_source": "misata.schema",
+   "purpose": "Declare a movements table whose rows reconcile to per-period balances.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 4,
+    "internal": 3
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_anchored.py",
+     "tests/test_enterprise_identities.py",
+     "tests/test_schema_roundtrip_lint.py",
+     "tests/test_waterfall.py"
+    ],
+    "internal": [
+     "misata/compat.py",
+     "misata/waterfall.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Spec model for a documented declaration.",
+   "flags": []
+  },
+  {
+   "name": "OutcomeCurve",
+   "kind": "class",
+   "module": "misata.schema",
+   "export_source": "misata.schema",
+   "purpose": "Defines a temporal/seasonal pattern for a numeric column.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3,
+    "tests": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 23,
+    "benchmarks": 2,
+    "internal": 10
+   },
+   "files": {
+    "docs": [
+     "docs/guides/outcome_curves.md",
+     "docs/validate.md"
+    ],
+    "tests": [
+     "tests/test_interpretation.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_anchored.py",
+     "tests/test_bound_conservation.py",
+     "tests/test_dict_schema_formats.py",
+     "tests/test_feasibility.py",
+     "tests/test_gaps.py",
+     "tests/test_group_shares.py",
+     "tests/test_intervals.py",
+     "tests/test_regression_fixes.py",
+     "tests/test_reporting.py",
+     "tests/test_schema_roundtrip_lint.py",
+     "tests/test_simulator.py",
+     "tests/test_story_parser.py",
+     "tests/test_validation.py"
+    ],
+    "benchmarks": [
+     "benchmarks/borough.py",
+     "benchmarks/gauntlet.py"
+    ],
+    "internal": [
+     "misata/compat.py",
+     "misata/interpretation.py",
+     "misata/llm_parser.py",
+     "misata/outcome_builder.py",
+     "misata/solve.py",
+     "misata/story_curve_claims.py",
+     "misata/story_parser.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Spec model for outcome curves; used directly in docs and tests.",
+   "flags": []
+  },
+  {
+   "name": "RateCurve",
+   "kind": "class",
+   "module": "misata.schema",
+   "export_source": "misata.schema",
+   "purpose": "Declares an exact rate target for a boolean or categorical column per period.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2,
+    "docs_superpowers": 5,
+    "tests": 3
+   },
+   "uses_via_defining_module": {
+    "tests": 3,
+    "internal": 8
+   },
+   "files": {
+    "docs": [
+     "docs/guides/outcome_curves.md",
+     "docs/guides/rate_curves.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-exact-sentences.md",
+     "docs/superpowers/specs/2026-11-28-exact-sentences-design.md"
+    ],
+    "tests": [
+     "tests/test_interpretation.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_gaps.py",
+     "tests/test_reporting.py",
+     "tests/test_schema_roundtrip_lint.py"
+    ],
+    "internal": [
+     "misata/compat.py",
+     "misata/interpretation.py",
+     "misata/llm_parser.py",
+     "misata/outcome_builder.py",
+     "misata/story_parser.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Spec model for rate curves.",
+   "flags": []
+  },
+  {
+   "name": "RealismConfig",
+   "kind": "class",
+   "module": "misata.schema",
+   "export_source": "misata.schema",
+   "purpose": "Configuration for advanced realism features.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 7,
+    "cli": 3,
+    "internal": 4
+   },
+   "files": {
+    "docs": [
+     "docs/resilience.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_assets.py",
+     "tests/test_price_bands.py",
+     "tests/test_reporting.py",
+     "tests/test_schema.py",
+     "tests/test_schema_roundtrip_lint.py",
+     "tests/test_seed_realism.py",
+     "tests/test_simulator.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/compat.py",
+     "misata/presets.py",
+     "misata/story_parser.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Nested spec model; CLI imports it from misata.schema.",
+   "flags": [
+    "used-by-CLI",
+    "internal-but-used"
+   ]
+  },
+  {
+   "name": "Relationship",
+   "kind": "class",
+   "module": "misata.schema",
+   "export_source": "misata.schema",
+   "purpose": "Defines a parent-child relationship between tables.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3
+   },
+   "uses_via_defining_module": {
+    "tests": 34,
+    "benchmarks": 7,
+    "internal": 20
+   },
+   "files": {
+    "docs": [
+     "docs/guides/anomaly-injection.md",
+     "docs/guides/multi-table-synthetic-data.md",
+     "docs/multi-table-synthetic-data.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_anchored.py",
+     "tests/test_bound_conservation.py",
+     "tests/test_conditional_coverage.py",
+     "tests/test_cross_table_rules.py",
+     "tests/test_dbt.py",
+     "tests/test_domain_generators.py",
+     "tests/test_dynamics.py",
+     "tests/test_enterprise_simulation.py",
+     "tests/test_evalpack.py",
+     "tests/test_evalpack_rotations.py",
+     "tests/test_feasibility.py",
+     "tests/test_gaps.py",
+     "tests/test_graph_motifs.py",
+     "tests/test_integration_scale.py",
+     "tests/test_intervals.py",
+     "tests/test_lifecycle.py",
+     "tests/test_partition_hierarchy.py",
+     "tests/test_regression_fixes.py",
+     "tests/test_robustness.py",
+     "tests/test_rollups.py",
+     "tests/test_schema.py",
+     "tests/test_schema_roundtrip_lint.py",
+     "tests/test_seed_command.py",
+     "tests/test_seed_realism.py",
+     "tests/test_simulator.py",
+     "tests/test_skill.py",
+     "tests/test_temporal_eligibility.py",
+     "tests/test_time_grid_duplicates.py",
+     "tests/test_validation.py"
+    ],
+    "benchmarks": [
+     "benchmarks/bench_generation.py",
+     "benchmarks/bench_r3_volume.py",
+     "benchmarks/borough.py",
+     "benchmarks/gauntlet.py",
+     "benchmarks/ledger.py",
+     "benchmarks/realism_bench.py",
+     "benchmarks/warren.py"
+    ],
+    "internal": [
+     "misata/attestation.py",
+     "misata/compat.py",
+     "misata/composer.py",
+     "misata/dbt_import.py",
+     "misata/ddl.py",
+     "misata/django_import.py",
+     "misata/introspect.py",
+     "misata/llm_parser.py",
+     "misata/prisma_import.py",
+     "misata/rules/enforce.py",
+     "misata/simulator.py",
+     "misata/spec_prompt.py",
+     "misata/story_banking.py",
+     "misata/story_healthcare.py",
+     "misata/story_parser.py",
+     "misata/synth_import.py",
+     "misata/templates/__init__.py",
+     "misata/templates/library.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Spec model; used directly in docs and 34 test files.",
+   "flags": []
+  },
+  {
+   "name": "ScenarioEvent",
+   "kind": "class",
+   "module": "misata.schema",
+   "export_source": "misata.schema",
+   "purpose": "Defines a time-based or conditional modifier to apply to data.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 2,
+    "cli": 1,
+    "internal": 6
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_schema.py",
+     "tests/test_simulator.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/compat.py",
+     "misata/llm_parser.py",
+     "misata/simulator.py",
+     "misata/story_defaults.py",
+     "misata/story_parser.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Nested spec model; CLI imports it from misata.schema.",
+   "flags": [
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "SchemaConfig",
+   "kind": "class",
+   "module": "misata.schema",
+   "export_source": "misata.schema",
+   "purpose": "Complete configuration for synthetic data generation.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 28,
+    "docs_superpowers": 17,
+    "examples": 7,
+    "tests": 19,
+    "cli": 1,
+    "internal": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 65,
+    "cli": 2,
+    "benchmarks": 7,
+    "internal": 46
+   },
+   "files": {
+    "docs": [
+     "docs/guides/anomaly-injection.md",
+     "docs/guides/correlations.md",
+     "docs/guides/from-ddl.md",
+     "docs/guides/geospatial.md",
+     "docs/guides/multi-table-synthetic-data.md",
+     "docs/guides/rate_curves.md",
+     "docs/guides/testing.md",
+     "docs/limitations.md",
+     "docs/multi-table-synthetic-data.md",
+     "docs/reference/python-api.md",
+     "docs/spark.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md"
+    ],
+    "examples": [
+     "examples/bank_in_a_box.py",
+     "examples/healthcare_hospital.py"
+    ],
+    "tests": [
+     "tests/test_declared_values_hold.py",
+     "tests/test_domain_generators.py",
+     "tests/test_explain.py",
+     "tests/test_interpretation.py",
+     "tests/test_sinks.py",
+     "tests/test_solve.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/api.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_anchored.py",
+     "tests/test_assets.py",
+     "tests/test_attestation.py",
+     "tests/test_bound_conservation.py",
+     "tests/test_constraints.py",
+     "tests/test_correlations.py",
+     "tests/test_cross_table_rules.py",
+     "tests/test_dbt.py",
+     "tests/test_declared_values_hold.py",
+     "tests/test_dict_schema_formats.py",
+     "tests/test_dynamics.py",
+     "tests/test_enterprise_identities.py",
+     "tests/test_enterprise_simulation.py",
+     "tests/test_evalpack.py",
+     "tests/test_evalpack_rotations.py",
+     "tests/test_feasibility.py",
+     "tests/test_gaps.py",
+     "tests/test_geo_microtext.py",
+     "tests/test_graph_motifs.py",
+     "tests/test_group_shares.py",
+     "tests/test_integration_scale.py",
+     "tests/test_intervals.py",
+     "tests/test_joint.py",
+     "tests/test_ledger_composition.py",
+     "tests/test_lexicon.py",
+     "tests/test_lifecycle.py",
+     "tests/test_mimic_fidelity.py",
+     "tests/test_numeric_quantization.py",
+     "tests/test_partition_hierarchy.py",
+     "tests/test_price_bands.py",
+     "tests/test_regression_fixes.py",
+     "tests/test_reporting.py",
+     "tests/test_robustness.py",
+     "tests/test_rollups.py",
+     "tests/test_rules_schema.py",
+     "tests/test_schema.py",
+     "tests/test_schema_roundtrip_lint.py",
+     "tests/test_seed_command.py",
+     "tests/test_seed_realism.py",
+     "tests/test_simulator.py",
+     "tests/test_skill.py",
+     "tests/test_story_parser.py",
+     "tests/test_string_realism.py",
+     "tests/test_template_text.py",
+     "tests/test_temporal_eligibility.py",
+     "tests/test_text_enrichment_realism.py",
+     "tests/test_time_grid_duplicates.py",
+     "tests/test_validation.py",
+     "tests/test_waterfall.py",
+     "tests/test_yaml_schema.py",
+     "tests/test_zero_inflation.py"
+    ],
+    "cli": [
+     "misata/cli.py",
+     "misata/cli_interpretation.py"
+    ],
+    "benchmarks": [
+     "benchmarks/bench_generation.py",
+     "benchmarks/bench_r3_volume.py",
+     "benchmarks/borough.py",
+     "benchmarks/gauntlet.py",
+     "benchmarks/ledger.py",
+     "benchmarks/realism_bench.py",
+     "benchmarks/warren.py"
+    ],
+    "internal": [
+     "misata/agents/pipeline.py",
+     "misata/attestation.py",
+     "misata/codegen.py",
+     "misata/compat.py",
+     "misata/composer.py",
+     "misata/conformance.py",
+     "misata/db.py",
+     "misata/dbt.py",
+     "misata/dbt_import.py",
+     "misata/ddl.py",
+     "misata/django_import.py",
+     "misata/evalpack.py",
+     "misata/explain.py",
+     "misata/interpretation.py",
+     "misata/introspect.py",
+     "misata/lint.py",
+     "misata/llm_parser.py",
+     "misata/outcome_builder.py",
+     "misata/prisma_import.py",
+     "misata/profiler.py",
+     "misata/recipes.py",
+     "misata/rules/binding.py",
+     "misata/rules/enforce.py",
+     "misata/sandbox.py",
+     "misata/simulator.py",
+     "misata/sinks.py",
+     "misata/solve.py",
+     "misata/spark.py",
+     "misata/spec_prompt.py",
+     "misata/story_attributes.py",
+     "misata/story_claims.py",
+     "misata/story_curve_claims.py",
+     "misata/story_defaults.py",
+     "misata/story_parser.py",
+     "misata/studio/constraint_generator.py",
+     "misata/studio/inference.py",
+     "misata/synth_import.py",
+     "misata/templates/__init__.py",
+     "misata/templates/library.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "The type every loader returns and every generator, seeder and attester takes.",
+   "flags": [
+    "python-api.md",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "Table",
+   "kind": "class",
+   "module": "misata.schema",
+   "export_source": "misata.schema",
+   "purpose": "Defines a table to be generated.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 6,
+    "tests": 4
+   },
+   "uses_via_defining_module": {
+    "tests": 60,
+    "benchmarks": 7,
+    "internal": 18
+   },
+   "files": {
+    "docs": [
+     "docs/guides/anomaly-injection.md",
+     "docs/guides/correlations.md",
+     "docs/guides/geospatial.md",
+     "docs/guides/multi-table-synthetic-data.md",
+     "docs/multi-table-synthetic-data.md"
+    ],
+    "tests": [
+     "tests/test_interpretation.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_anchored.py",
+     "tests/test_assets.py",
+     "tests/test_attestation.py",
+     "tests/test_bound_conservation.py",
+     "tests/test_constraints.py",
+     "tests/test_correlations.py",
+     "tests/test_cross_table_rules.py",
+     "tests/test_dbt.py",
+     "tests/test_declared_values_hold.py",
+     "tests/test_dict_schema_formats.py",
+     "tests/test_dynamics.py",
+     "tests/test_enterprise_identities.py",
+     "tests/test_enterprise_simulation.py",
+     "tests/test_evalpack.py",
+     "tests/test_evalpack_rotations.py",
+     "tests/test_feasibility.py",
+     "tests/test_gaps.py",
+     "tests/test_geo_microtext.py",
+     "tests/test_graph_motifs.py",
+     "tests/test_group_shares.py",
+     "tests/test_integration_scale.py",
+     "tests/test_intervals.py",
+     "tests/test_joint.py",
+     "tests/test_ledger_composition.py",
+     "tests/test_lexicon.py",
+     "tests/test_lifecycle.py",
+     "tests/test_mimic_fidelity.py",
+     "tests/test_numeric_quantization.py",
+     "tests/test_partition_hierarchy.py",
+     "tests/test_price_bands.py",
+     "tests/test_regression_fixes.py",
+     "tests/test_reporting.py",
+     "tests/test_robustness.py",
+     "tests/test_rollups.py",
+     "tests/test_rules_schema.py",
+     "tests/test_schema.py",
+     "tests/test_schema_roundtrip_lint.py",
+     "tests/test_seed_command.py",
+     "tests/test_seed_realism.py",
+     "tests/test_simulator.py",
+     "tests/test_story_parser.py",
+     "tests/test_string_realism.py",
+     "tests/test_template_text.py",
+     "tests/test_temporal_eligibility.py",
+     "tests/test_text_enrichment_realism.py",
+     "tests/test_time_grid_duplicates.py",
+     "tests/test_validation.py",
+     "tests/test_waterfall.py",
+     "tests/test_yaml_schema.py",
+     "tests/test_zero_inflation.py"
+    ],
+    "benchmarks": [
+     "benchmarks/bench_generation.py",
+     "benchmarks/bench_r3_volume.py",
+     "benchmarks/borough.py",
+     "benchmarks/gauntlet.py",
+     "benchmarks/ledger.py",
+     "benchmarks/realism_bench.py",
+     "benchmarks/warren.py"
+    ],
+    "internal": [
+     "misata/compat.py",
+     "misata/composer.py",
+     "misata/dbt_import.py",
+     "misata/ddl.py",
+     "misata/django_import.py",
+     "misata/introspect.py",
+     "misata/llm_parser.py",
+     "misata/prisma_import.py",
+     "misata/profiler.py",
+     "misata/rules/enforce.py",
+     "misata/spec_prompt.py",
+     "misata/story_banking.py",
+     "misata/story_parser.py",
+     "misata/studio/inference.py",
+     "misata/synth_import.py",
+     "misata/templates/__init__.py",
+     "misata/templates/library.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Spec model; used directly in docs and 60 test files.",
+   "flags": []
+  },
+  {
+   "name": "DataSimulator",
+   "kind": "class",
+   "module": "misata.simulator",
+   "export_source": "misata.simulator",
+   "purpose": "High-performance synthetic data simulator.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2,
+    "docs_superpowers": 2,
+    "cli": 1,
+    "internal": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 39,
+    "cli": 4,
+    "benchmarks": 2,
+    "internal": 6
+   },
+   "files": {
+    "docs": [
+     "docs/guides/multi-table-synthetic-data.md",
+     "docs/multi-table-synthetic-data.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/api.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_assets.py",
+     "tests/test_conditional_coverage.py",
+     "tests/test_constraints.py",
+     "tests/test_dbt.py",
+     "tests/test_dbt_import.py",
+     "tests/test_declared_values_hold.py",
+     "tests/test_domain_generators.py",
+     "tests/test_exact_rates.py",
+     "tests/test_explain.py",
+     "tests/test_gaps.py",
+     "tests/test_geo_microtext.py",
+     "tests/test_integration_scale.py",
+     "tests/test_mimic_fidelity.py",
+     "tests/test_numeric_quantization.py",
+     "tests/test_order_items_at_scale.py",
+     "tests/test_prisma_import.py",
+     "tests/test_regression_fixes.py",
+     "tests/test_rules_enforce.py",
+     "tests/test_seed_command.py",
+     "tests/test_sensor_bounds.py",
+     "tests/test_simulator.py",
+     "tests/test_sinks.py",
+     "tests/test_sourced_stock_flow.py",
+     "tests/test_spec_prompt.py",
+     "tests/test_story_parser.py",
+     "tests/test_string_realism.py",
+     "tests/test_template_text.py",
+     "tests/test_text_enrichment_realism.py",
+     "tests/test_validation.py",
+     "tests/test_window_labels.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "benchmarks": [
+     "benchmarks/bench_generation.py",
+     "benchmarks/bench_r3_volume.py"
+    ],
+    "internal": [
+     "misata/agents/pipeline.py",
+     "misata/api.py",
+     "misata/db.py",
+     "misata/profiler.py",
+     "misata/spark.py",
+     "misata/story_defaults.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Engine class; generate_from_schema/generate_stream wrap it. The CLI and misata/api.py import it from the top level (repoint to misata.simulator).",
+   "flags": [
+    "used-by-CLI",
+    "internal-but-used"
+   ]
+  },
+  {
+   "name": "GenerationResult",
+   "kind": "class",
+   "module": "misata.simulator",
+   "export_source": "misata.simulator",
+   "purpose": "Collected generation output with validation and advisory reports.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Unused anywhere outside simulator.py.",
+   "flags": []
+  },
+  {
+   "name": "FactEngine",
+   "kind": "class",
+   "module": "misata.engines.fact_engine",
+   "export_source": "misata.engines",
+   "purpose": "Generates fact rows that satisfy exact period-level targets.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 2,
+    "internal": 15
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_documented_sentences.py",
+     "tests/test_outcome_curves.py"
+    ],
+    "internal": [
+     "misata/coherence.py",
+     "misata/conformance.py",
+     "misata/crosstable.py",
+     "misata/engines/__init__.py",
+     "misata/evalpack.py",
+     "misata/interpretation.py",
+     "misata/intervals.py",
+     "misata/reporting.py",
+     "misata/shares.py",
+     "misata/simulator.py",
+     "misata/solve.py",
+     "misata/story_curve_claims.py",
+     "misata/validation.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Engine component.",
+   "flags": []
+  },
+  {
+   "name": "OutcomeCurveBuilder",
+   "kind": "class",
+   "module": "misata.outcome_builder",
+   "export_source": "misata.outcome_builder",
+   "purpose": "Fluent builder for :class:`~misata.schema.OutcomeCurve`.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 6,
+    "tests": 5
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/guides/outcome_curves.md"
+    ],
+    "tests": [
+     "tests/test_declared_values_hold.py",
+     "tests/test_evalpack.py",
+     "tests/test_evalpack_rotations.py",
+     "tests/test_explain.py",
+     "tests/test_seed_realism.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Fluent builder documented in the outcome-curves guide.",
+   "flags": []
+  },
+  {
+   "name": "RateCurveBuilder",
+   "kind": "class",
+   "module": "misata.outcome_builder",
+   "export_source": "misata.outcome_builder",
+   "purpose": "Fluent builder for :class:`~misata.schema.RateCurve`.",
+   "import_ok": true,
+   "uses_top_level": {
+    "tests": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "tests": [
+     "tests/test_evalpack.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Fluent builder; one test use.",
+   "flags": []
+  },
+  {
+   "name": "conformance_preview",
+   "kind": "function",
+   "module": "misata.conformance",
+   "export_source": "misata.conformance",
+   "purpose": "Return a :class:`ConformancePreview` without generating any rows.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 5,
+    "tests": 2
+   },
+   "uses_via_defining_module": {
+    "examples": 1,
+    "internal": 4
+   },
+   "files": {
+    "docs": [
+     "docs/domains/healthcare.md",
+     "docs/guides/outcome_curves.md"
+    ],
+    "tests": [
+     "tests/test_dict_schema_formats.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "examples": [
+     "examples/healthcare_declared_kpi.py"
+    ],
+    "internal": [
+     "misata/evalpack.py",
+     "misata/explain.py",
+     "misata/feasibility.py",
+     "misata/lint.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Pre-generation curve plan; superseded by explain(). Deprecation candidate.",
+   "flags": []
+  },
+  {
+   "name": "build_evalpack",
+   "kind": "function",
+   "module": "misata.evalpack",
+   "export_source": "misata.evalpack",
+   "purpose": "Generate a database from ``schema`` and emit a verified evalpack.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2
+   },
+   "uses_via_defining_module": {
+    "examples": 1,
+    "tests": 8,
+    "cli": 1
+   },
+   "files": {
+    "docs": [
+     "docs/guides/evalpack.md",
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "examples": [
+     "examples/usecases/take-home-exercises/takehomes.py"
+    ],
+    "tests": [
+     "tests/test_attestation.py",
+     "tests/test_evalpack.py",
+     "tests/test_evalpack_rotations.py",
+     "tests/test_group_shares.py",
+     "tests/test_publish.py",
+     "tests/test_seed_realism.py",
+     "tests/test_spec_digest.py",
+     "tests/test_waterfall.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Evalpack builder; python-api.md documents it as misata.evalpack.build_evalpack, not top-level.",
+   "flags": [
+    "python-api.md",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "EvalPackResult",
+   "kind": "class",
+   "module": "misata.evalpack",
+   "export_source": "misata.evalpack",
+   "purpose": "Outcome of :func:`build_evalpack`.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Return type; lives in misata.evalpack.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "EvalQuestion",
+   "kind": "class",
+   "module": "misata.evalpack",
+   "export_source": "misata.evalpack",
+   "purpose": "A single question whose answer derives from the declared spec.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "examples": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "examples": [
+     "examples/bank_evalpack.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Evalpack data class; lives in misata.evalpack.",
+   "flags": []
+  },
+  {
+   "name": "ConformancePreview",
+   "kind": "class",
+   "module": "misata.conformance",
+   "export_source": "misata.conformance",
+   "purpose": "Structured pre-generation planning report.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/guides/outcome_curves.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Return type of conformance_preview.",
+   "flags": []
+  },
+  {
+   "name": "CurvePreview",
+   "kind": "class",
+   "module": "misata.conformance",
+   "export_source": "misata.conformance",
+   "purpose": "Preview for a single OutcomeCurve.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/guides/outcome_curves.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Nested type of ConformancePreview.",
+   "flags": []
+  },
+  {
+   "name": "PeriodPreview",
+   "kind": "class",
+   "module": "misata.conformance",
+   "export_source": "misata.conformance",
+   "purpose": "Planned outcome for a single period bucket.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/guides/outcome_curves.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Nested type of ConformancePreview.",
+   "flags": []
+  },
+  {
+   "name": "StoryParser",
+   "kind": "class",
+   "module": "misata.story_parser",
+   "export_source": "misata.story_parser",
+   "purpose": "Parses natural language stories into SchemaConfig objects.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3,
+    "docs_superpowers": 3,
+    "tests": 2
+   },
+   "uses_via_defining_module": {
+    "tests": 26,
+    "mcp": 1,
+    "cli": 3,
+    "internal": 4
+   },
+   "files": {
+    "docs": [
+     "docs/generation/story.md",
+     "docs/guides/outcome_curves.md",
+     "docs/resilience.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-exact-sentences.md"
+    ],
+    "tests": [
+     "tests/test_detection_report.py",
+     "tests/test_public_api.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_cli_interpretation.py",
+     "tests/test_coherence.py",
+     "tests/test_composer.py",
+     "tests/test_dbt.py",
+     "tests/test_documented_sentences.py",
+     "tests/test_gaps.py",
+     "tests/test_interpretation.py",
+     "tests/test_json_schema.py",
+     "tests/test_locales.py",
+     "tests/test_narrative_patterns.py",
+     "tests/test_order_items_at_scale.py",
+     "tests/test_outcome_curves.py",
+     "tests/test_simulator.py",
+     "tests/test_spec_prompt.py",
+     "tests/test_story_claims.py",
+     "tests/test_story_parser.py",
+     "tests/test_story_value_parsing.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/agents/pipeline.py",
+     "misata/api.py",
+     "misata/sandbox.py",
+     "misata/validation.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Implementation behind parse/preview/generate; CLI and MCP import it from misata.story_parser.",
+   "flags": [
+    "used-by-MCP",
+    "used-by-CLI",
+    "internal-but-used"
+   ]
+  },
+  {
+   "name": "DetectionReport",
+   "kind": "class",
+   "module": "misata.story_parser",
+   "export_source": "misata.story_parser",
+   "purpose": "Structured account of what the StoryParser understood from a story.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2,
+    "tests": 2
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/domains.md",
+     "docs/reference/python-api.md"
+    ],
+    "tests": [
+     "tests/test_detection_report.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Return type of preview().",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "LLMSchemaGenerator",
+   "kind": "class",
+   "module": "misata.llm_parser",
+   "export_source": "misata.llm_parser",
+   "purpose": "Generate realistic schemas from natural language using LLMs.",
+   "import_ok": true,
+   "uses_top_level": {
+    "quickstart": 2,
+    "docs": 6
+   },
+   "uses_via_defining_module": {
+    "examples": 1,
+    "tests": 17,
+    "cli": 4,
+    "internal": 1
+   },
+   "files": {
+    "quickstart": [
+     "QUICKSTART.md"
+    ],
+    "docs": [
+     "docs/domains.md",
+     "docs/generation/llm.md",
+     "docs/generation/story.md",
+     "docs/python-synthetic-data-generator.md",
+     "docs/security.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "examples": [
+     "examples/provider_bakeoff.py"
+    ],
+    "tests": [
+     "tests/test_dict_schema_formats.py",
+     "tests/test_llm_parser.py",
+     "tests/test_mercury_provider.py",
+     "tests/test_regression_fixes.py",
+     "tests/test_spec_prompt.py",
+     "tests/test_vocab_architecture.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/api.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Shown in QUICKSTART and the package docstring; optional deps and provider churn make it unsuitable for a 1.x promise.",
+   "flags": [
+    "documented-entry-point(QS)",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "SchemaValidationError",
+   "kind": "exception",
+   "module": "misata.validation",
+   "export_source": "misata.validation",
+   "purpose": "Raised when a SchemaConfig fails pre-generation checks.",
+   "import_ok": true,
+   "uses_top_level": {
+    "tests": 3,
+    "mcp": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 3,
+    "cli": 1
+   },
+   "files": {
+    "tests": [
+     "tests/test_public_api.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_cross_table_rules.py",
+     "tests/test_story_parser.py",
+     "tests/test_validation.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Raised by validate_schema/generation; MCP catches misata.SchemaValidationError. BUG: misata.SchemaValidationError (misata.validation) is a different class from misata.exceptions.SchemaValidationError, so it does not catch InfeasibleSchema.",
+   "flags": [
+    "used-by-MCP",
+    "used-by-CLI",
+    "errors-namespace"
+   ]
+  },
+  {
+   "name": "validate_schema",
+   "kind": "function",
+   "module": "misata.validation",
+   "export_source": "misata.validation",
+   "purpose": "Validate a SchemaConfig before generation starts.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3,
+    "tests": 2,
+    "mcp": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 4,
+    "cli": 1,
+    "internal": 1
+   },
+   "files": {
+    "docs": [
+     "docs/validate.md"
+    ],
+    "tests": [
+     "tests/test_public_api.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_domain_hardening.py",
+     "tests/test_story_parser.py",
+     "tests/test_validation.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/simulator.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "MCP validate_yaml calls misata.validate_schema; explain() is the documented planning entry point.",
+   "flags": [
+    "used-by-MCP",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "validate_data",
+   "kind": "function",
+   "module": "misata.validation",
+   "export_source": "misata.validation",
+   "purpose": "Quick validation of generated data.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 2,
+    "cli": 3,
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_story_parser.py",
+     "tests/test_validation.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/reporting.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Quick post-generation check; only the CLI uses it (via misata.validation).",
+   "flags": [
+    "used-by-CLI",
+    "internal-but-used"
+   ]
+  },
+  {
+   "name": "validate_csv",
+   "kind": "function",
+   "module": "misata.validation",
+   "export_source": "misata.validation",
+   "purpose": "Profile a CSV file (or DataFrame) and optionally check it against a schema.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 5
+   },
+   "uses_via_defining_module": {
+    "cli": 1
+   },
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md",
+     "docs/validate.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Documented in python-api.md and docs/validate.md; CLI validate wraps it.",
+   "flags": [
+    "python-api.md",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "CsvValidationReport",
+   "kind": "class",
+   "module": "misata.validation",
+   "export_source": "misata.validation",
+   "purpose": "Per-column profile of a CSV/DataFrame with optional schema conformance check.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Return type of validate_csv.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "generate_timeseries",
+   "kind": "function",
+   "module": "misata.timeseries",
+   "export_source": "misata.timeseries",
+   "purpose": "Generate a time-series DataFrame.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 4,
+    "tests": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/timeseries.md"
+    ],
+    "tests": [
+     "tests/test_timeseries.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Standalone single-series generator; docs/timeseries.md only.",
+   "flags": []
+  },
+  {
+   "name": "TimeSeriesConfig",
+   "kind": "class",
+   "module": "misata.timeseries",
+   "export_source": "misata.timeseries",
+   "purpose": "Full configuration for a time-series generation run.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "docs": [
+     "docs/timeseries.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_timeseries.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Config type for generate_timeseries; reach via misata.timeseries.",
+   "flags": []
+  },
+  {
+   "name": "TimeSeriesGenerator",
+   "kind": "class",
+   "module": "misata.timeseries",
+   "export_source": "misata.timeseries",
+   "purpose": "Generates a time-series DataFrame from a TimeSeriesConfig.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_timeseries.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Implementation class; one test.",
+   "flags": []
+  },
+  {
+   "name": "Trend",
+   "kind": "class",
+   "module": "misata.timeseries",
+   "export_source": "misata.timeseries",
+   "purpose": "Describes the long-run direction of the series.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "docs": [
+     "docs/timeseries.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_timeseries.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Config type; reach via misata.timeseries.",
+   "flags": []
+  },
+  {
+   "name": "Seasonality",
+   "kind": "class",
+   "module": "misata.timeseries",
+   "export_source": "misata.timeseries",
+   "purpose": "A single periodic seasonal component.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "docs": [
+     "docs/timeseries.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_timeseries.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Config type; reach via misata.timeseries.",
+   "flags": []
+  },
+  {
+   "name": "Anomaly",
+   "kind": "class",
+   "module": "misata.timeseries",
+   "export_source": "misata.timeseries",
+   "purpose": "A single anomalous event injected into the series.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "docs": [
+     "docs/timeseries.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_timeseries.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Config type; reach via misata.timeseries.",
+   "flags": []
+  },
+  {
+   "name": "TextGenerator",
+   "kind": "class",
+   "module": "misata.generators.base",
+   "export_source": "misata.generators",
+   "purpose": "Generator for text values using Faker with locale support.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 5,
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_locales.py"
+    ],
+    "internal": [
+     "misata/generators/__init__.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "misata.generators.base class; the engine actually uses a different TextGenerator from misata.generators_legacy.",
+   "flags": []
+  },
+  {
+   "name": "BaseGenerator",
+   "kind": "class",
+   "module": "misata.generators.base",
+   "export_source": "misata.generators.base",
+   "purpose": "Abstract base class for all data generators.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "internal": [
+     "misata/generators/__init__.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Legacy generator hierarchy not used by DataSimulator.",
+   "flags": []
+  },
+  {
+   "name": "IntegerGenerator",
+   "kind": "class",
+   "module": "misata.generators.base",
+   "export_source": "misata.generators.base",
+   "purpose": "Generator for integer values with various distributions.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "internal": [
+     "misata/generators/__init__.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Legacy generator hierarchy not used by DataSimulator.",
+   "flags": []
+  },
+  {
+   "name": "FloatGenerator",
+   "kind": "class",
+   "module": "misata.generators.base",
+   "export_source": "misata.generators.base",
+   "purpose": "Generator for floating-point values with various distributions.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 2,
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_regression_fixes.py"
+    ],
+    "internal": [
+     "misata/generators/__init__.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Legacy generator hierarchy not used by DataSimulator.",
+   "flags": []
+  },
+  {
+   "name": "BooleanGenerator",
+   "kind": "class",
+   "module": "misata.generators.base",
+   "export_source": "misata.generators.base",
+   "purpose": "Generator for boolean values.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "internal": [
+     "misata/generators/__init__.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Legacy generator hierarchy not used by DataSimulator.",
+   "flags": []
+  },
+  {
+   "name": "CategoricalGenerator",
+   "kind": "class",
+   "module": "misata.generators.base",
+   "export_source": "misata.generators.base",
+   "purpose": "Generator for categorical values with optional weights.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "internal": [
+     "misata/generators/__init__.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Legacy generator hierarchy not used by DataSimulator.",
+   "flags": []
+  },
+  {
+   "name": "DateGenerator",
+   "kind": "class",
+   "module": "misata.generators.base",
+   "export_source": "misata.generators.base",
+   "purpose": "Generator for date values.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "internal": [
+     "misata/generators/__init__.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Legacy generator hierarchy not used by DataSimulator.",
+   "flags": []
+  },
+  {
+   "name": "ForeignKeyGenerator",
+   "kind": "class",
+   "module": "misata.generators.base",
+   "export_source": "misata.generators.base",
+   "purpose": "Generator for foreign key references.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "internal": [
+     "misata/generators/__init__.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Legacy generator hierarchy not used by DataSimulator.",
+   "flags": []
+  },
+  {
+   "name": "GeneratorFactory",
+   "kind": "class",
+   "module": "misata.generators.base",
+   "export_source": "misata.generators.base",
+   "purpose": "Factory for creating generators based on column type.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_regression_fixes.py"
+    ],
+    "internal": [
+     "misata/generators/__init__.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Legacy generator hierarchy not used by DataSimulator.",
+   "flags": []
+  },
+  {
+   "name": "ConditionalCategoricalGenerator",
+   "kind": "class",
+   "module": "misata.generators.base",
+   "export_source": "misata.generators.base",
+   "purpose": "Generator for categorical values that depend on another column.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Zero uses anywhere.",
+   "flags": []
+  },
+  {
+   "name": "CONDITIONAL_LOOKUPS",
+   "kind": "constant",
+   "module": "misata.generators.base",
+   "export_source": "misata.generators.base",
+   "purpose": "dict (len 4)",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Zero uses anywhere.",
+   "flags": []
+  },
+  {
+   "name": "create_conditional_generator",
+   "kind": "function",
+   "module": "misata.generators.base",
+   "export_source": "misata.generators.base",
+   "purpose": "Create a conditional generator from built-in lookup tables.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Zero uses anywhere.",
+   "flags": []
+  },
+  {
+   "name": "BaseConstraint",
+   "kind": "class",
+   "module": "misata.constraints",
+   "export_source": "misata.constraints",
+   "purpose": "Abstract base class for all constraints.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Standalone DataFrame post-processor hierarchy; the engine never imports misata.constraints.",
+   "flags": []
+  },
+  {
+   "name": "SumConstraint",
+   "kind": "class",
+   "module": "misata.constraints",
+   "export_source": "misata.constraints",
+   "purpose": "Ensures sum of a column (optionally grouped) doesn't exceed a value.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/constraints.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Standalone post-processor; docs/constraints.md imports it from misata.constraints.",
+   "flags": []
+  },
+  {
+   "name": "RangeConstraint",
+   "kind": "class",
+   "module": "misata.constraints",
+   "export_source": "misata.constraints",
+   "purpose": "Ensures values in a column stay within a range.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Standalone post-processor; zero uses.",
+   "flags": []
+  },
+  {
+   "name": "UniqueConstraint",
+   "kind": "class",
+   "module": "misata.constraints",
+   "export_source": "misata.constraints",
+   "purpose": "Ensures values in column(s) are unique.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/constraints.md",
+     "docs/guides/django.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Standalone post-processor; docs import it from misata.constraints.",
+   "flags": []
+  },
+  {
+   "name": "NotNullConstraint",
+   "kind": "class",
+   "module": "misata.constraints",
+   "export_source": "misata.constraints",
+   "purpose": "Ensures a column has no null values.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/constraints.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Standalone post-processor; docs import it from misata.constraints.",
+   "flags": []
+  },
+  {
+   "name": "RatioConstraint",
+   "kind": "class",
+   "module": "misata.constraints",
+   "export_source": "misata.constraints",
+   "purpose": "Ensures ratio between categories matches target distribution.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/constraints.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Standalone post-processor; docs import it from misata.constraints.",
+   "flags": []
+  },
+  {
+   "name": "ConstraintEngine",
+   "kind": "class",
+   "module": "misata.constraints",
+   "export_source": "misata.constraints",
+   "purpose": "Engine for applying multiple constraints to a DataFrame.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 2
+   },
+   "files": {
+    "docs": [
+     "docs/constraints.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_constraints.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Standalone post-processor runner; two tests.",
+   "flags": []
+  },
+  {
+   "name": "GenerationContext",
+   "kind": "class",
+   "module": "misata.context",
+   "export_source": "misata.context",
+   "purpose": "Manages state across multi-table data generation.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Engine state; zero external uses.",
+   "flags": []
+  },
+  {
+   "name": "MisataError",
+   "kind": "exception",
+   "module": "misata.exceptions",
+   "export_source": "misata.exceptions",
+   "purpose": "Base exception for all Misata errors.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs_superpowers": 3,
+    "tests": 2
+   },
+   "uses_via_defining_module": {
+    "tests": 1,
+    "cli": 1,
+    "internal": 5
+   },
+   "files": {
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md",
+     "docs/superpowers/plans/2026-11-28-exact-sentences.md"
+    ],
+    "tests": [
+     "tests/test_domain_generators.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_window_labels.py"
+    ],
+    "cli": [
+     "misata/cli_output.py"
+    ],
+    "internal": [
+     "misata/attestation.py",
+     "misata/publish.py",
+     "misata/rules/model.py",
+     "misata/sandbox.py",
+     "misata/simulator.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Root of the exception hierarchy; CLI catches it. Move to misata.errors and keep a top-level alias.",
+   "flags": [
+    "used-by-CLI",
+    "errors-namespace"
+   ]
+  },
+  {
+   "name": "MisataWarning",
+   "kind": "warning",
+   "module": "misata.exceptions",
+   "export_source": "misata.exceptions",
+   "purpose": "Base category for every warning Misata emits.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 4,
+    "docs_superpowers": 5,
+    "tests": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 2
+   },
+   "files": {
+    "docs": [
+     "docs/failure-modes.md",
+     "docs/generation/interpretation.md",
+     "docs/limitations.md",
+     "docs/reference/python-api.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-exact-sentences.md",
+     "docs/superpowers/specs/2026-11-28-exact-sentences-design.md"
+    ],
+    "tests": [
+     "tests/test_conformance_warnings.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_conformance_warnings.py",
+     "tests/test_interpretation.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Root warning category; python-api.md documents filtering on it. misata.errors.",
+   "flags": [
+    "python-api.md",
+    "errors-namespace"
+   ]
+  },
+  {
+   "name": "ConformanceWarning",
+   "kind": "warning",
+   "module": "misata.exceptions",
+   "export_source": "misata.exceptions",
+   "purpose": "Part of what was declared will not hold exactly as written.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 14,
+    "docs_superpowers": 6,
+    "tests": 4
+   },
+   "uses_via_defining_module": {
+    "tests": 9,
+    "internal": 21
+   },
+   "files": {
+    "docs": [
+     "docs/failure-modes.md",
+     "docs/generation/interpretation.md",
+     "docs/guides/outcome_curves.md",
+     "docs/limitations.md",
+     "docs/reference/declarations.md",
+     "docs/reference/python-api.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-exact-sentences.md",
+     "docs/superpowers/specs/2026-11-28-exact-sentences-design.md"
+    ],
+    "tests": [
+     "tests/test_conformance_warnings.py",
+     "tests/test_domain_generators.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_cli_envelope.py",
+     "tests/test_conformance_warnings.py",
+     "tests/test_ddl.py",
+     "tests/test_domain_generators.py",
+     "tests/test_interpretation.py",
+     "tests/test_rules_enforce.py",
+     "tests/test_sourced_stock_flow.py",
+     "tests/test_story_claims.py",
+     "tests/test_temporal_eligibility.py"
+    ],
+    "internal": [
+     "misata/bitemporal.py",
+     "misata/compat.py",
+     "misata/crosstable.py",
+     "misata/ddl.py",
+     "misata/django_import.py",
+     "misata/dynamics.py",
+     "misata/engines/fact_engine.py",
+     "misata/eventlog.py",
+     "misata/graphs.py",
+     "misata/intervals.py",
+     "misata/joint.py",
+     "misata/lifecycle.py",
+     "misata/param_check.py",
+     "misata/rollups.py",
+     "misata/scd2.py",
+     "misata/shares.py",
+     "misata/simulator.py",
+     "misata/spec_prompt.py",
+     "misata/stockflow.py",
+     "misata/waterfall.py",
+     "misata/yaml_schema.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Documented warnings.simplefilter target; 14 docs mentions. misata.errors.",
+   "flags": [
+    "python-api.md",
+    "errors-namespace"
+   ]
+  },
+  {
+   "name": "ColumnGenerationError",
+   "kind": "exception",
+   "module": "misata.exceptions",
+   "export_source": "misata.exceptions",
+   "purpose": "Raised when column generation fails.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "internal": [
+     "misata/generators/base.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Specific error; belongs in misata.errors, not the top level.",
+   "flags": [
+    "errors-namespace"
+   ]
+  },
+  {
+   "name": "LLMError",
+   "kind": "exception",
+   "module": "misata.exceptions",
+   "export_source": "misata.exceptions",
+   "purpose": "Base class for LLM-related errors.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "LLM-only error; belongs in misata.errors.",
+   "flags": [
+    "errors-namespace"
+   ]
+  },
+  {
+   "name": "ConfigurationError",
+   "kind": "exception",
+   "module": "misata.exceptions",
+   "export_source": "misata.exceptions",
+   "purpose": "Raised when configuration is invalid.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 1
+   },
+   "files": {
+    "docs": [
+     "docs/generation/database.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_seed_command.py"
+    ],
+    "internal": [
+     "misata/db.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Specific error; belongs in misata.errors.",
+   "flags": [
+    "errors-namespace"
+   ]
+  },
+  {
+   "name": "ExportError",
+   "kind": "exception",
+   "module": "misata.exceptions",
+   "export_source": "misata.exceptions",
+   "purpose": "Base class for export-related errors.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "internal": [
+     "misata/streaming.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Specific error; belongs in misata.errors.",
+   "flags": [
+    "errors-namespace"
+   ]
+  },
+  {
+   "name": "SmartValueGenerator",
+   "kind": "class",
+   "module": "misata.smart_values",
+   "export_source": "misata.smart_values",
+   "purpose": "Generate context-aware realistic values using LLM.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 2,
+    "internal": 2
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_regression_fixes.py"
+    ],
+    "internal": [
+     "misata/capsules.py",
+     "misata/simulator.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "LLM-backed value pools used inside the engine.",
+   "flags": []
+  },
+  {
+   "name": "DistributionProfile",
+   "kind": "class",
+   "module": "misata.profiles",
+   "export_source": "misata.profiles",
+   "purpose": "A named distribution configuration for realistic generation.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Zero uses outside misata.profiles.",
+   "flags": []
+  },
+  {
+   "name": "get_profile",
+   "kind": "function",
+   "module": "misata.profiles",
+   "export_source": "misata.profiles",
+   "purpose": "Get a profile by name.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Zero uses outside misata.profiles.",
+   "flags": []
+  },
+  {
+   "name": "list_profiles",
+   "kind": "function",
+   "module": "misata.profiles",
+   "export_source": "misata.profiles",
+   "purpose": "List all available profile names.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Zero uses outside misata.profiles.",
+   "flags": []
+  },
+  {
+   "name": "generate_with_profile",
+   "kind": "function",
+   "module": "misata.profiles",
+   "export_source": "misata.profiles",
+   "purpose": "Generate values using a named profile.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Zero uses outside misata.profiles.",
+   "flags": []
+  },
+  {
+   "name": "RecipeSpec",
+   "kind": "class",
+   "module": "misata.recipes",
+   "export_source": "misata.recipes",
+   "purpose": "Minimal recipe wrapper around existing generation inputs.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "cli": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Implementation of `misata recipe`; CLI imports from misata.recipes.",
+   "flags": [
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "RunManifest",
+   "kind": "class",
+   "module": "misata.recipes",
+   "export_source": "misata.recipes",
+   "purpose": "Machine-readable metadata for a recipe run.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "cli": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Implementation of `misata recipe`.",
+   "flags": [
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "load_recipe",
+   "kind": "function",
+   "module": "misata.recipes",
+   "export_source": "misata.recipes",
+   "purpose": "Load a YAML or JSON recipe file.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "cli": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Implementation of `misata recipe`.",
+   "flags": [
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "PrivacyAnalyzer",
+   "kind": "class",
+   "module": "misata.reporting",
+   "export_source": "misata.reporting",
+   "purpose": "Simple heuristic privacy analyzer.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Heuristic analyser behind the oracle report; zero external uses.",
+   "flags": []
+  },
+  {
+   "name": "FidelityChecker",
+   "kind": "class",
+   "module": "misata.reporting",
+   "export_source": "misata.reporting",
+   "purpose": "Schema-based fidelity checking.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Used internally by generate_from_schema(min_quality_score=...); zero external uses.",
+   "flags": []
+  },
+  {
+   "name": "DataCard",
+   "kind": "class",
+   "module": "misata.reporting",
+   "export_source": "misata.reporting",
+   "purpose": "Compact machine-readable dataset card.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Report bundle component; zero external uses.",
+   "flags": []
+  },
+  {
+   "name": "GenerationReportBundle",
+   "kind": "class",
+   "module": "misata.reporting",
+   "export_source": "misata.reporting",
+   "purpose": "Optional post-generation report bundle.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Report bundle component; zero external uses.",
+   "flags": []
+  },
+  {
+   "name": "analyze_generation",
+   "kind": "function",
+   "module": "misata.reporting",
+   "export_source": "misata.reporting",
+   "purpose": "Run advisory reports for generated data.",
+   "import_ok": true,
+   "uses_top_level": {
+    "tests": 2
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "tests": [
+     "tests/test_dict_schema_formats.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_reporting.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Report helper; tests only.",
+   "flags": []
+  },
+  {
+   "name": "build_oracle_report",
+   "kind": "function",
+   "module": "misata.reporting",
+   "export_source": "misata.reporting",
+   "purpose": "Build Misata Oracle: a proof-oriented, shareable generation report.",
+   "import_ok": true,
+   "uses_top_level": {
+    "tests": 3,
+    "benchmarks": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 2,
+    "cli": 1
+   },
+   "files": {
+    "tests": [
+     "tests/test_dict_schema_formats.py"
+    ],
+    "benchmarks": [
+     "benchmarks/bench_research_moat.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_coherence.py",
+     "tests/test_reporting.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Behind `misata generate --oracle`; CLI imports from misata.reporting.",
+   "flags": [
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "WorkflowEngine",
+   "kind": "class",
+   "module": "misata.workflows",
+   "export_source": "misata.workflows",
+   "purpose": "Applies workflow rules and emits event streams.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_lifecycle.py"
+    ],
+    "internal": [
+     "misata/simulator.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Engine component.",
+   "flags": []
+  },
+  {
+   "name": "WORKFLOW_PRESETS",
+   "kind": "constant",
+   "module": "misata.workflows",
+   "export_source": "misata.workflows",
+   "purpose": "dict (len 3)",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Engine data.",
+   "flags": []
+  },
+  {
+   "name": "AssetStore",
+   "kind": "class",
+   "module": "misata.assets",
+   "export_source": "misata.assets",
+   "purpose": "Versioned local store for reusable vocabulary assets.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 3
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_assets.py"
+    ],
+    "internal": [
+     "misata/kaggle_integration.py",
+     "misata/simulator.py",
+     "misata/vocabulary.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Vocabulary asset storage; engine internals.",
+   "flags": []
+  },
+  {
+   "name": "KaggleAssetIngestor",
+   "kind": "class",
+   "module": "misata.assets",
+   "export_source": "misata.assets",
+   "purpose": "Convert Kaggle-exported files into local vocabulary assets.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_assets.py"
+    ],
+    "internal": [
+     "misata/kaggle_integration.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Kaggle ingestion internals.",
+   "flags": []
+  },
+  {
+   "name": "KaggleDatasetDescriptor",
+   "kind": "class",
+   "module": "misata.assets",
+   "export_source": "misata.assets",
+   "purpose": "Metadata needed to ingest a Kaggle dataset safely.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_assets.py"
+    ],
+    "internal": [
+     "misata/kaggle_integration.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Kaggle ingestion internals.",
+   "flags": []
+  },
+  {
+   "name": "LicensePolicy",
+   "kind": "class",
+   "module": "misata.assets",
+   "export_source": "misata.assets",
+   "purpose": "Simple allow/block policy for dataset licenses.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_assets.py"
+    ],
+    "internal": [
+     "misata/kaggle_integration.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Kaggle ingestion internals.",
+   "flags": []
+  },
+  {
+   "name": "AssetProvenance",
+   "kind": "class",
+   "module": "misata.domain_capsule",
+   "export_source": "misata.domain_capsule",
+   "purpose": "Metadata describing where a vocabulary asset came from.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 5
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_vocab_architecture.py"
+    ],
+    "internal": [
+     "misata/assets.py",
+     "misata/capsules.py",
+     "misata/simulator.py",
+     "misata/vocabulary.py",
+     "misata/wikidata.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Capsule internals.",
+   "flags": []
+  },
+  {
+   "name": "VocabularyAsset",
+   "kind": "class",
+   "module": "misata.domain_capsule",
+   "export_source": "misata.domain_capsule",
+   "purpose": "A named vocabulary with provenance and optional scope.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 4
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_vocab_architecture.py"
+    ],
+    "internal": [
+     "misata/assets.py",
+     "misata/capsules.py",
+     "misata/vocabulary.py",
+     "misata/wikidata.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Capsule internals.",
+   "flags": []
+  },
+  {
+   "name": "DomainCapsule",
+   "kind": "class",
+   "module": "misata.domain_capsule",
+   "export_source": "misata.domain_capsule",
+   "purpose": "Resolved domain context used by realism-aware generators.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 2,
+    "cli": 1,
+    "internal": 6
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_capsules.py",
+     "tests/test_vocab_architecture.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/capsule_registry.py",
+     "misata/capsules.py",
+     "misata/coherence.py",
+     "misata/realism.py",
+     "misata/vocabulary.py",
+     "misata/wikidata.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Capsule internals; CLI imports from misata.domain_capsule.",
+   "flags": [
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "SemanticVocabularyGenerator",
+   "kind": "class",
+   "module": "misata.vocabulary",
+   "export_source": "misata.vocabulary",
+   "purpose": "Compile a domain capsule from schema hints and asset-backed vocabularies.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 2
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_assets.py"
+    ],
+    "internal": [
+     "misata/capsules.py",
+     "misata/simulator.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Engine component.",
+   "flags": []
+  },
+  {
+   "name": "DocumentTemplate",
+   "kind": "class",
+   "module": "misata.documents",
+   "export_source": "misata.documents",
+   "purpose": "Jinja2-backed document template for generating per-row documents.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 3
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_documents.py",
+     "tests/test_hardening.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Per-row document rendering; keep under misata.documents.",
+   "flags": []
+  },
+  {
+   "name": "generate_documents",
+   "kind": "function",
+   "module": "misata.documents",
+   "export_source": "misata.documents",
+   "purpose": "Generate one document per row from a Misata table.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2,
+    "tests": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "docs": [
+     "docs/export.md"
+    ],
+    "tests": [
+     "tests/test_documents.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_documents.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Per-row document rendering; two docs mentions.",
+   "flags": []
+  },
+  {
+   "name": "list_document_templates",
+   "kind": "function",
+   "module": "misata.documents",
+   "export_source": "misata.documents",
+   "purpose": "Return names of all built-in document templates.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "docs": [
+     "docs/export.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_documents.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Companion to generate_documents.",
+   "flags": []
+  },
+  {
+   "name": "load_yaml_schema",
+   "kind": "function",
+   "module": "misata.yaml_schema",
+   "export_source": "misata.yaml_schema",
+   "purpose": "Load a ``misata.yaml`` schema file into a :class:`~misata.schema.SchemaConfig`.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 4,
+    "docs_superpowers": 1,
+    "tests": 18,
+    "mcp": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 18,
+    "cli": 1
+   },
+   "files": {
+    "docs": [
+     "docs/generation/yaml.md",
+     "docs/reference/python-api.md",
+     "docs/validate.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md"
+    ],
+    "tests": [
+     "tests/test_degradation.py",
+     "tests/test_domain_generators.py",
+     "tests/test_domain_hardening.py",
+     "tests/test_mcp_server.py",
+     "tests/test_outcome_curves.py",
+     "tests/test_rollups.py",
+     "tests/test_rules_attestation.py",
+     "tests/test_sensor_bounds.py",
+     "tests/test_solve.py",
+     "tests/test_sourced_stock_flow.py",
+     "tests/test_yaml_schema.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_anchored.py",
+     "tests/test_conditional_coverage.py",
+     "tests/test_enterprise_identities.py",
+     "tests/test_intervals.py",
+     "tests/test_lifecycle.py",
+     "tests/test_no_lorem_and_reference_rows.py",
+     "tests/test_publish.py",
+     "tests/test_rules_attestation.py",
+     "tests/test_rules_schema.py",
+     "tests/test_schema_roundtrip_lint.py",
+     "tests/test_sourced_stock_flow.py",
+     "tests/test_spec_digest.py",
+     "tests/test_window_labels.py",
+     "tests/test_yaml_schema.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Load a misata.yaml spec; MCP calls misata.load_yaml_schema. Consider promoting yaml_schema.load_schema_file (any schema file form) as the core loader.",
+   "flags": [
+    "python-api.md",
+    "used-by-MCP",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "save_yaml_schema",
+   "kind": "function",
+   "module": "misata.yaml_schema",
+   "export_source": "misata.yaml_schema",
+   "purpose": "Serialize a :class:`~misata.schema.SchemaConfig` to a ``misata.yaml`` file.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3,
+    "docs_superpowers": 1,
+    "tests": 7
+   },
+   "uses_via_defining_module": {
+    "tests": 8,
+    "cli": 3
+   },
+   "files": {
+    "docs": [
+     "docs/generation/llm.md",
+     "docs/generation/yaml.md",
+     "docs/reference/python-api.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md"
+    ],
+    "tests": [
+     "tests/test_domain_generators.py",
+     "tests/test_domain_hardening.py",
+     "tests/test_json_schema.py",
+     "tests/test_rollups.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_anchored.py",
+     "tests/test_enterprise_identities.py",
+     "tests/test_publish.py",
+     "tests/test_rules_schema.py",
+     "tests/test_schema_roundtrip_lint.py",
+     "tests/test_sourced_stock_flow.py",
+     "tests/test_window_labels.py",
+     "tests/test_yaml_schema.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Round-trip writer; documented in python-api.md; CLI uses via misata.yaml_schema.",
+   "flags": [
+    "python-api.md",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "MISATA_YAML_TEMPLATE",
+   "kind": "constant",
+   "module": "misata.yaml_schema",
+   "export_source": "misata.yaml_schema",
+   "purpose": "str (len 4265)",
+   "import_ok": true,
+   "uses_top_level": {
+    "tests": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1,
+    "cli": 1
+   },
+   "files": {
+    "tests": [
+     "tests/test_json_schema.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_yaml_schema.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Scaffold text for `misata init`.",
+   "flags": [
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "json_schema",
+   "kind": "function",
+   "module": "misata.yaml_schema",
+   "export_source": "misata.yaml_schema",
+   "purpose": "Return the JSON Schema for ``misata.yaml`` as a Python dict.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs_superpowers": 1,
+    "tests": 15,
+    "mcp": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md"
+    ],
+    "tests": [
+     "tests/test_json_schema.py",
+     "tests/test_rules_schema.py",
+     "tests/test_window_labels.py",
+     "tests/test_yaml_schema.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "JSON Schema of misata.yaml for editors; MCP calls misata.json_schema.",
+   "flags": [
+    "used-by-MCP"
+   ]
+  },
+  {
+   "name": "JSON_SCHEMA_URL",
+   "kind": "constant",
+   "module": "misata.yaml_schema",
+   "export_source": "misata.yaml_schema",
+   "purpose": "str (len 85) = 'https://raw.githubusercontent.com/rasinmuhammed/misata/main/schema/misata.sc",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Constant; zero uses.",
+   "flags": []
+  },
+  {
+   "name": "InequalityConstraint",
+   "kind": "class",
+   "module": "misata.constraints",
+   "export_source": "misata.constraints",
+   "purpose": "Enforces col_a OP col_b by adjusting col_a on violating rows.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 6
+   },
+   "files": {
+    "docs": [
+     "docs/constraints.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_constraints.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Standalone post-processor; docs import it from misata.constraints.",
+   "flags": []
+  },
+  {
+   "name": "ColumnRangeConstraint",
+   "kind": "class",
+   "module": "misata.constraints",
+   "export_source": "misata.constraints",
+   "purpose": "Enforces low_column <= column <= high_column by clipping.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 6
+   },
+   "files": {
+    "docs": [
+     "docs/constraints.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_constraints.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Standalone post-processor; docs import it from misata.constraints.",
+   "flags": []
+  },
+  {
+   "name": "enrich_from_kaggle",
+   "kind": "function",
+   "module": "misata.kaggle_integration",
+   "export_source": "misata.kaggle_integration",
+   "purpose": "Download Kaggle vocabulary assets for a domain and persist them locally.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Network-dependent Kaggle integration; zero uses.",
+   "flags": []
+  },
+  {
+   "name": "ingest_csv_vocab",
+   "kind": "function",
+   "module": "misata.kaggle_integration",
+   "export_source": "misata.kaggle_integration",
+   "purpose": "Import a local CSV file into the Misata asset store.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Renamed alias of kaggle_integration.ingest_csv; zero uses (its docstring still says misata.ingest_csv).",
+   "flags": []
+  },
+  {
+   "name": "kaggle_find",
+   "kind": "function",
+   "module": "misata.kaggle_integration",
+   "export_source": "misata.kaggle_integration",
+   "purpose": "Search Kaggle for datasets matching a domain without downloading.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Kaggle integration; zero uses.",
+   "flags": []
+  },
+  {
+   "name": "kaggle_status",
+   "kind": "function",
+   "module": "misata.kaggle_integration",
+   "export_source": "misata.kaggle_integration",
+   "purpose": "Print a summary of locally stored vocabulary assets.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Kaggle integration; zero uses.",
+   "flags": []
+  },
+  {
+   "name": "detect_column_assets",
+   "kind": "function",
+   "module": "misata.kaggle_integration",
+   "export_source": "misata.kaggle_integration",
+   "purpose": "Heuristically map CSV column names to Misata asset names.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Kaggle integration; zero uses.",
+   "flags": []
+  },
+  {
+   "name": "EnrichmentResult",
+   "kind": "class",
+   "module": "misata.kaggle_integration",
+   "export_source": "misata.kaggle_integration",
+   "purpose": "Summary of a ``enrich_from_kaggle()`` run.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Kaggle integration; zero uses.",
+   "flags": []
+  },
+  {
+   "name": "NoiseInjector",
+   "kind": "class",
+   "module": "misata.noise",
+   "export_source": "misata.noise",
+   "purpose": "Inject realistic noise and imperfections into synthetic data.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "internal": [
+     "misata/simulator.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Engine component; noise is declared in the schema.",
+   "flags": []
+  },
+  {
+   "name": "add_noise",
+   "kind": "function",
+   "module": "misata.noise",
+   "export_source": "misata.noise",
+   "purpose": "Convenience function to add noise to a DataFrame.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Zero uses anywhere.",
+   "flags": []
+  },
+  {
+   "name": "Customizer",
+   "kind": "class",
+   "module": "misata.customization",
+   "export_source": "misata.customization",
+   "purpose": "Central customization engine for attribute-level control.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Zero uses anywhere.",
+   "flags": []
+  },
+  {
+   "name": "ColumnOverride",
+   "kind": "class",
+   "module": "misata.customization",
+   "export_source": "misata.customization",
+   "purpose": "Define custom generation logic for a specific column.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Zero uses anywhere.",
+   "flags": []
+  },
+  {
+   "name": "enrich_text",
+   "kind": "function",
+   "module": "misata",
+   "export_source": "misata (defined in __init__)",
+   "purpose": "Enrich textual columns or values with realistic domain-authentic text.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 6,
+    "tests": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/faker-vs-sdv-vs-misata.md",
+     "docs/guides/long-form-text.md"
+    ],
+    "tests": [
+     "tests/test_text_enrichment_realism.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Text enrichment on arbitrary data; two docs pages.",
+   "flags": []
+  },
+  {
+   "name": "DataQualityChecker",
+   "kind": "class",
+   "module": "misata.quality",
+   "export_source": "misata.quality",
+   "purpose": "Validate generated synthetic data for realism and correctness.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "cli": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Behind `misata quality`; CLI imports from misata.quality.",
+   "flags": [
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "check_quality",
+   "kind": "function",
+   "module": "misata.quality",
+   "export_source": "misata.quality",
+   "purpose": "Convenience function for quick quality checks.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "cli": 1,
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/reporting.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Behind `misata quality`.",
+   "flags": [
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "attest",
+   "kind": "function",
+   "module": "misata.attestation",
+   "export_source": "misata.attestation",
+   "purpose": "Check a written dataset against its schema and record the result.",
+   "import_ok": true,
+   "uses_top_level": {
+    "agents": 1,
+    "docs": 9,
+    "docs_superpowers": 4,
+    "tests": 5
+   },
+   "uses_via_defining_module": {
+    "examples": 2,
+    "tests": 21,
+    "mcp": 1,
+    "cli": 2,
+    "internal": 2
+   },
+   "files": {
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/guides/attest.md",
+     "docs/guides/domain-rules.md",
+     "docs/guides/mcp.md",
+     "docs/reference/python-api.md",
+     "docs/rules/physical.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md",
+     "docs/superpowers/specs/2026-11-28-domain-rules-design.md"
+    ],
+    "tests": [
+     "tests/test_bound_conservation.py",
+     "tests/test_enterprise_identities.py",
+     "tests/test_intervals.py",
+     "tests/test_rules_suggest.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "examples": [
+     "examples/bank_in_a_box.py",
+     "examples/healthcare_hospital.py"
+    ],
+    "tests": [
+     "tests/test_attestation.py",
+     "tests/test_conditional_coverage.py",
+     "tests/test_degradation.py",
+     "tests/test_domain_generators.py",
+     "tests/test_lifecycle.py",
+     "tests/test_publish.py",
+     "tests/test_rule_packs.py",
+     "tests/test_rules_attestation.py",
+     "tests/test_rules_binding.py",
+     "tests/test_rules_enforce.py",
+     "tests/test_rules_schema.py",
+     "tests/test_sensor_bounds.py",
+     "tests/test_sinks.py",
+     "tests/test_sourced_stock_flow.py",
+     "tests/test_temporal_eligibility.py",
+     "tests/test_window_labels.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/evalpack.py",
+     "misata/solve.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Certificate of the written files; AGENTS' required check; CLI --attest and MCP attest_dataset.",
+   "flags": [
+    "documented-entry-point(AGENTS)",
+    "python-api.md",
+    "used-by-MCP",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "check",
+   "kind": "function",
+   "module": "misata.rules.check",
+   "export_source": "misata.rules.check",
+   "purpose": "Run bound domain rules over a data folder and report each one.",
+   "import_ok": true,
+   "uses_top_level": {
+    "agents": 1,
+    "docs": 3,
+    "docs_superpowers": 10,
+    "tests": 2
+   },
+   "uses_via_defining_module": {
+    "tests": 3,
+    "mcp": 1,
+    "cli": 1
+   },
+   "files": {
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/cli.md",
+     "docs/guides/domain-rules.md",
+     "docs/guides/mcp.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md",
+     "docs/superpowers/specs/2026-11-28-domain-rules-design.md"
+    ],
+    "tests": [
+     "tests/test_rules_check.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_rules_check.py",
+     "tests/test_rules_render.py",
+     "tests/test_rules_suggest.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Domain-rule check over any data folder; AGENTS lists it; CLI check and MCP check_rules.",
+   "flags": [
+    "documented-entry-point(AGENTS)",
+    "used-by-MCP",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "CheckReport",
+   "kind": "class",
+   "module": "misata.rules.check",
+   "export_source": "misata.rules.check",
+   "purpose": "The outcome of :func:`check`: one ``RuleOutcome`` per bound rule, in binding order.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs_superpowers": 4
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_rules_check.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Return type of check().",
+   "flags": [
+    "core-return-type"
+   ]
+  },
+  {
+   "name": "explain",
+   "kind": "function",
+   "module": "misata.explain",
+   "export_source": "misata.explain",
+   "purpose": "Everything Misata will do with ``schema``, without generating a row.",
+   "import_ok": true,
+   "uses_top_level": {
+    "agents": 1,
+    "docs": 3,
+    "docs_superpowers": 1,
+    "tests": 10
+   },
+   "uses_via_defining_module": {
+    "tests": 2,
+    "mcp": 1,
+    "cli": 1
+   },
+   "files": {
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/cli.md",
+     "docs/guides/mcp.md",
+     "docs/reference/python-api.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md"
+    ],
+    "tests": [
+     "tests/test_degradation.py",
+     "tests/test_domain_generators.py",
+     "tests/test_rules_enforce.py",
+     "tests/test_sourced_stock_flow.py",
+     "tests/test_temporal_eligibility.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_explain.py",
+     "tests/test_rule_packs.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Plan and conflicts without generating; AGENTS 'plan before you generate'; CLI explain and MCP explain_schema.",
+   "flags": [
+    "documented-entry-point(AGENTS)",
+    "python-api.md",
+    "used-by-MCP",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "Explanation",
+   "kind": "class",
+   "module": "misata.explain",
+   "export_source": "misata.explain",
+   "purpose": "The plan for one schema. ``to_dict()`` is what the CLI and MCP tool return.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "core",
+   "reason": "Return type of explain(); to_dict() is the CLI/MCP payload.",
+   "flags": [
+    "core-return-type"
+   ]
+  },
+  {
+   "name": "solve",
+   "kind": "function",
+   "module": "misata.solve",
+   "export_source": "misata.solve",
+   "purpose": "Move outcome-curve levers until the pipeline's metrics hit their targets.",
+   "import_ok": true,
+   "uses_top_level": {
+    "agents": 1,
+    "docs": 3,
+    "tests": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1,
+    "mcp": 1
+   },
+   "files": {
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/guides/mcp.md",
+     "docs/guides/solve.md",
+     "docs/reference/python-api.md"
+    ],
+    "tests": [
+     "tests/test_pipeline_proofs.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_solve.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Documented in AGENTS and python-api.md, MCP solve_outcome uses it; a newer, larger API (runners, targets) still settling.",
+   "flags": [
+    "documented-entry-point(AGENTS)",
+    "python-api.md",
+    "used-by-MCP"
+   ]
+  },
+  {
+   "name": "HubRelease",
+   "kind": "class",
+   "module": "misata.publish",
+   "export_source": "misata.publish",
+   "purpose": "Everything one publish uploads, checked and ready to send.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Publish API; outward-facing.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "prepare_hub_release",
+   "kind": "function",
+   "module": "misata.publish",
+   "export_source": "misata.publish",
+   "purpose": "Verify a dataset directory and assemble what publishing it uploads.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3
+   },
+   "uses_via_defining_module": {
+    "tests": 2,
+    "cli": 1
+   },
+   "files": {
+    "docs": [
+     "docs/guides/publish.md",
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_publish.py",
+     "tests/test_rules_attestation.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Publish API; documented in python-api.md.",
+   "flags": [
+    "python-api.md",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "publish_to_hub",
+   "kind": "function",
+   "module": "misata.publish",
+   "export_source": "misata.publish",
+   "purpose": "Create the dataset repository if needed and upload the release in one commit.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2
+   },
+   "uses_via_defining_module": {
+    "tests": 1,
+    "cli": 1
+   },
+   "files": {
+    "docs": [
+     "docs/guides/publish.md",
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_publish.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Publish API; documented in python-api.md.",
+   "flags": [
+    "python-api.md",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "SolveResult",
+   "kind": "class",
+   "module": "misata.solve",
+   "export_source": "misata.solve",
+   "purpose": "The outcome of :func:`solve`.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Return type of solve().",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "Target",
+   "kind": "class",
+   "module": "misata.solve",
+   "export_source": "misata.solve",
+   "purpose": "A metric the pipeline must produce, and the outcome curve that moves it.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2,
+    "tests": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "docs": [
+     "docs/guides/solve.md",
+     "docs/reference/python-api.md"
+    ],
+    "tests": [
+     "tests/test_pipeline_proofs.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_solve.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "solve() input.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "SQLRunner",
+   "kind": "class",
+   "module": "misata.solve",
+   "export_source": "misata.solve",
+   "purpose": "DuckDB queries over the generated tables, one per metric.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1,
+    "mcp": 1
+   },
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_solve.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "solve() runner; MCP uses it via misata.solve.",
+   "flags": [
+    "python-api.md",
+    "used-by-MCP"
+   ]
+  },
+  {
+   "name": "PythonRunner",
+   "kind": "class",
+   "module": "misata.solve",
+   "export_source": "misata.solve",
+   "purpose": "A Python callable as the pipeline: ``fn(tables) -> {metric: values}``.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1,
+    "tests": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ],
+    "tests": [
+     "tests/test_pipeline_proofs.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "solve() runner.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "DbtDuckDBRunner",
+   "kind": "class",
+   "module": "misata.solve",
+   "export_source": "misata.solve",
+   "purpose": "A dbt project run on a temporary DuckDB warehouse.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 3
+   },
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_solve.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "solve() runner.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "Attestation",
+   "kind": "class",
+   "module": "misata.attestation",
+   "export_source": "misata.attestation",
+   "purpose": "The outcome of :func:`attest`.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "internal": 2
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "internal": [
+     "misata/rules/check.py",
+     "misata/solve.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Return type of attest().",
+   "flags": [
+    "core-return-type"
+   ]
+  },
+  {
+   "name": "AttestationError",
+   "kind": "exception",
+   "module": "misata.attestation",
+   "export_source": "misata.attestation",
+   "purpose": "The dataset cannot be attested: missing tables or nothing to check.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs_superpowers": 2
+   },
+   "uses_via_defining_module": {
+    "tests": 2,
+    "mcp": 2,
+    "cli": 3,
+    "internal": 2
+   },
+   "files": {
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_attestation.py",
+     "tests/test_rules_attestation.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/evalpack.py",
+     "misata/rules/check.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Raised by attest(); CLI and MCP catch it. misata.errors.",
+   "flags": [
+    "used-by-MCP",
+    "used-by-CLI",
+    "errors-namespace"
+   ]
+  },
+  {
+   "name": "coherence_audit",
+   "kind": "function",
+   "module": "misata.coherence",
+   "export_source": "misata.coherence",
+   "purpose": "Audit generated tables for reader-visible contradictions.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3,
+    "docs_superpowers": 1,
+    "examples": 6,
+    "tests": 1,
+    "mcp": 2
+   },
+   "uses_via_defining_module": {
+    "tests": 16,
+    "cli": 1,
+    "internal": 1
+   },
+   "files": {
+    "docs": [
+     "docs/guides/domain-rules.md",
+     "docs/guides/mcp.md",
+     "docs/reference/python-api.md"
+    ],
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md"
+    ],
+    "examples": [
+     "examples/bank_in_a_box.py",
+     "examples/islamic_finance_ijarah.py",
+     "examples/islamic_finance_mudarabah.py",
+     "examples/islamic_finance_murabahah.py",
+     "examples/islamic_finance_sukuk.py",
+     "examples/islamic_finance_takaful.py"
+    ],
+    "tests": [
+     "tests/test_declared_values_hold.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_agent_schema_slips.py",
+     "tests/test_bound_conservation.py",
+     "tests/test_coherence.py",
+     "tests/test_cross_table_rules.py",
+     "tests/test_dynamics.py",
+     "tests/test_intervals.py",
+     "tests/test_lifecycle.py",
+     "tests/test_partition_hierarchy.py",
+     "tests/test_refusals_have_doors.py",
+     "tests/test_rules_binding.py",
+     "tests/test_rules_schema.py",
+     "tests/test_template_text.py",
+     "tests/test_temporal_eligibility.py",
+     "tests/test_time_grid_duplicates.py",
+     "tests/test_window_labels.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/reporting.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Reader-visible contradictions audit; MCP audit_dataset calls misata.coherence_audit; CLI audit.",
+   "flags": [
+    "python-api.md",
+    "used-by-MCP",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "story_audit",
+   "kind": "function",
+   "module": "misata.coherence",
+   "export_source": "misata.coherence",
+   "purpose": "Grade a generated multi-table dataset against the full invariant",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3,
+    "tests": 21
+   },
+   "uses_via_defining_module": {
+    "cli": 1,
+    "internal": 1
+   },
+   "files": {
+    "docs": [
+     "docs/failure-modes.md",
+     "docs/limitations.md"
+    ],
+    "tests": [
+     "tests/test_anchored.py",
+     "tests/test_enterprise_identities.py",
+     "tests/test_group_shares.py",
+     "tests/test_price_bands.py",
+     "tests/test_robustness.py",
+     "tests/test_seed_realism.py",
+     "tests/test_waterfall.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/evalpack.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Invariant grade behind generate_from_schema(verify=True); overlaps coherence_audit and attest.",
+   "flags": [
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "CoherenceReport",
+   "kind": "class",
+   "module": "misata.coherence",
+   "export_source": "misata.coherence",
+   "purpose": "Advisory coherence report over a generated dataset.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "core",
+   "reason": "Return type of coherence_audit.",
+   "flags": [
+    "python-api.md",
+    "core-return-type"
+   ]
+  },
+  {
+   "name": "CoherenceFinding",
+   "kind": "class",
+   "module": "misata.coherence",
+   "export_source": "misata.coherence",
+   "purpose": "One coherence defect located at a table (and optionally a column).",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs_superpowers": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs_superpowers": [
+     "docs/superpowers/plans/2026-11-28-domain-rules.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Element of CoherenceReport.findings; reachable through the report.",
+   "flags": []
+  },
+  {
+   "name": "validate_vocabulary",
+   "kind": "function",
+   "module": "misata.vocab_validator",
+   "export_source": "misata.vocab_validator",
+   "purpose": "Filter a candidate vocabulary down to values safe to generate from.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 2
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_vocab_architecture.py"
+    ],
+    "internal": [
+     "misata/vocab_discovery.py",
+     "misata/wikidata.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Vocabulary filtering internals.",
+   "flags": []
+  },
+  {
+   "name": "ValidationResult",
+   "kind": "class",
+   "module": "misata.vocab_validator",
+   "export_source": "misata.vocab_validator",
+   "purpose": "Accepted values plus the rejects and why, for review/reporting.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Vocabulary filtering internals; name collides conceptually with ValidationReport/CsvValidationReport.",
+   "flags": []
+  },
+  {
+   "name": "install_capsule",
+   "kind": "function",
+   "module": "misata.capsule_registry",
+   "export_source": "misata.capsule_registry",
+   "purpose": "Copy a registry capsule into the user's capsule directory for editing.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "cli": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_vocab_architecture.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Behind `misata capsule install`.",
+   "flags": [
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "load_registry_capsule",
+   "kind": "function",
+   "module": "misata.capsule_registry",
+   "export_source": "misata.capsule_registry",
+   "purpose": "",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 2,
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_vocab_architecture.py"
+    ],
+    "internal": [
+     "misata/vocab_discovery.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Capsule registry internals.",
+   "flags": []
+  },
+  {
+   "name": "registry_names",
+   "kind": "function",
+   "module": "misata.capsule_registry",
+   "export_source": "misata.capsule_registry",
+   "purpose": "",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "cli": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Behind `misata capsule registry`.",
+   "flags": [
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "load_template",
+   "kind": "function",
+   "module": "misata.templates.library",
+   "export_source": "misata.templates.library",
+   "purpose": "Load a pre-built schema template.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "internal": [
+     "misata/sandbox.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Template library internals; CLI uses misata.templates.",
+   "flags": []
+  },
+  {
+   "name": "list_templates",
+   "kind": "function",
+   "module": "misata.templates.library",
+   "export_source": "misata.templates.library",
+   "purpose": "List all available built-in templates.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "internal": [
+     "misata/sandbox.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Template library internals; CLI templates-list.",
+   "flags": []
+  },
+  {
+   "name": "to_parquet",
+   "kind": "function",
+   "module": "misata.export",
+   "export_source": "misata.export",
+   "purpose": "Write each table to a Parquet file.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 5,
+    "tests": 3
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/domains/ecommerce.md",
+     "docs/domains/saas.md",
+     "docs/export.md",
+     "docs/quickstart.md",
+     "docs/reference/python-api.md"
+    ],
+    "tests": [
+     "tests/test_bound_conservation.py",
+     "tests/test_intervals.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Documented export helper (python-api.md, export.md); propose a misata.export namespace.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "to_duckdb",
+   "kind": "function",
+   "module": "misata.export",
+   "export_source": "misata.export",
+   "purpose": "Load tables into a DuckDB database and return the connection.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/export.md",
+     "docs/quickstart.md",
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Documented export helper.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "to_jsonl",
+   "kind": "function",
+   "module": "misata.export",
+   "export_source": "misata.export",
+   "purpose": "Write each table to a newline-delimited JSON (JSON Lines) file.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 4
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/export.md",
+     "docs/guides/nested-columns.md",
+     "docs/quickstart.md",
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Documented export helper.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "to_polars",
+   "kind": "function",
+   "module": "misata.export",
+   "export_source": "misata.export",
+   "purpose": "Convert generated tables to Polars DataFrames.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/export.md",
+     "docs/guides/nested-columns.md",
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Documented export helper.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "to_sql",
+   "kind": "function",
+   "module": "misata.export",
+   "export_source": "misata.export",
+   "purpose": "Write each table as a .sql file containing CREATE TABLE + INSERT statements.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Documented export helper.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "to_seed_sql",
+   "kind": "function",
+   "module": "misata.export",
+   "export_source": "misata.export",
+   "purpose": "Export all tables into a single, topologically sorted SQL seed file.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1,
+    "cli": 2
+   },
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_seed_command.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Documented export helper; CLI seed path.",
+   "flags": [
+    "python-api.md",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "to_arrow",
+   "kind": "function",
+   "module": "misata.export",
+   "export_source": "misata.export",
+   "purpose": "Write each table as an Apache Arrow IPC file (.arrow).",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_regression_fixes.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Documented export helper.",
+   "flags": [
+    "python-api.md"
+   ]
+  },
+  {
+   "name": "decode_json_columns",
+   "kind": "function",
+   "module": "misata.export",
+   "export_source": "misata.export",
+   "purpose": "A copy of ``df`` with JSON text columns parsed into dicts and lists.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "internal": 1
+   },
+   "files": {
+    "docs": [
+     "docs/guides/nested-columns.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "internal": [
+     "misata/sinks.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Read-side helper for JSON columns.",
+   "flags": []
+  },
+  {
+   "name": "validate_domain",
+   "kind": "function",
+   "module": "misata.validator",
+   "export_source": "misata.validator",
+   "purpose": "Run domain validation over generated tables.",
+   "import_ok": true,
+   "uses_top_level": {
+    "readme": 1,
+    "pypi": 1,
+    "docs": 5,
+    "mcp": 2
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "readme": [
+     "README.md"
+    ],
+    "pypi": [
+     "PYPI.md"
+    ],
+    "docs": [
+     "docs/guides/mcp.md"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "MCP validate_domain tool calls misata.validate_domain; README/PYPI backtick it only as the MCP tool name. Name hides misata.validator.validate.",
+   "flags": [
+    "used-by-MCP"
+   ]
+  },
+  {
+   "name": "ValidationReport",
+   "kind": "class",
+   "module": "misata.validator",
+   "export_source": "misata.validator",
+   "purpose": "ValidationReport(domain: 'str', findings: 'List[Finding]' = <factory>)",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/validate.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Return type of validate_domain.",
+   "flags": []
+  },
+  {
+   "name": "spark",
+   "kind": "module",
+   "module": "misata.spark",
+   "export_source": "misata (defined in __init__)",
+   "purpose": "Apache Spark and Delta Lake integration for Misata.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2,
+    "examples": 3,
+    "examples_md": 3,
+    "tests": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 2
+   },
+   "files": {
+    "docs": [
+     "docs/spark.md"
+    ],
+    "examples": [
+     "examples/databricks/data_quality_pipeline.py",
+     "examples/databricks/medallion_fraud_pipeline.py",
+     "examples/databricks/saas_churn_pipeline.py"
+    ],
+    "examples_md": [
+     "examples/databricks/README.md"
+    ],
+    "tests": [
+     "tests/test_import_cost.py"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_regression_fixes.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "Optional Spark/Delta integration module; keep as the misata.spark submodule, no need to list it in __all__.",
+   "flags": []
+  },
+  {
+   "name": "seed_database",
+   "kind": "function",
+   "module": "misata.db",
+   "export_source": "misata.db",
+   "purpose": "Seed a database from a SchemaConfig.",
+   "import_ok": true,
+   "uses_top_level": {
+    "readme": 1,
+    "pypi": 1,
+    "quickstart": 1,
+    "agents": 1,
+    "docs": 24
+   },
+   "uses_via_defining_module": {
+    "tests": 3,
+    "mcp": 1,
+    "cli": 2,
+    "internal": 1
+   },
+   "files": {
+    "readme": [
+     "README.md"
+    ],
+    "pypi": [
+     "PYPI.md"
+    ],
+    "quickstart": [
+     "QUICKSTART.md"
+    ],
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/database-seeding-python.md",
+     "docs/domains/ecommerce.md",
+     "docs/domains/saas.md",
+     "docs/generation/database.md",
+     "docs/guides/database-seeding-python.md",
+     "docs/guides/django.md",
+     "docs/guides/from-ddl.md",
+     "docs/guides/index.md",
+     "docs/guides/mcp.md",
+     "docs/guides/seed-a-live-database.md",
+     "docs/guides/synthetic-data-for-bi-demos.md",
+     "docs/index.md",
+     "docs/python-synthetic-data-generator.md",
+     "docs/reference/python-api.md",
+     "docs/security.md",
+     "docs/synthetic-data-for-bi-demos.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_conditional_coverage.py",
+     "tests/test_seed_command.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/sandbox.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Seed a live DB in one transaction; README/QUICKSTART/AGENTS entry point; CLI seed and MCP seed_database.",
+   "flags": [
+    "documented-entry-point(README,PYPI,QS,AGENTS)",
+    "python-api.md",
+    "used-by-MCP",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "seed_database_sqlalchemy",
+   "kind": "function",
+   "module": "misata.db",
+   "export_source": "misata.db",
+   "purpose": "Seed a database using a SQLAlchemy engine.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "SQLAlchemy-engine variant; zero uses.",
+   "flags": []
+  },
+  {
+   "name": "seed_from_sqlalchemy_models",
+   "kind": "function",
+   "module": "misata.db",
+   "export_source": "misata.db",
+   "purpose": "Build a schema from SQLAlchemy models/metadata and seed the database.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 3
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/database-seeding-python.md",
+     "docs/generation/database.md",
+     "docs/guides/database-seeding-python.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "experimental",
+   "reason": "Models-to-DB in one call; three docs mentions.",
+   "flags": []
+  },
+  {
+   "name": "SeedReport",
+   "kind": "class",
+   "module": "misata.db",
+   "export_source": "misata.db",
+   "purpose": "SeedReport(db_url: 'str', dialect: 'str', total_rows: 'int', table_rows: 'Dict[str, int]', created_tables: 'List[str]' = <factory>, truncated_tables: 'List[str]' = <factory>, duration_seconds: 'float' = 0.0)",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2
+   },
+   "uses_via_defining_module": {},
+   "files": {
+    "docs": [
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {},
+   "tier": "core",
+   "reason": "Return type of seed_database.",
+   "flags": [
+    "python-api.md",
+    "core-return-type"
+   ]
+  },
+  {
+   "name": "load_tables_from_db",
+   "kind": "function",
+   "module": "misata.db",
+   "export_source": "misata.db",
+   "purpose": "Load tables from a database into DataFrames.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "cli": 4
+   },
+   "files": {
+    "docs": [
+     "docs/generation/database.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "CLI helper (validate-data, quality).",
+   "flags": [
+    "used-by-CLI",
+    "internal-but-used"
+   ]
+  },
+  {
+   "name": "schema_from_db",
+   "kind": "function",
+   "module": "misata.introspect",
+   "export_source": "misata.introspect",
+   "purpose": "",
+   "import_ok": true,
+   "uses_top_level": {
+    "agents": 1,
+    "docs": 5
+   },
+   "uses_via_defining_module": {
+    "tests": 5,
+    "mcp": 1,
+    "cli": 4
+   },
+   "files": {
+    "agents": [
+     "AGENTS.md"
+    ],
+    "docs": [
+     "docs/database-seeding-python.md",
+     "docs/generation/database.md",
+     "docs/guides/database-seeding-python.md",
+     "docs/index.md",
+     "docs/reference/python-api.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_seed_command.py"
+    ],
+    "mcp": [
+     "misata/mcp/server.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ]
+   },
+   "tier": "core",
+   "reason": "Introspect a live DB; AGENTS entry point; CLI schema/seed and MCP seed_database.",
+   "flags": [
+    "documented-entry-point(AGENTS)",
+    "python-api.md",
+    "used-by-MCP",
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "schema_from_sqlalchemy",
+   "kind": "function",
+   "module": "misata.introspect",
+   "export_source": "misata.introspect",
+   "purpose": "",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "cli": 2,
+    "internal": 1
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_schema.py"
+    ],
+    "cli": [
+     "misata/cli.py"
+    ],
+    "internal": [
+     "misata/db.py"
+    ]
+   },
+   "tier": "experimental",
+   "reason": "SQLAlchemy metadata to SchemaConfig; CLI --sqlalchemy uses it via misata.introspect.",
+   "flags": [
+    "used-by-CLI"
+   ]
+  },
+  {
+   "name": "detect_locale",
+   "kind": "function",
+   "module": "misata.locales",
+   "export_source": "misata.locales",
+   "purpose": "Detect locale from a plain-English story or description.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 2
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "docs": [
+     "docs/localisation.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_locales.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Locale detection internals; one docs page.",
+   "flags": []
+  },
+  {
+   "name": "detect_locale_from_story",
+   "kind": "function",
+   "module": "misata.locales.detector",
+   "export_source": "misata.locales",
+   "purpose": "Detect the most likely locale from *story* text.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 2
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_locales.py"
+    ],
+    "internal": [
+     "misata/locales/__init__.py",
+     "misata/story_parser.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Locale detection internals.",
+   "flags": []
+  },
+  {
+   "name": "get_locale_pack",
+   "kind": "function",
+   "module": "misata.locales",
+   "export_source": "misata.locales",
+   "purpose": "Return the :class:`LocalePack` for *locale*, falling back to ``en_US``.",
+   "import_ok": true,
+   "uses_top_level": {
+    "docs": 1
+   },
+   "uses_via_defining_module": {
+    "tests": 1
+   },
+   "files": {
+    "docs": [
+     "docs/localisation.md"
+    ]
+   },
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_locales.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Locale internals; one docs mention.",
+   "flags": []
+  },
+  {
+   "name": "LocaleRegistry",
+   "kind": "class",
+   "module": "misata.locales.registry",
+   "export_source": "misata.locales",
+   "purpose": "Thread-safe cache of Faker instances keyed by locale code.",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 14
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_locales.py"
+    ],
+    "internal": [
+     "misata/generators/base.py",
+     "misata/locales/__init__.py",
+     "misata/realism.py",
+     "misata/reporting.py",
+     "misata/simulator.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Faker cache internals.",
+   "flags": []
+  },
+  {
+   "name": "LocalePack",
+   "kind": "class",
+   "module": "misata.locales.packs",
+   "export_source": "misata.locales.packs",
+   "purpose": "LocalePack(locale_code: str, country_name: str, language: str, faker_locale: str, currency_code: str, currency_symbol: str, decimal_separator: str = '.', thousands_separator: str = ',', salary_min: float = 10000, salary_median: float = 40000, salary_max: float = 200000, salary_lognormal_mean: float = 10.6, salary_lognormal_std: float = 0.5, date_format: str = 'YYYY-MM-DD', phone_prefix: str = '+1', postcode_pattern: str = '\\\\d{5}', national_id_label: str = 'National ID', national_id_pattern: str = '\\\\d{9}', age_mean: float = 38.0, age_std: float = 14.0, top_cities: List[str] = <factory>, common_banks: List[str] = <factory>, tax_rate_typical: float = 0.25, company_suffixes: List[str] = <factory>, vat_rate: float = 0.2, timezone: str = 'UTC')",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {
+    "tests": 1,
+    "internal": 2
+   },
+   "files": {},
+   "files_via_defining_module": {
+    "tests": [
+     "tests/test_locales.py"
+    ],
+    "internal": [
+     "misata/locales/__init__.py",
+     "misata/locales/registry.py"
+    ]
+   },
+   "tier": "internal",
+   "reason": "Locale data class.",
+   "flags": []
+  },
+  {
+   "name": "LOCALE_PACKS",
+   "kind": "constant",
+   "module": "misata.locales",
+   "export_source": "misata.locales",
+   "purpose": "dict (len 20)",
+   "import_ok": true,
+   "uses_top_level": {},
+   "uses_via_defining_module": {},
+   "files": {},
+   "files_via_defining_module": {},
+   "tier": "internal",
+   "reason": "Locale data.",
+   "flags": []
+  }
+ ],
+ "notes": {
+  "exported_not_in_all": [
+   "generate_diff"
+  ],
+  "lazy_not_in_all": [],
+  "broken_imports": [],
+  "duplicate_names_in_all": [],
+  "not_exported_but_documented_or_needed": {
+   "misata.feasibility.InfeasibleSchema": "raised by generate_from_schema(strict=True); python-api.md and the CLI exit-3 contract name it; belongs in misata.errors",
+   "misata.exceptions.MisataInterpretationError / MisataInterpretationWarning": "raised/emitted by misata.generate(strict=...); STABILITY.md leaves their 1.0 status open",
+   "misata.interpretation.SentenceResult / Interpretation": "return type of the core misata.generate()",
+   "misata.yaml_schema.load_schema_file": "python-api.md documents it as the loader for every schema file form the CLI accepts; the natural core 'load a spec' call",
+   "misata.publish.PublishRefused": "raised by prepare_hub_release; python-api.md names it",
+   "misata.generate_diff": "public function defined in misata/__init__.py, missing from __all__; zero uses outside its own docstring"
+  },
+  "defects": [
+   "misata.SchemaValidationError is misata.validation.SchemaValidationError, a different class from misata.exceptions.SchemaValidationError; InfeasibleSchema subclasses the latter, so `except misata.SchemaValidationError` does not catch the infeasibility refusal raised by generate_from_schema(strict=True).",
+   "misata.TextGenerator (misata.generators.base) is not the TextGenerator the engine uses (misata.generators_legacy.TextGenerator).",
+   "generate_diff's docstring calls misata.to_csv, which does not exist; kaggle_integration docstrings call misata.ingest_csv, exported as ingest_csv_vocab.",
+   "register_generator is the same object as generator (an alias in __all__).",
+   "The misata.generators.base classes and misata.constraints classes are imported by nothing in the package except misata/__init__.py: exported API with no engine behind it. docs/constraints.md says 'Constraints run at generation time, not as post-processing' while showing them as standalone df post-processors.",
+   "The CLI imports private helpers from the package root (misata._attach_capsule, misata._collect_batches) and the MCP server imports misata.cli._prune_config_for_skip."
+  ]
+ },
+ "surfaces": {
+  "readme": 1,
+  "pypi": 1,
+  "quickstart": 1,
+  "agents": 1,
+  "docs": 116,
+  "docs_superpowers": 4,
+  "examples": 44,
+  "examples_md": 15,
+  "tests": 138,
+  "mcp": 3,
+  "cli": 3,
+  "benchmarks": 15,
+  "internal": 168
+ },
+ "method": "Python files: AST (misata.<name> attribute on any alias of `import misata`, `from misata import <name>`); separately, `from <defining module> import <name>` as uses_via_defining_module. Markdown/YAML: misata.<name> not followed by a submodule path, names inside `from misata import ...`, dotted paths through the defining module, and backticked bare identifiers (for common words such as check/generate/Table only the `name(` call form counts)."
+}

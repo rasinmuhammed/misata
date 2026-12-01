@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="The public Python API of the Misata synthetic data library, grouped by job: build a schema, generate, stream, seed a database, check, attest, solve, build evalpacks, publish and export.">
+        <meta name="description" content="The Python API of the Misata synthetic data library by tier and job: the stable core in misata.__all__ (build a schema, generate, seed a database, check, attest, extend), then misata.experimental (mimic, solve, Django, evalpacks, publish and export).">
       
       
       
@@ -16,7 +16,7 @@
         <link rel="prev" href="../declarations/">
       
       
-        <link rel="next" href="../../rules/">
+        <link rel="next" href="../api-tiers/">
       
       
         
@@ -27,7 +27,7 @@
     
     
       
-        <title>Python API Reference: generate, from_ddl, attest, solve and More - Misata</title>
+        <title>Python API Reference: generate, load_schema, from_ddl, attest and More - Misata</title>
       
     
     
@@ -135,7 +135,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Python API Reference: generate, from_ddl, attest, solve and More
+              Python API Reference: generate, load_schema, from_ddl, attest and More
             
           </span>
         </div>
@@ -3782,6 +3782,8 @@
       
         
       
+        
+      
     
     
     
@@ -3981,6 +3983,18 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#core" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Core
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Core">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
   <a href="#build-a-schema" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3990,8 +4004,8 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#plan-before-generating" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4001,8 +4015,8 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#generate" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4012,8 +4026,8 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#write-to-a-database" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4023,8 +4037,8 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#check-the-result" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4034,8 +4048,8 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#attest" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4045,52 +4059,19 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
-  <a href="#solve-for-a-pipelines-output" class="md-nav__link">
+        
+          <li class="md-nav__item">
+  <a href="#extend" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Solve for a pipeline's output
+        Extend
       
     </span>
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
-  <a href="#evalpacks" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Evalpacks
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#publish" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Publish
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#export" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Export
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#warnings-and-errors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4100,11 +4081,138 @@
   </a>
   
 </li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#experimental" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experimental
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Experimental">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#build-a-schema_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build a schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#generate_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-the-result_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check the result
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#solve-for-a-pipelines-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Solve for a pipeline's output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#evalpacks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Evalpacks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#publish" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publish
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#export" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Export
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
       
     </ul>
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -4151,7 +4259,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4173,14 +4281,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="">
+              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_5">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4756,6 +4864,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -4920,6 +5032,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../release/0.9.9/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.9.9 Release Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../release/1.0-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1.0 Release Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../autopilot/" class="md-nav__link">
         
   
@@ -4975,6 +5143,18 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#core" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Core
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Core">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
   <a href="#build-a-schema" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4984,8 +5164,8 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#plan-before-generating" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4995,8 +5175,8 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#generate" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5006,8 +5186,8 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#write-to-a-database" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5017,8 +5197,8 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#check-the-result" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5028,8 +5208,8 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#attest" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5039,8 +5219,80 @@
   </a>
   
 </li>
+        
+          <li class="md-nav__item">
+  <a href="#extend" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Extend
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#warnings-and-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Warnings and errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
       
         <li class="md-nav__item">
+  <a href="#experimental" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experimental
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Experimental">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#build-a-schema_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build a schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#generate_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-the-result_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check the result
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#solve-for-a-pipelines-output" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5050,8 +5302,8 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#evalpacks" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5061,8 +5313,8 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#publish" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5072,8 +5324,8 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
+        
+          <li class="md-nav__item">
   <a href="#export" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5083,15 +5335,9 @@
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
-  <a href="#warnings-and-errors" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Warnings and errors
-      
-    </span>
-  </a>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -5116,10 +5362,17 @@
 
 
 <h1 id="python-api-reference">Python API reference</h1>
-<p>Everything below is importable from the top-level package (<code>import misata</code>)
-unless a module is named. Signatures are those of Misata 0.9.8; each section
-links to the guide that explains the behaviour in full.</p>
-<h2 id="build-a-schema">Build a schema</h2>
+<p>Misata's API comes in tiers. The <strong>core</strong> is <code>misata.__all__</code>, read as
+<code>misata.&lt;name&gt;</code> after <code>import misata</code>; its signatures are held stable under
+the <a href="../../stability/">stability policy</a>. <strong>Experimental</strong> names live in
+<code>misata.experimental</code>: they work and are tested, but a minor release may
+change their signatures, with a note in the changelog. Everything else is
+internal and imported from the module that defines it; <a href="../api-tiers/">API tiers</a>
+lists every name with its tier and import.</p>
+<p>Signatures are those of Misata 0.9.8. Each section links to the guide that
+explains the behaviour in full.</p>
+<h2 id="core">Core</h2>
+<h3 id="build-a-schema">Build a schema</h3>
 <table>
 <thead>
 <tr>
@@ -5130,29 +5383,14 @@ links to the guide that explains the behaviour in full.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>misata.load_schema(source, *, seed=None, rows=None)</code></td>
+<td><code>SchemaConfig</code></td>
+<td>The one loader for every schema form, and the one the CLI uses: a path to <code>misata.yaml</code>, a JSON or YAML dict schema, a <code>SchemaConfig</code> dump such as <code>schema.solved.json</code> or SQL DDL in a <code>.sql</code> file; a mapping in any of those forms; or a <code>SchemaConfig</code>. <code>seed</code> overrides the schema's own. <a href="../../generation/yaml/">YAML</a>, <a href="../../generation/dict/">dict</a></td>
+</tr>
+<tr>
 <td><code>misata.from_ddl(ddl, *, infer_fks=True, default_rows=1000)</code></td>
 <td><code>SchemaConfig</code></td>
 <td>Parses <code>CREATE TABLE</code> statements: keys, NOT NULL, UNIQUE, composite keys, CHECK ranges, enums and column-to-column rules, self-references. <a href="../../guides/from-ddl/">Guide</a></td>
-</tr>
-<tr>
-<td><code>misata.load_yaml_schema(path, rows=1000, seed=42)</code></td>
-<td><code>SchemaConfig</code></td>
-<td>Loads a <code>misata.yaml</code> file. <a href="../../generation/yaml/">Guide</a></td>
-</tr>
-<tr>
-<td><code>misata.yaml_schema.load_schema_file(path, *, seed=None, rows=None)</code></td>
-<td><code>SchemaConfig</code></td>
-<td>Loads any schema file form the CLI accepts: <code>misata.yaml</code>, a <code>SchemaConfig</code> dump or the dict form.</td>
-</tr>
-<tr>
-<td><code>misata.save_yaml_schema(schema, path)</code></td>
-<td><code>Path</code></td>
-<td>Writes every declaration back to YAML; <code>load_yaml_schema</code> reads it back to an equal model.</td>
-</tr>
-<tr>
-<td><code>misata.from_dict_schema(schemas, row_count=None)</code></td>
-<td><code>SchemaConfig</code></td>
-<td>Converts a plain dict of tables and columns. <a href="../../generation/dict/">Guide</a></td>
 </tr>
 <tr>
 <td><code>misata.schema_from_db(db_url, *, default_rows=1000, include_tables=None)</code></td>
@@ -5160,30 +5398,20 @@ links to the guide that explains the behaviour in full.</p>
 <td>Introspects a live database, foreign keys included. <a href="../../generation/database/">Guide</a></td>
 </tr>
 <tr>
-<td><code>misata.from_django(models=None, *, app_labels=None, default_rows=1000, include_contrib=False)</code></td>
-<td><code>SchemaConfig</code></td>
-<td>Reads Django models after <code>django.setup()</code>. <a href="../../guides/django/">Guide</a></td>
-</tr>
-<tr>
 <td><code>misata.parse(story, rows=10000)</code></td>
 <td><code>SchemaConfig</code></td>
 <td>Turns a sentence into a schema without generating. <a href="../../generation/story/">Guide</a></td>
 </tr>
 <tr>
-<td><code>misata.preview(story, rows=10000)</code></td>
-<td><code>DetectionReport</code></td>
-<td>What a sentence was understood as: domain, scale, events, tables.</td>
-</tr>
-<tr>
-<td><code>misata.apply_preset(schema, name, *, scale=None, today=None)</code></td>
-<td><code>SchemaConfig</code></td>
-<td>A copy with the <code>demo</code>, <code>test</code>, <code>load</code>, <code>ml</code> or <code>eval</code> defaults filled in. <a href="../../guides/presets/">Guide</a></td>
+<td><code>misata.SchemaConfig</code></td>
+<td></td>
+<td>The schema model every loader returns and every generator takes.</td>
 </tr>
 </tbody>
 </table>
 <p>A <code>SchemaConfig</code> carries its seed as <code>schema.seed</code>; set it before generating
-when the source did not declare one.</p>
-<h2 id="plan-before-generating">Plan before generating</h2>
+when the source did not declare one, or pass <code>seed=</code> to <code>load_schema</code>.</p>
+<h3 id="plan-before-generating">Plan before generating</h3>
 <table>
 <thead>
 <tr>
@@ -5200,7 +5428,7 @@ when the source did not declare one.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="generate">Generate</h2>
+<h3 id="generate">Generate</h3>
 <table>
 <thead>
 <tr>
@@ -5211,12 +5439,12 @@ when the source did not declare one.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>misata.generate(story, rows=10000, seed=None, ...)</code></td>
-<td><code>dict[str, DataFrame]</code></td>
-<td>One sentence to a set of related tables.</td>
+<td><code>misata.generate(story, rows=10000, seed=None, ..., strict=False)</code></td>
+<td><code>SentenceResult</code></td>
+<td>One sentence to a set of related tables. The result is a <code>dict</code> of table name to DataFrame; <code>result.report</code> says how each phrase was read, and <code>strict=True</code> raises when a phrase is not honoured.</td>
 </tr>
 <tr>
-<td><code>misata.generate_from_schema(schema, ..., strict=True, preset=None)</code></td>
+<td><code>misata.generate_from_schema(schema, ..., strict=True, preset=None, seed=None)</code></td>
 <td><code>dict[str, DataFrame]</code></td>
 <td>Generates from a <code>SchemaConfig</code>. Contradictory declarations raise <code>InfeasibleSchema</code> before any row is generated; <code>strict=False</code> keeps the old behaviour.</td>
 </tr>
@@ -5225,14 +5453,9 @@ when the source did not declare one.</p>
 <td>iterator of <code>(table, DataFrame)</code></td>
 <td>Bounded-memory generation from a story, a dict schema, a <code>SchemaConfig</code>, a schema file or DDL. One-hop roll-ups reconcile while streaming. <a href="../../guides/streaming/">Guide</a></td>
 </tr>
-<tr>
-<td><code>misata.mimic(source, rows=None, seed=None, table_name="table")</code></td>
-<td><code>dict[str, DataFrame]</code></td>
-<td>A twin fitted to a CSV or DataFrame. Fitted to real rows, so not anonymous. <a href="../../guides/mimic/">Guide</a></td>
-</tr>
 </tbody>
 </table>
-<h2 id="write-to-a-database">Write to a database</h2>
+<h3 id="write-to-a-database">Write to a database</h3>
 <table>
 <thead>
 <tr>
@@ -5251,7 +5474,7 @@ when the source did not declare one.</p>
 </table>
 <p><code>SeedReport</code> has <code>total_rows</code>, <code>table_rows</code>, <code>created_tables</code>,
 <code>truncated_tables</code> and <code>duration_seconds</code>.</p>
-<h2 id="check-the-result">Check the result</h2>
+<h3 id="check-the-result">Check the result</h3>
 <table>
 <thead>
 <tr>
@@ -5277,18 +5500,13 @@ when the source did not declare one.</p>
 <td>A canonical hash per table and for the whole dataset (<code>"__all__"</code>), independent of file format and dtype. Put it in fixtures you commit.</td>
 </tr>
 <tr>
-<td><code>misata.validate_csv(path_or_df, schema=None, story=None, table_name=None)</code></td>
-<td><code>CsvValidationReport</code></td>
-<td>Profiles a CSV, optionally against a schema. <a href="../../validate/">Guide</a></td>
-</tr>
-<tr>
-<td><code>misata.fidelity_report(synthetic, real, target_column=None, ml_efficacy=True)</code></td>
-<td><code>FidelityReport</code></td>
-<td>How closely a synthetic table matches a real one, when you have the real one.</td>
+<td><code>misata.check(data_dir, rules, *, require_exercised=False, attest=False, examples=5)</code></td>
+<td><code>CheckReport</code></td>
+<td>Runs bound domain rules over a folder of data someone else produced and reports each one. <a href="../../guides/domain-rules/">Guide</a></td>
 </tr>
 </tbody>
 </table>
-<h2 id="attest">Attest</h2>
+<h3 id="attest">Attest</h3>
 <table>
 <thead>
 <tr>
@@ -5299,14 +5517,14 @@ when the source did not declare one.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>misata.attest(data_dir, schema, *, spec_path=None, write=True, script_name="verify.py")</code></td>
+<td><code>misata.attest(data_dir, schema, *, spec_path=None, write=True, script_name="verify.py", ...)</code></td>
 <td><code>Attestation</code></td>
 <td>Re-checks every invariant the schema implies against the files on disk with DuckDB, pins each file by SHA-256, and writes <code>attestation.intoto.json</code>, <code>attestation.dsse.json</code> and <code>verify.py</code>. <code>passed</code>, <code>invariants</code>, <code>failures</code>, <code>statement</code>, <code>summary()</code>. <a href="../../guides/attest/">Guide</a></td>
 </tr>
 </tbody>
 </table>
 <p>The predicate is specified in <a href="../../attestation/certificate-v1/">Certificate predicate v1</a>.</p>
-<h2 id="solve-for-a-pipelines-output">Solve for a pipeline's output</h2>
+<h3 id="extend">Extend</h3>
 <table>
 <thead>
 <tr>
@@ -5317,27 +5535,152 @@ when the source did not declare one.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>misata.solve(schema, runner, targets, *, tolerance="1%", max_iterations=25, max_seconds=None, damping=0.85)</code></td>
+<td><code>misata.generator(name, fn=None)</code></td>
+<td>the function</td>
+<td>Registers a column generator under <code>name</code>, as a decorator or a call. The function receives a <code>GenContext</code> (<code>table</code>, <code>column</code>, <code>size</code>, <code>rows</code>, <code>rng</code>, <code>params</code>, <code>tables</code>, and <code>parent(which)</code> for the parent rows) and returns one value per row. <a href="../../guides/custom-generators/">Guide</a></td>
+</tr>
+</tbody>
+</table>
+<h3 id="warnings-and-errors">Warnings and errors</h3>
+<ul>
+<li><code>misata.MisataError</code> is the base of every exception Misata raises, and
+  <code>misata.MisataWarning</code> the category of every warning it emits.</li>
+<li><code>misata.ConformanceWarning</code> marks the warnings where a declaration will not
+  hold exactly as written. Both subclass <code>UserWarning</code>, so
+  <code>warnings.simplefilter("error", misata.ConformanceWarning)</code> makes them
+  fatal in CI.</li>
+<li><code>misata.InfeasibleSchema</code> is raised before generation when declarations
+  cannot all hold; the CLI exits 3 with the same conflicts.
+  <code>misata.SchemaValidationError</code> is raised when a schema cannot be generated
+  as written, and <code>misata.AttestationError</code> when a folder cannot be attested.</li>
+<li><code>misata.errors</code> holds the whole hierarchy, including
+  <code>MisataDeprecationWarning</code>, which a former top-level name emits on its
+  first read. <code>warnings.simplefilter("error", misata.errors.MisataDeprecationWarning)</code>
+  finds every such read in a test suite.</li>
+</ul>
+<p><a href="../../failure-modes/">When Misata refuses</a> explains each warning and refusal.</p>
+<h2 id="experimental">Experimental</h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata.experimental</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">mx</span>
+</code></pre></div>
+<p>Each name below is also reachable as <code>misata.experimental.&lt;name&gt;</code>.</p>
+<h3 id="build-a-schema_1">Build a schema</h3>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Returns</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mx.from_django(models=None, *, app_labels=None, default_rows=1000, include_contrib=False)</code></td>
+<td><code>SchemaConfig</code></td>
+<td>Reads Django models after <code>django.setup()</code>. <a href="../../guides/django/">Guide</a></td>
+</tr>
+<tr>
+<td><code>mx.schema_from_sqlalchemy(sqlalchemy_obj, *, default_rows=1000)</code></td>
+<td><code>SchemaConfig</code></td>
+<td>Reads SQLAlchemy models or metadata. <a href="../../guides/database-seeding-python/">Guide</a></td>
+</tr>
+<tr>
+<td><code>mx.preview(story, rows=10000)</code></td>
+<td><code>DetectionReport</code></td>
+<td>What a sentence was understood as: domain, scale, events, tables. <a href="../../validate/">Guide</a></td>
+</tr>
+<tr>
+<td><code>mx.apply_preset(schema, name, *, scale=None, today=None)</code></td>
+<td><code>SchemaConfig</code></td>
+<td>A copy with the <code>demo</code>, <code>test</code>, <code>load</code>, <code>ml</code> or <code>eval</code> defaults filled in. <a href="../../guides/presets/">Guide</a></td>
+</tr>
+<tr>
+<td><code>mx.save_yaml_schema(schema, path)</code></td>
+<td><code>Path</code></td>
+<td>Writes every declaration back to YAML; <code>misata.load_schema</code> reads it back to an equal model.</td>
+</tr>
+<tr>
+<td><code>mx.Table</code>, <code>mx.Column</code>, <code>mx.Relationship</code>, <code>mx.OutcomeCurve</code>, <code>mx.RateCurve</code>, ...</td>
+<td></td>
+<td>The schema model classes, for building a <code>SchemaConfig</code> in code. <a href="../../guides/multi-table-synthetic-data/">Guide</a></td>
+</tr>
+</tbody>
+</table>
+<h3 id="generate_1">Generate</h3>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Returns</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mx.mimic(source, rows=None, seed=None, table_name="table")</code></td>
+<td><code>dict[str, DataFrame]</code></td>
+<td>A twin fitted to a CSV or DataFrame, or a list of them. Fitted to real rows, so not anonymous. <a href="../../guides/mimic/">Guide</a></td>
+</tr>
+<tr>
+<td><code>mx.generate_more(tables, schema, n, seed=None)</code></td>
+<td><code>dict[str, DataFrame]</code></td>
+<td>Appends <code>n</code> rows to an existing dataset, keeping its foreign keys intact. <a href="../../generation/incremental/">Guide</a></td>
+</tr>
+</tbody>
+</table>
+<h3 id="check-the-result_1">Check the result</h3>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Returns</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mx.validate_csv(path_or_df, schema=None, story=None, table_name=None)</code></td>
+<td><code>CsvValidationReport</code></td>
+<td>Profiles a CSV, optionally against a schema. <a href="../../validate/">Guide</a></td>
+</tr>
+<tr>
+<td><code>mx.fidelity_report(synthetic, real, target_column=None, ml_efficacy=True)</code></td>
+<td><code>FidelityReport</code></td>
+<td>How closely a synthetic table matches a real one, when you have the real one.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="solve-for-a-pipelines-output">Solve for a pipeline's output</h3>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Returns</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mx.solve(schema, runner, targets, *, tolerance="1%", max_iterations=25, max_seconds=None, damping=0.85)</code></td>
 <td><code>SolveResult</code></td>
 <td>Moves the outcome curves each target names as its lever until the pipeline's metrics hit their per-period targets. <a href="../../guides/solve/">Guide</a></td>
 </tr>
 <tr>
-<td><code>misata.Target(metric, lever, values, direction="direct")</code></td>
+<td><code>mx.Target(metric, lever, values, direction="direct")</code></td>
 <td></td>
 <td>A metric, the <code>table.column</code> curve that moves it, and its value per period. <code>direction="inverse"</code> for levers that lower their metric.</td>
 </tr>
 <tr>
-<td><code>misata.SQLRunner(queries, *, timeout=60.0, memory_limit=None)</code></td>
+<td><code>mx.SQLRunner(queries, *, timeout=60.0, memory_limit=None)</code></td>
 <td></td>
 <td>DuckDB SQL over the generated tables, one query per metric, in a sandbox.</td>
 </tr>
 <tr>
-<td><code>misata.DbtDuckDBRunner(project_dir, metrics, *, select=None, source_schema="main", seeds=False, ...)</code></td>
+<td><code>mx.DbtDuckDBRunner(project_dir, metrics, *, select=None, source_schema="main", seeds=False, ...)</code></td>
 <td></td>
 <td>A dbt project built on a temporary DuckDB warehouse.</td>
 </tr>
 <tr>
-<td><code>misata.PythonRunner(fn, name=None)</code></td>
+<td><code>mx.PythonRunner(fn, name=None)</code></td>
 <td></td>
 <td>Any function of the tables that returns <code>{metric: values by period}</code>. A plain function passed as <code>runner</code> is wrapped in one.</td>
 </tr>
@@ -5347,7 +5690,7 @@ when the source did not declare one.</p>
 <code>write(dir)</code> (the closest dataset, <code>schema.solved.json</code>, the solved YAML and
 <code>solve.json</code>) and <code>attest(dir)</code>, which adds each solved period of a SQL
 pipeline as an invariant.</p>
-<h2 id="evalpacks">Evalpacks</h2>
+<h3 id="evalpacks">Evalpacks</h3>
 <table>
 <thead>
 <tr>
@@ -5358,7 +5701,7 @@ pipeline as an invariant.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>misata.evalpack.build_evalpack(schema, output_dir, *, tables=None, rotations=1)</code></td>
+<td><code>mx.build_evalpack(schema, output_dir, *, tables=None, rotations=1)</code></td>
 <td><code>EvalPackResult</code></td>
 <td>Questions with answers fixed by the declarations, a database per rotation, gold SQL verified on every one. <code>all_verified</code>, <code>questions</code>, <code>dropped</code>, <code>summary()</code>. <a href="../../guides/evalpack/">Guide</a></td>
 </tr>
@@ -5369,7 +5712,7 @@ pipeline as an invariant.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="publish">Publish</h2>
+<h3 id="publish">Publish</h3>
 <table>
 <thead>
 <tr>
@@ -5380,18 +5723,18 @@ pipeline as an invariant.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>misata.prepare_hub_release(directory, repo_id, *, license_id="cc-by-4.0", schema_path=None, allow_fitted=False)</code></td>
+<td><code>mx.prepare_hub_release(directory, repo_id, *, license_id="cc-by-4.0", schema_path=None, allow_fitted=False)</code></td>
 <td><code>HubRelease</code></td>
-<td>Re-verifies every digest and invariant and assembles the upload. Raises <code>misata.publish.PublishRefused</code> when anything does not hold. <code>write_card()</code> writes <code>DATASET_CARD.md</code>.</td>
+<td>Re-verifies every digest and invariant and assembles the upload. Raises <code>misata.errors.PublishRefused</code> when anything does not hold. <code>write_card()</code> writes <code>DATASET_CARD.md</code>.</td>
 </tr>
 <tr>
-<td><code>misata.publish_to_hub(release, *, private=False, commit_message=None)</code></td>
+<td><code>mx.publish_to_hub(release, *, private=False, commit_message=None)</code></td>
 <td><code>str</code></td>
 <td>Uploads the release to the Hugging Face Hub in one commit and returns its URL. <a href="../../guides/publish/">Guide</a></td>
 </tr>
 </tbody>
 </table>
-<h2 id="export">Export</h2>
+<h3 id="export">Export</h3>
 <table>
 <thead>
 <tr>
@@ -5401,48 +5744,40 @@ pipeline as an invariant.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>misata.to_parquet(tables, output_dir, compression="snappy")</code></td>
+<td><code>mx.to_parquet(tables, output_dir, compression="snappy")</code></td>
 <td>one Parquet file per table</td>
 </tr>
 <tr>
-<td><code>misata.to_duckdb(tables, db_path=None, *, replace=True)</code></td>
+<td><code>mx.to_duckdb(tables, db_path=None, *, replace=True)</code></td>
 <td>a DuckDB database; returns the connection</td>
 </tr>
 <tr>
-<td><code>misata.to_jsonl(tables, output_dir, schema=None)</code></td>
+<td><code>mx.to_jsonl(tables, output_dir, schema=None)</code></td>
 <td>one JSON Lines file per table, nested columns as objects</td>
 </tr>
 <tr>
-<td><code>misata.to_sql(tables, output_dir, dialect="ansi")</code></td>
+<td><code>mx.to_sql(tables, output_dir, dialect="ansi")</code></td>
 <td>one <code>.sql</code> file per table with <code>CREATE TABLE</code> and <code>INSERT</code></td>
 </tr>
 <tr>
-<td><code>misata.to_seed_sql(tables, output_path, *, dialect="postgresql", config=None, truncate=False)</code></td>
+<td><code>mx.to_seed_sql(tables, output_path, *, dialect="postgresql", config=None, truncate=False)</code></td>
 <td>one seed file, tables in dependency order</td>
 </tr>
 <tr>
-<td><code>misata.to_arrow(tables, output_dir)</code></td>
+<td><code>mx.to_arrow(tables, output_dir)</code></td>
 <td>one Arrow IPC file per table</td>
 </tr>
 <tr>
-<td><code>misata.to_polars(tables, schema=None)</code></td>
+<td><code>mx.to_polars(tables, schema=None)</code></td>
 <td>Polars DataFrames, in memory</td>
 </tr>
 </tbody>
 </table>
 <p>For CSV, write each DataFrame with pandas (<code>df.to_csv(path, index=False)</code>),
 or use <code>misata generate --format csv</code>. More in <a href="../../export/">Export</a>.</p>
-<h2 id="warnings-and-errors">Warnings and errors</h2>
-<ul>
-<li><code>misata.MisataWarning</code> is the category of every warning Misata emits.</li>
-<li><code>misata.ConformanceWarning</code> marks the ones where a declaration will not
-  hold exactly as written. Both subclass <code>UserWarning</code>, so
-  <code>warnings.simplefilter("error", misata.ConformanceWarning)</code> makes them
-  fatal in CI.</li>
-<li><code>misata.feasibility.InfeasibleSchema</code> is raised before generation when
-  declarations cannot all hold; the CLI exits 3 with the same conflicts.</li>
-</ul>
-<p><a href="../../failure-modes/">When Misata refuses</a> explains each warning and refusal.</p>
+<p>The rest of <code>misata.experimental</code> (process simulation, time series,
+documents, integrity and privacy reports, Spark) is listed in
+<a href="../api-tiers/">API tiers</a>.</p>
 
 
 

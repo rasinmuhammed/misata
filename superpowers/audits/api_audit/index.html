@@ -1,0 +1,7793 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Declarative synthetic data generator for Python. State the facts a dataset must hold and get multi-table data from SQL DDL, YAML, a live database or a sentence that holds them exactly, with a DuckDB certificate anyone can rerun.">
+      
+      
+      
+        <link rel="canonical" href="https://www.misata.studio/docs/superpowers/audits/api_audit">
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/logo.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>misata.all audit (0.9.8.1, origin/main 9bc35f8) - Misata</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,700,700i%7CJetBrains+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/custom.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    "name": "Misata",
+    "description": "Open-source Python library and MCP server that generates realistic, valid multi-table synthetic data from a schema, SQL DDL or a sentence, with no real data required.",
+    "codeRepository": "https://github.com/rasinmuhammed/misata",
+    "programmingLanguage": "Python",
+    "license": "https://opensource.org/licenses/MIT",
+    "softwareVersion": "0.9.8.1",
+    "applicationCategory": "DeveloperApplication",
+    "keywords": "synthetic data, test data, database seeding, relational data, foreign keys, SQL DDL, fixtures, MCP",
+    "url": "https://github.com/rasinmuhammed/misata",
+    "subjectOf": [
+      {"@type": "CreativeWork", "name": "Validity benchmark", "url": "https://github.com/rasinmuhammed/misata/blob/main/docs/validity-benchmark.md"},
+      {"@type": "CreativeWork", "name": "Realism benchmark", "url": "https://github.com/rasinmuhammed/misata/blob/main/docs/realism-benchmark.md"},
+      {"@type": "CreativeWork", "name": "Limitations", "url": "https://github.com/rasinmuhammed/misata/blob/main/LIMITATIONS.md"}
+    ]
+  }
+  </script>
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#misataall-audit-0981-originmain-9bc35f8" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="Misata" class="md-header__button md-logo" aria-label="Misata" data-md-component="logo">
+      
+  <img src="../../../assets/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Misata
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              misata.all audit (0.9.8.1, origin/main 9bc35f8)
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/rasinmuhammed/misata" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    rasinmuhammed/misata
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../quickstart/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Get Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../usecases/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Use Cases
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guides/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../domains/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Domains
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../cli/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../benchmarks/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Benchmarks
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guides/faker-vs-sdv-vs-misata/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Comparisons
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../limitations/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Limitations
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="Misata" class="md-nav__button md-logo" aria-label="Misata" data-md-component="logo">
+      
+  <img src="../../../assets/logo.svg" alt="logo">
+
+    </a>
+    Misata
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/rasinmuhammed/misata" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    rasinmuhammed/misata
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Get Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Get Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../prompts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prompts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../generation/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ways to Describe Data
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Ways to Describe Data
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/story/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plain English
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/interpretation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading a Sentence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    From a Database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/dict/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python Dict
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/llm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LLM-Assisted
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/incremental/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Incremental
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../usecases/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use Cases
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Use Cases
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/seed-a-dev-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seed a Dev Database From DDL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/dbt-known-answer-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Known-Answer Tests for dbt
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/demo-tenant/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A Demo Tenant That Tells a Story
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/warehouse-before-users/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A Warehouse Before Users
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/eval-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    An Eval Database With an Answer Key
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/agent-sandbox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A Sandbox for an AI Agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/fraud-aml/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fraud and AML With Labelled Truth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/load-testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Load and Performance Test Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/pii-free-environments/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PII-Free Staging and Test Environments
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/ledgers-that-reconcile/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ledgers That Reconcile
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/take-home-exercises/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SQL Take-Home Exercises
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usecases/example-data-for-docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Example Data for Docs and Mock APIs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../guides/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_2" id="__nav_4_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seed a Database
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Seed a Database
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/from-ddl/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SQL DDL to Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/seed-a-live-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seed a Live Database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/database-seeding-python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database Seeding in Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/django/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Django
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/dbt-seed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    dbt Seed Integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Test
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pytest Fixtures
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../validate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validate and Preview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../realism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Realism Report
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../failure-modes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    When Misata Refuses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Attest
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Attest
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/attest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Attest a Dataset
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../attestation/certificate-v1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Certificate Predicate v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/domain-rules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domain Rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/publish/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Publish to Hugging Face
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/solve/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Solve for a Pipeline's Output
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/evalpack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Build an Evalpack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_8" id="__nav_4_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stream and Export
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Stream and Export
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Streaming Large Datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../export/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Export
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../spark/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Databricks & Spark
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/mimic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mimic a Real File
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_10" id="__nav_4_10_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shape the Data
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Shape the Data
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/outcome_curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Outcome Curves
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/rate_curves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rate Curves
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../timeseries/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Time Series
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/distributions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Distribution Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/correlations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Column Correlations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/conditional-columns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Conditional Columns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../constraints/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Constraints
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/narrative-patterns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Narrative Patterns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/processes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Processes and Event Logs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/nested-columns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Nested JSON and Arrays
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/long-form-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Long-Form Text
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/geospatial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Geospatial Realism
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../localisation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Localisation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/declared-vocabulary-and-structure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lexicons, Motifs and Joint Margins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/anomaly-injection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anomaly Injection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/custom-generators/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Custom Generators
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/presets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use-case Presets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_11" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_11" id="__nav_4_11_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agents and Tools
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Agents and Tools
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/rest-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/jupyter/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Jupyter Magic
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Domains
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Domains
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/saas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SaaS
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/ecommerce/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ecommerce
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/fintech/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fintech
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/healthcare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Healthcare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/predictive-maintenance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Predictive Maintenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/credit-risk/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Credit Risk
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/islamic-finance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Islamic Finance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/network-intrusion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Network Intrusion
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/contact-center/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contact Center
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/manufacturing-spc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Manufacturing SPC
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/hr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HR & Workforce
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/logistics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/marketplace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Marketplace
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/social/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Social Media
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/realestate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Real Estate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/pharma/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pharma & Research
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/fooddelivery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Food Delivery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/edtech/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    EdTech
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/gaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gaming
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/crm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CRM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/crypto/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Crypto & Web3
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/insurance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insurance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/travel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Travel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../domains/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Streaming
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../generation/yaml/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    YAML Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../reference/declarations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Declarations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../reference/python-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../reference/api-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../rules/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rule Packs
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Rule Packs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../rules/accounting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../rules/banking/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Banking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../rules/event_labels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Event Labels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../rules/healthcare/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Healthcare
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../rules/insurance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Insurance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../rules/physical/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Physical
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Benchmarks
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../benchmarks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../validity-benchmark/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validity Benchmark
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../realism-benchmark/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Realism Benchmark
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/research-benchmarks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Research Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comparisons
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Comparisons
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/faker-vs-sdv-vs-misata/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Faker vs SDV vs Misata
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/multi-table-synthetic-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multi-table Synthetic Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/synthetic-data-for-bi-demos/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Synthetic Data for BI Demos
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../python-synthetic-data-generator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python Synthetic Data Generator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Limitations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Limitations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Limitations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../data-provenance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../stability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stability Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../release/0.9.9/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.9.9 Release Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../release/1.0-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1.0 Release Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../autopilot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Maintainer Autopilot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Notes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-stability-claims" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.0 / stability claims
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Table
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#purpose-first-docstring-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Purpose (first docstring line)
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="misataall-audit-0981-originmain-9bc35f8">misata.<strong>all</strong> audit (0.9.8.1, origin/main 9bc35f8)</h1>
+<p>192 names in <code>misata.__all__</code>; all import cleanly; no duplicates; <code>_LAZY</code> and <code>__all__</code> agree (plus the 6 one-liners and <code>enrich_text</code> defined in <code>__init__.py</code> and the <code>spark</code> submodule).
+Proposed tiers: <strong>core 29</strong> (17 entry points/types + 7 return types + 5 errors), <strong>experimental 64</strong>, <strong>internal 99</strong>.</p>
+<p>Columns: <em>top-level uses</em> counts <code>misata.&lt;name&gt;</code>, <code>from misata import &lt;name&gt;</code> and backticked doc mentions per surface. <em>via module</em> counts <code>from &lt;defining module&gt; import &lt;name&gt;</code> (how the CLI, MCP and most tests actually reach things). Surfaces: README, PYPI, QS = QUICKSTART, AGENTS, docs (docs/**/<em>.md minus docs/superpowers), ex (examples py/yaml), ex.md (examples READMEs), tests, MCP (misata/mcp), CLI (misata/cli</em>.py), bench, int (other misata modules, code only).</p>
+<p>Flags: documented-entry-point = README/PYPI/QUICKSTART/AGENTS show it as a Python call; python-api.md = listed in docs/reference/python-api.md; internal-but-used = proposed internal yet reached from docs/examples/CLI/MCP/benchmarks 3+ times.</p>
+<h2 id="notes">Notes</h2>
+<ul>
+<li>misata.SchemaValidationError is misata.validation.SchemaValidationError, a different class from misata.exceptions.SchemaValidationError; InfeasibleSchema subclasses the latter, so <code>except misata.SchemaValidationError</code> does not catch the infeasibility refusal raised by generate_from_schema(strict=True).</li>
+<li>misata.TextGenerator (misata.generators.base) is not the TextGenerator the engine uses (misata.generators_legacy.TextGenerator).</li>
+<li>generate_diff's docstring calls misata.to_csv, which does not exist; kaggle_integration docstrings call misata.ingest_csv, exported as ingest_csv_vocab.</li>
+<li>register_generator is the same object as generator (an alias in <strong>all</strong>).</li>
+<li>The misata.generators.base classes and misata.constraints classes are imported by nothing in the package except misata/<strong>init</strong>.py: exported API with no engine behind it. docs/constraints.md says 'Constraints run at generation time, not as post-processing' while showing them as standalone df post-processors.</li>
+<li>The CLI imports private helpers from the package root (misata._attach_capsule, misata._collect_batches) and the MCP server imports misata.cli._prune_config_for_skip.</li>
+<li><code>misata.__getattr__</code> falls back to importing any submodule by name (<code>misata.textkit</code>, <code>misata.interpretation</code>, ...), so every module is reachable as a top-level attribute without being in <code>__all__</code>. <code>_Package.__setattr__</code> keeps <code>solve</code>, <code>explain</code> and <code>fingerprint</code> bound to the functions when their same-named submodules are imported.</li>
+<li><code>tests/test_import_cost.py</code> pins <code>__all__</code> against <code>dir(misata)</code> and <code>_LAZY</code> against the TYPE_CHECKING block; <code>tests/test_public_api.py</code> covers the one-liners. Any tier move must update both.</li>
+</ul>
+<h2 id="10-stability-claims">1.0 / stability claims</h2>
+<ul>
+<li><code>pyproject.toml</code> classifier: <code>Development Status :: 5 - Production/Stable</code> at version 0.9.8.1. STABILITY.md (and its copy docs/stability.md) says semantic versioning and cross-version guarantees apply only from 1.0 and that a MINOR bump may break until then; its own checklist has an open item to re-check this classifier. The two currently contradict each other; <code>4 - Beta</code> matches the policy until the cut.</li>
+<li>STABILITY.md checklist ticks 'Three-part versions (0.9.7)', but <code>__version__</code>, CITATION.cff and mcpb/manifest.json say 0.9.8.1 (four parts) and the changelog has 0.9.7.1, 0.9.7.2, 0.9.8.1 entries. server.json still says 0.9.8.</li>
+<li>STABILITY.md checklist says '~160 names in <code>misata.__all__</code>'; there are 192.</li>
+<li>STABILITY.md: <code>generate(strict=...)</code> flips from False to True at 1.0 (open checklist item). <code>generate_from_schema(strict=True)</code> is already the default, so the two core generators disagree until then.</li>
+<li>README badges: PyPI version, Python versions, CI tests, license, Colab, Smithery. None claims stability or 1.0; no 'production-ready' wording found in README, PYPI.md or docs.</li>
+</ul>
+<p>Not exported, but documented or needed by a core call:</p>
+<ul>
+<li><code>misata.feasibility.InfeasibleSchema</code>: raised by generate_from_schema(strict=True); python-api.md and the CLI exit-3 contract name it; belongs in misata.errors</li>
+<li><code>misata.exceptions.MisataInterpretationError / MisataInterpretationWarning</code>: raised/emitted by misata.generate(strict=...); STABILITY.md leaves their 1.0 status open</li>
+<li><code>misata.interpretation.SentenceResult / Interpretation</code>: return type of the core misata.generate()</li>
+<li><code>misata.yaml_schema.load_schema_file</code>: python-api.md documents it as the loader for every schema file form the CLI accepts; the natural core 'load a spec' call</li>
+<li><code>misata.publish.PublishRefused</code>: raised by prepare_hub_release; python-api.md names it</li>
+<li><code>misata.generate_diff</code>: public function defined in misata/<strong>init</strong>.py, missing from <strong>all</strong>; zero uses outside its own docstring</li>
+</ul>
+<h2 id="table">Table</h2>
+<table>
+<thead>
+<tr>
+<th>name</th>
+<th>kind</th>
+<th>module</th>
+<th>top-level uses</th>
+<th>via module</th>
+<th>tier</th>
+<th>reason</th>
+<th>flags</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>generate</code></td>
+<td>function</td>
+<td><code>misata</code></td>
+<td>README:1 PYPI:1 QS:2 AGENTS:1 docs:211 docs/superpowers:24 ex:2 tests:67 MCP:1 bench:2 int:3</td>
+<td>int:1</td>
+<td><strong>core</strong></td>
+<td>Sentence to tables; the headline entry point in every README/AGENTS/QUICKSTART example; MCP calls misata.generate.</td>
+<td>documented-entry-point(README,PYPI,QS,AGENTS), python-api.md, used-by-MCP</td>
+</tr>
+<tr>
+<td><code>generate_from_schema</code></td>
+<td>function</td>
+<td><code>misata</code></td>
+<td>README:2 PYPI:2 QS:3 AGENTS:3 docs:72 docs/superpowers:20 ex:15 ex.md:1 tests:608 MCP:1 bench:12 int:8</td>
+<td>tests:1</td>
+<td><strong>core</strong></td>
+<td>Dict/YAML/SchemaConfig to tables; the most used name everywhere (608 test uses); MCP calls it.</td>
+<td>documented-entry-point(README,PYPI,QS,AGENTS), python-api.md, used-by-MCP</td>
+</tr>
+<tr>
+<td><code>generate_stream</code></td>
+<td>function</td>
+<td><code>misata</code></td>
+<td>README:1 PYPI:1 AGENTS:1 docs:12 docs/superpowers:3 tests:13</td>
+<td>-</td>
+<td><strong>core</strong></td>
+<td>Bounded-memory generation; README and AGENTS recommend it for larger-than-memory data.</td>
+<td>documented-entry-point(README,PYPI,AGENTS), python-api.md</td>
+</tr>
+<tr>
+<td><code>parse</code></td>
+<td>function</td>
+<td><code>misata</code></td>
+<td>QS:3 docs:36 docs/superpowers:3 ex:4 tests:35 MCP:1 bench:1 int:4</td>
+<td>-</td>
+<td><strong>core</strong></td>
+<td>Sentence to SchemaConfig without generating; QUICKSTART's two-step path and called as misata.parse by the MCP server.</td>
+<td>documented-entry-point(QS), python-api.md, used-by-MCP</td>
+</tr>
+<tr>
+<td><code>Attestation</code></td>
+<td>class</td>
+<td><code>misata.attestation</code></td>
+<td>-</td>
+<td>int:2</td>
+<td><strong>core</strong></td>
+<td>Return type of attest().</td>
+<td>core-return-type</td>
+</tr>
+<tr>
+<td><code>AttestationError</code></td>
+<td>exception</td>
+<td><code>misata.attestation</code></td>
+<td>docs/superpowers:2</td>
+<td>tests:2 MCP:2 CLI:3 int:2</td>
+<td><strong>core</strong></td>
+<td>Raised by attest(); CLI and MCP catch it. misata.errors.</td>
+<td>used-by-MCP, used-by-CLI, errors-namespace</td>
+</tr>
+<tr>
+<td><code>attest</code></td>
+<td>function</td>
+<td><code>misata.attestation</code></td>
+<td>AGENTS:1 docs:9 docs/superpowers:4 tests:5</td>
+<td>ex:2 tests:21 MCP:1 CLI:2 int:2</td>
+<td><strong>core</strong></td>
+<td>Certificate of the written files; AGENTS' required check; CLI --attest and MCP attest_dataset.</td>
+<td>documented-entry-point(AGENTS), python-api.md, used-by-MCP, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>CoherenceReport</code></td>
+<td>class</td>
+<td><code>misata.coherence</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>core</strong></td>
+<td>Return type of coherence_audit.</td>
+<td>python-api.md, core-return-type</td>
+</tr>
+<tr>
+<td><code>coherence_audit</code></td>
+<td>function</td>
+<td><code>misata.coherence</code></td>
+<td>docs:3 docs/superpowers:1 ex:6 tests:1 MCP:2</td>
+<td>tests:16 CLI:1 int:1</td>
+<td><strong>core</strong></td>
+<td>Reader-visible contradictions audit; MCP audit_dataset calls misata.coherence_audit; CLI audit.</td>
+<td>python-api.md, used-by-MCP, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>from_dict_schema</code></td>
+<td>function</td>
+<td><code>misata.compat</code></td>
+<td>docs:21 docs/superpowers:20 ex:15 tests:386 MCP:4 int:1</td>
+<td>tests:1 int:6</td>
+<td><strong>core</strong></td>
+<td>Dict to SchemaConfig; MCP calls misata.from_dict_schema 4x; 386 test uses; needed to pass a dict spec to seed_database/attest.</td>
+<td>python-api.md, used-by-MCP</td>
+</tr>
+<tr>
+<td><code>SeedReport</code></td>
+<td>class</td>
+<td><code>misata.db</code></td>
+<td>docs:2</td>
+<td>-</td>
+<td><strong>core</strong></td>
+<td>Return type of seed_database.</td>
+<td>python-api.md, core-return-type</td>
+</tr>
+<tr>
+<td><code>seed_database</code></td>
+<td>function</td>
+<td><code>misata.db</code></td>
+<td>README:1 PYPI:1 QS:1 AGENTS:1 docs:24</td>
+<td>tests:3 MCP:1 CLI:2 int:1</td>
+<td><strong>core</strong></td>
+<td>Seed a live DB in one transaction; README/QUICKSTART/AGENTS entry point; CLI seed and MCP seed_database.</td>
+<td>documented-entry-point(README,PYPI,QS,AGENTS), python-api.md, used-by-MCP, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>from_ddl</code></td>
+<td>function</td>
+<td><code>misata.ddl</code></td>
+<td>README:1 PYPI:1 AGENTS:1 docs:12 ex.md:1 tests:4 bench:2</td>
+<td>tests:1 int:1</td>
+<td><strong>core</strong></td>
+<td>SQL DDL to SchemaConfig; README/AGENTS first-row entry point.</td>
+<td>documented-entry-point(README,PYPI,AGENTS), python-api.md</td>
+</tr>
+<tr>
+<td><code>ConformanceWarning</code></td>
+<td>warning</td>
+<td><code>misata.exceptions</code></td>
+<td>docs:14 docs/superpowers:6 tests:4</td>
+<td>tests:9 int:21</td>
+<td><strong>core</strong></td>
+<td>Documented warnings.simplefilter target; 14 docs mentions. misata.errors.</td>
+<td>python-api.md, errors-namespace</td>
+</tr>
+<tr>
+<td><code>MisataError</code></td>
+<td>exception</td>
+<td><code>misata.exceptions</code></td>
+<td>docs/superpowers:3 tests:2</td>
+<td>tests:1 CLI:1 int:5</td>
+<td><strong>core</strong></td>
+<td>Root of the exception hierarchy; CLI catches it. Move to misata.errors and keep a top-level alias.</td>
+<td>used-by-CLI, errors-namespace</td>
+</tr>
+<tr>
+<td><code>MisataWarning</code></td>
+<td>warning</td>
+<td><code>misata.exceptions</code></td>
+<td>docs:4 docs/superpowers:5 tests:1</td>
+<td>tests:2</td>
+<td><strong>core</strong></td>
+<td>Root warning category; python-api.md documents filtering on it. misata.errors.</td>
+<td>python-api.md, errors-namespace</td>
+</tr>
+<tr>
+<td><code>Explanation</code></td>
+<td>class</td>
+<td><code>misata.explain</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>core</strong></td>
+<td>Return type of explain(); to_dict() is the CLI/MCP payload.</td>
+<td>core-return-type</td>
+</tr>
+<tr>
+<td><code>explain</code></td>
+<td>function</td>
+<td><code>misata.explain</code></td>
+<td>AGENTS:1 docs:3 docs/superpowers:1 tests:10</td>
+<td>tests:2 MCP:1 CLI:1</td>
+<td><strong>core</strong></td>
+<td>Plan and conflicts without generating; AGENTS 'plan before you generate'; CLI explain and MCP explain_schema.</td>
+<td>documented-entry-point(AGENTS), python-api.md, used-by-MCP, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>fingerprint</code></td>
+<td>function</td>
+<td><code>misata.fingerprint</code></td>
+<td>AGENTS:2 docs:6 docs/superpowers:10 ex.md:1 tests:66 bench:1</td>
+<td>-</td>
+<td><strong>core</strong></td>
+<td>Canonical per-table hash for committed fixtures; AGENTS recommends it; 66 test uses.</td>
+<td>documented-entry-point(AGENTS), python-api.md</td>
+</tr>
+<tr>
+<td><code>schema_from_db</code></td>
+<td>function</td>
+<td><code>misata.introspect</code></td>
+<td>AGENTS:1 docs:5</td>
+<td>tests:5 MCP:1 CLI:4</td>
+<td><strong>core</strong></td>
+<td>Introspect a live DB; AGENTS entry point; CLI schema/seed and MCP seed_database.</td>
+<td>documented-entry-point(AGENTS), python-api.md, used-by-MCP, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>GenContext</code></td>
+<td>class</td>
+<td><code>misata.plugins</code></td>
+<td>docs:1</td>
+<td>int:1</td>
+<td><strong>core</strong></td>
+<td>The argument a @generator function receives; part of the decorator contract.</td>
+<td>core-return-type</td>
+</tr>
+<tr>
+<td><code>generator</code></td>
+<td>function</td>
+<td><code>misata.plugins</code></td>
+<td>docs:2</td>
+<td>-</td>
+<td><strong>core</strong></td>
+<td>The @misata.generator decorator for custom column generators; the CLI --plugin flag documents it.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>CheckReport</code></td>
+<td>class</td>
+<td><code>misata.rules.check</code></td>
+<td>docs/superpowers:4</td>
+<td>tests:1</td>
+<td><strong>core</strong></td>
+<td>Return type of check().</td>
+<td>core-return-type</td>
+</tr>
+<tr>
+<td><code>check</code></td>
+<td>function</td>
+<td><code>misata.rules.check</code></td>
+<td>AGENTS:1 docs:3 docs/superpowers:10 tests:2</td>
+<td>tests:3 MCP:1 CLI:1</td>
+<td><strong>core</strong></td>
+<td>Domain-rule check over any data folder; AGENTS lists it; CLI check and MCP check_rules.</td>
+<td>documented-entry-point(AGENTS), used-by-MCP, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>SchemaConfig</code></td>
+<td>class</td>
+<td><code>misata.schema</code></td>
+<td>docs:28 docs/superpowers:17 ex:7 tests:19 CLI:1 int:1</td>
+<td>tests:65 CLI:2 bench:7 int:46</td>
+<td><strong>core</strong></td>
+<td>The type every loader returns and every generator, seeder and attester takes.</td>
+<td>python-api.md, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>RealismReport</code></td>
+<td>class</td>
+<td><code>misata.tells</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>core</strong></td>
+<td>Return type of a core function (score, passed, summary, to_dict).</td>
+<td>python-api.md, core-return-type</td>
+</tr>
+<tr>
+<td><code>realism_report</code></td>
+<td>function</td>
+<td><code>misata.tells</code></td>
+<td>AGENTS:2 docs:9 tests:5 MCP:1</td>
+<td>CLI:1 bench:1</td>
+<td><strong>core</strong></td>
+<td>AGENTS' 'check the result' step; MCP check_realism and CLI realism use it.</td>
+<td>documented-entry-point(AGENTS), python-api.md, used-by-MCP, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>SchemaValidationError</code></td>
+<td>exception</td>
+<td><code>misata.validation</code></td>
+<td>tests:3 MCP:1</td>
+<td>tests:3 CLI:1</td>
+<td><strong>core</strong></td>
+<td>Raised by validate_schema/generation; MCP catches misata.SchemaValidationError. BUG: misata.SchemaValidationError (misata.validation) is a different class from misata.exceptions.SchemaValidationError, so it does not catch InfeasibleSchema.</td>
+<td>used-by-MCP, used-by-CLI, errors-namespace</td>
+</tr>
+<tr>
+<td><code>load_yaml_schema</code></td>
+<td>function</td>
+<td><code>misata.yaml_schema</code></td>
+<td>docs:4 docs/superpowers:1 tests:18 MCP:1</td>
+<td>tests:18 CLI:1</td>
+<td><strong>core</strong></td>
+<td>Load a misata.yaml spec; MCP calls misata.load_yaml_schema. Consider promoting yaml_schema.load_schema_file (any schema file form) as the core loader.</td>
+<td>python-api.md, used-by-MCP, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>enrich_text</code></td>
+<td>function</td>
+<td><code>misata</code></td>
+<td>docs:6 tests:1</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Text enrichment on arbitrary data; two docs pages.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>generate_more</code></td>
+<td>function</td>
+<td><code>misata</code></td>
+<td>docs:3</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Heuristic append that offsets only a column literally named 'id'; one docs page; overlaps the unexported generate_diff. Candidate for deprecation.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>preview</code></td>
+<td>function</td>
+<td><code>misata</code></td>
+<td>docs:19 ex:1 int:1</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>DetectionReport for UI confirmation; overlaps generate(...).report and explain(); 19 doc mentions but no CLI/MCP use.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>CoherenceFinding</code></td>
+<td>class</td>
+<td><code>misata.coherence</code></td>
+<td>docs/superpowers:1</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Element of CoherenceReport.findings; reachable through the report.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>story_audit</code></td>
+<td>function</td>
+<td><code>misata.coherence</code></td>
+<td>docs:3 tests:21</td>
+<td>CLI:1 int:1</td>
+<td><strong>experimental</strong></td>
+<td>Invariant grade behind generate_from_schema(verify=True); overlaps coherence_audit and attest.</td>
+<td>used-by-CLI</td>
+</tr>
+<tr>
+<td><code>IntegrityReport</code></td>
+<td>class</td>
+<td><code>misata.compat</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Return type of verify_integrity.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>verify_integrity</code></td>
+<td>function</td>
+<td><code>misata.compat</code></td>
+<td>tests:1</td>
+<td>tests:1 MCP:1</td>
+<td><strong>experimental</strong></td>
+<td>FK integrity check, used by MCP via misata.compat; overlaps attest().</td>
+<td>used-by-MCP</td>
+</tr>
+<tr>
+<td><code>conformance_preview</code></td>
+<td>function</td>
+<td><code>misata.conformance</code></td>
+<td>docs:5 tests:2</td>
+<td>ex:1 int:4</td>
+<td><strong>experimental</strong></td>
+<td>Pre-generation curve plan; superseded by explain(). Deprecation candidate.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>seed_database_sqlalchemy</code></td>
+<td>function</td>
+<td><code>misata.db</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>SQLAlchemy-engine variant; zero uses.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>seed_from_sqlalchemy_models</code></td>
+<td>function</td>
+<td><code>misata.db</code></td>
+<td>docs:3</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Models-to-DB in one call; three docs mentions.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>from_django</code></td>
+<td>function</td>
+<td><code>misata.django_import</code></td>
+<td>README:1 PYPI:1 AGENTS:1 docs:5</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Documented entry point (README/AGENTS) but an optional framework integration; could be core if Django support is a 1.0 promise.</td>
+<td>documented-entry-point(README,PYPI,AGENTS), python-api.md</td>
+</tr>
+<tr>
+<td><code>DocumentTemplate</code></td>
+<td>class</td>
+<td><code>misata.documents</code></td>
+<td>-</td>
+<td>tests:3</td>
+<td><strong>experimental</strong></td>
+<td>Per-row document rendering; keep under misata.documents.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>generate_documents</code></td>
+<td>function</td>
+<td><code>misata.documents</code></td>
+<td>docs:2 tests:1</td>
+<td>tests:1</td>
+<td><strong>experimental</strong></td>
+<td>Per-row document rendering; two docs mentions.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>list_document_templates</code></td>
+<td>function</td>
+<td><code>misata.documents</code></td>
+<td>docs:1</td>
+<td>tests:1</td>
+<td><strong>experimental</strong></td>
+<td>Companion to generate_documents.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>build_evalpack</code></td>
+<td>function</td>
+<td><code>misata.evalpack</code></td>
+<td>docs:2</td>
+<td>ex:1 tests:8 CLI:1</td>
+<td><strong>experimental</strong></td>
+<td>Evalpack builder; python-api.md documents it as misata.evalpack.build_evalpack, not top-level.</td>
+<td>python-api.md, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>decode_json_columns</code></td>
+<td>function</td>
+<td><code>misata.export</code></td>
+<td>docs:1</td>
+<td>int:1</td>
+<td><strong>experimental</strong></td>
+<td>Read-side helper for JSON columns.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>to_arrow</code></td>
+<td>function</td>
+<td><code>misata.export</code></td>
+<td>docs:1</td>
+<td>tests:1</td>
+<td><strong>experimental</strong></td>
+<td>Documented export helper.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>to_duckdb</code></td>
+<td>function</td>
+<td><code>misata.export</code></td>
+<td>docs:3</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Documented export helper.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>to_jsonl</code></td>
+<td>function</td>
+<td><code>misata.export</code></td>
+<td>docs:4</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Documented export helper.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>to_parquet</code></td>
+<td>function</td>
+<td><code>misata.export</code></td>
+<td>docs:5 tests:3</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Documented export helper (python-api.md, export.md); propose a misata.export namespace.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>to_polars</code></td>
+<td>function</td>
+<td><code>misata.export</code></td>
+<td>docs:3</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Documented export helper.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>to_seed_sql</code></td>
+<td>function</td>
+<td><code>misata.export</code></td>
+<td>docs:1</td>
+<td>tests:1 CLI:2</td>
+<td><strong>experimental</strong></td>
+<td>Documented export helper; CLI seed path.</td>
+<td>python-api.md, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>to_sql</code></td>
+<td>function</td>
+<td><code>misata.export</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Documented export helper.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>FidelityReport</code></td>
+<td>class</td>
+<td><code>misata.fidelity</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Return type of fidelity_report.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>PrivacyReport</code></td>
+<td>class</td>
+<td><code>misata.fidelity</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Return type of privacy_report; zero external use.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>fidelity_report</code></td>
+<td>function</td>
+<td><code>misata.fidelity</code></td>
+<td>docs:3 tests:10</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Needs real data; useful but scoring may change; keep under misata.fidelity.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>privacy_report</code></td>
+<td>function</td>
+<td><code>misata.fidelity</code></td>
+<td>tests:3</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Privacy metrics are a claim the project tells agents not to make; keep namespaced, not top-level.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>schema_from_sqlalchemy</code></td>
+<td>function</td>
+<td><code>misata.introspect</code></td>
+<td>-</td>
+<td>tests:1 CLI:2 int:1</td>
+<td><strong>experimental</strong></td>
+<td>SQLAlchemy metadata to SchemaConfig; CLI --sqlalchemy uses it via misata.introspect.</td>
+<td>used-by-CLI</td>
+</tr>
+<tr>
+<td><code>LLMSchemaGenerator</code></td>
+<td>class</td>
+<td><code>misata.llm_parser</code></td>
+<td>QS:2 docs:6</td>
+<td>ex:1 tests:17 CLI:4 int:1</td>
+<td><strong>experimental</strong></td>
+<td>Shown in QUICKSTART and the package docstring; optional deps and provider churn make it unsuitable for a 1.x promise.</td>
+<td>documented-entry-point(QS), used-by-CLI</td>
+</tr>
+<tr>
+<td><code>OutcomeCurveBuilder</code></td>
+<td>class</td>
+<td><code>misata.outcome_builder</code></td>
+<td>docs:6 tests:5</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Fluent builder documented in the outcome-curves guide.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>RateCurveBuilder</code></td>
+<td>class</td>
+<td><code>misata.outcome_builder</code></td>
+<td>tests:1</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Fluent builder; one test use.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>apply_preset</code></td>
+<td>function</td>
+<td><code>misata.presets</code></td>
+<td>docs:3</td>
+<td>int:1</td>
+<td><strong>experimental</strong></td>
+<td>Presets are reachable through generate_from_schema(preset=...) and --preset; the function itself is secondary.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>process_audit</code></td>
+<td>function</td>
+<td><code>misata.process</code></td>
+<td>docs:1</td>
+<td>int:1</td>
+<td><strong>experimental</strong></td>
+<td>Process-mining niche; one docs mention.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>simulate_process</code></td>
+<td>function</td>
+<td><code>misata.process</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Process-mining niche; no doc/test/CLI use through the top level.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>to_xes</code></td>
+<td>function</td>
+<td><code>misata.process</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Process-mining export; one docs mention.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>mimic</code></td>
+<td>function</td>
+<td><code>misata.profiler</code></td>
+<td>README:2 PYPI:2 AGENTS:2 docs:13 tests:16 bench:1</td>
+<td>CLI:1</td>
+<td><strong>experimental</strong></td>
+<td>Documented entry point in README and AGENTS, but fitted to real rows and explicitly not private; promote to core only if its signature and caveats are frozen.</td>
+<td>documented-entry-point(README,PYPI,AGENTS), python-api.md, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>HubRelease</code></td>
+<td>class</td>
+<td><code>misata.publish</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Publish API; outward-facing.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>prepare_hub_release</code></td>
+<td>function</td>
+<td><code>misata.publish</code></td>
+<td>docs:3</td>
+<td>tests:2 CLI:1</td>
+<td><strong>experimental</strong></td>
+<td>Publish API; documented in python-api.md.</td>
+<td>python-api.md, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>publish_to_hub</code></td>
+<td>function</td>
+<td><code>misata.publish</code></td>
+<td>docs:2</td>
+<td>tests:1 CLI:1</td>
+<td><strong>experimental</strong></td>
+<td>Publish API; documented in python-api.md.</td>
+<td>python-api.md, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>Column</code></td>
+<td>class</td>
+<td><code>misata.schema</code></td>
+<td>docs:6 tests:8</td>
+<td>tests:66 bench:7 int:29</td>
+<td><strong>experimental</strong></td>
+<td>Spec model; heavily used via misata.schema (66 test files) but freezing the pydantic constructor is a bigger promise than freezing the YAML spec.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>Constraint</code></td>
+<td>class</td>
+<td><code>misata.schema</code></td>
+<td>docs/superpowers:1</td>
+<td>tests:11 bench:4 int:12</td>
+<td><strong>experimental</strong></td>
+<td>Spec model (declared constraints).</td>
+<td></td>
+</tr>
+<tr>
+<td><code>GroupShares</code></td>
+<td>class</td>
+<td><code>misata.schema</code></td>
+<td>-</td>
+<td>tests:5 bench:2 int:2</td>
+<td><strong>experimental</strong></td>
+<td>Spec model for a documented declaration.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>OutcomeCurve</code></td>
+<td>class</td>
+<td><code>misata.schema</code></td>
+<td>docs:3 tests:1</td>
+<td>tests:23 bench:2 int:10</td>
+<td><strong>experimental</strong></td>
+<td>Spec model for outcome curves; used directly in docs and tests.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>Process</code></td>
+<td>class</td>
+<td><code>misata.schema</code></td>
+<td>-</td>
+<td>int:2</td>
+<td><strong>experimental</strong></td>
+<td>Pydantic model for process declarations; the YAML key is the contract, not the class.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>RateCurve</code></td>
+<td>class</td>
+<td><code>misata.schema</code></td>
+<td>docs:2 docs/superpowers:5 tests:3</td>
+<td>tests:3 int:8</td>
+<td><strong>experimental</strong></td>
+<td>Spec model for rate curves.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>Relationship</code></td>
+<td>class</td>
+<td><code>misata.schema</code></td>
+<td>docs:3</td>
+<td>tests:34 bench:7 int:20</td>
+<td><strong>experimental</strong></td>
+<td>Spec model; used directly in docs and 34 test files.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>Table</code></td>
+<td>class</td>
+<td><code>misata.schema</code></td>
+<td>docs:6 tests:4</td>
+<td>tests:60 bench:7 int:18</td>
+<td><strong>experimental</strong></td>
+<td>Spec model; used directly in docs and 60 test files.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>WaterfallIdentity</code></td>
+<td>class</td>
+<td><code>misata.schema</code></td>
+<td>-</td>
+<td>tests:4 int:3</td>
+<td><strong>experimental</strong></td>
+<td>Spec model for a documented declaration.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>DbtDuckDBRunner</code></td>
+<td>class</td>
+<td><code>misata.solve</code></td>
+<td>docs:1</td>
+<td>tests:3</td>
+<td><strong>experimental</strong></td>
+<td>solve() runner.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>PythonRunner</code></td>
+<td>class</td>
+<td><code>misata.solve</code></td>
+<td>docs:1 tests:1</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>solve() runner.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>SQLRunner</code></td>
+<td>class</td>
+<td><code>misata.solve</code></td>
+<td>docs:1</td>
+<td>tests:1 MCP:1</td>
+<td><strong>experimental</strong></td>
+<td>solve() runner; MCP uses it via misata.solve.</td>
+<td>python-api.md, used-by-MCP</td>
+</tr>
+<tr>
+<td><code>SolveResult</code></td>
+<td>class</td>
+<td><code>misata.solve</code></td>
+<td>docs:2</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Return type of solve().</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>Target</code></td>
+<td>class</td>
+<td><code>misata.solve</code></td>
+<td>docs:2 tests:1</td>
+<td>tests:1</td>
+<td><strong>experimental</strong></td>
+<td>solve() input.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>solve</code></td>
+<td>function</td>
+<td><code>misata.solve</code></td>
+<td>AGENTS:1 docs:3 tests:1</td>
+<td>tests:1 MCP:1</td>
+<td><strong>experimental</strong></td>
+<td>Documented in AGENTS and python-api.md, MCP solve_outcome uses it; a newer, larger API (runners, targets) still settling.</td>
+<td>documented-entry-point(AGENTS), python-api.md, used-by-MCP</td>
+</tr>
+<tr>
+<td><code>spark</code></td>
+<td>module</td>
+<td><code>misata.spark</code></td>
+<td>docs:2 ex:3 ex.md:3 tests:1</td>
+<td>tests:2</td>
+<td><strong>experimental</strong></td>
+<td>Optional Spark/Delta integration module; keep as the misata.spark submodule, no need to list it in <strong>all</strong>.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>DetectionReport</code></td>
+<td>class</td>
+<td><code>misata.story_parser</code></td>
+<td>docs:2 tests:2</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Return type of preview().</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>generate_timeseries</code></td>
+<td>function</td>
+<td><code>misata.timeseries</code></td>
+<td>docs:4 tests:1</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Standalone single-series generator; docs/timeseries.md only.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>CsvValidationReport</code></td>
+<td>class</td>
+<td><code>misata.validation</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Return type of validate_csv.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>validate_csv</code></td>
+<td>function</td>
+<td><code>misata.validation</code></td>
+<td>docs:5</td>
+<td>CLI:1</td>
+<td><strong>experimental</strong></td>
+<td>Documented in python-api.md and docs/validate.md; CLI validate wraps it.</td>
+<td>python-api.md, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>validate_schema</code></td>
+<td>function</td>
+<td><code>misata.validation</code></td>
+<td>docs:3 tests:2 MCP:1</td>
+<td>tests:4 CLI:1 int:1</td>
+<td><strong>experimental</strong></td>
+<td>MCP validate_yaml calls misata.validate_schema; explain() is the documented planning entry point.</td>
+<td>used-by-MCP, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>ValidationReport</code></td>
+<td>class</td>
+<td><code>misata.validator</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>Return type of validate_domain.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validate_domain</code></td>
+<td>function</td>
+<td><code>misata.validator</code></td>
+<td>README:1 PYPI:1 docs:5 MCP:2</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>MCP validate_domain tool calls misata.validate_domain; README/PYPI backtick it only as the MCP tool name. Name hides misata.validator.validate.</td>
+<td>used-by-MCP</td>
+</tr>
+<tr>
+<td><code>json_schema</code></td>
+<td>function</td>
+<td><code>misata.yaml_schema</code></td>
+<td>docs/superpowers:1 tests:15 MCP:1</td>
+<td>-</td>
+<td><strong>experimental</strong></td>
+<td>JSON Schema of misata.yaml for editors; MCP calls misata.json_schema.</td>
+<td>used-by-MCP</td>
+</tr>
+<tr>
+<td><code>save_yaml_schema</code></td>
+<td>function</td>
+<td><code>misata.yaml_schema</code></td>
+<td>docs:3 docs/superpowers:1 tests:7</td>
+<td>tests:8 CLI:3</td>
+<td><strong>experimental</strong></td>
+<td>Round-trip writer; documented in python-api.md; CLI uses via misata.yaml_schema.</td>
+<td>python-api.md, used-by-CLI</td>
+</tr>
+<tr>
+<td><code>AssetStore</code></td>
+<td>class</td>
+<td><code>misata.assets</code></td>
+<td>-</td>
+<td>tests:1 int:3</td>
+<td><strong>internal</strong></td>
+<td>Vocabulary asset storage; engine internals.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>KaggleAssetIngestor</code></td>
+<td>class</td>
+<td><code>misata.assets</code></td>
+<td>-</td>
+<td>tests:1 int:1</td>
+<td><strong>internal</strong></td>
+<td>Kaggle ingestion internals.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>KaggleDatasetDescriptor</code></td>
+<td>class</td>
+<td><code>misata.assets</code></td>
+<td>-</td>
+<td>tests:1 int:1</td>
+<td><strong>internal</strong></td>
+<td>Kaggle ingestion internals.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>LicensePolicy</code></td>
+<td>class</td>
+<td><code>misata.assets</code></td>
+<td>-</td>
+<td>tests:1 int:1</td>
+<td><strong>internal</strong></td>
+<td>Kaggle ingestion internals.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>install_capsule</code></td>
+<td>function</td>
+<td><code>misata.capsule_registry</code></td>
+<td>-</td>
+<td>tests:1 CLI:1</td>
+<td><strong>internal</strong></td>
+<td>Behind <code>misata capsule install</code>.</td>
+<td>used-by-CLI</td>
+</tr>
+<tr>
+<td><code>load_registry_capsule</code></td>
+<td>function</td>
+<td><code>misata.capsule_registry</code></td>
+<td>-</td>
+<td>tests:2 int:1</td>
+<td><strong>internal</strong></td>
+<td>Capsule registry internals.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>registry_names</code></td>
+<td>function</td>
+<td><code>misata.capsule_registry</code></td>
+<td>-</td>
+<td>CLI:1</td>
+<td><strong>internal</strong></td>
+<td>Behind <code>misata capsule registry</code>.</td>
+<td>used-by-CLI</td>
+</tr>
+<tr>
+<td><code>ConformancePreview</code></td>
+<td>class</td>
+<td><code>misata.conformance</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Return type of conformance_preview.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>CurvePreview</code></td>
+<td>class</td>
+<td><code>misata.conformance</code></td>
+<td>docs:2</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Nested type of ConformancePreview.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>PeriodPreview</code></td>
+<td>class</td>
+<td><code>misata.conformance</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Nested type of ConformancePreview.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>BaseConstraint</code></td>
+<td>class</td>
+<td><code>misata.constraints</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Standalone DataFrame post-processor hierarchy; the engine never imports misata.constraints.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>ColumnRangeConstraint</code></td>
+<td>class</td>
+<td><code>misata.constraints</code></td>
+<td>docs:1</td>
+<td>tests:6</td>
+<td><strong>internal</strong></td>
+<td>Standalone post-processor; docs import it from misata.constraints.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>ConstraintEngine</code></td>
+<td>class</td>
+<td><code>misata.constraints</code></td>
+<td>docs:1</td>
+<td>tests:2</td>
+<td><strong>internal</strong></td>
+<td>Standalone post-processor runner; two tests.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>InequalityConstraint</code></td>
+<td>class</td>
+<td><code>misata.constraints</code></td>
+<td>docs:1</td>
+<td>tests:6</td>
+<td><strong>internal</strong></td>
+<td>Standalone post-processor; docs import it from misata.constraints.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>NotNullConstraint</code></td>
+<td>class</td>
+<td><code>misata.constraints</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Standalone post-processor; docs import it from misata.constraints.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>RangeConstraint</code></td>
+<td>class</td>
+<td><code>misata.constraints</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Standalone post-processor; zero uses.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>RatioConstraint</code></td>
+<td>class</td>
+<td><code>misata.constraints</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Standalone post-processor; docs import it from misata.constraints.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>SumConstraint</code></td>
+<td>class</td>
+<td><code>misata.constraints</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Standalone post-processor; docs/constraints.md imports it from misata.constraints.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>UniqueConstraint</code></td>
+<td>class</td>
+<td><code>misata.constraints</code></td>
+<td>docs:2</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Standalone post-processor; docs import it from misata.constraints.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>GenerationContext</code></td>
+<td>class</td>
+<td><code>misata.context</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Engine state; zero external uses.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>ColumnOverride</code></td>
+<td>class</td>
+<td><code>misata.customization</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Zero uses anywhere.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>Customizer</code></td>
+<td>class</td>
+<td><code>misata.customization</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Zero uses anywhere.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>load_tables_from_db</code></td>
+<td>function</td>
+<td><code>misata.db</code></td>
+<td>docs:1</td>
+<td>CLI:4</td>
+<td><strong>internal</strong></td>
+<td>CLI helper (validate-data, quality).</td>
+<td>used-by-CLI, internal-but-used</td>
+</tr>
+<tr>
+<td><code>AssetProvenance</code></td>
+<td>class</td>
+<td><code>misata.domain_capsule</code></td>
+<td>-</td>
+<td>tests:1 int:5</td>
+<td><strong>internal</strong></td>
+<td>Capsule internals.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>DomainCapsule</code></td>
+<td>class</td>
+<td><code>misata.domain_capsule</code></td>
+<td>-</td>
+<td>tests:2 CLI:1 int:6</td>
+<td><strong>internal</strong></td>
+<td>Capsule internals; CLI imports from misata.domain_capsule.</td>
+<td>used-by-CLI</td>
+</tr>
+<tr>
+<td><code>VocabularyAsset</code></td>
+<td>class</td>
+<td><code>misata.domain_capsule</code></td>
+<td>-</td>
+<td>tests:1 int:4</td>
+<td><strong>internal</strong></td>
+<td>Capsule internals.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>FactEngine</code></td>
+<td>class</td>
+<td><code>misata.engines.fact_engine</code></td>
+<td>-</td>
+<td>tests:2 int:15</td>
+<td><strong>internal</strong></td>
+<td>Engine component.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>EvalPackResult</code></td>
+<td>class</td>
+<td><code>misata.evalpack</code></td>
+<td>docs:1</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Return type; lives in misata.evalpack.</td>
+<td>python-api.md</td>
+</tr>
+<tr>
+<td><code>EvalQuestion</code></td>
+<td>class</td>
+<td><code>misata.evalpack</code></td>
+<td>-</td>
+<td>ex:1</td>
+<td><strong>internal</strong></td>
+<td>Evalpack data class; lives in misata.evalpack.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>ColumnGenerationError</code></td>
+<td>exception</td>
+<td><code>misata.exceptions</code></td>
+<td>-</td>
+<td>int:1</td>
+<td><strong>internal</strong></td>
+<td>Specific error; belongs in misata.errors, not the top level.</td>
+<td>errors-namespace</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>exception</td>
+<td><code>misata.exceptions</code></td>
+<td>docs:1</td>
+<td>tests:1 int:1</td>
+<td><strong>internal</strong></td>
+<td>Specific error; belongs in misata.errors.</td>
+<td>errors-namespace</td>
+</tr>
+<tr>
+<td><code>ExportError</code></td>
+<td>exception</td>
+<td><code>misata.exceptions</code></td>
+<td>-</td>
+<td>int:1</td>
+<td><strong>internal</strong></td>
+<td>Specific error; belongs in misata.errors.</td>
+<td>errors-namespace</td>
+</tr>
+<tr>
+<td><code>LLMError</code></td>
+<td>exception</td>
+<td><code>misata.exceptions</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>LLM-only error; belongs in misata.errors.</td>
+<td>errors-namespace</td>
+</tr>
+<tr>
+<td><code>BaseGenerator</code></td>
+<td>class</td>
+<td><code>misata.generators.base</code></td>
+<td>-</td>
+<td>int:1</td>
+<td><strong>internal</strong></td>
+<td>Legacy generator hierarchy not used by DataSimulator.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>BooleanGenerator</code></td>
+<td>class</td>
+<td><code>misata.generators.base</code></td>
+<td>-</td>
+<td>int:1</td>
+<td><strong>internal</strong></td>
+<td>Legacy generator hierarchy not used by DataSimulator.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>CONDITIONAL_LOOKUPS</code></td>
+<td>constant</td>
+<td><code>misata.generators.base</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Zero uses anywhere.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>CategoricalGenerator</code></td>
+<td>class</td>
+<td><code>misata.generators.base</code></td>
+<td>-</td>
+<td>int:1</td>
+<td><strong>internal</strong></td>
+<td>Legacy generator hierarchy not used by DataSimulator.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>ConditionalCategoricalGenerator</code></td>
+<td>class</td>
+<td><code>misata.generators.base</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Zero uses anywhere.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>DateGenerator</code></td>
+<td>class</td>
+<td><code>misata.generators.base</code></td>
+<td>-</td>
+<td>int:1</td>
+<td><strong>internal</strong></td>
+<td>Legacy generator hierarchy not used by DataSimulator.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>FloatGenerator</code></td>
+<td>class</td>
+<td><code>misata.generators.base</code></td>
+<td>-</td>
+<td>tests:2 int:1</td>
+<td><strong>internal</strong></td>
+<td>Legacy generator hierarchy not used by DataSimulator.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>ForeignKeyGenerator</code></td>
+<td>class</td>
+<td><code>misata.generators.base</code></td>
+<td>-</td>
+<td>int:1</td>
+<td><strong>internal</strong></td>
+<td>Legacy generator hierarchy not used by DataSimulator.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>GeneratorFactory</code></td>
+<td>class</td>
+<td><code>misata.generators.base</code></td>
+<td>-</td>
+<td>tests:1 int:1</td>
+<td><strong>internal</strong></td>
+<td>Legacy generator hierarchy not used by DataSimulator.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>IntegerGenerator</code></td>
+<td>class</td>
+<td><code>misata.generators.base</code></td>
+<td>-</td>
+<td>int:1</td>
+<td><strong>internal</strong></td>
+<td>Legacy generator hierarchy not used by DataSimulator.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>TextGenerator</code></td>
+<td>class</td>
+<td><code>misata.generators.base</code></td>
+<td>-</td>
+<td>tests:5 int:1</td>
+<td><strong>internal</strong></td>
+<td>misata.generators.base class; the engine actually uses a different TextGenerator from misata.generators_legacy.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>create_conditional_generator</code></td>
+<td>function</td>
+<td><code>misata.generators.base</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Zero uses anywhere.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>EnrichmentResult</code></td>
+<td>class</td>
+<td><code>misata.kaggle_integration</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Kaggle integration; zero uses.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>detect_column_assets</code></td>
+<td>function</td>
+<td><code>misata.kaggle_integration</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Kaggle integration; zero uses.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>enrich_from_kaggle</code></td>
+<td>function</td>
+<td><code>misata.kaggle_integration</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Network-dependent Kaggle integration; zero uses.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>ingest_csv_vocab</code></td>
+<td>function</td>
+<td><code>misata.kaggle_integration</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Renamed alias of kaggle_integration.ingest_csv; zero uses (its docstring still says misata.ingest_csv).</td>
+<td></td>
+</tr>
+<tr>
+<td><code>kaggle_find</code></td>
+<td>function</td>
+<td><code>misata.kaggle_integration</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Kaggle integration; zero uses.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>kaggle_status</code></td>
+<td>function</td>
+<td><code>misata.kaggle_integration</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Kaggle integration; zero uses.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>LOCALE_PACKS</code></td>
+<td>constant</td>
+<td><code>misata.locales</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Locale data.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>detect_locale</code></td>
+<td>function</td>
+<td><code>misata.locales</code></td>
+<td>docs:2</td>
+<td>tests:1</td>
+<td><strong>internal</strong></td>
+<td>Locale detection internals; one docs page.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>get_locale_pack</code></td>
+<td>function</td>
+<td><code>misata.locales</code></td>
+<td>docs:1</td>
+<td>tests:1</td>
+<td><strong>internal</strong></td>
+<td>Locale internals; one docs mention.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>detect_locale_from_story</code></td>
+<td>function</td>
+<td><code>misata.locales.detector</code></td>
+<td>-</td>
+<td>tests:1 int:2</td>
+<td><strong>internal</strong></td>
+<td>Locale detection internals.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>LocalePack</code></td>
+<td>class</td>
+<td><code>misata.locales.packs</code></td>
+<td>-</td>
+<td>tests:1 int:2</td>
+<td><strong>internal</strong></td>
+<td>Locale data class.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>LocaleRegistry</code></td>
+<td>class</td>
+<td><code>misata.locales.registry</code></td>
+<td>-</td>
+<td>tests:1 int:14</td>
+<td><strong>internal</strong></td>
+<td>Faker cache internals.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>NoiseInjector</code></td>
+<td>class</td>
+<td><code>misata.noise</code></td>
+<td>-</td>
+<td>int:1</td>
+<td><strong>internal</strong></td>
+<td>Engine component; noise is declared in the schema.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>add_noise</code></td>
+<td>function</td>
+<td><code>misata.noise</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Zero uses anywhere.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>register_generator</code></td>
+<td>function</td>
+<td><code>misata.plugins</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Same object as generator (alias); keep one name.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>PRESETS</code></td>
+<td>constant</td>
+<td><code>misata.presets</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Preset table constant; internal data.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>DataProfiler</code></td>
+<td>class</td>
+<td><code>misata.profiler</code></td>
+<td>docs:1</td>
+<td>tests:1</td>
+<td><strong>internal</strong></td>
+<td>Implementation behind mimic(); one docs mention.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>DistributionProfile</code></td>
+<td>class</td>
+<td><code>misata.profiles</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Zero uses outside misata.profiles.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>generate_with_profile</code></td>
+<td>function</td>
+<td><code>misata.profiles</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Zero uses outside misata.profiles.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>get_profile</code></td>
+<td>function</td>
+<td><code>misata.profiles</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Zero uses outside misata.profiles.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>list_profiles</code></td>
+<td>function</td>
+<td><code>misata.profiles</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Zero uses outside misata.profiles.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>DataQualityChecker</code></td>
+<td>class</td>
+<td><code>misata.quality</code></td>
+<td>-</td>
+<td>CLI:1</td>
+<td><strong>internal</strong></td>
+<td>Behind <code>misata quality</code>; CLI imports from misata.quality.</td>
+<td>used-by-CLI</td>
+</tr>
+<tr>
+<td><code>check_quality</code></td>
+<td>function</td>
+<td><code>misata.quality</code></td>
+<td>-</td>
+<td>CLI:1 int:1</td>
+<td><strong>internal</strong></td>
+<td>Behind <code>misata quality</code>.</td>
+<td>used-by-CLI</td>
+</tr>
+<tr>
+<td><code>RecipeSpec</code></td>
+<td>class</td>
+<td><code>misata.recipes</code></td>
+<td>-</td>
+<td>CLI:1</td>
+<td><strong>internal</strong></td>
+<td>Implementation of <code>misata recipe</code>; CLI imports from misata.recipes.</td>
+<td>used-by-CLI</td>
+</tr>
+<tr>
+<td><code>RunManifest</code></td>
+<td>class</td>
+<td><code>misata.recipes</code></td>
+<td>-</td>
+<td>CLI:1</td>
+<td><strong>internal</strong></td>
+<td>Implementation of <code>misata recipe</code>.</td>
+<td>used-by-CLI</td>
+</tr>
+<tr>
+<td><code>load_recipe</code></td>
+<td>function</td>
+<td><code>misata.recipes</code></td>
+<td>-</td>
+<td>CLI:1</td>
+<td><strong>internal</strong></td>
+<td>Implementation of <code>misata recipe</code>.</td>
+<td>used-by-CLI</td>
+</tr>
+<tr>
+<td><code>DataCard</code></td>
+<td>class</td>
+<td><code>misata.reporting</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Report bundle component; zero external uses.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>FidelityChecker</code></td>
+<td>class</td>
+<td><code>misata.reporting</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Used internally by generate_from_schema(min_quality_score=...); zero external uses.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>GenerationReportBundle</code></td>
+<td>class</td>
+<td><code>misata.reporting</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Report bundle component; zero external uses.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>PrivacyAnalyzer</code></td>
+<td>class</td>
+<td><code>misata.reporting</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Heuristic analyser behind the oracle report; zero external uses.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>analyze_generation</code></td>
+<td>function</td>
+<td><code>misata.reporting</code></td>
+<td>tests:2</td>
+<td>tests:1</td>
+<td><strong>internal</strong></td>
+<td>Report helper; tests only.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>build_oracle_report</code></td>
+<td>function</td>
+<td><code>misata.reporting</code></td>
+<td>tests:3 bench:1</td>
+<td>tests:2 CLI:1</td>
+<td><strong>internal</strong></td>
+<td>Behind <code>misata generate --oracle</code>; CLI imports from misata.reporting.</td>
+<td>used-by-CLI</td>
+</tr>
+<tr>
+<td><code>NoiseConfig</code></td>
+<td>class</td>
+<td><code>misata.schema</code></td>
+<td>-</td>
+<td>tests:2 int:3</td>
+<td><strong>internal</strong></td>
+<td>Nested spec model; reach it via misata.schema.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>RealismConfig</code></td>
+<td>class</td>
+<td><code>misata.schema</code></td>
+<td>docs:1</td>
+<td>tests:7 CLI:3 int:4</td>
+<td><strong>internal</strong></td>
+<td>Nested spec model; CLI imports it from misata.schema.</td>
+<td>used-by-CLI, internal-but-used</td>
+</tr>
+<tr>
+<td><code>ScenarioEvent</code></td>
+<td>class</td>
+<td><code>misata.schema</code></td>
+<td>-</td>
+<td>tests:2 CLI:1 int:6</td>
+<td><strong>internal</strong></td>
+<td>Nested spec model; CLI imports it from misata.schema.</td>
+<td>used-by-CLI</td>
+</tr>
+<tr>
+<td><code>DataSimulator</code></td>
+<td>class</td>
+<td><code>misata.simulator</code></td>
+<td>docs:2 docs/superpowers:2 CLI:1 int:1</td>
+<td>tests:39 CLI:4 bench:2 int:6</td>
+<td><strong>internal</strong></td>
+<td>Engine class; generate_from_schema/generate_stream wrap it. The CLI and misata/api.py import it from the top level (repoint to misata.simulator).</td>
+<td>used-by-CLI, internal-but-used</td>
+</tr>
+<tr>
+<td><code>GenerationResult</code></td>
+<td>class</td>
+<td><code>misata.simulator</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Unused anywhere outside simulator.py.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>SmartValueGenerator</code></td>
+<td>class</td>
+<td><code>misata.smart_values</code></td>
+<td>-</td>
+<td>tests:2 int:2</td>
+<td><strong>internal</strong></td>
+<td>LLM-backed value pools used inside the engine.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>StoryParser</code></td>
+<td>class</td>
+<td><code>misata.story_parser</code></td>
+<td>docs:3 docs/superpowers:3 tests:2</td>
+<td>tests:26 MCP:1 CLI:3 int:4</td>
+<td><strong>internal</strong></td>
+<td>Implementation behind parse/preview/generate; CLI and MCP import it from misata.story_parser.</td>
+<td>used-by-MCP, used-by-CLI, internal-but-used</td>
+</tr>
+<tr>
+<td><code>list_templates</code></td>
+<td>function</td>
+<td><code>misata.templates.library</code></td>
+<td>-</td>
+<td>int:1</td>
+<td><strong>internal</strong></td>
+<td>Template library internals; CLI templates-list.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>load_template</code></td>
+<td>function</td>
+<td><code>misata.templates.library</code></td>
+<td>-</td>
+<td>int:1</td>
+<td><strong>internal</strong></td>
+<td>Template library internals; CLI uses misata.templates.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>Anomaly</code></td>
+<td>class</td>
+<td><code>misata.timeseries</code></td>
+<td>docs:1</td>
+<td>tests:1</td>
+<td><strong>internal</strong></td>
+<td>Config type; reach via misata.timeseries.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>Seasonality</code></td>
+<td>class</td>
+<td><code>misata.timeseries</code></td>
+<td>docs:1</td>
+<td>tests:1</td>
+<td><strong>internal</strong></td>
+<td>Config type; reach via misata.timeseries.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>TimeSeriesConfig</code></td>
+<td>class</td>
+<td><code>misata.timeseries</code></td>
+<td>docs:1</td>
+<td>tests:1</td>
+<td><strong>internal</strong></td>
+<td>Config type for generate_timeseries; reach via misata.timeseries.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>TimeSeriesGenerator</code></td>
+<td>class</td>
+<td><code>misata.timeseries</code></td>
+<td>-</td>
+<td>tests:1</td>
+<td><strong>internal</strong></td>
+<td>Implementation class; one test.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>Trend</code></td>
+<td>class</td>
+<td><code>misata.timeseries</code></td>
+<td>docs:1</td>
+<td>tests:1</td>
+<td><strong>internal</strong></td>
+<td>Config type; reach via misata.timeseries.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validate_data</code></td>
+<td>function</td>
+<td><code>misata.validation</code></td>
+<td>-</td>
+<td>tests:2 CLI:3 int:1</td>
+<td><strong>internal</strong></td>
+<td>Quick post-generation check; only the CLI uses it (via misata.validation).</td>
+<td>used-by-CLI, internal-but-used</td>
+</tr>
+<tr>
+<td><code>ValidationResult</code></td>
+<td>class</td>
+<td><code>misata.vocab_validator</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Vocabulary filtering internals; name collides conceptually with ValidationReport/CsvValidationReport.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>validate_vocabulary</code></td>
+<td>function</td>
+<td><code>misata.vocab_validator</code></td>
+<td>-</td>
+<td>tests:1 int:2</td>
+<td><strong>internal</strong></td>
+<td>Vocabulary filtering internals.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>SemanticVocabularyGenerator</code></td>
+<td>class</td>
+<td><code>misata.vocabulary</code></td>
+<td>-</td>
+<td>tests:1 int:2</td>
+<td><strong>internal</strong></td>
+<td>Engine component.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>WORKFLOW_PRESETS</code></td>
+<td>constant</td>
+<td><code>misata.workflows</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Engine data.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>WorkflowEngine</code></td>
+<td>class</td>
+<td><code>misata.workflows</code></td>
+<td>-</td>
+<td>tests:1 int:1</td>
+<td><strong>internal</strong></td>
+<td>Engine component.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>JSON_SCHEMA_URL</code></td>
+<td>constant</td>
+<td><code>misata.yaml_schema</code></td>
+<td>-</td>
+<td>-</td>
+<td><strong>internal</strong></td>
+<td>Constant; zero uses.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>MISATA_YAML_TEMPLATE</code></td>
+<td>constant</td>
+<td><code>misata.yaml_schema</code></td>
+<td>tests:1</td>
+<td>tests:1 CLI:1</td>
+<td><strong>internal</strong></td>
+<td>Scaffold text for <code>misata init</code>.</td>
+<td>used-by-CLI</td>
+</tr>
+</tbody>
+</table>
+<h2 id="purpose-first-docstring-line">Purpose (first docstring line)</h2>
+<table>
+<thead>
+<tr>
+<th>name</th>
+<th>purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>parse</code></td>
+<td>Parse a plain-English story into a SchemaConfig.</td>
+</tr>
+<tr>
+<td><code>preview</code></td>
+<td>Inspect what Misata would generate from a story — without generating any rows.</td>
+</tr>
+<tr>
+<td><code>generate</code></td>
+<td>One-liner: story → dict of DataFrames, with a report on the story.</td>
+</tr>
+<tr>
+<td><code>generate_stream</code></td>
+<td>Yield <code>(table_name, batch_df)</code> tuples without holding the dataset.</td>
+</tr>
+<tr>
+<td><code>generate_from_schema</code></td>
+<td>Generate data from an already-built SchemaConfig.</td>
+</tr>
+<tr>
+<td><code>generate_more</code></td>
+<td>Extend an existing dataset by generating additional rows.</td>
+</tr>
+<tr>
+<td><code>from_ddl</code></td>
+<td>Parse SQL DDL CREATE TABLE statements into a :class:<code>SchemaConfig</code>.</td>
+</tr>
+<tr>
+<td><code>fingerprint</code></td>
+<td>Per-table and whole-dataset hashes of <code>tables</code>.</td>
+</tr>
+<tr>
+<td><code>mimic</code></td>
+<td>Generate a synthetic twin of a CSV file or DataFrame.</td>
+</tr>
+<tr>
+<td><code>DataProfiler</code></td>
+<td>Analyzes a DataFrame and produces a Misata <code>SchemaConfig</code> that mirrors</td>
+</tr>
+<tr>
+<td><code>fidelity_report</code></td>
+<td>Score how closely <em>synthetic</em> matches <em>real</em>.</td>
+</tr>
+<tr>
+<td><code>FidelityReport</code></td>
+<td>Synthetic-vs-real fidelity, overall and per component.</td>
+</tr>
+<tr>
+<td><code>privacy_report</code></td>
+<td>Measure how safely the synthetic data hides the real rows.</td>
+</tr>
+<tr>
+<td><code>PrivacyReport</code></td>
+<td>How safely the synthetic data hides the real rows it learned from.</td>
+</tr>
+<tr>
+<td><code>realism_report</code></td>
+<td>Scan tables for the statistical tells of generated data.</td>
+</tr>
+<tr>
+<td><code>RealismReport</code></td>
+<td>Every applicable tell check, with an overall score.</td>
+</tr>
+<tr>
+<td><code>generator</code></td>
+<td>Register a column generator under <code>name</code>. Usable as a decorator</td>
+</tr>
+<tr>
+<td><code>register_generator</code></td>
+<td>Register a column generator under <code>name</code>. Usable as a decorator</td>
+</tr>
+<tr>
+<td><code>GenContext</code></td>
+<td>GenContext(table: 'str', column: 'str', size: 'int', rows: 'pd.DataFrame', rng: 'np.random.Generator', params: 'Dict[str, Any]', tables: 'Dict[str, pd.DataFrame]', _relationships: 'list' = <factory>)</td>
+</tr>
+<tr>
+<td><code>Process</code></td>
+<td>A process each case moves through, written out as an event log.</td>
+</tr>
+<tr>
+<td><code>simulate_process</code></td>
+<td>Return <code>(events, final_state)</code> for every row of <code>cases</code>.</td>
+</tr>
+<tr>
+<td><code>process_audit</code></td>
+<td>Check an event log against a process declaration, from the rows alone.</td>
+</tr>
+<tr>
+<td><code>to_xes</code></td>
+<td>Write an event log as IEEE 1849 XES (the format ProM, PM4Py, Disco and</td>
+</tr>
+<tr>
+<td><code>from_django</code></td>
+<td>A :class:<code>SchemaConfig</code> for Django models.</td>
+</tr>
+<tr>
+<td><code>apply_preset</code></td>
+<td>A copy of <code>schema</code> with the preset's defaults filled in.</td>
+</tr>
+<tr>
+<td><code>PRESETS</code></td>
+<td>dict (len 5)</td>
+</tr>
+<tr>
+<td><code>from_dict_schema</code></td>
+<td>Convert a plain dict schema definition to a Misata <code>SchemaConfig</code>.</td>
+</tr>
+<tr>
+<td><code>verify_integrity</code></td>
+<td>Verify referential integrity across all FK relationships.</td>
+</tr>
+<tr>
+<td><code>IntegrityReport</code></td>
+<td>Result of a referential integrity check across FK relationships.</td>
+</tr>
+<tr>
+<td><code>Column</code></td>
+<td>Defines a single column in a table.</td>
+</tr>
+<tr>
+<td><code>Constraint</code></td>
+<td>Defines a business rule constraint to enforce during generation.</td>
+</tr>
+<tr>
+<td><code>NoiseConfig</code></td>
+<td>Configuration for optional realism noise injection.</td>
+</tr>
+<tr>
+<td><code>GroupShares</code></td>
+<td>Declare exact shares of a measure across the values of a categorical</td>
+</tr>
+<tr>
+<td><code>WaterfallIdentity</code></td>
+<td>Declare a movements table whose rows reconcile to per-period balances.</td>
+</tr>
+<tr>
+<td><code>OutcomeCurve</code></td>
+<td>Defines a temporal/seasonal pattern for a numeric column.</td>
+</tr>
+<tr>
+<td><code>RateCurve</code></td>
+<td>Declares an exact rate target for a boolean or categorical column per period.</td>
+</tr>
+<tr>
+<td><code>RealismConfig</code></td>
+<td>Configuration for advanced realism features.</td>
+</tr>
+<tr>
+<td><code>Relationship</code></td>
+<td>Defines a parent-child relationship between tables.</td>
+</tr>
+<tr>
+<td><code>ScenarioEvent</code></td>
+<td>Defines a time-based or conditional modifier to apply to data.</td>
+</tr>
+<tr>
+<td><code>SchemaConfig</code></td>
+<td>Complete configuration for synthetic data generation.</td>
+</tr>
+<tr>
+<td><code>Table</code></td>
+<td>Defines a table to be generated.</td>
+</tr>
+<tr>
+<td><code>DataSimulator</code></td>
+<td>High-performance synthetic data simulator.</td>
+</tr>
+<tr>
+<td><code>GenerationResult</code></td>
+<td>Collected generation output with validation and advisory reports.</td>
+</tr>
+<tr>
+<td><code>FactEngine</code></td>
+<td>Generates fact rows that satisfy exact period-level targets.</td>
+</tr>
+<tr>
+<td><code>OutcomeCurveBuilder</code></td>
+<td>Fluent builder for :class:<code>~misata.schema.OutcomeCurve</code>.</td>
+</tr>
+<tr>
+<td><code>RateCurveBuilder</code></td>
+<td>Fluent builder for :class:<code>~misata.schema.RateCurve</code>.</td>
+</tr>
+<tr>
+<td><code>conformance_preview</code></td>
+<td>Return a :class:<code>ConformancePreview</code> without generating any rows.</td>
+</tr>
+<tr>
+<td><code>build_evalpack</code></td>
+<td>Generate a database from <code>schema</code> and emit a verified evalpack.</td>
+</tr>
+<tr>
+<td><code>EvalPackResult</code></td>
+<td>Outcome of :func:<code>build_evalpack</code>.</td>
+</tr>
+<tr>
+<td><code>EvalQuestion</code></td>
+<td>A single question whose answer derives from the declared spec.</td>
+</tr>
+<tr>
+<td><code>ConformancePreview</code></td>
+<td>Structured pre-generation planning report.</td>
+</tr>
+<tr>
+<td><code>CurvePreview</code></td>
+<td>Preview for a single OutcomeCurve.</td>
+</tr>
+<tr>
+<td><code>PeriodPreview</code></td>
+<td>Planned outcome for a single period bucket.</td>
+</tr>
+<tr>
+<td><code>StoryParser</code></td>
+<td>Parses natural language stories into SchemaConfig objects.</td>
+</tr>
+<tr>
+<td><code>DetectionReport</code></td>
+<td>Structured account of what the StoryParser understood from a story.</td>
+</tr>
+<tr>
+<td><code>LLMSchemaGenerator</code></td>
+<td>Generate realistic schemas from natural language using LLMs.</td>
+</tr>
+<tr>
+<td><code>SchemaValidationError</code></td>
+<td>Raised when a SchemaConfig fails pre-generation checks.</td>
+</tr>
+<tr>
+<td><code>validate_schema</code></td>
+<td>Validate a SchemaConfig before generation starts.</td>
+</tr>
+<tr>
+<td><code>validate_data</code></td>
+<td>Quick validation of generated data.</td>
+</tr>
+<tr>
+<td><code>validate_csv</code></td>
+<td>Profile a CSV file (or DataFrame) and optionally check it against a schema.</td>
+</tr>
+<tr>
+<td><code>CsvValidationReport</code></td>
+<td>Per-column profile of a CSV/DataFrame with optional schema conformance check.</td>
+</tr>
+<tr>
+<td><code>generate_timeseries</code></td>
+<td>Generate a time-series DataFrame.</td>
+</tr>
+<tr>
+<td><code>TimeSeriesConfig</code></td>
+<td>Full configuration for a time-series generation run.</td>
+</tr>
+<tr>
+<td><code>TimeSeriesGenerator</code></td>
+<td>Generates a time-series DataFrame from a TimeSeriesConfig.</td>
+</tr>
+<tr>
+<td><code>Trend</code></td>
+<td>Describes the long-run direction of the series.</td>
+</tr>
+<tr>
+<td><code>Seasonality</code></td>
+<td>A single periodic seasonal component.</td>
+</tr>
+<tr>
+<td><code>Anomaly</code></td>
+<td>A single anomalous event injected into the series.</td>
+</tr>
+<tr>
+<td><code>TextGenerator</code></td>
+<td>Generator for text values using Faker with locale support.</td>
+</tr>
+<tr>
+<td><code>BaseGenerator</code></td>
+<td>Abstract base class for all data generators.</td>
+</tr>
+<tr>
+<td><code>IntegerGenerator</code></td>
+<td>Generator for integer values with various distributions.</td>
+</tr>
+<tr>
+<td><code>FloatGenerator</code></td>
+<td>Generator for floating-point values with various distributions.</td>
+</tr>
+<tr>
+<td><code>BooleanGenerator</code></td>
+<td>Generator for boolean values.</td>
+</tr>
+<tr>
+<td><code>CategoricalGenerator</code></td>
+<td>Generator for categorical values with optional weights.</td>
+</tr>
+<tr>
+<td><code>DateGenerator</code></td>
+<td>Generator for date values.</td>
+</tr>
+<tr>
+<td><code>ForeignKeyGenerator</code></td>
+<td>Generator for foreign key references.</td>
+</tr>
+<tr>
+<td><code>GeneratorFactory</code></td>
+<td>Factory for creating generators based on column type.</td>
+</tr>
+<tr>
+<td><code>ConditionalCategoricalGenerator</code></td>
+<td>Generator for categorical values that depend on another column.</td>
+</tr>
+<tr>
+<td><code>CONDITIONAL_LOOKUPS</code></td>
+<td>dict (len 4)</td>
+</tr>
+<tr>
+<td><code>create_conditional_generator</code></td>
+<td>Create a conditional generator from built-in lookup tables.</td>
+</tr>
+<tr>
+<td><code>BaseConstraint</code></td>
+<td>Abstract base class for all constraints.</td>
+</tr>
+<tr>
+<td><code>SumConstraint</code></td>
+<td>Ensures sum of a column (optionally grouped) doesn't exceed a value.</td>
+</tr>
+<tr>
+<td><code>RangeConstraint</code></td>
+<td>Ensures values in a column stay within a range.</td>
+</tr>
+<tr>
+<td><code>UniqueConstraint</code></td>
+<td>Ensures values in column(s) are unique.</td>
+</tr>
+<tr>
+<td><code>NotNullConstraint</code></td>
+<td>Ensures a column has no null values.</td>
+</tr>
+<tr>
+<td><code>RatioConstraint</code></td>
+<td>Ensures ratio between categories matches target distribution.</td>
+</tr>
+<tr>
+<td><code>ConstraintEngine</code></td>
+<td>Engine for applying multiple constraints to a DataFrame.</td>
+</tr>
+<tr>
+<td><code>GenerationContext</code></td>
+<td>Manages state across multi-table data generation.</td>
+</tr>
+<tr>
+<td><code>MisataError</code></td>
+<td>Base exception for all Misata errors.</td>
+</tr>
+<tr>
+<td><code>MisataWarning</code></td>
+<td>Base category for every warning Misata emits.</td>
+</tr>
+<tr>
+<td><code>ConformanceWarning</code></td>
+<td>Part of what was declared will not hold exactly as written.</td>
+</tr>
+<tr>
+<td><code>ColumnGenerationError</code></td>
+<td>Raised when column generation fails.</td>
+</tr>
+<tr>
+<td><code>LLMError</code></td>
+<td>Base class for LLM-related errors.</td>
+</tr>
+<tr>
+<td><code>ConfigurationError</code></td>
+<td>Raised when configuration is invalid.</td>
+</tr>
+<tr>
+<td><code>ExportError</code></td>
+<td>Base class for export-related errors.</td>
+</tr>
+<tr>
+<td><code>SmartValueGenerator</code></td>
+<td>Generate context-aware realistic values using LLM.</td>
+</tr>
+<tr>
+<td><code>DistributionProfile</code></td>
+<td>A named distribution configuration for realistic generation.</td>
+</tr>
+<tr>
+<td><code>get_profile</code></td>
+<td>Get a profile by name.</td>
+</tr>
+<tr>
+<td><code>list_profiles</code></td>
+<td>List all available profile names.</td>
+</tr>
+<tr>
+<td><code>generate_with_profile</code></td>
+<td>Generate values using a named profile.</td>
+</tr>
+<tr>
+<td><code>RecipeSpec</code></td>
+<td>Minimal recipe wrapper around existing generation inputs.</td>
+</tr>
+<tr>
+<td><code>RunManifest</code></td>
+<td>Machine-readable metadata for a recipe run.</td>
+</tr>
+<tr>
+<td><code>load_recipe</code></td>
+<td>Load a YAML or JSON recipe file.</td>
+</tr>
+<tr>
+<td><code>PrivacyAnalyzer</code></td>
+<td>Simple heuristic privacy analyzer.</td>
+</tr>
+<tr>
+<td><code>FidelityChecker</code></td>
+<td>Schema-based fidelity checking.</td>
+</tr>
+<tr>
+<td><code>DataCard</code></td>
+<td>Compact machine-readable dataset card.</td>
+</tr>
+<tr>
+<td><code>GenerationReportBundle</code></td>
+<td>Optional post-generation report bundle.</td>
+</tr>
+<tr>
+<td><code>analyze_generation</code></td>
+<td>Run advisory reports for generated data.</td>
+</tr>
+<tr>
+<td><code>build_oracle_report</code></td>
+<td>Build Misata Oracle: a proof-oriented, shareable generation report.</td>
+</tr>
+<tr>
+<td><code>WorkflowEngine</code></td>
+<td>Applies workflow rules and emits event streams.</td>
+</tr>
+<tr>
+<td><code>WORKFLOW_PRESETS</code></td>
+<td>dict (len 3)</td>
+</tr>
+<tr>
+<td><code>AssetStore</code></td>
+<td>Versioned local store for reusable vocabulary assets.</td>
+</tr>
+<tr>
+<td><code>KaggleAssetIngestor</code></td>
+<td>Convert Kaggle-exported files into local vocabulary assets.</td>
+</tr>
+<tr>
+<td><code>KaggleDatasetDescriptor</code></td>
+<td>Metadata needed to ingest a Kaggle dataset safely.</td>
+</tr>
+<tr>
+<td><code>LicensePolicy</code></td>
+<td>Simple allow/block policy for dataset licenses.</td>
+</tr>
+<tr>
+<td><code>AssetProvenance</code></td>
+<td>Metadata describing where a vocabulary asset came from.</td>
+</tr>
+<tr>
+<td><code>VocabularyAsset</code></td>
+<td>A named vocabulary with provenance and optional scope.</td>
+</tr>
+<tr>
+<td><code>DomainCapsule</code></td>
+<td>Resolved domain context used by realism-aware generators.</td>
+</tr>
+<tr>
+<td><code>SemanticVocabularyGenerator</code></td>
+<td>Compile a domain capsule from schema hints and asset-backed vocabularies.</td>
+</tr>
+<tr>
+<td><code>DocumentTemplate</code></td>
+<td>Jinja2-backed document template for generating per-row documents.</td>
+</tr>
+<tr>
+<td><code>generate_documents</code></td>
+<td>Generate one document per row from a Misata table.</td>
+</tr>
+<tr>
+<td><code>list_document_templates</code></td>
+<td>Return names of all built-in document templates.</td>
+</tr>
+<tr>
+<td><code>load_yaml_schema</code></td>
+<td>Load a <code>misata.yaml</code> schema file into a :class:<code>~misata.schema.SchemaConfig</code>.</td>
+</tr>
+<tr>
+<td><code>save_yaml_schema</code></td>
+<td>Serialize a :class:<code>~misata.schema.SchemaConfig</code> to a <code>misata.yaml</code> file.</td>
+</tr>
+<tr>
+<td><code>MISATA_YAML_TEMPLATE</code></td>
+<td>str (len 4265)</td>
+</tr>
+<tr>
+<td><code>json_schema</code></td>
+<td>Return the JSON Schema for <code>misata.yaml</code> as a Python dict.</td>
+</tr>
+<tr>
+<td><code>JSON_SCHEMA_URL</code></td>
+<td>str (len 85) = 'https://raw.githubusercontent.com/rasinmuhammed/misata/main/schema/misata.sc</td>
+</tr>
+<tr>
+<td><code>InequalityConstraint</code></td>
+<td>Enforces col_a OP col_b by adjusting col_a on violating rows.</td>
+</tr>
+<tr>
+<td><code>ColumnRangeConstraint</code></td>
+<td>Enforces low_column &lt;= column &lt;= high_column by clipping.</td>
+</tr>
+<tr>
+<td><code>enrich_from_kaggle</code></td>
+<td>Download Kaggle vocabulary assets for a domain and persist them locally.</td>
+</tr>
+<tr>
+<td><code>ingest_csv_vocab</code></td>
+<td>Import a local CSV file into the Misata asset store.</td>
+</tr>
+<tr>
+<td><code>kaggle_find</code></td>
+<td>Search Kaggle for datasets matching a domain without downloading.</td>
+</tr>
+<tr>
+<td><code>kaggle_status</code></td>
+<td>Print a summary of locally stored vocabulary assets.</td>
+</tr>
+<tr>
+<td><code>detect_column_assets</code></td>
+<td>Heuristically map CSV column names to Misata asset names.</td>
+</tr>
+<tr>
+<td><code>EnrichmentResult</code></td>
+<td>Summary of a <code>enrich_from_kaggle()</code> run.</td>
+</tr>
+<tr>
+<td><code>NoiseInjector</code></td>
+<td>Inject realistic noise and imperfections into synthetic data.</td>
+</tr>
+<tr>
+<td><code>add_noise</code></td>
+<td>Convenience function to add noise to a DataFrame.</td>
+</tr>
+<tr>
+<td><code>Customizer</code></td>
+<td>Central customization engine for attribute-level control.</td>
+</tr>
+<tr>
+<td><code>ColumnOverride</code></td>
+<td>Define custom generation logic for a specific column.</td>
+</tr>
+<tr>
+<td><code>enrich_text</code></td>
+<td>Enrich textual columns or values with realistic domain-authentic text.</td>
+</tr>
+<tr>
+<td><code>DataQualityChecker</code></td>
+<td>Validate generated synthetic data for realism and correctness.</td>
+</tr>
+<tr>
+<td><code>check_quality</code></td>
+<td>Convenience function for quick quality checks.</td>
+</tr>
+<tr>
+<td><code>attest</code></td>
+<td>Check a written dataset against its schema and record the result.</td>
+</tr>
+<tr>
+<td><code>check</code></td>
+<td>Run bound domain rules over a data folder and report each one.</td>
+</tr>
+<tr>
+<td><code>CheckReport</code></td>
+<td>The outcome of :func:<code>check</code>: one <code>RuleOutcome</code> per bound rule, in binding order.</td>
+</tr>
+<tr>
+<td><code>explain</code></td>
+<td>Everything Misata will do with <code>schema</code>, without generating a row.</td>
+</tr>
+<tr>
+<td><code>Explanation</code></td>
+<td>The plan for one schema. <code>to_dict()</code> is what the CLI and MCP tool return.</td>
+</tr>
+<tr>
+<td><code>solve</code></td>
+<td>Move outcome-curve levers until the pipeline's metrics hit their targets.</td>
+</tr>
+<tr>
+<td><code>HubRelease</code></td>
+<td>Everything one publish uploads, checked and ready to send.</td>
+</tr>
+<tr>
+<td><code>prepare_hub_release</code></td>
+<td>Verify a dataset directory and assemble what publishing it uploads.</td>
+</tr>
+<tr>
+<td><code>publish_to_hub</code></td>
+<td>Create the dataset repository if needed and upload the release in one commit.</td>
+</tr>
+<tr>
+<td><code>SolveResult</code></td>
+<td>The outcome of :func:<code>solve</code>.</td>
+</tr>
+<tr>
+<td><code>Target</code></td>
+<td>A metric the pipeline must produce, and the outcome curve that moves it.</td>
+</tr>
+<tr>
+<td><code>SQLRunner</code></td>
+<td>DuckDB queries over the generated tables, one per metric.</td>
+</tr>
+<tr>
+<td><code>PythonRunner</code></td>
+<td>A Python callable as the pipeline: <code>fn(tables) -&gt; {metric: values}</code>.</td>
+</tr>
+<tr>
+<td><code>DbtDuckDBRunner</code></td>
+<td>A dbt project run on a temporary DuckDB warehouse.</td>
+</tr>
+<tr>
+<td><code>Attestation</code></td>
+<td>The outcome of :func:<code>attest</code>.</td>
+</tr>
+<tr>
+<td><code>AttestationError</code></td>
+<td>The dataset cannot be attested: missing tables or nothing to check.</td>
+</tr>
+<tr>
+<td><code>coherence_audit</code></td>
+<td>Audit generated tables for reader-visible contradictions.</td>
+</tr>
+<tr>
+<td><code>story_audit</code></td>
+<td>Grade a generated multi-table dataset against the full invariant</td>
+</tr>
+<tr>
+<td><code>CoherenceReport</code></td>
+<td>Advisory coherence report over a generated dataset.</td>
+</tr>
+<tr>
+<td><code>CoherenceFinding</code></td>
+<td>One coherence defect located at a table (and optionally a column).</td>
+</tr>
+<tr>
+<td><code>validate_vocabulary</code></td>
+<td>Filter a candidate vocabulary down to values safe to generate from.</td>
+</tr>
+<tr>
+<td><code>ValidationResult</code></td>
+<td>Accepted values plus the rejects and why, for review/reporting.</td>
+</tr>
+<tr>
+<td><code>install_capsule</code></td>
+<td>Copy a registry capsule into the user's capsule directory for editing.</td>
+</tr>
+<tr>
+<td><code>load_registry_capsule</code></td>
+<td>(no docstring)</td>
+</tr>
+<tr>
+<td><code>registry_names</code></td>
+<td>(no docstring)</td>
+</tr>
+<tr>
+<td><code>load_template</code></td>
+<td>Load a pre-built schema template.</td>
+</tr>
+<tr>
+<td><code>list_templates</code></td>
+<td>List all available built-in templates.</td>
+</tr>
+<tr>
+<td><code>to_parquet</code></td>
+<td>Write each table to a Parquet file.</td>
+</tr>
+<tr>
+<td><code>to_duckdb</code></td>
+<td>Load tables into a DuckDB database and return the connection.</td>
+</tr>
+<tr>
+<td><code>to_jsonl</code></td>
+<td>Write each table to a newline-delimited JSON (JSON Lines) file.</td>
+</tr>
+<tr>
+<td><code>to_polars</code></td>
+<td>Convert generated tables to Polars DataFrames.</td>
+</tr>
+<tr>
+<td><code>to_sql</code></td>
+<td>Write each table as a .sql file containing CREATE TABLE + INSERT statements.</td>
+</tr>
+<tr>
+<td><code>to_seed_sql</code></td>
+<td>Export all tables into a single, topologically sorted SQL seed file.</td>
+</tr>
+<tr>
+<td><code>to_arrow</code></td>
+<td>Write each table as an Apache Arrow IPC file (.arrow).</td>
+</tr>
+<tr>
+<td><code>decode_json_columns</code></td>
+<td>A copy of <code>df</code> with JSON text columns parsed into dicts and lists.</td>
+</tr>
+<tr>
+<td><code>validate_domain</code></td>
+<td>Run domain validation over generated tables.</td>
+</tr>
+<tr>
+<td><code>ValidationReport</code></td>
+<td>ValidationReport(domain: 'str', findings: 'List[Finding]' = <factory>)</td>
+</tr>
+<tr>
+<td><code>spark</code></td>
+<td>Apache Spark and Delta Lake integration for Misata.</td>
+</tr>
+<tr>
+<td><code>seed_database</code></td>
+<td>Seed a database from a SchemaConfig.</td>
+</tr>
+<tr>
+<td><code>seed_database_sqlalchemy</code></td>
+<td>Seed a database using a SQLAlchemy engine.</td>
+</tr>
+<tr>
+<td><code>seed_from_sqlalchemy_models</code></td>
+<td>Build a schema from SQLAlchemy models/metadata and seed the database.</td>
+</tr>
+<tr>
+<td><code>SeedReport</code></td>
+<td>SeedReport(db_url: 'str', dialect: 'str', total_rows: 'int', table_rows: 'Dict[str, int]', created_tables: 'List[str]' = <factory>, truncated_tables: 'List[str]' = <factory>, duration_seconds: 'float' = 0.0)</td>
+</tr>
+<tr>
+<td><code>load_tables_from_db</code></td>
+<td>Load tables from a database into DataFrames.</td>
+</tr>
+<tr>
+<td><code>schema_from_db</code></td>
+<td>(no docstring)</td>
+</tr>
+<tr>
+<td><code>schema_from_sqlalchemy</code></td>
+<td>(no docstring)</td>
+</tr>
+<tr>
+<td><code>detect_locale</code></td>
+<td>Detect locale from a plain-English story or description.</td>
+</tr>
+<tr>
+<td><code>detect_locale_from_story</code></td>
+<td>Detect the most likely locale from <em>story</em> text.</td>
+</tr>
+<tr>
+<td><code>get_locale_pack</code></td>
+<td>Return the :class:<code>LocalePack</code> for <em>locale</em>, falling back to <code>en_US</code>.</td>
+</tr>
+<tr>
+<td><code>LocaleRegistry</code></td>
+<td>Thread-safe cache of Faker instances keyed by locale code.</td>
+</tr>
+<tr>
+<td><code>LocalePack</code></td>
+<td>LocalePack(locale_code: str, country_name: str, language: str, faker_locale: str, currency_code: str, currency_symbol: str, decimal_separator: str = '.', thousands_separator: str = ',', salary_min: float = 10000, salary_median: float = 40000, salary_max: float = 200000, salary_lognormal_mean: float = 10.6, salary_lognormal_std: float = 0.5, date_format: str = 'YYYY-MM-DD', phone_prefix: str = '+1', postcode_pattern: str = '\d{5}', national_id_label: str = 'National ID', national_id_pattern: str = '\d{9}', age_mean: float = 38.0, age_std: float = 14.0, top_cities: List[str] = <factory>, common_banks: List[str] = <factory>, tax_rate_typical: float = 0.25, company_suffixes: List[str] = <factory>, vat_rate: float = 0.2, timezone: str = 'UTC')</td>
+</tr>
+<tr>
+<td><code>LOCALE_PACKS</code></td>
+<td>dict (len 20)</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Built by <a href='https://github.com/rasinmuhammed'>Muhammed Rasin</a>
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/rasinmuhammed/misata" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://pypi.org/project/misata/" target="_blank" rel="noopener" title="pypi.org" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.8 200.5c-7.7-30.9-22.3-54.2-53.4-54.2h-40.1v47.4c0 36.8-31.2 67.8-66.8 67.8H172.7c-29.2 0-53.4 25-53.4 54.3v101.8c0 29 25.2 46 53.4 54.3 33.8 9.9 66.3 11.7 106.8 0 26.9-7.8 53.4-23.5 53.4-54.3v-40.7H226.2v-13.6h160.2c31.1 0 42.6-21.7 53.4-54.2 11.2-33.5 10.7-65.7 0-108.6M286.2 444.7a20.4 20.4 0 1 1 0-40.7 20.4 20.4 0 1 1 0 40.7M167.8 248.1h106.8c29.7 0 53.4-24.5 53.4-54.3V91.9c0-29-24.4-50.7-53.4-55.6-35.8-5.9-74.7-5.6-106.8.1-45.2 8-53.4 24.7-53.4 55.6v40.7h106.9v13.6h-147c-31.1 0-58.3 18.7-66.8 54.2-9.8 40.7-10.2 66.1 0 108.6 7.6 31.6 25.7 54.2 56.8 54.2H101v-48.8c0-35.3 30.5-66.4 66.8-66.4m-6.6-183.4a20.4 20.4 0 1 1 0 40.8 20.4 20.4 0 1 1 0-40.8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.instant", "navigation.indexes", "search.highlight", "search.suggest", "content.code.copy", "content.code.annotate", "content.tabs.link"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

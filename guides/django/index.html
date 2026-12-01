@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="misata.from_django reads your models, field types, choices, validators and foreign keys, and generates rows that load into the tables migrate created.">
+        <meta name="description" content="misata.experimental.from_django reads your models, field types, choices, validators and foreign keys, and generates rows that load into the tables migrate created.">
       
       
       
@@ -3815,6 +3815,8 @@
       
         
       
+        
+      
     
     
     
@@ -3978,6 +3980,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../reference/api-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -4010,7 +4040,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4032,14 +4062,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_5">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4615,6 +4645,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -4779,6 +4813,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../release/0.9.9/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.9.9 Release Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../release/1.0-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1.0 Release Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../autopilot/" class="md-nav__link">
         
   
@@ -4846,7 +4936,7 @@
 
 
 <h1 id="seeding-a-django-project">Seeding a Django project</h1>
-<p><code>misata.from_django()</code> reads your models (field types, <code>max_length</code>,
+<p><code>misata.experimental.from_django()</code> reads your models (field types, <code>max_length</code>,
 <code>choices</code>, <code>unique</code>, <code>null</code>, min/max validators, decimal places, foreign keys,
 one-to-one and many-to-many) and returns a schema whose rows fit the tables
 <code>migrate</code> created.</p>
@@ -4855,7 +4945,7 @@ one-to-one and many-to-many) and returns a schema whose rows fit the tables
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># python manage.py shell</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">schema</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">from_django</span><span class="p">(</span><span class="n">app_labels</span><span class="o">=</span><span class="p">[</span><span class="s2">"shop"</span><span class="p">],</span> <span class="n">default_rows</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">schema</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">experimental</span><span class="o">.</span><span class="n">from_django</span><span class="p">(</span><span class="n">app_labels</span><span class="o">=</span><span class="p">[</span><span class="s2">"shop"</span><span class="p">],</span> <span class="n">default_rows</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">schema</span><span class="o">.</span><span class="n">tables</span><span class="p">:</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"shop_order"</span><span class="p">:</span>
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>        <span class="n">t</span><span class="o">.</span><span class="n">row_count</span> <span class="o">=</span> <span class="mi">5000</span>
