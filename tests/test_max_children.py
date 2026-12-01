@@ -9,7 +9,6 @@ an invariant that recounts the children on the written files.
 
 from __future__ import annotations
 
-import json
 import warnings
 from pathlib import Path
 
@@ -18,6 +17,7 @@ import pytest
 from pydantic import ValidationError
 
 import misata
+from misata import _schemas
 from misata.attestation import attest
 from misata.schema import Relationship, SchemaConfig
 from misata.simulator import DataSimulator
@@ -195,8 +195,7 @@ def test_yaml_inline_foreign_key_carries_the_bound():
 
 def test_the_published_json_schema_accepts_the_bound():
     jsonschema = pytest.importorskip("jsonschema")
-    schema = json.loads((Path(misata.__file__).parent / "_schemas" /
-                         "misata.schema.json").read_text())
+    schema = _schemas.load("misata.schema.json")
     document = {"name": "shop", "tables": {
         "customers": {"rows": 10, "columns": {"customer_id": {"type": "integer"}}},
         "orders": {"rows": 30, "columns": {"customer_id": {"type": "foreign_key"}}}},

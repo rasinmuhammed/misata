@@ -1,18 +1,22 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/rasinmuhammed/misata/main/schema/misata.schema.json",
+  "$id": "https://raw.githubusercontent.com/rasinmuhammed/misata/main/spec/v1/misata.schema.json",
   "title": "Misata Schema",
   "description": "Declarative synthetic-data schema. Run `misata generate` to produce data from this file. https://github.com/rasinmuhammed/misata",
   "type": "object",
   "required": [
-    "name",
     "tables"
   ],
   "additionalProperties": false,
   "properties": {
+    "spec_version": {
+      "const": 1,
+      "default": 1,
+      "description": "Version of the misata.yaml format the file is written in. Optional; a file that omits it is version 1, and a generator refuses a version it does not support."
+    },
     "name": {
       "type": "string",
-      "description": "Human-readable name for this dataset."
+      "description": "Human-readable name for the dataset. Optional; a file that omits it takes the file name without its extension."
     },
     "description": {
       "type": "string",
@@ -153,6 +157,9 @@
           "description": {
             "type": "string"
           }
+        },
+        "patternProperties": {
+          "^x-": {}
         }
       }
     },
@@ -205,6 +212,9 @@
                 "ending_value": {
                   "type": "number"
                 }
+              },
+              "patternProperties": {
+                "^x-": {}
               }
             }
           },
@@ -241,6 +251,9 @@
             "type": "string",
             "description": "The segment this waterfall applies to; must be distinct across the table's specs."
           }
+        },
+        "patternProperties": {
+          "^x-": {}
         }
       }
     },
@@ -372,6 +385,9 @@
                   "minProperties": 1,
                   "description": "Only rows holding these values: a value means equality, a list membership."
                 }
+              },
+              "patternProperties": {
+                "^x-": {}
               }
             }
           },
@@ -413,6 +429,9 @@
                 "type": "string",
                 "description": "Written with the entity's last closing, or its opening when nothing posted."
               }
+            },
+            "patternProperties": {
+              "^x-": {}
             }
           },
           "allow_negative": {
@@ -491,13 +510,16 @@
                   "high_to_low"
                 ],
                 "default": "low_to_high",
-                "description": "Order of debits sharing a timestamp: smallest first, or largest first (which maximises fees and has been litigated)."
+                "description": "Order of debits sharing a timestamp: smallest first, or largest first."
               },
               "max_per_day": {
                 "type": "integer",
                 "minimum": 1,
                 "description": "At most this many fees per entity per UTC day; debits beyond the cap post no fee."
               }
+            },
+            "patternProperties": {
+              "^x-": {}
             }
           }
         },
@@ -512,30 +534,37 @@
               "sources"
             ]
           }
-        ]
+        ],
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "lifecycles": {
       "type": "array",
       "description": "Entity lifecycles: a row's state implies a legal, ordered, fully-timestamped history through every state it must have passed.",
       "items": {
-        "description": "Declare the state machine an entity moves through, and prove it held.\n\nA status column plus a scatter of per-state timestamps is the most common\nshape in real operational data, and the most commonly wrong: an \"active\"\nsubscription carrying a cancellation date, a \"cancelled\" order with a\ndelivery time, a \"shipped\" row whose ship date precedes its order date.\nThose are all the same defect \u2014 a row whose columns describe a history\nthat could not have happened.\n\nDeclaring the machine makes the whole class impossible. For a row in state\nS, the engine derives the path from ``initial`` to S and guarantees:\n\n1. ``state_column`` only ever holds a declared state name.\n2. Every state on the path has its timestamp populated, in path order.\n3. Every state off the path has its timestamp NULL.\n4. The whole chain postdates ``start_column`` when one is given.\n\nThis subsumes hand-written ``when_then`` rules and status gating: instead\nof enumerating \"if cancelled then cancelled_at is not null\" for every pair,\nyou declare the machine once and every implication follows from it.\n\nExample, an order that ships then completes, or is cancelled outright::\n\n    Lifecycle(\n        name=\"order_lifecycle\",\n        table=\"orders\",\n        state_column=\"status\",\n        start_column=\"order_date\",\n        initial=\"placed\",\n        states=[\n            LifecycleState(name=\"placed\",    timestamp=\"placed_at\"),\n            LifecycleState(name=\"shipped\",   timestamp=\"shipped_at\"),\n            LifecycleState(name=\"completed\", timestamp=\"completed_at\", terminal=True),\n            LifecycleState(name=\"cancelled\", timestamp=\"cancelled_at\", terminal=True),\n        ],\n        transitions=[\n            (\"placed\", \"shipped\"),\n            (\"shipped\", \"completed\"),\n            (\"placed\", \"cancelled\"),\n        ],\n        weights={\"placed\": 0.10, \"shipped\": 0.15,\n                 \"completed\": 0.60, \"cancelled\": 0.15},\n    )\n\nAttributes:\n    name:         Identifier used in warnings and audit findings.\n    table:        Table whose rows are the entities.\n    state_column: Column holding the entity's current state.\n    states:       Every reachable state. Names must be unique.\n    transitions:  Legal (from_state, to_state) pairs.\n    initial:      The state every entity starts in.\n    weights:      Optional share of rows to place in each state. Normalised\n                  with a warning if the values do not sum to 1. States\n                  omitted get zero rows. Defaults to uniform over states\n                  that are reachable.\n    start_column: Optional existing timestamp the whole chain must postdate\n                  (an order's ``order_date``, a customer's ``signup_date``).\n    max_days_per_step: Upper bound on the gap between consecutive state\n                  timestamps, so a shipped-to-completed hop stays plausible.\n    end:          Optional latest instant a state is entered (the end of\n                  the data).\n    overrun:      What a route that would run past ``end`` does:\n                  ``compress`` (the default) scales its gaps to finish by\n                  ``end``; ``stop`` leaves the entity in the last state it\n                  entered by ``end``, its later timestamps NULL. With\n                  ``stop`` the weights are the shares of the states routes\n                  head for, and only routes still under way when the data\n                  ends stay short of them: a patient admitted the day\n                  before the end is still admitted, not discharged early.",
+        "description": "A state machine over a table's rows. A row in state S holds a declared state name, carries a timestamp for every state on the path from initial to S in path order and NULL for every state off it, and the whole chain follows start_column when one is given.",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Identifier used in warnings and audit findings."
           },
           "table": {
-            "type": "string"
+            "type": "string",
+            "description": "Table whose rows are the entities."
           },
           "state_column": {
-            "type": "string"
+            "type": "string",
+            "description": "Column holding each entity's current state."
           },
           "states": {
             "items": {
-              "description": "One state an entity can occupy, and the column that records entering it.\n\nAttributes:\n    name:      The value that appears in the lifecycle's ``state_column``.\n    timestamp: Optional column recording when the entity entered this\n               state. When given, the column is NOT NULL for entities whose\n               path reached this state and NULL for every entity that did\n               not. Omit for states you do not timestamp.\n    terminal:  True when no transition leaves this state.\n    duration:  Optional distribution of the time an entity stays in this\n               state before its next transition, declared as a numeric\n               column's parameters (``distribution``, its shape, ``min``,\n               ``max`` and ``profiles`` keyed on the row's columns) plus a\n               ``unit``: seconds, minutes, hours or days (the default).\n               A hospital stay lasts hours for an outpatient visit and\n               days for an inpatient one. Without it, each step's gap is\n               drawn uniformly up to the lifecycle's ``max_days_per_step``.",
+              "description": "One state an entity can occupy, and the column recording when it was entered.",
               "properties": {
                 "name": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The value the lifecycle's state_column holds for this state."
                 },
                 "timestamp": {
                   "anyOf": [
@@ -546,11 +575,13 @@
                       "type": "null"
                     }
                   ],
-                  "default": null
+                  "default": null,
+                  "description": "Column recording when the entity entered this state: set for every entity whose path reaches the state and NULL for every other."
                 },
                 "terminal": {
                   "default": false,
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "True when no transition leaves this state."
                 },
                 "duration": {
                   "anyOf": [
@@ -569,9 +600,14 @@
               "required": [
                 "name"
               ],
-              "type": "object"
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {}
+              }
             },
-            "type": "array"
+            "type": "array",
+            "description": "Every reachable state; names are unique."
           },
           "transitions": {
             "items": {
@@ -587,7 +623,8 @@
               ],
               "type": "array"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Legal [from_state, to_state] pairs."
           },
           "initial": {
             "anyOf": [
@@ -598,7 +635,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "The state every entity starts in."
           },
           "weights": {
             "anyOf": [
@@ -612,7 +650,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Share of rows placed in each state, normalised with a warning when the shares do not sum to 1. An omitted state gets no rows; without weights, rows spread evenly over the reachable states."
           },
           "start_column": {
             "anyOf": [
@@ -623,11 +662,13 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Existing timestamp the whole chain follows, such as an order date."
           },
           "max_days_per_step": {
             "default": 30,
-            "type": "integer"
+            "type": "integer",
+            "description": "Upper bound, in days, on the gap between consecutive state timestamps."
           },
           "end": {
             "anyOf": [
@@ -648,7 +689,7 @@
               "stop"
             ],
             "type": "string",
-            "description": "What a route that would run past end does: compress (scale its gaps to finish by end) or stop (stay in the last state entered by end, later timestamps null)."
+            "description": "What a route that would run past end does: compress (the default) scales its gaps to finish by end; stop leaves the entity in the last state it entered by end, its later timestamps NULL, so weights are the shares of the states routes head for."
           },
           "description": {
             "anyOf": [
@@ -669,29 +710,37 @@
           "states"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "retention": {
       "type": "array",
       "description": "Cohort retention curves: of the entities in a cohort, exactly this fraction are active k periods later.",
       "items": {
-        "description": "Declare a retention curve, and have the cohort table actually show it.\n\n\"Of the customers who signed up in month M, 55% place an order in M+1 and\n40% in M+2\" is the most-quoted invariant in SaaS and ecommerce analytics,\nand until now it was inexpressible here: you could control how many events\nexisted and what they summed to, but not *which* entities produced them\nover time. So the cohort query every analyst runs first returned a shape\nnobody chose.\n\nDeclaring it makes the cohort table exact. For every cohort period and\nevery declared offset k, exactly ``round(fraction \u00d7 cohort_size)`` distinct\nentities have at least one event in period ``cohort + k``.\n\nThis governs the event table's entity key and its timestamp, because those\nare what a retention query reads. Every other column is left alone.\n\nExample, a cohort that halves then flattens::\n\n    CohortRetention(\n        table=\"orders\", event_time=\"order_date\", cohort_key=\"customer_id\",\n        cohort_table=\"customers\", cohort_time=\"signup_date\",\n        unit=\"month\",\n        curve={0: 1.0, 1: 0.55, 2: 0.40, 3: 0.34},\n    )\n\nAttributes:\n    table:        Event table whose rows are the activity.\n    event_time:   Timestamp column on the event table.\n    cohort_key:   Entity key present on both tables.\n    cohort_table: Entity table that defines cohort membership.\n    cohort_time:  Timestamp on the entity table that assigns its cohort.\n    unit:         Period granularity for both cohort and offset.\n    curve:        Offset (0 = the cohort's own period) to fraction of the\n                  cohort active in that period. Offset 0 is normally 1.0.\n                  Fractions must each be between 0 and 1.",
+        "description": "A cohort retention curve. For every cohort period and every declared offset k, exactly round(fraction x cohort size) distinct entities have at least one event in period cohort + k; only the event table's entity key and timestamp are written.",
         "properties": {
           "table": {
-            "type": "string"
+            "type": "string",
+            "description": "Event table whose rows are the activity."
           },
           "event_time": {
-            "type": "string"
+            "type": "string",
+            "description": "Timestamp column on the event table."
           },
           "cohort_key": {
-            "type": "string"
+            "type": "string",
+            "description": "Entity key present on both tables."
           },
           "cohort_table": {
-            "type": "string"
+            "type": "string",
+            "description": "Entity table that defines cohort membership."
           },
           "cohort_time": {
-            "type": "string"
+            "type": "string",
+            "description": "Timestamp on the entity table that assigns each entity's cohort."
           },
           "unit": {
             "default": "month",
@@ -700,13 +749,15 @@
               "week",
               "month"
             ],
-            "type": "string"
+            "type": "string",
+            "description": "Period of both cohorts and offsets: day, week or month."
           },
           "curve": {
             "additionalProperties": {
               "type": "number"
             },
-            "type": "object"
+            "type": "object",
+            "description": "Offset to the fraction of the cohort active in that period; offset 0 is the cohort's own period. Each fraction is between 0 and 1."
           },
           "description": {
             "anyOf": [
@@ -729,31 +780,38 @@
           "curve"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "missingness": {
       "type": "array",
       "description": "Conditional missingness (MNAR): values go missing for a declared reason, not at a flat rate.",
       "items": {
-        "description": "Declare *why* values are missing, not just how often.\n\nReal data is missing for a reason. Income is absent more often for younger\nusers; a satisfaction score is absent when nobody replied. That is MNAR\n(missing not at random), and it is what breaks models and pipelines in\nproduction. A flat ``null_rate`` produces MCAR, which is the one pattern\nreal data almost never has.\n\nDeclaring the mechanism makes the pattern exact: of the rows matching the\ncondition, exactly ``rate`` are null; of the rest, exactly ``else_rate``.\nCounts use largest-remainder rounding, so a declared 40% is 40% of rows\nrather than 40% in expectation.\n\nExample, income missing far more often for the youngest band::\n\n    Missingness(\n        table=\"customers\", column=\"income\", rate=0.40, else_rate=0.05,\n        when_column=\"age_band\", when_op=\"in\", when_value=[\"18-24\"],\n    )\n\nOmit the condition for a plain unconditional rate.\n\nAttributes:\n    table, column: What goes missing.\n    rate:          Fraction of matching rows set to NULL.\n    else_rate:     Fraction of non-matching rows set to NULL.\n    when_column, when_op, when_value: The condition selecting rows. When\n                   ``when_column`` is omitted, ``rate`` applies to the whole\n                   column and ``else_rate`` is ignored.",
+        "description": "Values missing for a declared reason. Of the rows matching the condition exactly rate are NULL, and of the rest exactly else_rate, counted with largest-remainder rounding; without a condition, rate applies to the whole column.",
         "properties": {
           "table": {
-            "type": "string"
+            "type": "string",
+            "description": "Table holding the column."
           },
           "column": {
-            "type": "string"
+            "type": "string",
+            "description": "Column whose values go missing."
           },
           "rate": {
             "maximum": 1.0,
             "minimum": 0.0,
-            "type": "number"
+            "type": "number",
+            "description": "Fraction of matching rows set to NULL."
           },
           "else_rate": {
             "default": 0.0,
             "maximum": 1.0,
             "minimum": 0.0,
-            "type": "number"
+            "type": "number",
+            "description": "Fraction of non-matching rows set to NULL; ignored without when_column."
           },
           "when_column": {
             "anyOf": [
@@ -764,7 +822,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Column the condition reads."
           },
           "when_op": {
             "default": "==",
@@ -778,7 +837,8 @@
               "<",
               "<="
             ],
-            "type": "string"
+            "type": "string",
+            "description": "Comparison the condition applies."
           },
           "when_value": {
             "anyOf": [
@@ -787,7 +847,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Value the condition compares with; a list for in and not_in."
           },
           "description": {
             "anyOf": [
@@ -807,39 +868,48 @@
           "rate"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "late_arrivals": {
       "type": "array",
       "description": "Late-arriving events: exactly this fraction land in a later period than they happened, bounded by a declared maximum delay.",
       "items": {
-        "description": "Declare that some events land after the fact.\n\nEvery incremental model and every watermark assumes events arrive roughly\nin order, and production quietly violates it: a mobile client syncs three\ndays later, a webhook retries, a batch job backfills. No generator produces\nthat, so the code path that handles it is never exercised until it fails on\nreal data.\n\nDeclaring it gives an ingest timestamp that is always at or after the event\ntimestamp, where exactly ``late_fraction`` of rows arrive in a *later*\nperiod than the event, with delays bounded by ``max_delay_days``.\n\nExample, 5% of events landing up to three days late::\n\n    LateArrival(\n        table=\"events\", event_time=\"occurred_at\",\n        ingest_time=\"ingested_at\",\n        late_fraction=0.05, max_delay_days=3,\n    )\n\nAttributes:\n    table:          Event table.\n    event_time:     When it happened. Never modified.\n    ingest_time:    When it was recorded. Written by this declaration.\n    late_fraction:  Fraction of rows whose ingest lands a full day or more\n                    after the event.\n    max_delay_days: Upper bound on the delay for those rows.\n    on_time_max_minutes: Upper bound on the delay for everything else, so\n                    punctual rows still are not simultaneous.",
+        "description": "Events recorded after they happen. The ingest time is never before the event time, and exactly late_fraction of rows are ingested in a later period than their event, at most max_delay_days later.",
         "properties": {
           "table": {
-            "type": "string"
+            "type": "string",
+            "description": "Event table."
           },
           "event_time": {
-            "type": "string"
+            "type": "string",
+            "description": "When the event happened; never modified."
           },
           "ingest_time": {
-            "type": "string"
+            "type": "string",
+            "description": "When the event was recorded; written by this declaration."
           },
           "late_fraction": {
             "default": 0.05,
             "maximum": 1.0,
             "minimum": 0.0,
-            "type": "number"
+            "type": "number",
+            "description": "Fraction of rows ingested a full day or more after the event."
           },
           "max_delay_days": {
             "default": 3,
             "minimum": 1,
-            "type": "integer"
+            "type": "integer",
+            "description": "Upper bound on the delay of late rows, in days."
           },
           "on_time_max_minutes": {
             "default": 120,
             "minimum": 1,
-            "type": "integer"
+            "type": "integer",
+            "description": "Upper bound on the delay of every other row, in minutes."
           },
           "description": {
             "anyOf": [
@@ -859,26 +929,32 @@
           "ingest_time"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "time_grids": {
       "type": "array",
       "description": "Timestamp grids: a column lands on a declared minute grid, inside declared hours. Forward-only, so it can never break a causal lower bound.",
       "items": {
-        "description": "A timestamp column lands on a declared grid, in declared hours.\n\nMisata has shaped timestamps by name-guess since early on: a column called\n``appointment_time`` was snapped to quarter hours inside business hours\nbecause that is what appointments do. The guess is usually right and it is\nthe single biggest tell that separates plausible timestamps from\n``2022-08-29 06:36:12.995319155``. But a guess is not a guarantee: it was\nnever declarable, never overridable, and never checked.\n\n``TimeGrid`` is the declared form. The inference stays as a default; this\nis what you write when the grid matters and you want it proven. Only the\ntime of day is touched, never the date, so no causal ordering between\ntables can be disturbed by asking for tidier clocks.\n\nAttributes:\n    minute_grid: every value falls on a multiple of this many minutes.\n    seconds: ``\"zero\"`` for a clean grid, ``\"uniform\"`` to keep seconds.\n    hours: inclusive-exclusive local hour window, e.g. ``(9, 17)``.",
+        "description": "A timestamp column on a declared minute grid, inside declared hours. Only the time of day moves, and only forward, so no date and no ordering between tables changes.",
         "properties": {
           "table": {
-            "type": "string"
+            "type": "string",
+            "description": "Table holding the column."
           },
           "column": {
-            "type": "string"
+            "type": "string",
+            "description": "Timestamp column placed on the grid."
           },
           "minute_grid": {
             "default": 15,
             "maximum": 1440,
             "minimum": 1,
-            "type": "integer"
+            "type": "integer",
+            "description": "Every value falls on a multiple of this many minutes."
           },
           "seconds": {
             "default": "zero",
@@ -886,7 +962,8 @@
               "zero",
               "uniform"
             ],
-            "type": "string"
+            "type": "string",
+            "description": "zero for values on the grid exactly; uniform to keep random seconds."
           },
           "hours": {
             "anyOf": [
@@ -907,7 +984,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Inclusive start and exclusive end of the local hour window, such as [9, 17]."
           }
         },
         "required": [
@@ -915,7 +993,10 @@
           "column"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "no_overlap": {
@@ -949,6 +1030,9 @@
           "description": {
             "type": "string"
           }
+        },
+        "patternProperties": {
+          "^x-": {}
         }
       }
     },
@@ -1004,17 +1088,21 @@
               "capacity_column"
             ]
           }
-        ]
+        ],
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "duplicates": {
       "type": "array",
       "description": "Exact duplicate rows: exactly this many rows are copies of another row, with keys left distinct and the row count unmoved.",
       "items": {
-        "description": "Exactly this many rows are duplicates of another row.\n\nDeduplication is the most-written and least-tested logic in any pipeline,\nand it cannot be tested against data with no duplicates in it. The old\n``noise_config.duplicate_rate`` sprayed copies at a probability and told you\nnothing afterwards, so a test written against it could not assert a number.\n\nThe declared form is a count. Rows are not appended, they are overwritten:\n``keys`` stay distinct and the row count never moves, which is what a real\nre-ingest looks like \u2014 the same record arriving twice under two surrogate\nkeys. After generation, ``len(table) - len(table[subset].drop_duplicates())``\nequals exactly what you declared.\n\nCosts: duplicates are real rows, so any aggregate over ``table`` counts them.\nDeclare this on a table that no roll-up or curve reconciles against, or\nexpect those totals to include the copies, because they genuinely do.",
+        "description": "Exactly count rows are duplicates of another row. Duplicates overwrite existing rows, so the row count is unchanged and the keys stay distinct; aggregates over the table include the copies.",
         "properties": {
           "table": {
-            "type": "string"
+            "type": "string",
+            "description": "Table receiving the duplicates."
           },
           "count": {
             "anyOf": [
@@ -1025,7 +1113,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Exact number of duplicate rows."
           },
           "fraction": {
             "anyOf": [
@@ -1038,7 +1127,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Duplicate rows as a fraction of the table, in place of count."
           },
           "subset": {
             "anyOf": [
@@ -1052,57 +1142,70 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Columns a duplicate copies from its original; when omitted, every column but the keys and the table's identity columns."
           },
           "keys": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Columns that stay distinct between a duplicate and its original."
           }
         },
         "required": [
           "table"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "event_logs": {
       "type": "array",
       "description": "Event-sourced logs: an entity's lifecycle state implies exactly which events its child log contains, in path order, agreeing with the entity's own timestamps.",
       "items": {
-        "description": "An entity's state implies exactly which events its log contains.\n\n``lifecycles`` made a status column trustworthy: a row in state S carries\nthe timestamps of every state on the path to S, and nulls elsewhere. In an\nevent-sourced system the same fact lives in a child table instead, and\nnothing tied the two together. The Warren suite measured the result: 602\ndone tasks with no completion event, 332 open tasks that had somehow been\ncompleted, and 667 completion events that happened before work started.\n\nThis is the same guarantee, projected onto the log. For each entity, the\nlifecycle already knows the ordered path its state implies. ``state_events``\nnames the event type that records arriving at each state, and afterwards:\n\n* every state on the entity's path with a mapped event type has exactly one\n  such event,\n* no event names a state the entity never reached,\n* those events ascend in path order, and agree with the entity's own\n  timestamps where the lifecycle wrote them.\n\nRows left over after the required events are filler, drawn only from event\ntypes that are legal for that entity. Costs: the whole event table is\nrewritten, so it needs at least one row per required event, and refuses\nwith the arithmetic when it does not have them.",
+        "description": "An event log that agrees with its entities' lifecycle. Every state on an entity's path that maps to an event type has exactly one such event, no event names a state the entity never reached, and those events ascend in path order and match the entity's own timestamps.",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Identifier used in warnings and audit findings."
           },
           "table": {
-            "type": "string"
+            "type": "string",
+            "description": "Event table, rewritten by this declaration."
           },
           "entity_table": {
-            "type": "string"
+            "type": "string",
+            "description": "Table whose lifecycle the log records."
           },
           "entity_key": {
-            "type": "string"
+            "type": "string",
+            "description": "Key linking each event to its entity."
           },
           "event_type_column": {
-            "type": "string"
+            "type": "string",
+            "description": "Column naming each event's type."
           },
           "event_time_column": {
-            "type": "string"
+            "type": "string",
+            "description": "Column holding each event's time."
           },
           "state_events": {
             "additionalProperties": {
               "type": "string"
             },
-            "type": "object"
+            "type": "object",
+            "description": "State name to the event type that records arriving in it."
           },
           "filler_events": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Event types legal for any entity, used for rows beyond the required events."
           }
         },
         "required": [
@@ -1115,7 +1218,10 @@
           "state_events"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "processes": {
@@ -1211,20 +1317,25 @@
           "case_key",
           "initial",
           "transitions"
-        ]
+        ],
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "outliers": {
       "type": "array",
       "description": "Exact outliers: exactly this many rows sit beyond a declared distance from the median, measured by MAD so the threshold does not drift as outliers are added. An answer key for anomaly detection.",
       "items": {
-        "description": "Exactly this many rows are outliers, at a declared distance.\n\n``noise_config.outlier_rate`` sprayed extreme values at a probability and\ntold you nothing afterwards, so a test written against it could assert\nnothing. An anomaly detector evaluated on that data has no answer key.\n\nThe declared form is a count and a distance, both measured with median and\nMAD rather than mean and standard deviation. That matters: outliers inflate\nthe standard deviation they are measured against, so a mean-based threshold\nmoves as you add them and the guarantee stops being checkable. Median and\nMAD do not move, so ``coherence_audit`` recomputes the same number from the\nemitted rows that the generator used to write them.",
+        "description": "Exactly count rows lie beyond sigma robust standard deviations from the column's median, measured with the median absolute deviation so the threshold does not move as outliers are added.",
         "properties": {
           "table": {
-            "type": "string"
+            "type": "string",
+            "description": "Table holding the column."
           },
           "column": {
-            "type": "string"
+            "type": "string",
+            "description": "Numeric column receiving the outliers."
           },
           "count": {
             "anyOf": [
@@ -1235,7 +1346,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Exact number of outlying rows."
           },
           "fraction": {
             "anyOf": [
@@ -1248,12 +1360,14 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Outlying rows as a fraction of the table, in place of count."
           },
           "sigma": {
             "default": 6.0,
             "exclusiveMinimum": 0.0,
-            "type": "number"
+            "type": "number",
+            "description": "Distance from the median, in robust standard deviations (1.4826 x the median absolute deviation)."
           },
           "direction": {
             "default": "both",
@@ -1262,7 +1376,8 @@
               "high",
               "low"
             ],
-            "type": "string"
+            "type": "string",
+            "description": "Which side of the median the outliers fall on: both, high or low."
           }
         },
         "required": [
@@ -1270,20 +1385,25 @@
           "column"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "typos": {
       "type": "array",
       "description": "Exact typos: exactly this many values are corrupted away from the column's declared choices. An answer key for data-cleaning and fuzzy-matching logic.",
       "items": {
-        "description": "Exactly this many values are corrupted versions of a legal value.\n\nFuzzy matching, deduplication and validation logic all need dirty input to\nbe tested, and all of it is untestable against data whose every value is\nclean. ``noise_config.typo_rate`` produced dirt at a probability; this\nproduces a known number of it.\n\nRestricted to columns with a declared ``choices`` set, because that is what\nmakes the result verifiable: afterwards, exactly ``count`` values are NOT\nmembers of the declared vocabulary, and the audit checks precisely that. A\ntypo in a free-text column is unfalsifiable, so the declaration refuses it\nrather than pretending.",
+        "description": "Exactly count values of a column with declared choices are corrupted versions of a legal value, so exactly count values fall outside the declared choices.",
         "properties": {
           "table": {
-            "type": "string"
+            "type": "string",
+            "description": "Table holding the column."
           },
           "column": {
-            "type": "string"
+            "type": "string",
+            "description": "Column with declared choices whose values are corrupted."
           },
           "count": {
             "anyOf": [
@@ -1294,7 +1414,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Exact number of corrupted values."
           },
           "fraction": {
             "anyOf": [
@@ -1307,7 +1428,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Corrupted values as a fraction of the table, in place of count."
           }
         },
         "required": [
@@ -1315,43 +1437,54 @@
           "column"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "bitemporal": {
       "type": "array",
       "description": "Two independent time axes on one fact: business validity and system recording. Exactly one version is current, system time tiles without gaps, and an as-of query returns one row per entity.",
       "items": {
-        "description": "A fact with two independent time axes: when it was true, and when we knew.\n\n``scd2`` tiles ONE axis. Bitemporal data has two, and they are genuinely\nindependent: a correction recorded today can change what was true last\nMarch, without destroying the record of what we believed in between. That is\nthe whole point of the shape, and \"as of last Tuesday, what did we think the\nposition was?\" is the query it exists to answer.\n\nAfter generation, per entity:\n\n* exactly one row is current in system time (``superseded_at`` is null), and\n  that row leaves valid time open,\n* system time tiles: every ``superseded_at`` equals the ``recorded_at`` of\n  the version that replaced it, with no gap and no overlap,\n* an as-of query at any instant returns exactly one row per entity,\n* ``valid_to > valid_from`` and ``superseded_at > recorded_at`` everywhere.",
+        "description": "Two independent time axes on one fact: when it was true and when it was recorded. Per entity, exactly one version is current in system time and leaves valid time open, system time tiles with no gap or overlap, and every interval ends after it starts.",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Identifier used in warnings and audit findings."
           },
           "table": {
-            "type": "string"
+            "type": "string",
+            "description": "Table holding the versions."
           },
           "entity_columns": {
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": "array",
+            "description": "Columns identifying the entity a version belongs to."
           },
           "valid_from": {
-            "type": "string"
+            "type": "string",
+            "description": "Start of the period the version is true for."
           },
           "valid_to": {
-            "type": "string"
+            "type": "string",
+            "description": "End of the period the version is true for."
           },
           "recorded_at": {
-            "type": "string"
+            "type": "string",
+            "description": "When the version was recorded."
           },
           "superseded_at": {
-            "type": "string"
+            "type": "string",
+            "description": "When a later version replaced it; NULL on the current version."
           },
           "avg_versions": {
             "default": 3.0,
             "minimum": 1.0,
-            "type": "number"
+            "type": "number",
+            "description": "Average number of versions per entity."
           }
         },
         "required": [
@@ -1364,32 +1497,41 @@
           "superseded_at"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "dag_edges": {
       "type": "array",
       "description": "An edge table that is a directed acyclic graph: no self-edges, no duplicate pairs, no cycle at any depth.",
       "items": {
-        "description": "An edge table that is a directed acyclic graph.\n\nThe forest rule added in 0.9.2 keeps a self-referential *column* acyclic. It\nsays nothing about a join table, where the same guarantee needs a different\nconstruction: edges are drawn between nodes ordered by a topological rank, so\nan edge always points from lower rank to higher and a cycle cannot close.\n\nGuarantees no self-edges, no duplicate pairs, and no cycle at any depth.",
+        "description": "An edge table that is a directed acyclic graph: no self-edges, no duplicate pairs and no cycle at any depth.",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Identifier used in warnings and audit findings."
           },
           "table": {
-            "type": "string"
+            "type": "string",
+            "description": "Edge table."
           },
           "node_table": {
-            "type": "string"
+            "type": "string",
+            "description": "Table holding the nodes."
           },
           "node_key": {
-            "type": "string"
+            "type": "string",
+            "description": "Key column of the node table."
           },
           "from_column": {
-            "type": "string"
+            "type": "string",
+            "description": "Column holding each edge's source node."
           },
           "to_column": {
-            "type": "string"
+            "type": "string",
+            "description": "Column holding each edge's target node."
           }
         },
         "required": [
@@ -1401,35 +1543,45 @@
           "to_column"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "closures": {
       "type": "array",
       "description": "A closure table that equals the transitive closure of its edge table, with depth equal to the true shortest path.",
       "items": {
-        "description": "A closure table that actually equals the closure of its edges.\n\nWarehouses materialise reachability so queries do not need a recursive CTE.\nGenerated naively the closure and the edges are two unrelated random tables,\nand every question asked through the closure gets a different answer from the\nsame question asked through the edges. Nothing row-level catches that.\n\nAfterwards the table contains exactly the reachable pairs of ``edge_table``,\neach once, with ``depth_column`` equal to the true shortest path length.\nCosts: the row count is whatever the closure actually is, so the declared\n``row_count`` is advisory and the table is resized to fit the graph.",
+        "description": "A closure table holding exactly the reachable pairs of its edge table, each once, with depth equal to the shortest path length. Its row count is the size of the closure, whatever rows declares.",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Identifier used in warnings and audit findings."
           },
           "table": {
-            "type": "string"
+            "type": "string",
+            "description": "Closure table."
           },
           "edge_table": {
-            "type": "string"
+            "type": "string",
+            "description": "Edge table whose reachability the closure holds."
           },
           "edge_from": {
-            "type": "string"
+            "type": "string",
+            "description": "Source column of the edge table."
           },
           "edge_to": {
-            "type": "string"
+            "type": "string",
+            "description": "Target column of the edge table."
           },
           "ancestor_column": {
-            "type": "string"
+            "type": "string",
+            "description": "Closure column holding the ancestor."
           },
           "descendant_column": {
-            "type": "string"
+            "type": "string",
+            "description": "Closure column holding the descendant."
           },
           "depth_column": {
             "anyOf": [
@@ -1440,7 +1592,8 @@
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "description": "Closure column holding the shortest path length."
           }
         },
         "required": [
@@ -1453,7 +1606,10 @@
           "descendant_column"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "degradations": {
@@ -1519,8 +1675,36 @@
           },
           "failure_modes": {
             "type": "object",
+            "description": "Failure mode name to its weight, or to {weight, accentuates}: a relative weight (1 when omitted) and, per measured column, the multiplier on how far that column travels for units failing this way.",
             "additionalProperties": {
-              "type": "number"
+              "oneOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^x-": {}
+                  },
+                  "required": [
+                    "accentuates"
+                  ],
+                  "properties": {
+                    "weight": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "accentuates": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              ]
             }
           },
           "description": {
@@ -1583,9 +1767,95 @@
                   ],
                   "description": "Highest reading, applied before rounding. Unset by default."
                 }
+              },
+              "patternProperties": {
+                "^x-": {}
               }
             }
+          },
+          "unit_variation": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0.1,
+            "description": "Spread of each unit's own multiplier per response, so units differ from one another."
+          },
+          "bearing_rpm": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Shaft speed. When set, bearing defect frequency columns (BPFO, BPFI, BSF, FTF) are written from the bearing geometry."
+          },
+          "bearing_n_elements": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 9,
+            "description": "Rolling elements in the bearing."
+          },
+          "bearing_ball_diameter": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": 0.3126,
+            "description": "Rolling element diameter."
+          },
+          "bearing_pitch_diameter": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": 1.537,
+            "description": "Pitch diameter of the bearing."
+          },
+          "bearing_contact_angle_deg": {
+            "type": "number",
+            "default": 0.0,
+            "description": "Contact angle, in degrees."
+          },
+          "line_frequency_hz": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Supply frequency. With bearing_rpm, motor current sideband and acoustic emission columns are written from the same defect frequencies."
+          },
+          "maintenance_policy": {
+            "enum": [
+              "scheduled",
+              "condition_based"
+            ],
+            "description": "scheduled repairs a unit every maintenance_interval_cycles; condition_based repairs it when damage would cross maintenance_trigger_damage. Repairs are logged in maintenance_events_table."
+          },
+          "maintenance_interval_cycles": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Cycles between scheduled repairs."
+          },
+          "maintenance_trigger_damage": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "description": "Damage at which a condition-based repair happens."
+          },
+          "maintenance_restoration": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 1.0,
+            "description": "Fraction of accumulated damage a repair removes; 1 restores the unit as new."
+          },
+          "maintenance_wear_penalty": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0.08,
+            "description": "Fraction by which each imperfect repair shortens the unit's remaining nominal life."
+          },
+          "maintenance_events_table": {
+            "type": "string",
+            "default": "maintenance_events",
+            "description": "Table the repairs are written to."
+          },
+          "maintenance_min_cooldown_cycles": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Fewest cycles between two repairs of one unit; 5% of the unit's nominal life when omitted."
           }
+        },
+        "patternProperties": {
+          "^x-": {}
         }
       }
     },
@@ -1697,7 +1967,10 @@
           "from_column",
           "to_column"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "joint_distributions": {
@@ -1755,7 +2028,10 @@
           "table",
           "margins"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "window_labels": {
@@ -1810,6 +2086,9 @@
                 "type": "object",
                 "description": "Which rows are events: equality for a value, membership for a list. Every row when omitted."
               }
+            },
+            "patternProperties": {
+              "^x-": {}
             }
           },
           "window": {
@@ -1832,6 +2111,9 @@
           "description": {
             "type": "string"
           }
+        },
+        "patternProperties": {
+          "^x-": {}
         }
       }
     },
@@ -1862,11 +2144,11 @@
         },
         "is_reference": {
           "type": "boolean",
-          "description": "True for small lookup tables that should not be mass-generated."
+          "description": "True for a lookup table whose rows are given rather than generated."
         },
         "inline_data": {
           "type": "array",
-          "description": "Inline rows for reference tables (each item is an object).",
+          "description": "The table's rows as written, one object per row. They set the row count unless rows states one, and mark the table a reference table.",
           "items": {
             "type": "object"
           }
@@ -1880,29 +2162,81 @@
           }
         },
         "correlations": {
-          "type": "array",
-          "description": "Pairwise Pearson correlations to enforce between numeric columns.",
-          "items": {
-            "type": "object",
-            "required": [
-              "col_a",
-              "col_b",
-              "r"
-            ],
-            "properties": {
-              "col_a": {
-                "type": "string"
-              },
-              "col_b": {
-                "type": "string"
-              },
-              "r": {
-                "type": "number",
-                "minimum": -1,
-                "maximum": 1
+          "description": "Pearson correlations held between numeric columns: a list of {col_a, col_b, r} pairs, or a full matrix whose values are keyed by column, one row per column in columns order.",
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^x-": {}
+                },
+                "properties": {
+                  "col_a": {
+                    "type": "string"
+                  },
+                  "col_b": {
+                    "type": "string"
+                  },
+                  "r": {
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "col_a",
+                  "col_b",
+                  "r"
+                ]
               }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {}
+              },
+              "properties": {
+                "method": {
+                  "type": "string",
+                  "description": "How the matrix is imposed, such as cholesky."
+                },
+                "matrix": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^x-": {}
+                  },
+                  "properties": {
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "values": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "columns",
+                    "values"
+                  ]
+                }
+              },
+              "required": [
+                "matrix"
+              ]
             }
-          }
+          ]
         },
         "scd2": {
           "type": "object",
@@ -1941,6 +2275,9 @@
               "type": "boolean",
               "default": true
             }
+          },
+          "patternProperties": {
+            "^x-": {}
           }
         },
         "outcome_curves": {
@@ -2012,9 +2349,6 @@
         "closures": {
           "$ref": "#/properties/closures"
         },
-        "noise": {
-          "$ref": "#/properties/noise"
-        },
         "events": {
           "$ref": "#/properties/events"
         },
@@ -2025,37 +2359,57 @@
             "$ref": "#/$defs/constraint"
           }
         }
+      },
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "column": {
       "type": "object",
-      "required": [
-        "type"
-      ],
       "properties": {
         "type": {
           "type": "string",
-          "description": "Column data type.",
+          "description": "Column data type; text when omitted. SQL and JSON Schema spellings (varchar, bigint, timestamp, ...) are read as the type they name.",
           "enum": [
-            "int",
-            "integer",
-            "float",
-            "number",
+            "address",
+            "array",
+            "bigint",
+            "bool",
+            "boolean",
+            "categorical",
+            "char",
             "date",
             "datetime",
-            "time",
-            "categorical",
-            "string",
-            "text",
-            "boolean",
-            "bool",
-            "foreign_key",
+            "decimal",
+            "double",
             "email",
-            "uuid",
+            "float",
+            "foreign_key",
+            "int",
+            "integer",
             "json",
-            "array",
-            "object"
-          ]
+            "jsonb",
+            "list",
+            "map",
+            "money",
+            "number",
+            "numeric",
+            "object",
+            "phone",
+            "real",
+            "serial",
+            "smallint",
+            "string",
+            "struct",
+            "text",
+            "time",
+            "timestamp",
+            "url",
+            "uuid",
+            "varchar",
+            "zipcode"
+          ],
+          "default": "text"
         },
         "description": {
           "type": "string",
@@ -2071,7 +2425,7 @@
         },
         "primary_key": {
           "type": "boolean",
-          "description": "Marker for the primary key column (informational)."
+          "description": "The column is the table's key: unique, never NULL and, unless a distribution is declared, drawn from 1 to the table's row count."
         },
         "min": {
           "type": "number",
@@ -2088,7 +2442,7 @@
         },
         "distribution": {
           "type": "string",
-          "description": "Statistical distribution used to generate values.",
+          "description": "Statistical distribution the values are drawn from.",
           "enum": [
             "uniform",
             "normal",
@@ -2098,7 +2452,14 @@
             "beta",
             "power_law",
             "pareto",
-            "categorical"
+            "categorical",
+            "zipf",
+            "gamma",
+            "poisson",
+            "binomial",
+            "empirical",
+            "sequence",
+            "custom"
           ]
         },
         "mean": {
@@ -2147,7 +2508,7 @@
         },
         "probabilities": {
           "type": "array",
-          "description": "Sampling weights for `choices`. Must sum to 1.0 (\u00b10.02). Length must match `choices`.",
+          "description": "Sampling weights for `choices`. Must sum to 1.0 (±0.02). Length must match `choices`.",
           "items": {
             "type": "number",
             "minimum": 0,
@@ -2209,7 +2570,30 @@
             "social_comment",
             "wallet_address",
             "sentence",
-            "word"
+            "word",
+            "ssn",
+            "cpf",
+            "aadhaar",
+            "nid",
+            "ticket_subject",
+            "ticket_body",
+            "resolution_notes",
+            "transaction_memo",
+            "statement_descriptor",
+            "transaction_description",
+            "error_message",
+            "log_message",
+            "clinical_notes",
+            "chief_complaint",
+            "discharge_instructions",
+            "delivery_instructions",
+            "return_reason",
+            "churn_reason",
+            "audit_reason",
+            "customer_feedback",
+            "feedback",
+            "notes",
+            "json"
           ]
         },
         "start": {
@@ -2235,7 +2619,10 @@
           "description": "Maximum days after `after_column`, or after the `relative_to` parent time."
         },
         "delta_shape": {
-          "enum": ["uniform", "skewed"],
+          "enum": [
+            "uniform",
+            "skewed"
+          ],
           "default": "uniform",
           "description": "How the gap after `after_column` or `relative_to` is drawn: uniform between min_delta_days and max_delta_days, or skewed (most gaps short, a few long)."
         },
@@ -2269,15 +2656,14 @@
           "type": "number",
           "minimum": 0,
           "maximum": 0.5,
-          "description": "Fraction of rows to inject as 3-6\u03c3 outliers (numeric) or '__anomaly__' (categorical)."
+          "description": "Fraction of rows to inject as 3-6σ outliers (numeric) or '__anomaly__' (categorical)."
         },
         "null_if": {
           "type": "object",
-          "description": "Conditional NULL: set this column to NULL when a sibling matches.",
-          "required": [
-            "column",
-            "values"
-          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
           "properties": {
             "column": {
               "type": "string",
@@ -2288,7 +2674,8 @@
               "description": "Set this column to NULL where the sibling equals any of these values.",
               "items": {}
             }
-          }
+          },
+          "description": "Conditional NULL: set this column to NULL when a sibling matches."
         },
         "date_diff_to": {
           "type": "string",
@@ -2338,15 +2725,401 @@
         "generator": {
           "type": "string",
           "description": "Name of a function registered with @misata.generator."
+        },
+        "semantic": {
+          "type": "string",
+          "description": "What the values are, such as a person's name or a SKU; it overrides the kind inferred from the column name."
+        },
+        "subtype": {
+          "type": "string",
+          "description": "Another spelling of text_type."
+        },
+        "references": {
+          "type": "string",
+          "pattern": "^[^.]+\\.[^.]+$",
+          "description": "On a foreign_key column: the parent key it points at, as table.column. It declares the relationship."
+        },
+        "rollup": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
+          "properties": {
+            "from_table": {
+              "type": "string",
+              "description": "Child table aggregated."
+            },
+            "fk": {
+              "type": "string",
+              "description": "Child column referencing this table's key."
+            },
+            "agg": {
+              "enum": [
+                "sum",
+                "count",
+                "mean",
+                "min",
+                "max"
+              ],
+              "default": "sum"
+            },
+            "column": {
+              "type": "string",
+              "description": "Child column aggregated; omitted for count."
+            },
+            "where": {
+              "type": "object",
+              "description": "Only child rows holding these values: a value means equality, a list membership."
+            },
+            "via": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Intermediate tables between this table and from_table."
+            },
+            "parent_key": {
+              "type": "string",
+              "description": "This table's key column; the table's primary key when omitted."
+            },
+            "fillna": {
+              "type": "number",
+              "default": 0,
+              "description": "Value of a parent with no children."
+            }
+          },
+          "description": "The column equals an aggregate of a child table's rows: from_table, fk, agg (sum, count, mean, min or max), column, and an optional via chain of intermediate tables."
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "when"
+            ]
+          },
+          "description": "Parameters per subgroup: each entry holds a when condition on the row's columns and the parameters that apply to the rows meeting it. Other rows keep the column's own parameters."
+        },
+        "null_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Fraction of rows set to NULL at random. Declare missingness for an exact count."
+        },
+        "null_when": {
+          "type": "string",
+          "description": "Condition on the row's columns under which the value is NULL."
+        },
+        "missing_if": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
+          "properties": {
+            "predictor": {
+              "type": "string",
+              "description": "Column whose value drives the missing rate."
+            },
+            "mechanism": {
+              "enum": [
+                "MAR",
+                "MNAR",
+                "mar",
+                "mnar"
+              ],
+              "default": "MAR"
+            },
+            "base_rate": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.05
+            },
+            "max_rate": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.3
+            },
+            "relationship": {
+              "enum": [
+                "higher_increases_probability",
+                "lower_increases_probability"
+              ]
+            }
+          },
+          "description": "Values missing at a rate driven by another column: predictor, mechanism (MAR or MNAR), base_rate, max_rate and relationship."
+        },
+        "pattern": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "Shape of each text value: literals with # for a digit, ? for a letter, \\d, [A-Z] and {n} repeats. A list draws one pattern per row."
+        },
+        "pattern_weights": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Weights of the patterns in a pattern list."
+        },
+        "template": {
+          "type": "string",
+          "description": "Sentence template whose {placeholders} are filled from variables and the row's columns."
+        },
+        "templates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Sentence templates, one drawn per row; see template."
+        },
+        "variables": {
+          "type": "object",
+          "description": "Values for the template placeholders, each a list keyed by placeholder name."
+        },
+        "weights": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Another spelling of probabilities."
+        },
+        "probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Boolean columns: the chance that a row is true."
+        },
+        "lambda": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Rate of the poisson distribution."
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of trials of the binomial distribution."
+        },
+        "p": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Success probability of the binomial distribution."
+        },
+        "shape": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Shape of the gamma distribution."
+        },
+        "quantiles": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Values the empirical distribution draws between, as ascending quantiles."
+        },
+        "control_points": {
+          "type": "array",
+          "description": "Points of a custom distribution's histogram; values stay within min and max."
+        },
+        "exact_incidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
+          "properties": {
+            "mode": {
+              "enum": [
+                "exact",
+                "probabilistic"
+              ]
+            },
+            "rate": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "group_by": {
+              "type": "string"
+            },
+            "rates": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              }
+            }
+          },
+          "description": "An exact share of rows holding the positive value: mode exact with a rate, or with group_by and rates per group. Each total is the rate times the rows, rounded half up."
+        },
+        "time_series": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
+          "properties": {
+            "entity_id": {
+              "type": "string",
+              "description": "Column identifying each series."
+            },
+            "order_by": {
+              "type": "string",
+              "description": "Column ordering each series."
+            },
+            "model": {
+              "type": "string",
+              "default": "AR1"
+            },
+            "phi": {
+              "type": "number",
+              "default": 0.7
+            },
+            "noise_std": {
+              "type": "number",
+              "minimum": 0,
+              "default": 0.3
+            },
+            "anchor_column": {
+              "type": "string"
+            },
+            "trend": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {}
+              },
+              "properties": {
+                "slope_mean": {
+                  "type": "number"
+                },
+                "slope_std": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "description": "Values autocorrelated within each entity: entity_id, order_by and model (AR1 by default)."
+        },
+        "inherits_curve_from": {
+          "type": "string",
+          "description": "Date columns: dates drawn from the density of a parent's time column, named as table.column."
+        },
+        "hour_weights": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 24,
+          "maxItems": 24,
+          "description": "Datetime columns: the weight of each hour of the day, from midnight."
+        },
+        "weekday_weights": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 7,
+          "maxItems": 7,
+          "description": "Date and datetime columns: the weight of each weekday, from Monday."
+        },
+        "time_profile": {
+          "enum": [
+            "uniform"
+          ],
+          "description": "uniform turns off the default daily and weekly rhythm."
+        },
+        "start_hour": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23,
+          "description": "Time columns: the earliest hour."
+        },
+        "end_hour": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24,
+          "description": "Time columns: the hour the values stay before."
+        },
+        "popularity_sigma": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Foreign keys: spread of the lognormal weight that decides how many children each parent receives."
+        },
+        "zero_inflate": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "object"
+            }
+          ],
+          "description": "Fraction of rows set to exactly 0, as a number or as {p: number}."
+        },
+        "zipf_exponent": {
+          "type": "number",
+          "description": "Exponent of the rank-frequency law that sampling auto and zipf draw choices with."
+        },
+        "zipf_offset": {
+          "type": "number",
+          "description": "Rank offset of the law sampling auto draws choices with."
+        },
+        "quantize": {
+          "type": "boolean",
+          "description": "false keeps drawn numbers as drawn instead of moving them to the values people choose."
+        },
+        "as_of": {
+          "type": "string",
+          "description": "With date_diff_to: the ISO date measured to; the generation date when omitted."
+        },
+        "item_name": {
+          "type": "string",
+          "description": "Array columns: the name each item is generated under."
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Array columns: the number of items when min_items and max_items are not given."
+        },
+        "smart_generate": {
+          "type": "boolean",
+          "description": "Text columns: draw values from the domain vocabulary for the column."
+        },
+        "domain_hint": {
+          "type": "string",
+          "description": "Text columns: the domain the vocabulary is drawn from."
+        },
+        "context": {
+          "type": "string",
+          "description": "Text columns: prose describing what the values are, for the vocabulary generator."
         }
+      },
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "relationship": {
       "oneOf": [
         {
           "type": "string",
-          "description": "Shorthand: 'parent_table.parent_col \u2192 child_table.child_col'.",
-          "pattern": ".+\\.[^\\s]+\\s*(\u2192|->)\\s*.+\\.[^\\s]+"
+          "description": "Shorthand: 'parent_table.parent_col → child_table.child_col'.",
+          "pattern": ".+\\.[^\\s]+\\s*(→|->)\\s*.+\\.[^\\s]+"
         },
         {
           "type": "object",
@@ -2494,7 +3267,10 @@
                 }
               ]
             }
-          ]
+          ],
+          "patternProperties": {
+            "^x-": {}
+          }
         }
       ]
     },
@@ -2633,7 +3409,10 @@
           "description": "Parent column the child value (or the sum of children) may not exceed."
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      }
     },
     "event": {
       "type": "object",
@@ -2693,6 +3472,9 @@
             "additionalProperties": true
           }
         }
+      },
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "outcome_curve": {
@@ -2838,9 +3620,17 @@
                   "relative_value"
                 ]
               }
-            ]
+            ],
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
+            }
           }
         }
+      },
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "noise_config": {
@@ -2903,6 +3693,9 @@
         "exact_duplicates": {
           "type": "boolean"
         }
+      },
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "rate_curve": {
@@ -2923,7 +3716,7 @@
         },
         "time_column": {
           "type": "string",
-          "description": "Date column used to bucket rows into periods. Defaults to 'date'."
+          "description": "Date column that buckets rows into periods. Defaults to 'date'."
         },
         "time_unit": {
           "type": "string",
@@ -2965,9 +3758,17 @@
                 "maximum": 1,
                 "description": "Target rate (proportion) for the positive class in this period."
               }
+            },
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
             }
           }
         }
+      },
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "realism_config": {
@@ -3050,6 +3851,9 @@
           "type": "string",
           "description": "Path to a realism capsule JSON file."
         }
+      },
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "rule_binding": {
@@ -3068,7 +3872,7 @@
         "version": {
           "type": "integer",
           "minimum": 1,
-          "description": "The rule version this binding was written against; a rule whose meaning has since changed is refused rather than certified under its new meaning."
+          "description": "The rule version the binding is written against. A binding whose version the installed pack does not define is refused."
         },
         "roles": {
           "type": "object",
@@ -3098,6 +3902,9 @@
                       "maxItems": 2
                     }
                   }
+                },
+                "patternProperties": {
+                  "^x-": {}
                 }
               }
             ]
@@ -3115,7 +3922,13 @@
           ],
           "description": "How the binding arose: written by hand (the default) or contributed by a template."
         }
+      },
+      "patternProperties": {
+        "^x-": {}
       }
     }
+  },
+  "patternProperties": {
+    "^x-": {}
   }
 }

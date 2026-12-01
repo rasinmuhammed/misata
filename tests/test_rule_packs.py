@@ -2,7 +2,6 @@
 
 import copy
 import datetime as dt
-import json
 import re
 import sys
 import time
@@ -14,6 +13,7 @@ import pandas as pd
 import pytest
 import yaml
 
+from misata import _schemas
 from misata.rules import RuleError, builtin_packs, get_rule, loader
 from misata.rules.evaluate import (
     connect_frames,
@@ -109,8 +109,7 @@ def test_rule_pages_are_rendered_from_the_packs():
 @pytest.mark.parametrize("path", sorted(loader.PACKS_DIR.glob("*.yaml")), ids=lambda p: p.stem)
 def test_shipped_pack_files_validate_against_the_json_schema(path):
     jsonschema = pytest.importorskip("jsonschema")
-    schema = json.loads((Path(loader.__file__).parents[1] / "_schemas" /
-                         "rule-pack.schema.json").read_text())
+    schema = _schemas.load("rule-pack.schema.json")
     data = yaml.safe_load(path.read_text())
     assert list(jsonschema.Draft202012Validator(schema).iter_errors(data)) == []
 

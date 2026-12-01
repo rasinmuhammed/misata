@@ -10,7 +10,6 @@ import hashlib
 import json
 import subprocess
 import sys
-from importlib import resources
 
 import duckdb
 import pandas as pd
@@ -19,6 +18,7 @@ import yaml
 from click.testing import CliRunner
 
 import misata
+from misata import _schemas
 from misata.attestation import available_tables
 from misata.cli import main
 from misata.rules.check import CheckReport, check, load_bindings
@@ -27,8 +27,7 @@ from misata.schema import JoinBinding, RuleBinding
 
 jsonschema = pytest.importorskip("jsonschema")
 
-ENVELOPE = json.loads(resources.files("misata._schemas")
-                      .joinpath("cli-envelope.schema.json").read_text(encoding="utf-8"))
+ENVELOPE = _schemas.load("cli-envelope.schema.json")
 
 ROLES = {"claims": "claims", "paid": "amount_paid", "claimed": "amount_claimed"}
 BINDING_DICT = {"rule": "insurance.paid_le_claimed", "roles": ROLES}

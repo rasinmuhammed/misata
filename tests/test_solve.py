@@ -310,6 +310,7 @@ class TestSQL:
         assert result.attest(tmp_path).passed
         record = json.loads((tmp_path / "solve.json").read_text())
         assert record["runner"]["kind"] == "python" and record["converged"]
+        assert "spec_version" not in json.loads((tmp_path / "schema.solved.json").read_text())
 
 
 CONFIG = """\

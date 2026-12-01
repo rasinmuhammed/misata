@@ -68,7 +68,7 @@ tables:
     rows: 5000
     columns:
       order_date: {type: date}
-      category: {type: string, enum: [Electronics, Home, Apparel]}
+      category: {type: categorical, choices: [Electronics, Home, Apparel]}
       revenue: {type: float, min: 10, max: 900}
 
 outcome_curves:

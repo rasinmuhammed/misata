@@ -131,7 +131,8 @@ class TestTableNestedDirectivesValidate:
                 "sales": {
                     "rows": 900,
                     "columns": {
-                        "category": {"type": "string", "enum": ["Electronics", "Home", "Apparel"]},
+                        "category": {"type": "categorical",
+                                     "choices": ["Electronics", "Home", "Apparel"]},
                         "revenue": {"type": "float", "min": 10, "max": 500},
                     },
                     "group_shares": [{

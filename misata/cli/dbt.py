@@ -13,9 +13,8 @@ import pandas as pd
 from rich.table import Table as RichTable
 
 from misata._shared import attach_capsule, collect_batches
-from misata.cli._common import console, main, print_banner
+from misata.cli._common import _load_yaml_config, console, main, print_banner
 from misata.cli_output import EXIT_FAILED, EXIT_OK, EXIT_USAGE, emit, fail
-from misata.yaml_schema import load_yaml_schema
 
 
 @main.command("dbt-seed")
@@ -142,7 +141,7 @@ def dbt_seed_cmd(
         emit_schema_yml = False
         save_misata = False
     elif config:
-        schema_config = load_yaml_schema(config, rows=rows, seed=seed)
+        schema_config = _load_yaml_config(config, rows=rows, seed=seed)
         console.print(f"[dim]Schema loaded from {config}[/dim]")
     else:
         from misata.story_parser import StoryParser
@@ -513,7 +512,7 @@ def dbt_fixture_cmd(
             raise SystemExit(1)
 
     if config:
-        schema_config = load_yaml_schema(config, rows=rows, seed=seed)
+        schema_config = _load_yaml_config(config, rows=rows, seed=seed)
         console.print(f"[dim]Schema loaded from {config}[/dim]")
     else:
         from misata.story_parser import StoryParser

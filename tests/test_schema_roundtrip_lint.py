@@ -297,14 +297,15 @@ class TestLintCLI:
 
 class TestPublishedSchema:
     def test_public_schema_copy_matches_source(self):
-        """schema/misata.schema.json is the URL editors fetch (SchemaStore,
-        the yaml-language-server header); it must never drift from the
-        source of truth in misata/_schemas/."""
+        """schema/ is the URL editors fetch (SchemaStore, the
+        yaml-language-server header); tools/sync_spec.py keeps it equal to spec/."""
+        import subprocess
+        import sys
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
-        public = (root / "schema" / "misata.schema.json").read_text()
-        source = (root / "misata" / "_schemas" / "misata.schema.json").read_text()
-        assert public == source
+        done = subprocess.run([sys.executable, str(root / "tools" / "sync_spec.py"), "--check"],
+                              capture_output=True, text=True, cwd=root)
+        assert done.returncode == 0, done.stdout + done.stderr
 
 
 class TestSchemaCoversEveryDeclaration:
@@ -334,18 +335,15 @@ class TestSchemaCoversEveryDeclaration:
         return out
 
     def test_every_declaration_list_is_lintable(self):
-        import json
-        from pathlib import Path
-        root = Path(__file__).resolve().parents[1]
-        schema = json.loads(
-            (root / "misata" / "_schemas" / "misata.schema.json").read_text())
+        from misata import _schemas
+        schema = _schemas.load("misata.schema.json")
         assert schema.get("additionalProperties") is False, (
             "this test only means something while unknown keys are rejected")
         missing = sorted(self._declaration_fields() - set(schema["properties"]))
         assert not missing, (
             f"declarations reachable from SchemaConfig but rejected by "
             f"`misata lint`: {missing}. Add them to "
-            f"misata/_schemas/misata.schema.json and schema/misata.schema.json.")
+            f"spec/misata.schema.json and run tools/sync_spec.py --write.")
 
     def test_declarations_survive_the_dict_path(self):
         """Lintable is not enough; the dict path has to carry them through."""

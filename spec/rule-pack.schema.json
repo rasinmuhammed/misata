@@ -159,8 +159,14 @@
                 }
               ]
             }
+          },
+          "patternProperties": {
+            "^x-": {}
           }
         }
+      },
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "role": {
@@ -219,7 +225,7 @@
             "type": "string",
             "format": "regex"
           },
-          "description": "Regular expressions over names, used to suggest bindings."
+          "description": "Regular expressions over names that suggest bindings."
         },
         "description": {
           "type": [
@@ -318,7 +324,10 @@
             }
           }
         }
-      ]
+      ],
+      "patternProperties": {
+        "^x-": {}
+      }
     },
     "param": {
       "type": "object",
@@ -349,6 +358,9 @@
             "null"
           ]
         }
+      },
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "enforce": {
@@ -399,7 +411,13 @@
           "type": "integer",
           "minimum": 0
         }
+      },
+      "patternProperties": {
+        "^x-": {}
       }
     }
+  },
+  "patternProperties": {
+    "^x-": {}
   }
 }
