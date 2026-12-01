@@ -38,7 +38,8 @@ from misata.story_negation import (
     CONFLICT_REASON, NEGATED_TABLE_REASON, NegatedFact, NegationContext, find_negations, read_negation, word_forms,
 )
 from misata.story_relationships import (
-    EACH_FIGURE_REASON, PerParent, declare_per_parent, find_per_parent, resize_table, unread_each_figures, within,
+    EACH_FIGURE_REASON, PerParent, declare_per_parent, find_per_parent, is_growth_note, resize_table,
+    unread_each_figures, within,
 )
 from misata.story_windows import (
     CURVE_OUTSIDE_WINDOW_REASON,
@@ -284,6 +285,14 @@ def _template_tables(domain: str) -> frozenset[str]:
         warnings.simplefilter("ignore")
         schema: SchemaConfig = getattr(parser, parser._DOMAIN_BUILDERS[domain])(domain, 100)
     return frozenset(t.name.lower() for t in schema.tables)
+
+
+def _described_growth(defaults: tuple[Default, ...]) -> tuple[Default, ...]:
+    """``defaults`` with a grown child's row count given once, by why it grew, at its last size."""
+    grown = {d.table: d for d in defaults if d.column is None and is_growth_note(d)}
+    kept = [d for d in defaults if d.column is not None or d.table not in grown
+            or not (d.value.startswith("rows = ") or is_growth_note(d))]
+    return tuple(kept) + tuple(grown.values())
 
 
 class StoryParser:
@@ -1849,6 +1858,7 @@ class StoryParser:
         self._each_figures: tuple[Span, ...] = ()
         self._relationship_claims: list[Claim] = []
         self._relationship_defaults: list[Default] = []
+        self._resize_defaults: list[Default] = []
         if looks_like_spec(story):
             schema, report = parse_spec(story, default_rows=default_rows)
             # Untranslated rules are claims of their own and warn below, once each.
@@ -1922,6 +1932,7 @@ class StoryParser:
         if story != written:
             self._ledger.relocate(written, origin)
         self._defaults = self._collect_defaults(schema) + tuple(self._relationship_defaults)
+        self._defaults = _described_growth(self._defaults + tuple(self._resize_defaults))
         self._warn_not_honoured()
 
         # Cache the produced schema so detection_report() can preview tables
@@ -2109,7 +2120,7 @@ class StoryParser:
         stated = {table.name for table, _, _ in matches}
         for table, n, _ in matches:
             if table.row_count != n:
-                resize_table(schema, table, n, stated)
+                self._resize_defaults += resize_table(schema, table, n, stated)
 
     def _declare_per_parent(self, story: str, schema: "SchemaConfig") -> tuple[list[Claim], list[Default]]:
         """Declare the sentence's children-per-parent figures; return their claims and defaults."""

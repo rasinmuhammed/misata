@@ -225,15 +225,25 @@ def within(position: int, spans: Sequence[Span]) -> bool:
 
 # --- declarations ----------------------------------------------------------------
 
+_GROWN_WITH = ", grown with "
+
+
+def is_growth_note(default: Default) -> bool:
+    """Whether ``default`` is the note :func:`resize_table` writes for a child it grew."""
+    return default.column is None and _GROWN_WITH in default.value
+
+
 def resize_table(schema: SchemaConfig, table: Table, rows: int,
-                 stated: Collection[str] = ()) -> None:
+                 stated: Collection[str] = ()) -> list[Default]:
     """Set ``table``'s row count, widening unique integer key ranges sized for the old count.
 
     A child the template owes ``min_children`` rows per row of ``table``
     grows with it when it would otherwise be too small to give each its
     children, keeping its rows per parent; a child whose count the
     sentence states (``stated``) keeps it, and feasibility names the clash.
+    Returns a note for each child grown, for the interpretation's defaults.
     """
+    notes: list[Default] = []
     before = table.row_count
     table.row_count = rows
     for col in (schema.columns or {}).get(table.name, []):
@@ -248,8 +258,13 @@ def resize_table(schema: SchemaConfig, table: Table, rows: int,
                 or child.row_count >= rel.min_children * rows):
             continue
         per_parent = child.row_count / before if before else rel.min_children
-        resize_table(schema, child, max(rel.min_children * rows, round(per_parent * rows)),
-                     stated)
+        grown = max(rel.min_children * rows, round(per_parent * rows))
+        notes.append(Default(table=child.name, column=None, value=(
+            f"{grown} rows{_GROWN_WITH}{table.name} to {rows} rows: at least "
+            f"{rel.min_children} per {singularize(table.name)}, kept at {per_parent:.4g} per "
+            f"{singularize(table.name)}")))
+        notes += resize_table(schema, child, grown, stated)
+    return notes
 
 
 def _stated_figure(statement: PerParent) -> str:
@@ -327,29 +342,29 @@ def _mean_status(mean: float, exact: bool, rows: int, parents: int,
 
 def _declare_one(schema: SchemaConfig, statement: PerParent,
                  noun_table: Callable[[str], str | None],
-                 stated_counts: Mapping[str, int], sentence: str) -> tuple[Claim, Default | None]:
+                 stated_counts: Mapping[str, int], sentence: str) -> tuple[Claim, list[Default]]:
     rel, parent, child = _link(schema, statement, noun_table, sentence)
     singular = singularize(parent)
     parent_table, child_table = schema.get_table(parent), schema.get_table(child)
     if rel is None or parent_table is None or child_table is None:
         return _refused(statement, NO_RELATIONSHIP_REASON.format(
-            parent=parent, child=child, parent_singular=singular), None), None
+            parent=parent, child=child, parent_singular=singular), None), []
     if statement.high == 0:
-        return _refused(statement, ZERO_CHILDREN_REASON.format(parent=parent, child=child), child), None
+        return _refused(statement, ZERO_CHILDREN_REASON.format(parent=parent, child=child), child), []
     narrowed = (rel.filters or rel.partition_by or rel.min_children_when
                 or rel.parent_table == rel.child_table)
     if narrowed and statement.mean is None:
         return _refused(statement, NARROWED_REASON.format(
-            parent=parent, child=child, parent_singular=singular), child), None
+            parent=parent, child=child, parent_singular=singular), child), []
     parents = parent_table.row_count
     stated = stated_counts.get(child)
     sized = _child_rows(statement, parents, stated)
     if sized is None:
         return _refused(statement, CONTRADICTS_TOTAL_REASON.format(
             total=stated, child=child, parents=parents, parent=parent,
-            stated=_stated_figure(statement)), child), None
+            stated=_stated_figure(statement)), child), []
     rows, own_total = sized
-    resize_table(schema, child_table, rows, stated_counts)
+    notes = resize_table(schema, child_table, rows, stated_counts)
     params: dict[str, object] = {"parent": parent, "parent_key": rel.parent_key,
                                  "child_key": rel.child_key}
     status: ClaimStatus = "honored"
@@ -371,7 +386,7 @@ def _declare_one(schema: SchemaConfig, statement: PerParent,
     claim = Claim(text=statement.text, span=statement.span, kind="relationship", status=status,
                   declaration=_declaration(parent, child, statement), table=child,
                   stated=_stated_figure(statement), reason=reason, params=params)
-    return claim, default
+    return claim, ([default] if default is not None else []) + notes
 
 
 def _conflicts(schema: SchemaConfig, statements: Sequence[PerParent],
@@ -415,8 +430,7 @@ def declare_per_parent(schema: SchemaConfig, statements: Sequence[PerParent],
         if statement.span in conflicts:
             claims.append(conflicts[statement.span])
             continue
-        claim, default = _declare_one(schema, statement, noun_table, stated_counts, sentence)
+        claim, chosen = _declare_one(schema, statement, noun_table, stated_counts, sentence)
         claims.append(claim)
-        if default is not None:
-            defaults.append(default)
+        defaults += chosen
     return claims, defaults

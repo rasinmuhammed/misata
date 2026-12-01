@@ -105,3 +105,14 @@ def test_a_resized_parent_grows_the_lines_it_owes():
     orders, items = tables["orders"], tables["order_items"]
     assert len(orders) == 6000
     assert orders["order_id"].isin(items["order_id"]).all()
+
+
+def test_the_interpretation_names_the_lines_a_resize_grew():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = misata.generate("A food delivery app with 200 restaurants and an average of "
+                                 "30 orders per restaurant", rows=1000, seed=42)
+    notes = [d for d in tables.report.defaults
+             if d.table == "order_items" and d.column is None and "grown with orders" in d.value]
+    assert len(notes) == 1
+    assert notes[0].value.startswith(f"{len(tables['order_items'])} rows")
