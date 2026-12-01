@@ -165,5 +165,7 @@ under **Deprecated**.
 - [ ] Set the `Development Status` classifier to `5 - Production/Stable` at
       1.0 (it is `4 - Beta` until then).
 
-The full list, with who does each step of the release, is the
-[1.0 release checklist](release/1.0-checklist.md).
+The next release is 0.9.9, for fixes, realism and value
+([0.9.9 release plan](release/0.9.9.md)). 1.0 follows only after 0.9.9 has
+been evaluated in use. The full list for 1.0, with who does each step of the
+release, is the [1.0 release checklist](release/1.0-checklist.md).
