@@ -36,7 +36,7 @@ Four tables: `drivers` → `vehicles`, `routes`, `shipments` (which reference bo
 - **`delivered_at`** is one to 21 days after `shipped_at`, enforced, not probabilistic
 - **Route `distance_km`** lognormal, from about 300 to 5,000 km, with `estimated_hours` to match the distance
 - **Driver `years_experience`** lognormal, median 9 years; `license_class` is C 40%, B 35%, A 25%
-- **`vehicle_type`:** van, motorcycle, cargo_bike, truck and semi; `capacity_kg` is drawn independently of the type
+- **`vehicle_type`:** van, motorcycle, cargo_bike, truck and semi; `capacity_kg` follows the type: about 60 kg for a motorcycle, 150 kg for a cargo bike, a tonne for a van, eight tonnes for a truck and over twenty for a semi
 
 ## Quick start
 

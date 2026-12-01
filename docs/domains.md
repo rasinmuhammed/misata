@@ -154,11 +154,11 @@ tables = misata.generate("A freelance marketplace with 500 sellers and 2000 buye
 | Table | Key columns |
 |:--|:--|
 | `drivers` | `driver_id`, `name`, `license_type`, `rating`, `hire_date`, `vehicle_id` |
-| `vehicles` | `vehicle_id`, `type`, `plate`, `capacity_kg`, `year`, `status` |
+| `vehicles` | `vehicle_id`, `driver_id`, `vehicle_type`, `capacity_kg`, `year`, `status` |
 | `routes` | `route_id`, `origin`, `destination`, `distance_km`, `duration_hours`, `cost` |
 | `shipments` | `shipment_id`, `route_id`, `driver_id`, `weight_kg`, `status`, `shipped_at`, `delivered_at` |
 
-**Distributions:** Delivery times lognormal. On-time rate ~88%. Route distances lognormal. Driver ratings beta-distributed (4.0–5.0 range).
+**Distributions:** Delivery times lognormal. On-time rate ~88%. Route distances lognormal. Driver ratings beta-distributed (4.0–5.0 range). A vehicle's `capacity_kg` follows its `vehicle_type`, from a motorcycle's tens of kilograms to a semi's twenty-odd tonnes.
 
 ```python
 tables = misata.generate("A logistics company with 200 drivers and 50k shipments")

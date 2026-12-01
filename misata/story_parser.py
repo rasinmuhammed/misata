@@ -3393,7 +3393,19 @@ class StoryParser:
                     "choices": ["van", "truck", "semi", "motorcycle", "cargo_bike"],
                     "sampling": "zipf",
                 }),
-                Column(name="capacity_kg", type="float", distribution_params={"distribution": "lognormal", "mu": 6.5, "sigma": 1.0, "min": 10, "decimals": 0}),
+                # Payload follows the vehicle: a cargo bike carries ~150 kg, a
+                # van about a tonne, a truck several, a semi over twenty.
+                Column(name="capacity_kg", type="float", distribution_params={
+                    "depends_on": "vehicle_type",
+                    "mapping": {
+                        "cargo_bike": {"distribution": "lognormal", "mu": 5.0, "sigma": 0.25, "min": 50, "max": 300, "decimals": 0},
+                        "motorcycle": {"distribution": "lognormal", "mu": 4.1, "sigma": 0.4, "min": 20, "max": 200, "decimals": 0},
+                        "van": {"distribution": "lognormal", "mu": 7.1, "sigma": 0.35, "min": 500, "max": 4000, "decimals": 0},
+                        "truck": {"distribution": "lognormal", "mu": 9.0, "sigma": 0.4, "min": 3000, "max": 20000, "decimals": 0},
+                        "semi": {"distribution": "lognormal", "mu": 10.0, "sigma": 0.15, "min": 15000, "max": 40000, "decimals": 0},
+                    },
+                    "default": {"distribution": "lognormal", "mu": 7.1, "sigma": 0.35, "decimals": 0},
+                }),
                 Column(name="year", type="int", distribution_params={"distribution": "normal", "mean": 2019, "std": 3, "min": 2010, "max": 2024}),
                 Column(name="status", type="categorical", distribution_params={
                     "choices": ["available", "in_use", "maintenance"],
