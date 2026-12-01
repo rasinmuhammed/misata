@@ -5,7 +5,7 @@ description: Generate realistic EdTech synthetic datasets in Python, instructors
 
 # Generate EdTech Synthetic Data in Python
 
-EdTech platforms have a distinctive data model: instructors create courses, students enroll and progress at non-uniform rates, quiz scores cluster toward passing (most students who attempt pass), and enrollment spikes around the new year and back-to-school season. Misata generates a five-table EdTech dataset with all of this built in, instructors, courses, students, enrollments, and quiz attempts, with no orphaned foreign keys and realistic completion and certificate issuance rates.
+EdTech platforms have a distinctive data model: instructors create courses, students enroll and progress at non-uniform rates, and quiz scores cluster toward passing. Misata generates a five-table EdTech dataset, instructors, courses, students, enrollments, and quiz attempts, with no orphaned foreign keys and a completion date only on enrollments that have one.
 
 ```python
 import misata
@@ -16,7 +16,7 @@ tables = misata.generate(
     seed=42,
 )
 print(list(tables.keys()))   # ['instructors', 'courses', 'students', 'enrollments', 'quiz_attempts']
-print(tables["enrollments"][["completion_pct", "certificate_issued"]].describe())
+print(tables["enrollments"][["progress_pct", "certificate_issued"]].describe())
 ```
 
 ## What Misata generates
@@ -25,21 +25,21 @@ Five tables: `instructors` → `courses` → `enrollments` (linking students to 
 
 ### Tables and columns
 
-| Table | Key columns |
+| Table | Columns |
 |:--|:--|
-| `instructors` | `instructor_id`, `name`, `email`, `specialty`, `rating`, `courses_taught` |
-| `courses` | `course_id`, `instructor_id`, `title`, `category`, `price`, `difficulty`, `duration_hours`, `rating` |
-| `students` | `student_id`, `name`, `email`, `country`, `joined_at`, `total_courses_enrolled` |
-| `enrollments` | `enrollment_id`, `student_id`, `course_id`, `enrolled_at`, `completion_pct`, `completed_at`, `certificate_issued` |
-| `quiz_attempts` | `attempt_id`, `enrollment_id`, `quiz_name`, `score`, `passed`, `attempted_at` |
+| `students` | `student_id`, `first_name`, `last_name`, `email`, `country`, `signup_date`, `is_premium`, `total_courses_enrolled` |
+| `enrollments` | `enrollment_id`, `student_id`, `course_id`, `enrolled_at`, `status`, `progress_pct`, `completed_at`, `certificate_issued`, `rating_given` |
+| `quiz_attempts` | `attempt_id`, `enrollment_id`, `quiz_number`, `score_pct`, `passed`, `time_taken_minutes`, `attempted_at` |
+| `instructors` | `instructor_id`, `first_name`, `last_name`, `email`, `expertise`, `rating`, `total_courses`, `joined_date` |
+| `courses` | `course_id`, `instructor_id`, `title`, `category`, `level`, `price`, `duration_hours`, `num_lessons`, `rating`, `enrolled_count`, `is_free`, `published_at` |
 
 ### Realistic distributions
 
-- **Enrollment timing** peaks in January (New Year learning resolutions) and August-September (back to school)
-- **Completion rates** follow a realistic dropout curve: ~30% of enrollments reach 100% completion
-- **`certificate_issued`** is only true for completed enrollments, conditional logic enforced
-- **Quiz scores** cluster toward passing (60–85 range) with a realistic fail tail
-- **Course prices** lognormal, free courses plus premium paid content
+- **Enrollment `status`** is completed 41%, active 39%, dropped 12%, paused 8%; `completed_at` falls one week to a year after `enrolled_at` and is empty on about 60% of enrollments, as is `rating_given`
+- **`progress_pct`** is beta-distributed with a median near 58%, drawn independently of `status`; `certificate_issued` is true on about 38% of enrollments, also independently of `status`
+- **`score_pct`** clusters toward passing (half of attempts score 55–81) with a fail tail; `passed` is true on about 72% of attempts
+- **Course `price`** is lognormal with a median near $31; `is_free` flags about 14% of courses
+- **`level`** is beginner 38%, intermediate 37%, advanced 18%, all_levels 7%
 
 ## Quick start
 
@@ -52,7 +52,7 @@ tables = misata.generate(
     seed=42,
 )
 
-# Enrollment seasonality
+# Enrollments per month
 import pandas as pd
 enrollments = tables["enrollments"].copy()
 enrollments["month"] = pd.to_datetime(enrollments["enrolled_at"]).dt.month
@@ -62,12 +62,12 @@ print(enrollments.groupby("month").size())
 cert_rate = tables["enrollments"]["certificate_issued"].mean()
 print(f"Certificate issuance rate: {cert_rate:.1%}")
 
-# Quiz pass rate by difficulty
+# Quiz pass rate by course level
 merged = tables["quiz_attempts"].merge(
-    tables["enrollments"].merge(tables["courses"][["course_id", "difficulty"]], on="course_id"),
+    tables["enrollments"].merge(tables["courses"][["course_id", "level"]], on="course_id"),
     on="enrollment_id"
 )
-print(merged.groupby("difficulty")["passed"].mean())
+print(merged.groupby("level")["passed"].mean())
 ```
 
 ## Common use cases
@@ -96,7 +96,7 @@ tables = misata.generate("Global online learning platform with 10k students", ro
 tables = misata.generate(
     "EdTech platform with 5k students",
     min_quality_score=85,
-    smart_correlations=True,  # auto-adds completion_pct↔quiz score correlations
+    smart_correlations=True,  # infers correlations between related numeric columns of a table
     rows=5000,
     seed=42,
 )

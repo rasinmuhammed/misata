@@ -21,7 +21,7 @@ Four tables: `clients` (the sponsors who commission work), `employees` (staff wi
 
 ### Tables and columns
 
-| Table | Key columns |
+| Table | Columns |
 |:--|:--|
 | `clients` | `client_id`, `company`, `country` |
 | `employees` | `employee_id`, `name`, `role`, `hire_date`, `hourly_rate` |

@@ -804,6 +804,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `--scale` instead of an option `misata template` does not have, and each
   command is printed on one line, ready to copy, with what it needs beyond
   Misata (an LLM key) noted beside it (#30).
+- The eighteen template pages under `docs/domains/` list the columns their
+  templates build, table by table, and describe the distributions the
+  templates declare. Fifteen named columns no template builds (crypto's
+  `balance_usd`, `tx_hash` and `contract_address`, fintech's `iban` and
+  `kyc_status`, among others), and several stated a mix the template does
+  not draw: crypto's transaction types are transfer 35%, swap 28%, stake 12%,
+  not transfer 60%. Every Python block on every domain page now runs as
+  written, and a test runs them and checks each listed column against the
+  generated tables (#34).
 
 ### Output changes
 

@@ -5,9 +5,9 @@ description: Generate realistic food delivery synthetic datasets in Python, rest
 
 # Generate Food Delivery Synthetic Data in Python
 
-Food delivery platforms have a five-entity data model: restaurants, customers, couriers, orders, and the individual items within each order. Misata generates all five tables in one call, with every `delivered_at` timestamp guaranteed to be after `placed_at`, cuisine types drawn from realistic distributions, and delivery fees and order amounts matching real-world food app economics.
+Food delivery platforms have a five-entity data model: restaurants, customers, couriers, orders, and the individual items within each order. Misata generates all five tables in one call, with a `delivered_at` timestamp on every delivered order and never before `placed_at`, cuisine types drawn from realistic distributions, and order subtotals that are the sum of their line items.
 
-The data is built for immediate use, no orphaned order_items, no couriers assigned to non-existent restaurants, no negative delivery times.
+The data is built for immediate use: no orphaned order_items, no orders pointing at non-existent restaurants, customers or couriers.
 
 ```python
 import misata
@@ -18,30 +18,30 @@ tables = misata.generate(
     seed=42,
 )
 print(list(tables.keys()))   # ['restaurants', 'customers', 'couriers', 'orders', 'order_items']
-print(tables["orders"][["total_amount", "delivery_fee", "status"]].describe())
+print(tables["orders"][["subtotal", "delivery_fee", "tip_amount"]].describe())
 ```
 
 ## What Misata generates
 
-A sentence that states only restaurants, customers and couriers builds those three tables. A sentence that also states orders ("300 restaurants and 1k orders") builds five: `restaurants`, `customers`, `couriers`, `orders` (linking all three) and `order_items` (line items per order). Complete referential integrity throughout; check `list(tables)` for the sentence you use.
+Five tables: `restaurants`, `customers`, `couriers`, `orders` (linking all three) and `order_items` (line items per order). Complete referential integrity throughout.
 
 ### Tables and columns
 
-| Table | Key columns |
+| Table | Columns |
 |:--|:--|
-| `restaurants` | `restaurant_id`, `name`, `cuisine`, `city`, `rating`, `avg_prep_time`, `is_active` |
-| `customers` | `customer_id`, `name`, `email`, `phone`, `city`, `joined_at` |
-| `couriers` | `courier_id`, `name`, `vehicle_type`, `rating`, `deliveries_completed` |
-| `orders` | `order_id`, `customer_id`, `restaurant_id`, `courier_id`, `total_amount`, `delivery_fee`, `status`, `placed_at`, `delivered_at` |
-| `order_items` | `item_id`, `order_id`, `name`, `quantity`, `unit_price` |
+| `restaurants` | `restaurant_id`, `name`, `cuisine_type`, `city`, `rating`, `delivery_fee`, `min_order`, `avg_prep_minutes`, `is_active`, `joined_date` |
+| `couriers` | `courier_id`, `first_name`, `last_name`, `vehicle_type`, `rating`, `total_deliveries`, `status`, `joined_date` |
+| `customers` | `customer_id`, `first_name`, `last_name`, `email`, `city`, `signup_date`, `total_orders`, `is_premium` |
+| `orders` | `order_id`, `customer_id`, `restaurant_id`, `courier_id`, `status`, `subtotal`, `delivery_fee`, `tip_rate`, `tip_amount`, `payment_method`, `placed_at`, `delivered_at`, `delivery_minutes`, `customer_rating` |
+| `order_items` | `item_id`, `order_id`, `item_name`, `category`, `quantity`, `unit_price`, `line_total`, `special_instructions` |
 
 ### Realistic distributions
 
-- **`delivered_at`** is always after `placed_at`, enforced, not probabilistic
-- **Cuisine types** drawn from realistic distribution: pizza, sushi, burgers, Indian, Chinese, Mexican, Thai, and more
-- **Delivery fees** lognormal, consistent with platform fee structures
+- **`delivered_at`** is set on delivered orders only, within a day of `placed_at` and never before it; `delivery_minutes` (median ~38) is the delivery time to report on
+- **`cuisine_type`** drawn from a realistic mix: indian, japanese, mexican, american, italian, mediterranean, chinese, korean and pizza
+- **Delivery fees** lognormal, from $0.99 to $9.99, consistent with platform fee structures
 - **Courier ratings** beta-distributed toward 4–5 stars
-- **Order totals** match the sum of order_items with realistic variation for fees and promotions
+- **`subtotal`** is the sum of the order's `line_total`s (`quantity * unit_price`), and `tip_amount` is `subtotal * tip_rate`
 
 ## Quick start
 
@@ -56,16 +56,17 @@ tables = misata.generate(
 )
 
 # Average order value by cuisine
-merged = tables["orders"].merge(tables["restaurants"][["restaurant_id", "cuisine"]], on="restaurant_id")
-print(merged.groupby("cuisine")["total_amount"].mean().sort_values(ascending=False))
+merged = tables["orders"].merge(tables["restaurants"][["restaurant_id", "cuisine_type"]], on="restaurant_id")
+print(merged.groupby("cuisine_type")["subtotal"].mean().sort_values(ascending=False))
 
-# Delivery time distribution
-orders = tables["orders"].copy()
-orders["placed_at"] = pd.to_datetime(orders["placed_at"])
-orders["delivered_at"] = pd.to_datetime(orders["delivered_at"])
-delivered = orders.dropna(subset=["delivered_at"])
-delivered["delivery_minutes"] = (delivered["delivered_at"] - delivered["placed_at"]).dt.seconds / 60
-print(delivered["delivery_minutes"].describe())
+# Each subtotal is the sum of its line items
+lines = tables["order_items"].groupby("order_id")["line_total"].sum()
+orders = tables["orders"].set_index("order_id")
+assert (orders["subtotal"] - lines.reindex(orders.index, fill_value=0)).abs().max() < 0.01
+
+# Delivery time distribution of delivered orders
+delivered = tables["orders"][tables["orders"]["status"] == "delivered"]
+print(pd.to_numeric(delivered["delivery_minutes"]).describe())
 ```
 
 ## Common use cases
@@ -80,7 +81,7 @@ print(delivered["delivery_minutes"].describe())
 ## Advanced: locale-aware generation
 
 ```python
-# Indian food delivery: Indian cuisines, INR pricing, Indian cities
+# Indian food delivery: Indian cities and names
 tables = misata.generate("Food delivery app in India with 200 restaurants in Mumbai and Delhi", rows=1000)
 
 # UK platform: "UK" and "London" select the en_GB locale

@@ -5,7 +5,7 @@ description: Generate realistic streaming platform synthetic datasets in Python,
 
 # Generate Streaming Platform Synthetic Data in Python
 
-Streaming platform data has a critical coherence requirement: `churned_at` must be null for active subscribers and non-null for churned ones, and `is_churned` must match. Get this wrong and your churn prediction model trains on contaminated labels. Misata generates a four-table streaming dataset where `is_churned` and `churned_at` are always consistent, content types follow realistic catalog distributions (series 55%, movies 35%, documentaries 10%), and watch completion rates match real streaming benchmarks (~65% for movies).
+Streaming platform data has a critical coherence requirement: `churned_at` must be null for active subscribers and non-null for churned ones, and `is_churned` must match. Get this wrong and your churn prediction model trains on contaminated labels. Misata generates a four-table streaming dataset where `is_churned` and `churned_at` are always consistent, content types follow a realistic catalog mix (movies 41%, series 34%, shorts and documentaries 10% each, specials 5%), and about 61% of views are watched to completion.
 
 ```python
 import misata
@@ -28,20 +28,21 @@ Four tables: `subscribers`, `content`, `watch_history` (linking subscribers to c
 
 ### Tables and columns
 
-| Table | Key columns |
+| Table | Columns |
 |:--|:--|
-| `subscribers` | `subscriber_id`, `name`, `email`, `plan`, `country`, `joined_at`, `is_churned`, `churned_at` |
-| `content` | `content_id`, `title`, `type`, `genre`, `release_year`, `duration_minutes`, `rating`, `language` |
-| `watch_history` | `view_id`, `subscriber_id`, `content_id`, `watched_at`, `watch_duration_minutes`, `completed`, `device` |
-| `ratings` | `rating_id`, `subscriber_id`, `content_id`, `score`, `rated_at` |
+| `subscribers` | `subscriber_id`, `first_name`, `last_name`, `email`, `plan`, `country`, `signup_at`, `last_active_at`, `is_churned`, `churned_at` |
+| `content` | `content_id`, `title`, `type`, `genre`, `language`, `release_year`, `duration_minutes`, `rating_mpaa`, `imdb_score`, `added_at` |
+| `watch_history` | `history_id`, `subscriber_id`, `content_id`, `started_at`, `watch_duration_minutes`, `completed`, `device` |
+| `ratings` | `rating_id`, `subscriber_id`, `content_id`, `stars`, `rated_at` |
 
 ### Realistic distributions
 
 - **`churned_at` is null for active subscribers**: `is_churned` and `churned_at` are always consistent
-- **Content type:** series 55%, movies 35%, documentaries 10%, matching real platform catalog ratios
-- **Watch completion** rate ~65% for movies; lower per-episode completion for series
-- **Plan distribution** across basic, standard, and premium tiers with realistic uptake ratios
-- **Device mix** across mobile, smart TV, desktop, and tablet, matching real streaming device splits
+- **Content `type`:** movie 41%, series 34%, short 10%, documentary 10%, special 5%, matching real platform catalog ratios
+- **`completed`** is true on about 61% of views
+- **`plan`:** standard 38%, premium 28%, basic 24%, family 10%
+- **`device`:** smart_tv 38%, mobile 28%, desktop 18%, tablet 10%, console 6%, matching real streaming device splits
+- **`churned_at`** falls 30 days to five years after `signup_at`, and `last_active_at` is never before `signup_at`
 
 ## Quick start
 
@@ -94,7 +95,7 @@ tables = misata.generate("Korean streaming platform with drama and animation con
 tables = misata.generate(
     "Streaming platform with 10k subscribers",
     min_quality_score=85,
-    smart_correlations=True,  # auto-adds churn risk↔watch_duration correlation
+    smart_correlations=True,  # infers correlations between related numeric columns of a table
     rows=10_000,
     seed=42,
 )

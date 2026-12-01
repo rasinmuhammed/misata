@@ -5,36 +5,37 @@ description: Generate realistic insurance synthetic datasets in Python, customer
 
 # Generate Insurance Synthetic Data in Python
 
-Insurance data is among the most sensitive and regulated data in any industry, GDPR, HIPAA, and state insurance regulations govern exactly who can access real policyholder records. Yet developers building insurtech platforms, actuaries prototyping pricing models, and data engineers testing claims pipelines all need realistic insurance data. Misata generates a four-table insurance dataset with lognormally distributed premiums by product line, a realistic ~8% claim rate, and complete temporal coherence: `incident_date` always falls within the policy's active period, `claim_date` follows `incident_date`, and policy `end_date` is always after `start_date`.
+Insurance data is among the most sensitive and regulated data in any industry, GDPR, HIPAA, and state insurance regulations govern exactly who can access real policyholder records. Yet developers building insurtech platforms, actuaries prototyping pricing models, and data engineers testing claims pipelines all need realistic insurance data. Misata generates a four-table insurance dataset with lognormally distributed premiums, claims on roughly one policy in eight, and complete temporal coherence: a claim's `filed_at` always falls within its policy's active period, `resolved_at` follows `filed_at`, and a policy's `end_date`, when it has one, is one to five years after `start_date`.
 
 ```python
 import misata
 
 tables = misata.generate("An insurance company with 2k customers, auto and home policies, and claims", rows=2000, seed=42)
 print(list(tables.keys()))   # ['customers', 'policies', 'claims', 'payments']
-print(tables["claims"].groupby("status")["amount"].describe())
+print(tables["claims"].groupby("status")["amount_claimed"].describe())
 ```
 
 ## What Misata generates
 
-Four tables: `customers` → `policies` → `claims` and `payments` (both linked to policies). Claim amounts, premium levels, and coverage values are all calibrated to real insurance product lines.
+Four tables: `customers` → `policies` → `claims` and `payments` (both linked to policies). A claim's `amount_paid` is its `amount_claimed` times its `settlement_ratio`, and is set only on approved and settled claims.
 
 ### Tables and columns
 
-| Table | Key columns |
+| Table | Columns |
 |:--|:--|
-| `customers` | `customer_id`, `name`, `email`, `date_of_birth`, `gender`, `state`, `credit_score` |
-| `policies` | `policy_id`, `customer_id`, `type`, `premium`, `coverage_amount`, `start_date`, `end_date`, `status` |
-| `claims` | `claim_id`, `policy_id`, `incident_date`, `claim_date`, `amount`, `status`, `description` |
-| `payments` | `payment_id`, `policy_id`, `amount`, `payment_date`, `method`, `status` |
+| `customers` | `customer_id`, `first_name`, `last_name`, `email`, `date_of_birth`, `gender`, `credit_score`, `state`, `customer_since` |
+| `payments` | `payment_id`, `policy_id`, `amount`, `method`, `status`, `paid_at` |
+| `policies` | `policy_id`, `customer_id`, `policy_type`, `status`, `premium_monthly`, `coverage_amount`, `deductible`, `risk_score`, `start_date`, `end_date` |
+| `claims` | `claim_id`, `policy_id`, `claim_type`, `status`, `amount_claimed`, `settlement_ratio`, `amount_paid`, `is_fraudulent`, `filed_at`, `resolved_at` |
 
 ### Realistic distributions
 
-- **Premiums** lognormal by type: auto ~$1,200/yr, home ~$1,500/yr, life ~$800/yr, with realistic within-line variance
-- **Claim rate** ~8% of active policies, matching personal lines industry averages
-- **`incident_date`** always falls within the policy's active `start_date` → `end_date` window
-- **Coverage amounts** are correlated with premium, higher-coverage policies cost more
-- **Credit scores** normally distributed around 690–710, the realistic consumer credit distribution
+- **`premium_monthly`** lognormal, median near $190 a month, from $20 to $2,000
+- **`policy_type`:** auto 31%, home 26%, life 19%, health 13%, renters 6%, umbrella 3%, business 2%
+- **Claim volume** is 18 claims per 100 policies, falling on roughly one policy in eight
+- **`filed_at`** always falls within the policy's active `start_date` → `end_date` window
+- **`coverage_amount`** lognormal, median near $270k, drawn independently of the premium
+- **`credit_score`** normally distributed around 680, the realistic consumer credit distribution
 
 ## Quick start
 
@@ -53,10 +54,10 @@ policies = tables["policies"]
 claims = tables["claims"]
 claim_policies = set(claims["policy_id"])
 policies["has_claim"] = policies["policy_id"].isin(claim_policies)
-print(policies.groupby("type")["has_claim"].mean())
+print(policies.groupby("policy_type")["has_claim"].mean())
 
 # Average claim amount by status
-print(claims.groupby("status")["amount"].mean())
+print(claims.groupby("status")["amount_claimed"].mean())
 
 # Payment method mix
 print(tables["payments"]["method"].value_counts(normalize=True))
@@ -87,7 +88,7 @@ tables = misata.generate("UK insurance company with 1k customers and auto and ho
 tables = misata.generate(
     "Insurance company with 2k customers",
     min_quality_score=85,
-    smart_correlations=True,  # auto-adds credit_score↔premium, coverage↔premium
+    smart_correlations=True,  # infers correlations between related numeric columns of a table
     rows=2000,
     seed=42,
 )
