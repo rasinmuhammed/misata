@@ -251,8 +251,8 @@ def init(db: Optional[str], story: Optional[str], output: str,
     "--preset",
     type=click.Choice(["demo", "test", "load", "ml", "eval"]),
     default=None,
-    help="Use-case defaults: demo (current dates, clean), test (small, fixed seed), "
-         "load (x10 rows), ml (declared dirt), eval (current dates, modest dirt).",
+    help="Use-case defaults: demo (dates up to the reference day, clean), test (small, "
+         "fixed seed), load (x10 rows), ml (declared dirt), eval (demo dates, modest dirt).",
 )
 def generate(
     story: Optional[str],

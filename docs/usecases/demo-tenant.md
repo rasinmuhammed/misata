@@ -1,6 +1,6 @@
 ---
 title: A Demo Tenant That Tells a Story
-description: Fill a demo account with customers who trial, convert, fall behind and churn in a legal order, a few whales who carry the revenue, and dates that end today, then prove it reads as real with the realism report.
+description: Fill a demo account with customers who trial, convert, fall behind and churn in a legal order, a few whales who carry the revenue, and dates that end on a fixed day, then prove it reads as real with the realism report.
 ---
 
 # A demo tenant that tells a story
@@ -18,8 +18,9 @@ charts in it.
 
 Subscriptions move through a state machine: trial, active, past due,
 churned. 60% are active and 26% churned, exactly. Payments come mostly from
-a handful of large customers, and `preset: demo` moves every date so the
-latest one is today.
+a handful of large customers. `preset: demo` turns coherence repairs on and
+would move date ranges that end before the reference day, 2024-12-31,
+forward to it; these end later, so they stay as declared.
 
 ```yaml
 # misata.yaml
@@ -91,8 +92,8 @@ misata generate -c misata.yaml -o out --attest
 - **Whales.** `sampling: pareto` on the foreign key concentrates payments:
   in this run the top 1% of paying customers bring 32.8% of revenue, and
   the median payment is 339 against a mean of 904.
-- **Dates that end today.** Signups run up to today, so "last 30 days"
-  filters show something on the day of the demo.
+- **Dates that end on one day.** Payments run up to 2025-10-20, so "last
+  30 days" filters show something when the dashboard is pinned to that day.
 - **Weekly rhythm.** Subscriptions start mostly on weekdays and payments
   dip at weekends, as declared by `weekday_weights`.
 
@@ -115,8 +116,10 @@ reader would notice: a churn date on an active subscription, a payment
 before its customer existed. The one warning is the weekday rhythm of the
 lifecycle's activation dates, which no declaration in this file shapes.
 
-`preset: demo` makes the output depend on the day you run it. Drop the
-preset when you need the same bytes every time.
+`preset: demo` reads no clock, so the same seed gives the same bytes on any
+day. To end the dates on the day of the demo instead, apply the preset with
+`misata.experimental.apply_preset(schema, "demo", today=datetime.date.today())`
+and generate from the copy it returns.
 
 ## Related
 

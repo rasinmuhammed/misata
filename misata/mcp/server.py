@@ -816,9 +816,10 @@ def generate_from_schema(
       keys intact. Use when the user is building or testing a data-quality or
       cleaning pipeline.
 
-    __preset__  Use-case defaults: "demo" (dates end today, clean), "test" (<=200 rows,
-      fixed seed), "load" (x10 rows), "ml" (declared nulls/outliers/typos/duplicates,
-      keys protected), "eval" (current dates, modest dirt). Declarations always win.
+    __preset__  Use-case defaults: "demo" (dates up to the reference day, clean),
+      "test" (<=200 rows, fixed seed), "load" (x10 rows), "ml" (declared
+      nulls/outliers/typos/duplicates, keys protected), "eval" (demo dates, modest
+      dirt). Declarations always win.
 
     __domain__  Domain hint for post-generation validation.
       "__domain__": "clinical_trial"   # or "clinical", "financial", "fintech"

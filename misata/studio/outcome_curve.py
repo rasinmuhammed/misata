@@ -24,6 +24,11 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
+from misata.clock import REFERENCE_DATE
+
+#: Where a curve without a start date ends: the reference date, never the clock.
+_REFERENCE = datetime.combine(REFERENCE_DATE, datetime.min.time())
+
 
 @dataclass
 class CurvePoint:
@@ -152,7 +157,7 @@ def generate_from_outcome_curve(
     
     # Set start date
     if start_date is None:
-        start_date = datetime.now() - (bucket_delta * n_periods)
+        start_date = _REFERENCE - (bucket_delta * n_periods)
     
     all_transactions = []
     
@@ -260,7 +265,7 @@ def create_curve_from_preset(
     values = presets.get(preset_name, presets["Linear Growth"])
     
     if start_date is None:
-        start_date = datetime.now() - timedelta(days=30 * len(values))
+        start_date = _REFERENCE - timedelta(days=30 * len(values))
     
     if time_unit == "day":
         delta = timedelta(days=1)

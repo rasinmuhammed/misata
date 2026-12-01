@@ -59,7 +59,7 @@
         "ml",
         "eval"
       ],
-      "description": "Use-case defaults: demo (current dates, clean), test (small, fixed seed), load (x10 rows), ml (declared dirt, inferred correlations), eval (current dates, modest dirt). Declarations always win."
+      "description": "Use-case defaults: demo (dates up to the reference day, 2024-12-31, clean), test (small, fixed seed), load (x10 rows), ml (declared dirt, inferred correlations), eval (demo dates, modest dirt). Declarations always win."
     },
     "rows": {
       "type": "integer",
@@ -2680,7 +2680,7 @@
         },
         "date_diff_to": {
           "type": "string",
-          "description": "Derive a float column from days between a date column and today (e.g. tenure_years from hire_date)."
+          "description": "Derive a float column from the years between a date column and as_of (e.g. tenure_years from hire_date)."
         },
         "formula": {
           "type": "string",
@@ -3086,7 +3086,7 @@
         },
         "as_of": {
           "type": "string",
-          "description": "With date_diff_to: the ISO date measured to; the generation date when omitted."
+          "description": "With date_diff_to: the ISO date measured to; when omitted, the end of the measured column's declared window, else 2024-12-31."
         },
         "item_name": {
           "type": "string",

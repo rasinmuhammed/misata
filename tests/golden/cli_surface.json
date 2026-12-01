@@ -2615,7 +2615,7 @@
         "count": false,
         "default": null,
         "envvar": null,
-        "help": "Use-case defaults: demo (current dates, clean), test (small, fixed seed), load (x10 rows), ml (declared dirt), eval (current dates, modest dirt).",
+        "help": "Use-case defaults: demo (dates up to the reference day, clean), test (small, fixed seed), load (x10 rows), ml (declared dirt), eval (demo dates, modest dirt).",
         "hidden": false,
         "is_flag": false,
         "kind": "option",

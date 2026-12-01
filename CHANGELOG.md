@@ -418,6 +418,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Changed
 
+- **The `demo` and `eval` presets end dates on the reference day.** They
+  shifted every declared date range so the latest ended on the day of the
+  run, so a seed gave different rows each day. The latest range now ends on
+  2024-12-31, the day the sentence parser already measures relative windows
+  to; `misata.experimental.apply_preset(schema, "demo", today=...)` ends
+  them on another day, the clock's included when asked for (#19).
 - **A parent total is inferred from its line items only when it is one.**
   The inference that writes an order's `subtotal`, `total`, `*_total` or
   `*_amount` as the sum of its line items no longer fires on a bill
@@ -678,6 +684,16 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   without its followers. Both now move the base's declared followers, a
   `date` follower by the calendar days its base's day moved, through the
   helper containment already used; the base's own base stays put (#20).
+- Generation reads no clock: the same schema and seed give the same rows on
+  any day. A `date_diff_to` without `as_of` measures to the end of the
+  measured column's declared window (2024-12-31 when it declares none); a
+  `max_date: today` clamp holds a time to the end of its table's declared
+  window; an outcome curve whose time column declares no start begins on
+  the first day of the reference year; the `demo` and `eval` presets end
+  every date range on the reference day, 2024-12-31, unless
+  `apply_preset(..., today=)` names another; and the Studio's generators
+  date their defaults from the reference day. `misata.clock` holds the
+  reference date the sentence parser already used (#19).
 - A declared `pattern`, `semantic`, `template` or `formula` on a text column
   named like a key (`emirates_id`, `ticket_id`) generates it. The name alone
   made the column a uuid, and the declaration was ignored on every row. A
@@ -772,6 +788,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- `examples/usecases/demo-tenant/misata.yaml` (`preset: demo`) ends its dates
+  on 2024-12-31 instead of on the day it runs, so its output no longer
+  changes from day to day. A schema with a `date_diff_to` and no `as_of`, a
+  `max_date: today`, an outcome curve over a time column without a start, or
+  the `demo` or `eval` preset gives the rows of its reference day; no
+  template, golden case or conformance suite reads the clock.
 - `examples/bank_in_a_box.py` and `examples/build_demo_bundle.py`, which
   builds it: customers' Emirates IDs come from the `emirates_id` generator,
   and every customer's name is drawn from the culture of their nationality;

@@ -308,15 +308,17 @@ def test_window_moves_lifecycle_ends_and_rule_thresholds():
 
 def test_as_of_in_dict_schema():
     schema = {"__seed__": 1, "staff": {"rows": 50, "columns": {
-        "hired": {"type": "date", "start": "2020-01-01", "end": "2020-01-01"},
+        "hired": {"type": "date", "start": "2020-01-01", "end": "2020-06-30"},
         "tenure": {"type": "float", "date_diff_to": "hired", "decimals": 2, "as_of": "2022-01-01"},
-        "tenure_now": {"type": "float", "date_diff_to": "hired", "decimals": 2},
+        "tenure_to_end": {"type": "float", "date_diff_to": "hired", "decimals": 2},
     }}}
     with snapshot.fixed_clock("2031-02-01T08:00:00"):
         tables = misata.generate_from_schema(from_dict_schema(schema))
-    assert set(tables["staff"]["tenure"]) == {round(731 / 365.25, 2)}
-    assert set(tables["staff"]["tenure_now"]) == {round((pd.Timestamp("2031-02-01") - pd.Timestamp("2020-01-01")).days
-                                                         / 365.25, 2)}
+    staff = tables["staff"]
+    hired = pd.to_datetime(staff["hired"])
+    assert (staff["tenure"] == ((pd.Timestamp("2022-01-01") - hired).dt.days / 365.25).round(2)).all()
+    assert (staff["tenure_to_end"] == ((pd.Timestamp("2020-06-30") - hired).dt.days
+                                       / 365.25).round(2)).all()
 
 
 # --- rows ----------------------------------------------------------------------

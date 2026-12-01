@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from misata.clock import reference_day
 from misata.exceptions import ConformanceWarning, warn
 
 
@@ -623,7 +624,8 @@ class FactEngine:
             if "start" in params:
                 return pd.to_datetime(params["start"])
 
-        return pd.Timestamp.now().normalize().replace(month=1, day=1)
+        # No declared start: the first day of the reference year.
+        return reference_day().replace(month=1, day=1)
 
     def _with_months_between(self, points: List[Dict[str, Any]], time_unit: str, start_date: pd.Timestamp) -> List[Dict[str, Any]]:
         """A monthly curve's months between its declared points, each target read on the line between its neighbours.

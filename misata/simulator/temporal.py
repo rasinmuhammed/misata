@@ -13,6 +13,7 @@ from typing import Any, Optional
 import numpy as np
 import pandas as pd
 
+from misata.clock import window_end
 from misata.exceptions import ConformanceWarning, warn
 from misata.intervals import gap_followers
 from misata.schema import Column
@@ -244,7 +245,8 @@ class TemporalMixin(SimulatorHost):
                                       params.get("latest"), date_only=date_only,
                                       where=f"{table_name}.{column.name}", parent=base_col)
         if params.get("max_date") == "today":
-            today = pd.Timestamp.now().normalize()
+            # "Today" is the end of the table's declared time window.
+            today = window_end(self.config.get_columns(table_name))
             shifted = shifted.where(~(shifted > today), today)
         if date_only:
             return pd.DatetimeIndex(shifted).normalize().values

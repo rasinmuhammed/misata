@@ -295,7 +295,7 @@ def _declared_derivation(params: dict[str, Any]) -> str | None:
             if blank.get("column") and values else ""
         return f"derived: {params['formula']}{empty}"
     if "date_diff_to" in params:
-        until = params.get("as_of") or "the generation date"
+        until = params.get("as_of") or f"the end of {params['date_diff_to']}'s window"
         return (f"derived: years from {params['date_diff_to']} to {until}, "
                 f"at most {_number(params.get('max', 50.0))}")
     return None

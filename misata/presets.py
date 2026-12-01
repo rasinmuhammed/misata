@@ -1,10 +1,10 @@
 """Use-case presets: one word that sets the realism knobs a use case needs.
 
 "Realistic" means different things to different jobs. A sales demo wants
-clean, current-looking data; a unit test wants small, fixed fixtures; a load
-test wants volume and skew; an ML pipeline wants the dirt it will meet in
-production; an agent evaluation wants current dates and a known amount of
-mess. A single default disappoints at least one of them, so name the job::
+clean data whose dates all run up to one day; a unit test wants small, fixed
+fixtures; a load test wants volume and skew; an ML pipeline wants the dirt it
+will meet in production; an agent evaluation wants those dates and a known
+amount of mess. A single default disappoints at least one of them, so name the job::
 
     misata.generate_from_schema(schema, preset="demo")
     misata generate --config misata.yaml --preset load --rows 1000000
@@ -14,7 +14,7 @@ dict). Declarations always win: a preset only fills in what the schema did not
 say, and never edits a declared outcome.
 
 =========  ===========================================================
-``demo``   dates end today, coherence repairs on, no deliberate mess
+``demo``   dates end on the reference day, coherence repairs on, no mess
 ``test``   small tables (<= 200 rows), seed 0 when unset, no mess
 ``load``   rows x 10 (``scale``), expensive coherence passes off
 ``ml``     ~3% nulls, 1% outliers, typos, duplicates (keys protected),
@@ -28,11 +28,11 @@ import copy
 from typing import Any, Dict, Optional
 
 PRESETS: Dict[str, str] = {
-    "demo": "dates end today, coherence repairs on, no deliberate mess",
+    "demo": "dates end on the reference day, coherence repairs on, no deliberate mess",
     "test": "small tables (<= 200 rows), a fixed seed, no mess",
     "load": "rows scaled up (x10 by default), expensive coherence passes off",
     "ml": "declared nulls, outliers, typos and duplicates, inferred correlations",
-    "eval": "current dates plus modest mess, for agent and text-to-SQL evaluation",
+    "eval": "demo dates plus modest mess, for agent and text-to-SQL evaluation",
 }
 
 
@@ -48,9 +48,12 @@ def _key_columns(schema) -> list:
 
 
 def _anchor_dates_to_today(schema, today=None) -> bool:
-    """Shift every declared date/datetime range so the latest one ends today,
-    keeping each span. Skipped when curves or processes carry their own dates,
-    because moving the columns without them would break the declaration."""
+    """Shift every declared date/datetime range so the latest one ends ``today``,
+    keeping each span. ``today`` defaults to the reference date
+    (:data:`misata.clock.REFERENCE_DATE`), never the clock, so a preset gives
+    the same rows on any day. Skipped when curves or processes carry their
+    own dates, because moving the columns without them would break the
+    declaration."""
     import pandas as pd
 
     if (schema.outcome_curves or schema.rate_curves
@@ -67,7 +70,9 @@ def _anchor_dates_to_today(schema, today=None) -> bool:
                     pass
     if not ends:
         return False
-    today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
+    from misata.clock import reference_day
+
+    today = pd.Timestamp(today).normalize() if today is not None else reference_day()
     shift = today - max(ends)
     if shift <= pd.Timedelta(0):
         return False

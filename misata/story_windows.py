@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from misata.clock import REFERENCE_DATE
 from misata.errors import MisataError
 from misata.interpretation import Claim
 from misata.story_numbers import canonical_sentence
@@ -33,8 +34,6 @@ if TYPE_CHECKING:
 
 Span = tuple[int, int]
 
-#: The day relative windows end on, and every template date ends by, unless a caller names another.
-REFERENCE_DATE: date = date(2024, 12, 31)
 
 #: Words in the name of a date column that records something other than an event:
 #: a birth, an expiry, a maturity, a due date or the end of a term.

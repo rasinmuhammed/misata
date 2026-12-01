@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
+from misata.clock import REFERENCE_DATE
 from misata.schema import SchemaConfig
 from misata.reference_data import detect_domain, get_reference_data
 from misata.studio.outcome_curve import (
@@ -32,6 +33,9 @@ from misata.studio.outcome_curve import (
 )
 from misata.causal.graph import get_saas_template, CausalGraph
 from misata.causal.solver import CausalSolver
+
+#: Where dates without a declared window end: the reference date, never the clock.
+_REFERENCE = datetime.combine(REFERENCE_DATE, datetime.min.time())
 
 # Import ConstraintEngine for 100% business rule compliance (MisataStudio)
 try:
@@ -334,7 +338,7 @@ class ConstrainedWarehouseGenerator:
         
         # Assuming monthly buckets for now (from Constraints)
         # We need start date.
-        start_date = datetime.now() - timedelta(days=365) # Default
+        start_date = _REFERENCE - timedelta(days=365)
         
         all_rows = []
         for i, count in enumerate(count_array):
@@ -523,8 +527,8 @@ class ConstrainedWarehouseGenerator:
             return self.rng.random(size) < prob
         
         elif col.type == "date":
-            start = col.date_start or datetime.now() - timedelta(days=365)
-            end = col.date_end or datetime.now()
+            start = col.date_start or _REFERENCE - timedelta(days=365)
+            end = col.date_end or _REFERENCE
             start_ts = start.timestamp()
             end_ts = end.timestamp()
             random_ts = self.rng.uniform(start_ts, end_ts, size)
