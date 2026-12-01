@@ -813,6 +813,16 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   not transfer 60%. Every Python block on every domain page now runs as
   written, and a test runs them and checks each listed column against the
   generated tables (#34).
+- `min_children` coverage gives every parent still owed after its first
+  pass a row it may take. The first pass offers each row only to the parent
+  at the head of the queue, so a parent few rows could reach (in force only
+  briefly, or in a small partition) let the rows visited before its own go
+  by unoffered to the parents behind it, and left one uncovered although a
+  row was free for it (14 of 200 seeds of a three-parent case). Each parent
+  still owed now takes the first row, in the same seeded order, that is in
+  force for it, in its partition, and held by a parent above its own
+  minimum. Output is unchanged wherever the first pass already covered
+  every parent (#23).
 
 ### Output changes
 

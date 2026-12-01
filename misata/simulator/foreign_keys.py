@@ -39,6 +39,55 @@ from misata.simulator._helpers import (
 from misata.simulator._host import SimulatorHost
 
 
+def _rows_open_to(parent: Any, positions: np.ndarray, eligibility: _Eligibility | None,
+                  partition: tuple[dict[Any, Any], np.ndarray] | None) -> np.ndarray:
+    """The rows of ``positions``, in that order, that ``parent`` may take.
+
+    A row qualifies when ``parent`` is in force at its moment and, under a
+    partition, the row lies in the parent's partition.
+    """
+    keep = np.ones(len(positions), dtype=bool)
+    if eligibility is not None:
+        born, child_ns, ended = eligibility
+        moments = child_ns[positions]
+        start, end = born.get(parent), ended.get(parent)
+        if start is not None:
+            keep &= moments >= start
+        if end is not None:
+            keep &= (moments == _UNDATED) | (moments <= end)
+    if partition is not None:
+        parent_part, child_part = partition
+        want = parent_part.get(parent, _MISSING)
+        if want is not _MISSING:
+            keep &= np.asarray(child_part, dtype=object)[positions] == want
+    return positions[keep]
+
+
+def _place_on_donors(values: np.ndarray, owed: list, positions: np.ndarray, batch: Any,
+                     count: Callable[[Any], int], floor: Callable[[Any], int],
+                     eligibility: _Eligibility | None,
+                     partition: tuple[dict[Any, Any], np.ndarray] | None) -> list:
+    """Give each ``owed`` parent the first row in ``positions`` it may take; return the rest.
+
+    A row qualifies when the parent is in force at its moment, shares its
+    partition, and the row's current parent holds more than its
+    ``floor``. Nothing is drawn, so the rows a covered schema generates
+    do not depend on whether this pass ran.
+    """
+    unplaced: list = []
+    for parent in owed:
+        for pos in _rows_open_to(parent, positions, eligibility, partition):
+            donor = values[pos]
+            if count(donor) > floor(donor):
+                batch[donor] -= 1
+                values[pos] = parent
+                batch[parent] += 1
+                break
+        else:
+            unplaced.append(parent)
+    return unplaced
+
+
 class _Pool:
     """Open slots over parents in start order, with a weighted draw and a forward search.
 
@@ -1047,9 +1096,10 @@ class ForeignKeysMixin(SimulatorHost):
             def floor(donor: Any) -> int:
                 return min_children if donor in owing else 0
 
-        ni = self._reassign_rows(values, needed, batch, count, floor, eligibility, partition)
+        unplaced = self._reassign_rows(values, needed, batch, count, floor, eligibility, partition)
         seen.update(values.tolist())
-        state[rel_key] = (seen, rows_so_far + len(values), warned, list(dict.fromkeys(owed_all[ni:])))
+        carried = list(dict.fromkeys(unplaced + owed_all[len(needed):]))
+        state[rel_key] = (seen, rows_so_far + len(values), warned, carried)
         if last_batch and not warned:
             remaining = sum(1 for pid in covered if seen.get(pid, 0) < min_children)
             if remaining:
@@ -1147,13 +1197,19 @@ class ForeignKeysMixin(SimulatorHost):
     def _reassign_rows(self, values: np.ndarray, needed: list, batch: Any,
                        count: Callable[[Any], int], floor: Callable[[Any], int],
                        eligibility: _Eligibility | None,
-                       partition: tuple[dict[Any, Any], np.ndarray] | None) -> int:
-        """Point rows of ``values`` at the ``needed`` parents, in place; return how many were placed.
+                       partition: tuple[dict[Any, Any], np.ndarray] | None) -> list:
+        """Point rows of ``values`` at the ``needed`` parents, in place; return those left owed.
 
         A row is taken only from a parent holding more than ``floor`` of it,
         so no parent drops under what it is owed, and given only to a parent
-        in force at the row's moment (``eligibility``) and shares its
-        partition (``partition``). Rows are visited in a seeded random order.
+        in force at the row's moment (``eligibility``) and sharing its
+        partition (``partition``). Rows are visited in a seeded random order
+        and offered to the parents in queue order. A parent few rows can take
+        holds the head of the queue until one comes, so the rows visited
+        before it are offered to no one else; each parent still owed after
+        that pass takes the first row, in the same order, that it may take
+        and whose parent can spare it. The returned parents keep their queue
+        order; none of them can take any row of ``values``.
         """
         positions = self.rng.permutation(len(values))
         ni = 0
@@ -1174,7 +1230,8 @@ class ForeignKeysMixin(SimulatorHost):
             values[pos] = needed[ni]
             batch[needed[ni]] += 1
             ni += 1
-        return ni
+        return _place_on_donors(values, needed[ni:], positions, batch, count, floor,
+                                eligibility, partition)
 
     def _partitions_downstream(self, relationship: Any) -> bool:
         """True when this relationship's child key is a ``partition_by``
