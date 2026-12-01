@@ -251,10 +251,10 @@ def test_skip_cascades_to_dependent_children(db):
 
 
 def test_inferred_rollup_never_overwrites_a_declared_outcome_curve():
-    """The canonical orders/order_items schema: a child with quantity+unit_price
-    makes Misata infer parent.order_total = sum(line items). That roll-up runs
-    after generation and used to silently clobber a declared monthly revenue
-    curve (23% off, no warning). The declared target must win."""
+    """The canonical orders/order_items schema: a line table with a line_total
+    makes Misata infer parent.order_total = sum(line totals). That roll-up runs
+    after generation and would replace a declared monthly revenue curve. The
+    declared target wins, and dropping the roll-up warns."""
     import warnings
     import misata
 
@@ -274,6 +274,7 @@ def test_inferred_rollup_never_overwrites_a_declared_outcome_curve():
                              "foreign_key": {"table": "orders", "column": "order_id"}},
                 "quantity": {"type": "integer", "min": 1, "max": 5},
                 "unit_price": {"type": "float", "min": 4.99, "max": 899.99, "decimals": 2},
+                "line_total": {"type": "float", "formula": "quantity * unit_price"},
             }},
         },
         "outcome_curves": [{
