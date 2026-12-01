@@ -177,3 +177,17 @@ def test_the_dict_door_honours_table_scoped_declarations_like_the_yaml_door(tmp_
     assert from_dict.group_shares[0].table == "orders"
     orders = next(t for t in from_dict.tables if t.name == "orders")
     assert orders.correlations == [{"col_a": "amount", "col_b": "order_id", "r": 0.5}]
+
+
+def test_the_cli_reports_an_unknown_key_as_a_usage_error(tmp_path):
+    from click.testing import CliRunner
+
+    from misata.cli import main
+    from misata.cli_output import EXIT_USAGE
+
+    path = tmp_path / "bad.yaml"
+    path.write_text(yaml.safe_dump(_doc(**{"tables.orders.columns.order_id.uniqe": True})))
+    result = CliRunner().invoke(main, ["generate", "-c", str(path), "-o", str(tmp_path / "out")])
+    assert result.exit_code == EXIT_USAGE
+    assert "did you mean 'unique'?" in result.output
+    assert "Traceback" not in result.output

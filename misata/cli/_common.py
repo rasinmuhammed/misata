@@ -70,10 +70,14 @@ def _load_schema(path: str, seed: Optional[int] = None,
 
     A file that does not describe a valid schema exits 2 with the reason.
     """
+    from misata.errors import SchemaValidationError
     from misata.yaml_schema import load_schema_file
 
     try:
         return load_schema_file(path, seed=seed, rows=rows)
+    except SchemaValidationError as exc:
+        message = str(exc)
+        fail(message if Path(path).name in message else f"{path}: {message}", EXIT_USAGE)
     except ValueError as exc:
         fail(f"{path}: {exc}", EXIT_USAGE)
 
