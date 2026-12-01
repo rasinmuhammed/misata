@@ -90,7 +90,7 @@ tables = misata.generate(
 
 ```python
 tables = misata.generate(
-    "Brazilian fintech with 2k customers, R$ transactions, CPF verification, 3% fraud rate",
+    "Brazilian fintech with 2k customers, R$ transactions, CPF IDs, 3% fraud rate",
     rows=2000, seed=42
 )
 print(tables["customers"][["name", "credit_score", "country"]].head())
@@ -184,7 +184,7 @@ tables = misata.generate("A logistics company with 200 drivers and 50k shipments
 
 ```python
 tables = misata.generate(
-    "A tech company with 1000 employees, monthly payroll, and 4 departments",
+    "A tech company with 1000 employees, payroll, and 4 departments",
     rows=1000, seed=42
 )
 # tenure_years derived from hire_date: no employees have negative tenure
@@ -210,7 +210,7 @@ print(tables["employees"][["role", "salary", "tenure_years"]].describe())
 **Distributions:** Follower counts follow a Pareto (power-law), a small fraction of accounts captures most reach. Engagement rates beta-distributed (~1–5%). Captions are realistic social media text with hashtags and emoji, not lorem ipsum.
 
 ```python
-tables = misata.generate("A social media app with 10k users, posts, and viral content")
+tables = misata.generate("A social media app with 10k users, posts and comments")
 ```
 
 ---
@@ -411,7 +411,7 @@ print(tables["claims"][["status", "amount"]].groupby("status").describe())
 
 ```python
 tables = misata.generate(
-    "A travel booking platform with 5k users, hotels, and international flights",
+    "A travel booking platform with 5k users, hotels, and flights",
     rows=5000, seed=42
 )
 # cancellation_reason is only non-null for cancelled bookings

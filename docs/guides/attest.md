@@ -62,6 +62,7 @@ disk.
 | `waterfalls` | opening plus movements equals closing, per component |
 | relationships | no child row points at a missing parent |
 | a relationship's `min_children` | no parent has fewer children than declared |
+| a relationship's `max_children` | no parent has more children than declared |
 | a relationship's `partition_by` | every child shares its parent's partition columns |
 | `unique` columns | no value appears twice |
 | `inequality` and `col_range` constraints, including a DDL `CHECK (due_on > issued_on)` | no row breaks the rule |

@@ -32,8 +32,9 @@ grammar. Structure from the sentence, realism from the engine.
 from __future__ import annotations
 
 import re
+import zlib
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from misata.schema import Column, Relationship, SchemaConfig, Table
 
@@ -53,6 +54,12 @@ PERSON_WORDS = {
     "consultant", "therapist", "trainer", "coach", "pilot", "mechanic",
     "farmer", "worker", "staff", "resident", "visitor", "buyer", "seller",
     "author", "artist", "musician", "speaker", "mentor", "mentee", "patron",
+    "lawyer", "attorney", "solicitor", "paralegal", "physician", "surgeon",
+    "dentist", "pharmacist", "veterinarian", "vet", "professor", "lecturer",
+    "tutor", "pupil", "learner", "congregant", "parishioner", "worshipper",
+    "athlete", "caregiver", "nanny", "cleaner", "chef", "waiter", "cashier",
+    "clerk", "officer", "inspector", "investor", "borrower", "lender",
+    "homeowner", "renter", "traveler", "traveller", "shopper",
 }
 
 ASSET_WORDS = {
@@ -63,7 +70,7 @@ ASSET_WORDS = {
     "tablet", "appliance", "generator", "pump", "valve", "motor", "engine",
     "trailer", "forklift", "crane", "tractor", "satellite", "antenna",
     "router", "terminal", "kiosk", "meter", "charger", "lock", "monitor",
-    "animal", "horse", "cow", "dog", "cat", "plant", "tree", "crop",
+    "animal", "horse", "cow", "dog", "cat", "plant", "tree", "crop", "pet",
 }
 
 PLACE_WORDS = {
@@ -85,6 +92,7 @@ EVENT_WORDS = {
     "enrollment", "reservation", "checkout", "refund", "renewal", "upgrade",
     "installation", "calibration", "harvest", "batch", "run", "job", "task",
     "shift", "race", "tournament", "workout", "class", "walk", "vaccination",
+    "case",
 }
 
 DOCUMENT_WORDS = {
@@ -254,6 +262,16 @@ def _is_plural_noun(token: str) -> bool:
     return singularize(token) not in NON_ENTITY_WORDS
 
 
+#: Plurals that read as a verb or a metric alone but name things when counted: "12 stores", "50000 sales".
+COUNTED_ONLY_NOUNS = frozenset((VERB_S_BLACKLIST - COPULAS) | {"sales"})
+_FIGURE = re.compile(r"\d[\d,.]*[km]?")
+
+
+def _is_counted_noun(previous: str, token: str) -> bool:
+    """Whether ``token`` is a plural noun because a figure counts it."""
+    return token in COUNTED_ONLY_NOUNS and _FIGURE.fullmatch(previous) is not None
+
+
 def archetype_of(singular_head: str) -> str:
     """Lexicon first, morphology second, honest 'record' fallback last."""
     if singular_head in PERSON_WORDS:
@@ -323,7 +341,7 @@ def extract_entities(story: str) -> List[ComposedEntity]:
         return entity
 
     for i, token in enumerate(tokens):
-        if not _is_plural_noun(token):
+        if not (_is_plural_noun(token) or (i > 0 and _is_counted_noun(tokens[i - 1], token))):
             continue
         # "12% of admissions are readmissions" says something about admissions.
         # The noun after the copula is a predicate nominative, classifying the
@@ -339,6 +357,7 @@ def extract_entities(story: str) -> List[ComposedEntity]:
             if (
                 prev.isalpha()
                 and prev not in STOPWORDS
+                and prev not in RELATING_VERBS
                 and prev not in NON_ENTITY_WORDS
                 and prev not in VERB_S_BLACKLIST
                 and prev not in COPULAS
@@ -424,6 +443,43 @@ def _measure_column(name: str, unit: str, lo: float, hi: float) -> Column:
     )
 
 
+#: Assets that are road vehicles: they carry a make and a model of that make.
+VEHICLE_WORDS = frozenset({"car", "vehicle", "truck", "van", "taxi", "suv", "cab", "minivan"})
+
+#: Product-line names a composed asset's models are drawn from.
+_MODEL_LINES = ("Atlas", "Vega", "Orion", "Kestrel", "Nova", "Helix", "Summit", "Apex", "Falcon",
+                "Pulse", "Vertex", "Aurora", "Titan", "Zephyr", "Nimbus", "Quanta", "Sierra", "Ember")
+_MODEL_TIERS = ("100", "200", "300", "S", "X", "Pro", "Lite", "Max")
+
+#: What a reading measures when the sentence names no quantity.
+_DEFAULT_READINGS = ("temperature", "humidity", "pressure")
+
+
+def _model_columns(head: str) -> List[Column]:
+    """An asset's make and model: a real make and one of its models for vehicles,
+    otherwise models from two product lines of the asset's own."""
+    if head in VEHICLE_WORDS:
+        return [Column(name="make", type="text", distribution_params={"text_type": "vehicle_make"}),
+                Column(name="model", type="text", distribution_params={"text_type": "vehicle_model"})]
+    start = zlib.crc32(head.encode("utf-8")) % len(_MODEL_LINES)
+    lines = (_MODEL_LINES[start], _MODEL_LINES[(start + 7) % len(_MODEL_LINES)])
+    models = [f"{line} {tier}" for line in lines for tier in _MODEL_TIERS[:5]]
+    return [Column(name="model", type="categorical", distribution_params={"choices": models})]
+
+
+def _reading_columns() -> List[Column]:
+    """A reading's value and the unit it is in, each value within its unit's range."""
+    quantities = [(MEASURABLE_QUANTITIES[q][0], MEASURABLE_QUANTITIES[q][1]) for q in _DEFAULT_READINGS]
+    mapping = {unit: {"distribution": "normal", "mean": (lo + hi) / 2.0, "std": (hi - lo) / 6.0,
+                      "min": lo, "max": hi, "decimals": 2}
+               for unit, (lo, hi) in quantities}
+    return [
+        Column(name="value", type="float", distribution_params={"depends_on": "unit", "mapping": mapping}),
+        Column(name="unit", type="categorical",
+               distribution_params={"choices": [unit for unit, _ in quantities]}),
+    ]
+
+
 def _columns_for(
     entity: ComposedEntity,
     rows: int,
@@ -447,10 +503,7 @@ def _columns_for(
             }),
         ]
     elif entity.archetype == "asset":
-        models = [f"{head.title()} {suffix}" for suffix in
-                  ("A-100", "A-200", "B-300", "X1", "X2", "Pro", "Mini", "Max")]
-        cols += [
-            Column(name="model", type="categorical", distribution_params={"choices": models}),
+        cols += _model_columns(head) + [
             Column(name="status", type="categorical", distribution_params={
                 "choices": ["available", "in_use", "maintenance", "retired"],
             }),
@@ -481,17 +534,7 @@ def _columns_for(
         # Prefer the quantities the story actually named; otherwise a generic
         # value + unit so the table is never an empty measurement.
         if head in MEASURED_EVENTS:
-            if measures:
-                cols += [_measure_column(*m) for m in measures]
-            else:
-                cols += [
-                    Column(name="value", type="float", distribution_params={
-                        "distribution": "normal", "mean": 50.0, "std": 15.0,
-                        "min": 0.0, "decimals": 2,
-                    }),
-                    Column(name="unit", type="categorical",
-                           distribution_params={"choices": ["unit"]}),
-                ]
+            cols += [_measure_column(*m) for m in measures] if measures else _reading_columns()
         elif head in SCORED_EVENTS:
             cols.append(Column(name="score", type="float", distribution_params={
                 "distribution": "normal", "mean": 72.0, "std": 15.0,
@@ -518,6 +561,85 @@ def _columns_for(
             }),
         ]
     return cols
+
+
+# ---------------------------------------------------------------------------
+# Links the sentence states between entities
+# ---------------------------------------------------------------------------
+
+#: Verbs whose subject holds many of their object: "couriers making deliveries".
+RELATING_VERBS: frozenset[str] = frozenset({
+    "making", "make", "makes", "placing", "booking", "owning", "own", "owns",
+    "writing", "write", "writes", "running", "managing", "manage", "manages",
+    "handling", "handle", "handles", "teaching", "teach", "teaches", "treating",
+    "treat", "driving", "drive", "submitting", "submit", "submits", "filing",
+    "hosting", "completing", "complete", "completes", "taking", "take", "takes",
+    "renting", "operating", "operate", "operates",
+})
+
+#: Verbs whose subject belongs to one of their object: "students enrolled in courses".
+BELONGING_VERBS: frozenset[str] = frozenset({
+    "enrolled in", "assigned to", "belonging to", "registered with", "registered at",
+    "registered for", "attached to", "linked to", "housed in", "stationed at", "based at",
+})
+
+_COUNT = r"(?:\d[\d,.]*[km]?\s+)?"
+_NOUN = r"([a-z]+(?:-[a-z]+)?)"
+_RELATIONS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
+    ("their", re.compile(rf"{_NOUN}\s+and\s+their\s+{_COUNT}{_NOUN}")),
+    ("of", re.compile(rf"{_NOUN}\s+of\s+(?:the\s+|their\s+|its\s+)?{_COUNT}{_NOUN}")),
+    ("matching", re.compile(rf"matching\s+{_COUNT}{_NOUN}\s+(?:to|with)\s+{_COUNT}{_NOUN}")),
+    ("belongs", re.compile(rf"{_NOUN}\s+(?:{'|'.join(sorted(BELONGING_VERBS))})\s+"
+                           rf"(?:the\s+|a\s+)?{_COUNT}{_NOUN}")),
+    ("holds", re.compile(rf"{_NOUN}\s+(?:{'|'.join(sorted(RELATING_VERBS))})\s+"
+                         rf"(?:the\s+|their\s+)?{_COUNT}{_NOUN}")),
+)
+_HOLDERS = ("person", "place")
+
+
+def _entity_for(word: str, entities: Sequence[ComposedEntity]) -> Optional[ComposedEntity]:
+    """The entity a plural noun of the sentence names, by its head word."""
+    if not _is_plural_noun(word):
+        return None
+    head = singularize(word)
+    return next((e for e in entities if e.singular.rsplit("_", 1)[-1] == head), None)
+
+
+def _parent_first(kind: str, first: ComposedEntity, second: ComposedEntity) -> Tuple[ComposedEntity, ComposedEntity]:
+    """The (parent, child) a pattern of kind ``kind`` states between the entities it names, in order.
+
+    A verb fixes the direction. Otherwise the person or place holds the
+    other entity; between two of them, or two of neither, the grammar
+    decides: the first named for "and their", the possessor for "of".
+    """
+    if kind in ("holds", "matching"):
+        return first, second
+    if kind == "belongs":
+        return second, first
+    first_holds, second_holds = first.archetype in _HOLDERS, second.archetype in _HOLDERS
+    if first_holds != second_holds:
+        return (first, second) if first_holds else (second, first)
+    return (first, second) if kind == "their" else (second, first)
+
+
+def relate_entities(story: str, entities: Sequence[ComposedEntity]) -> List[Tuple[str, str]]:
+    """Every (parent singular, child singular) link the sentence states between its entities.
+
+    Reads "<A> and their <B>", "<B> of <A>", "<A> <relating verb> <B>" and
+    "matching <A> to <B>". A pair is reported once, and never in both directions.
+    """
+    text = re.sub(r"[^a-z0-9\s,.-]", " ", story.lower())
+    links: List[Tuple[str, str]] = []
+    for kind, pattern in _RELATIONS:
+        for match in pattern.finditer(text):
+            first, second = (_entity_for(w, entities) for w in match.groups())
+            if first is None or second is None or first is second:
+                continue
+            parent, child = _parent_first(kind, first, second)
+            pair = (parent.singular, child.singular)
+            if pair not in links and pair[::-1] not in links:
+                links.append(pair)
+    return links
 
 
 def compose_schema(story: str, default_rows: int = 1000) -> Optional[SchemaConfig]:
@@ -568,6 +690,13 @@ def compose_schema(story: str, default_rows: int = 1000) -> Optional[SchemaConfi
         if e.archetype in ("person", "asset", "place", "record")
     }
 
+    by_singular = {e.singular: e for e in entities}
+    related: Dict[str, List[ComposedEntity]] = {}
+    for parent, child in relate_entities(story, entities):
+        # Events and documents hang off the entities they involve; they hold nothing.
+        if by_singular[parent].archetype not in ("event", "document"):
+            related.setdefault(child, []).append(by_singular[parent])
+
     tables: List[Table] = []
     columns: Dict[str, List[Column]] = {}
     relationships: List[Relationship] = []
@@ -590,6 +719,7 @@ def compose_schema(story: str, default_rows: int = 1000) -> Optional[SchemaConfi
             parent_rows = max((counts.get(p.singular, eff_base) for p in parents), default=eff_base)
             rows = entity.row_count or min(int(parent_rows * 2), EVENT_HARD_CAP)
         counts[entity.singular] = rows
+        parents = parents + [p for p in related.get(entity.singular, []) if p not in parents]
 
         tables.append(Table(name=entity.table_name, row_count=rows))
         columns[entity.table_name] = _columns_for(entity, rows, parents, measures)

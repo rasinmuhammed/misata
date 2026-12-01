@@ -84,10 +84,11 @@ print(monthly)
 Misata detects locale from the story and applies the right currency, name format, and regional distributions:
 
 ```python
-# German SaaS: EUR pricing, German names, DE locale
-tables = misata.generate("A German SaaS company with 2000 users, EUR pricing", rows=2000)
+# German SaaS: "German" selects the de_DE locale
+tables = misata.generate("A German SaaS company with 2000 users", rows=2000)
 
-# Multi-region: mixed locale names and country distribution
+# No locale covers several regions: "global" is reported as not understood and
+# names follow the default locale
 tables = misata.generate("A global SaaS with 10k users", rows=10_000)
 ```
 

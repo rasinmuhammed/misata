@@ -255,6 +255,12 @@ class Relationship(BaseModel):
     # min_children=1 on orders→order_items guarantees coverage. Only honoured
     # when the child row_count can actually cover the parents; the shortfall
     # warns rather than silently inventing extra rows.
+    max_children: Optional[int] = Field(default=None, ge=1)
+    # No parent holds more than this many child rows. With `min_children` it
+    # bounds every parent's children to a range: "each customer has 3-5
+    # orders" is min_children=3, max_children=5. Surplus rows of a parent over
+    # the bound move to parents with room, weighted by popularity, so the
+    # child table keeps its row count and its skew below the cap.
     min_children_when: dict[str, Any] | None = None
     # Narrows `min_children` to the parents whose columns match these values,
     # in the same form as `filters` (a list means membership): with
@@ -271,6 +277,13 @@ class Relationship(BaseModel):
     # columns drawn after the key read its values, so an amount drawn by kind
     # is an opening deposit's amount. Give the values no weight in the
     # columns' own draw so the first child alone holds them.
+
+    @model_validator(mode="after")
+    def _check_children_range(self) -> "Relationship":
+        if self.max_children is not None and self.max_children < self.min_children:
+            raise ValueError(f"max_children={self.max_children} on {self.parent_table} -> "
+                             f"{self.child_table} is below min_children={self.min_children}")
+        return self
 
     @model_validator(mode="after")
     def _check_first_child(self) -> "Relationship":
@@ -2463,7 +2476,7 @@ class SchemaConfig(BaseModel):
         """The schema as JSON, the text its spec digests are computed over.
 
         ``rules`` and ``window_labels`` are left out while empty, a
-        relationship's ``min_children_when`` and ``first_child`` and a
+        relationship's ``max_children``, ``min_children_when`` and ``first_child`` and a
         lifecycle's ``end``, ``overrun`` and state ``duration`` while unset,
         a stock flow's sourced-ledger fields while they hold their defaults,
         and a sensor response's ``floor`` and ``ceiling`` while unset, so a
@@ -2473,7 +2486,8 @@ class SchemaConfig(BaseModel):
         exclude: dict[str, Any] = {name: True for name in ("rules", "window_labels")
                                    if not getattr(self, name)}
         unconditional = {index: unset_fields for index, rel in enumerate(self.relationships)
-                         if (unset_fields := {name for name in ("min_children_when",
+                         if (unset_fields := {name for name in ("max_children",
+                                                                "min_children_when",
                                                                 "first_child")
                                               if getattr(rel, name) is None})}
         if unconditional:

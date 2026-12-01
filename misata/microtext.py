@@ -1074,6 +1074,43 @@ class MicrotextGenerator:
     def comments(self, size: int) -> np.ndarray:
         return np.array([self._comment.expand("comment") for _ in range(size)], dtype=object)
 
+    # ── text that belongs to one kind of table (grammars in misata.domain_text) ──
+
+    def course_titles(self, size: int, categories: Optional[Sequence] = None,
+                      levels: Optional[Sequence] = None) -> np.ndarray:
+        """Course titles that teach each row's category at its level."""
+        from misata import domain_text
+        return np.array(domain_text.course_titles(self.rng, size, categories, levels), dtype=object)
+
+    def show_titles(self, size: int, kinds: Optional[Sequence] = None,
+                    genres: Optional[Sequence] = None) -> np.ndarray:
+        """Film and series titles that follow each row's genre and type."""
+        from misata import domain_text
+        return np.array(domain_text.show_titles(self.rng, size, kinds, genres), dtype=object)
+
+    def lodging_names(self, size: int, cities: Optional[Sequence] = None) -> np.ndarray:
+        """Hotel and guesthouse names, in each row's city when it has one."""
+        from misata import domain_text
+        return np.array(domain_text.lodging_names(self.rng, size, cities), dtype=object)
+
+    def lodging_reviews(self, size: int, ratings: Optional[Sequence] = None,
+                        context: Optional[Dict[str, Sequence]] = None) -> np.ndarray:
+        """Stay reviews whose tone follows the rating and that open on the
+        subject of the row's ``title`` in ``context``, when it has one."""
+        from misata import domain_text
+        titles = (context or {}).get("title")
+        return np.array(domain_text.lodging_reviews(self.rng, size, ratings, titles), dtype=object)
+
+    def lodging_review_titles(self, size: int, ratings: Optional[Sequence] = None) -> np.ndarray:
+        """Stay review titles that name what the guest liked or did not."""
+        from misata import domain_text
+        return np.array(domain_text.lodging_review_titles(self.rng, size, ratings), dtype=object)
+
+    def social_comments(self, size: int) -> np.ndarray:
+        """Comments under a social post."""
+        from misata import domain_text
+        return np.array(domain_text.social_comments(self.rng, size), dtype=object)
+
     def ticket_subjects(self, size: int) -> np.ndarray:
         """Realistic customer support & IT incident ticket subjects."""
         pool = list(TICKET_SUBJECTS)

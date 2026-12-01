@@ -15,6 +15,7 @@ claim is refused with the curve's start in its reason.
 from __future__ import annotations
 
 import calendar
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from misata.interpretation import Claim, ClaimKind, ClaimStatus, months_label, plain_number
@@ -82,8 +83,12 @@ class CurveShape(NamedTuple):
 FLAT_REASON = "read as following the curve's trend; not held level"
 
 
-def curve_claims(story: str, where: Tuple[str, str], shape: CurveShape) -> List[Claim]:
+def curve_claims(story: str, where: Tuple[str, str], shape: CurveShape,
+                 quote: Optional[Callable[[Span], str]] = None) -> List[Claim]:
     """The target, multiplier and qualitative claims behind the curve on ``where``.
+
+    ``quote`` gives the words a reason quotes for a span of ``story``; by
+    default they are ``story``'s own.
 
     Stated values are pinned exactly, so they are honoured until measured.
     Qualitative words are applied as a factor the parser chose, so they are
@@ -115,7 +120,7 @@ def curve_claims(story: str, where: Tuple[str, str], shape: CurveShape) -> List[
         of = "trend" if reading.factor == 1.0 else "baseline"
         declaration = f"{prefix} {reading.label} × {reading.factor:g} of {of} (curve {months_label(reading.months)})"
         params = {"months": tuple(reading.months), "factor": reading.factor}
-        replaced = _replacement(story, reading, shape)
+        replaced = _replacement(quote or (lambda span: story[span[0]:span[1]]), reading, shape)
         if replaced is not None:
             claims.append(claim(reading.span, "qualitative", "not_honored", declaration, reading.factor, replaced,
                                 params))
@@ -137,7 +142,7 @@ def curve_claims(story: str, where: Tuple[str, str], shape: CurveShape) -> List[
     return claims
 
 
-def _replacement(story: str, reading: CurveReading, shape: CurveShape) -> Optional[str]:
+def _replacement(quote: Callable[[Span], str], reading: CurveReading, shape: CurveShape) -> Optional[str]:
     """Why ``reading``'s factor is not the one its months carry, or None when it is.
 
     A month pinned to a stated value ignores every factor. Otherwise the
@@ -152,7 +157,7 @@ def _replacement(story: str, reading: CurveReading, shape: CurveShape) -> Option
         if applied == reading.factor:
             continue
         setters = [r for r in shape.readings if month in r.months and r.factor == applied]
-        by = story[setters[-1].span[0]:setters[-1].span[1]] if setters else "another phrase"
+        by = quote(setters[-1].span) if setters else "another phrase"
         return f"replaced by {by!r}, which sets {month_name(month)} ×{applied:g}"
     return None
 

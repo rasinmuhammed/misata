@@ -2201,6 +2201,13 @@
             "latitude",
             "longitude",
             "postal_code",
+            "course_title",
+            "show_title",
+            "lodging_name",
+            "lodging_review",
+            "lodging_review_title",
+            "social_comment",
+            "wallet_address",
             "sentence",
             "word"
           ]
@@ -2412,6 +2419,11 @@
               "type": "integer",
               "minimum": 0,
               "description": "Every parent owed children receives at least this many: with min_children_when, only the parents it names; with parent_end, only parents whose span meets the child time's declared window."
+            },
+            "max_children": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "No parent receives more than this many children; with min_children it bounds every parent's children to a range. Not combined with filters, partition_by or min_children_when."
             },
             "min_children_when": {
               "type": "object",

@@ -225,7 +225,7 @@ the DuckDB certificate.
 | `group_shares` | each group's share of a measure inside every period | ✓ |
 | `balanced_ledger` | debits equal credits per entry, and the trial balance is zero | ✓ |
 | `waterfalls` | opening plus movements equals closing, per component | ✓ |
-| relationships, `min_children`, `min_children_when`, `partition_by`, `first_child` | no orphans, no childless parent (or none among those a condition names), no key crossing a tenant, each parent's first child holding its declared values | ✓ |
+| relationships, `min_children`, `max_children`, `min_children_when`, `partition_by`, `first_child` | no orphans, no childless parent (or none among those a condition names), no parent above its maximum, no key crossing a tenant, each parent's first child holding its declared values | ✓ |
 | `unique`, `inequality`, `col_range`, choices, NOT NULL, DDL `CHECK` | no row breaks the rule | ✓ |
 | `lifecycles` | a status implies its whole history: the right timestamps set, in order, and the rest null; with `overrun: stop`, no state entered after `end` | ✓ |
 | `dag_edges`, `graph_motifs` | no cycle outside a planted case; each ring, fan and chain at its exact count | ✓ |

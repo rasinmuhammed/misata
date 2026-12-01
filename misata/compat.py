@@ -977,9 +977,10 @@ def _column_relationship(schemas: Dict[str, Any], table_name: str, col_name: str
             child_table=table_name,
             parent_key=fk_ref.get("column") or resolved_pk or "id",
             child_key=col_name,
-            # Every parent gets at least this many children (an order with a
-            # line), declared inline as well as in __relationships__.
+            # Every parent gets at least, and at most, this many children (an
+            # order with a line), declared inline as well as in __relationships__.
             **({"min_children": int(fk_ref["min_children"])} if fk_ref.get("min_children") else {}),
+            **({"max_children": int(fk_ref["max_children"])} if fk_ref.get("max_children") else {}),
             **({"min_children_when": fk_ref["min_children_when"]}
                if fk_ref.get("min_children_when") else {}),
         )

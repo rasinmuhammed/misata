@@ -3,127 +3,127 @@
   "domains": {
     "crm": {
       "fingerprints": {
-        "42": "1ea70a06bab4c88f",
-        "7": "641b22173e745311"
+        "42": "54f56052d32f00bf",
+        "7": "69be7a3fcc6ab202"
       },
       "sentence": "A CRM with contacts, deals and a sales pipeline"
     },
     "crypto": {
       "fingerprints": {
-        "42": "eea7268392fdccc0",
-        "7": "c10f9a930eee7c69"
+        "42": "8db225f5b10980b6",
+        "7": "97af1fe30d7ad3ed"
       },
       "sentence": "A crypto exchange with wallets, tokens and on-chain trades"
     },
     "ecommerce": {
       "fingerprints": {
-        "42": "62899c59b71992c1",
-        "7": "6c85718243ca987f"
+        "42": "8877a6a252ca82bc",
+        "7": "cce21af7c00271e4"
       },
       "sentence": "An ecommerce store with customers, products and orders"
     },
     "edtech": {
       "fingerprints": {
-        "42": "8ebf433fe6acb60c",
-        "7": "7869e3027b29e77a"
+        "42": "98a22820addaa22f",
+        "7": "2e36563aad373f36"
       },
       "sentence": "An edtech learning platform with courses, students and enrollments"
     },
     "fintech": {
       "fingerprints": {
-        "42": "d6b90e6102890e8f",
-        "7": "1101a2372892e39b"
+        "42": "3bb82e4e8be7b01c",
+        "7": "ecba2421db43f8f4"
       },
       "sentence": "A fintech app with wallets, payments and transactions"
     },
     "fooddelivery": {
       "fingerprints": {
-        "42": "c805d367c303c7e3",
-        "7": "9180fc0c4872de69"
+        "42": "5144ebaca5b6312d",
+        "7": "05447f199faa0bd1"
       },
       "sentence": "A food delivery app with restaurants, menu items and couriers"
     },
     "gaming": {
       "fingerprints": {
-        "42": "1dbe04d7565d6da4",
-        "7": "756555e962b33c33"
+        "42": "c78574a27e05cc50",
+        "7": "ca794aca67e2afd0"
       },
       "sentence": "A gaming company with players, matches and achievements"
     },
     "healthcare": {
       "fingerprints": {
-        "42": "bb890c785b71586d",
-        "7": "b60dc70be4903fd8"
+        "42": "8db077f1296cb9f2",
+        "7": "954fe776b48f0a75"
       },
       "sentence": "A hospital with patients, doctors and appointments"
     },
     "hr": {
       "fingerprints": {
-        "42": "4063782a3eef2b1f",
-        "7": "4ed5cf4505608bbc"
+        "42": "e27977cebaf4c1b0",
+        "7": "b9f567bd0d97f1c0"
       },
       "sentence": "An HR system with employees, payroll and hiring"
     },
     "insurance": {
       "fingerprints": {
-        "42": "957523ca6d46b165",
-        "7": "1137e3e192841313"
+        "42": "016a436d70fd7e29",
+        "7": "a0b3579696358609"
       },
       "sentence": "An insurance company with policyholders, premiums and claims"
     },
     "logistics": {
       "fingerprints": {
-        "42": "346d4501ea616b5f",
-        "7": "406ea6534a5ac6f7"
+        "42": "1459196c02b83b68",
+        "7": "e822a11eb0e3f4c8"
       },
       "sentence": "A logistics company with a fleet of drivers, shipping routes and warehouses"
     },
     "marketplace": {
       "fingerprints": {
-        "42": "bd75723f3e4e2f7f",
-        "7": "529a27ca1e38b965"
+        "42": "316dd43cf4fc3fe6",
+        "7": "aca5fed4a3e18676"
       },
       "sentence": "A freelance marketplace with sellers, buyers and gigs"
     },
     "pharma": {
       "fingerprints": {
-        "42": "9fa4853f07480992",
+        "42": "a02080126446f679",
         "7": "05c814938ba0bb76"
       },
       "sentence": "A pharma research team logging timesheets for clinical trials"
     },
     "realestate": {
       "fingerprints": {
-        "42": "58cf96f21e0796cf",
-        "7": "d34f1bf4aa2dc1a0"
+        "42": "c7eac22417d49719",
+        "7": "ad73858876f07862"
       },
       "sentence": "A real estate agency with property listings and mortgages"
     },
     "saas": {
       "fingerprints": {
-        "42": "964039269a177904",
-        "7": "a141d5d276604d3b"
+        "42": "b429a25296d3d53c",
+        "7": "67eb039dba8299e1"
       },
       "sentence": "A SaaS company with subscriptions and churn"
     },
     "social": {
       "fingerprints": {
-        "42": "886271aa9366d15c",
-        "7": "4d7a195d06bed5a2"
+        "42": "3a5fb359801d4d1c",
+        "7": "ae238309be56b7ff"
       },
       "sentence": "A social media network with followers, likes and a feed"
     },
     "streaming": {
       "fingerprints": {
-        "42": "6614099748190782",
-        "7": "7c42aa291644f79a"
+        "42": "a7cc1997664fe0e1",
+        "7": "a39ddcaf4910c6ab"
       },
       "sentence": "A streaming service with subscribers, episodes and watch history"
     },
     "travel": {
       "fingerprints": {
-        "42": "f0cde6f559a17bdc",
-        "7": "35d0513e69868933"
+        "42": "533745a51b02b2ee",
+        "7": "0cf1acfda066c3d3"
       },
       "sentence": "A travel site with hotel bookings, flights and reservations"
     }

@@ -566,6 +566,28 @@ def _min_children_claims(schema: SchemaConfig) -> tuple[list[Invariant], list[di
     return held, skipped
 
 
+def _max_children_claims(schema: SchemaConfig) -> list[Invariant]:
+    """No parent key holds more children than its relationship's ``max_children``.
+
+    Child keys are counted as written, so a key no parent holds is counted
+    too; the foreign-key invariant answers whether it exists.
+    """
+    held: list[Invariant] = []
+    for rel in schema.relationships:
+        if rel.max_children is None:
+            continue
+        child, fk = quote_ident(rel.child_table), quote_ident(rel.child_key)
+        held.append(Invariant(
+            id=f"{rel.parent_table}.{rel.parent_key}->{rel.child_table}.{rel.child_key}"
+               f".max_children",
+            kind="max_children",
+            sql=(f"SELECT COUNT(*) FROM (SELECT {fk} FROM {child} WHERE {fk} IS NOT NULL "
+                 f"GROUP BY {fk} HAVING COUNT(*) > {int(rel.max_children)}) over_bound"),
+            expected="0", value_type="integer", table=rel.child_table,
+        ))
+    return held
+
+
 def _first_child_disturbed(schema: SchemaConfig, rel: Relationship) -> str | None:
     """Why ``rel``'s first children can no longer be read off the rows, or None.
 
@@ -1434,6 +1456,7 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     invariants += _unique_invariants(schema)
     invariants += _row_rule_invariants(schema)
     invariants += _min_children_claims(schema)[0]
+    invariants += _max_children_claims(schema)
     invariants += _first_child_claims(schema)[0]
     invariants += _partition_invariants(schema)
     invariants += _graph_invariants(schema)

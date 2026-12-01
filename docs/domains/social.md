@@ -10,7 +10,7 @@ Social media data has a signature structure that random generators get completel
 ```python
 import misata
 
-tables = misata.generate("A social media app with 10k users, posts, and viral content", rows=10_000, seed=42)
+tables = misata.generate("A social media app with 10k users, posts and comments", rows=10_000, seed=42)
 print(list(tables.keys()))   # ['users', 'posts', 'follows', 'reactions', 'comments']
 print(tables["users"][["follower_count", "is_verified"]].describe())
 ```
@@ -71,8 +71,8 @@ print(verified["follower_count"].describe())
 # Indian social platform: Hindi/English usernames, Indian cultural context
 tables = misata.generate("Indian social media platform with 5k users", rows=5000)
 
-# Latin American creator economy: Spanish captions, regional trends
-tables = misata.generate("Latin American social media app with 3k users", rows=3000)
+# Spanish social app: "Spanish" selects the es_ES locale
+tables = misata.generate("Spanish social media app with 3k users", rows=3000)
 ```
 
 ## Advanced: quality-guaranteed generation

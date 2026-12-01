@@ -70,7 +70,7 @@ Ecommerce revenue is highly seasonal, Black Friday, Christmas, and post-holiday 
 ```python
 tables = misata.generate(
     "Ecommerce store with 10k customers: "
-    "Black Friday spike, steady growth through the year from $500k to $2M",
+    "Black Friday spike, revenue from $500k to $2M",
     rows=10_000,
     seed=42,
 )
@@ -88,7 +88,7 @@ print(monthly_revenue)
 # Brazilian ecommerce: BRL currency, Portuguese names, São Paulo/Rio cities
 tables = misata.generate("Brazilian ecommerce store with 5k customers", rows=5000)
 
-# UK ecommerce: GBP, British names and addresses
+# UK ecommerce: "UK" selects the en_GB locale
 tables = misata.generate("UK online shop with 3k customers", rows=3000)
 ```
 

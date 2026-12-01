@@ -159,6 +159,11 @@ class TextMixin(SimulatorHost):
 
     _PRODUCT_TABLE_RE = re.compile(r"product|item|listing|catalog|sku|inventory|merchandise")
 
+    #: Text types written from other columns of their row: a course title
+    #: from its category and level, a show title from its genre, a hotel
+    #: name from its city.
+    _ROW_TEXT_TYPES = frozenset({"course_title", "show_title", "lodging_name"})
+
     def _prose_last(self, table_name: str, columns):
         """Generation order with prose after the columns it describes.
 
@@ -178,7 +183,8 @@ class TextMixin(SimulatorHost):
             prose = bool(self._PROSE_NAME_RE.search(n))
             product_name = is_product and n in ("name", "title", "product_name", "item_name",
                                                 "product_title", "listing_title")
-            (late if text_like and (prose or product_name) else early).append(c)
+            row_text = p.get("text_type") in self._ROW_TEXT_TYPES
+            (late if text_like and (prose or product_name or row_text) else early).append(c)
         # Country before city before address: a city is drawn from its row's
         # country, so a bio or an address written later agrees with both.
         def geo_rank(c):

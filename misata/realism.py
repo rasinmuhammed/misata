@@ -157,6 +157,12 @@ _REF_LABEL_SUFFIXES = ("_type", "_status", "_name", "_label", "_reason",
                        "_category", "_kind", "_method")
 
 # Table names whose "title" column is a creative work, not a job.
+#: Text types a story domain gives its own tables; see :mod:`misata.story_text`.
+_TABLE_TEXT_TYPES = frozenset({
+    "course_title", "show_title", "lodging_name", "lodging_review", "lodging_review_title",
+    "social_comment", "wallet_address",
+})
+
 _MEDIA_TABLE_HINTS = (
     "movie", "film", "show", "series", "episode", "book", "novel",
     "song", "track", "album", "podcast", "game", "course", "lesson",
@@ -956,6 +962,8 @@ class RealisticTextGenerator:
             return self._textkit("caption", size, table_data)
         if semantic == "comment_body":
             return self._generate_comment_body(size=size)
+        if semantic in _TABLE_TEXT_TYPES:
+            return self._generate_table_text(semantic, size, table_data)
         if semantic == "restaurant_name":
             return self._generate_restaurant_name(size=size)
         if semantic == "menu_item":
@@ -1142,7 +1150,20 @@ class RealisticTextGenerator:
             ))
         return np.array(out)
 
-    def _infer_semantic(self, column_name: str, table_name: str) -> str:
+    def _infer_semantic(self, column_name: str, table_name: str,
+                        domain: Optional[str] = None) -> str:
+        """The semantic type a text column's name and table suggest.
+
+        ``domain`` names the story domain the table was built for. A column
+        that domain gives text of its own (a travel ``hotels.name`` is a
+        lodging name) answers with that type; every other column, and every
+        call without a domain, is inferred from its name and table alone.
+        """
+        if domain is not None:
+            from misata.story_text import story_text_type
+            own = story_text_type(domain, table_name, column_name)
+            if own is not None:
+                return own
         name = column_name.lower()
         table = table_name.lower()
         if name == "first_name":
@@ -1634,6 +1655,34 @@ class RealisticTextGenerator:
             pool = self._vocabulary(f"menu_item_{cat}", pool)
             result.append(self.rng.choice(pool))
         return np.array(result)
+
+    def _generate_table_text(self, semantic: str, size: int,
+                             table_data: Optional[pd.DataFrame]) -> np.ndarray:
+        """Text a story domain gives one of its tables, written from the row."""
+        mt = self.microtext
+        rows = self._row_values
+        if semantic == "course_title":
+            return mt.course_titles(size, rows(table_data, ("category",), size),
+                                    rows(table_data, ("level",), size))
+        if semantic == "show_title":
+            return mt.show_titles(size, rows(table_data, ("type", "content_type", "format"), size),
+                                  rows(table_data, ("genre",), size))
+        if semantic == "lodging_name":
+            return mt.lodging_names(size, rows(table_data, ("city",), size))
+        if semantic == "lodging_review":
+            titles = rows(table_data, ("title", "review_title"), size)
+            return mt.lodging_reviews(size, ratings=self._ratings_from(table_data, size),
+                                      context={"title": titles} if titles is not None else None)
+        if semantic == "lodging_review_title":
+            return mt.lodging_review_titles(size, ratings=self._ratings_from(table_data, size))
+        if semantic == "social_comment":
+            return mt.social_comments(size)
+        if semantic == "wallet_address":
+            # An EVM account address: 0x and 40 lowercase hex digits.
+            digits = self.rng.integers(0, 16, size=(size, 40))
+            return np.array(["0x" + "".join("0123456789abcdef"[d] for d in row) for row in digits],
+                            dtype=object)
+        raise ValueError(f"no table text generator for {semantic!r}")
 
     def _generate_comment_body(self, *, size: int) -> np.ndarray:
         from misata.vocab_seeds import COMMENT_BODIES

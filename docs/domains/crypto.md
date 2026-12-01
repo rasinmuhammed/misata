@@ -48,16 +48,16 @@ Four tables: `wallets`, `tokens`, `transactions` (referencing wallets and tokens
 import misata
 
 tables = misata.generate(
-    "An Ethereum DeFi protocol with wallets, swaps, and staking transactions",
+    "A crypto DeFi protocol with wallets, tokens and transactions",
     rows=2000,
     seed=42,
 )
 
 # Transaction type distribution
-print(tables["transactions"]["type"].value_counts(normalize=True))
+print(tables["transactions"]["txn_type"].value_counts(normalize=True))
 
 # Gas fee stats by transaction type
-print(tables["transactions"].groupby("type")["gas_fee"].describe())
+print(tables["transactions"].groupby("txn_type")["gas_fee_usd"].describe())
 
 # Wallet address format check
 print(tables["wallets"]["address"].head())  # all start with 0x

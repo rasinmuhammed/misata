@@ -22,15 +22,15 @@
       "__all__": "2e95bc956ff237ac"
     },
     "story_saas_seed3": {
-      "subscriptions": "4797c45bb99f9b24",
-      "users": "5d28c7eee9590cf5",
-      "__all__": "84c85f64e86854e2"
+      "subscriptions": "78bb77ae972d260d",
+      "users": "514adde5e7c5282d",
+      "__all__": "36b47b23c2d1300e"
     },
     "story_shop_seed4": {
-      "customers": "9e4984a1838e97eb",
-      "orders": "02c982a9ab2c93ef",
+      "customers": "eb48a671d34f614a",
+      "orders": "9c93e0960e82a99e",
       "products": "9096e3e47d100277",
-      "__all__": "d59354910e7fa857"
+      "__all__": "f3fa1b18947fca1f"
     }
   }
 }

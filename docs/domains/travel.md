@@ -11,7 +11,7 @@ Travel platform data has subtle but critical coherence requirements: `check_out`
 import misata
 
 tables = misata.generate(
-    "A travel booking platform with 5k users, hotels, and international flights",
+    "A travel booking platform with 5k users, hotels, and flights",
     rows=5000,
     seed=42,
 )
@@ -53,7 +53,7 @@ import misata
 import pandas as pd
 
 tables = misata.generate(
-    "Global travel platform with 3k users, hotels, and flights",
+    "A travel platform with 3k users, hotels, and flights",
     rows=3000,
     seed=42,
 )
@@ -85,11 +85,11 @@ print(merged.groupby("loyalty_tier")["rating"].mean())
 ## Advanced: locale-aware generation
 
 ```python
-# Southeast Asian travel platform: SEA destinations, regional airlines
-tables = misata.generate("Southeast Asian travel platform with flights to Bangkok and Bali", rows=2000)
+# Japanese travel platform: "Japanese" selects the ja_JP locale
+tables = misata.generate("Japanese travel platform with flights and hotels", rows=2000)
 
-# European OTA: European cities, EU airlines, EUR pricing
-tables = misata.generate("European travel agency with flights and hotels across EU cities", rows=3000)
+# French OTA: "French" selects the fr_FR locale
+tables = misata.generate("French travel agency with flights and hotels", rows=3000)
 ```
 
 ## Advanced: quality-guaranteed generation

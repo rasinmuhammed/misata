@@ -20,7 +20,7 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - The report (`misata.interpretation.Interpretation`) has three parts. Its
   `claims` are each phrase the sentence made, with its character span, a
   `kind` (`count`, `rate`, `target`, `attribute`, `qualitative`, `period`,
-  `unrecognized`) and a status: `honored` (measured against the rows),
+  `relationship`, `window`, `unrecognized`) and a status: `honored` (measured against the rows),
   `interpreted` (a qualitative phrase, with the direction checked) or
   `not_honored` (with the reason). Any figure in the sentence that no
   extractor consumed is an `unrecognized` claim that was not honoured. Its
@@ -306,9 +306,80 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - `misata.load_schema(source, *, seed=None, rows=None)` reads a schema file,
   a mapping or a `SchemaConfig` into a `SchemaConfig`, the same way the CLI
   does.
+- `Relationship.max_children` bounds how many children each parent holds,
+  and with `min_children` bounds them to a range ("each customer has 3 to 5
+  orders"). Rows past the bound move to parents below it, drawn with the
+  relationship's popularity weights, across every batch of a streamed child
+  table. Under temporal eligibility the rows are settled in time order, so
+  the bound and the minimum hold whenever the rows' moments allow any
+  assignment; a row whose moment precedes every parent with room (or every
+  parent still owed a child) goes to the earliest such parent and its time
+  moves into that parent's span. A child table larger than
+  `max_children` × parents is refused as `max_children_exceeds_capacity`, a
+  bound below `min_children` fails validation, a bound combined with
+  `filters`, `partition_by`, `min_children_when`, a self-reference or
+  temporal eligibility read on another table (`child_time_table`) is
+  refused as `max_children_scope`, and one whose parents can start after
+  the child time's window ends is refused as `max_children_out_of_reach`.
+  `misata attest` re-checks it as the `max_children` invariant. A schema
+  that does not declare it generates the same rows and digests to the same
+  spec hash.
+- Sentences state children per parent: "each customer has 3-5 orders",
+  "every player has 5 achievements", "300 companies, each with 2 to 6
+  contacts", "an average of 4 orders per customer" and "roughly 2 accounts
+  per customer". Each is a `relationship` claim. A range or an exact figure
+  declares `min_children` and `max_children` on the relationship and is
+  measured on every parent's children; a mean sizes the child table and is
+  measured as child rows over parent rows, interpreted when hedged or when
+  no whole number of rows gives it exactly. A statement is refused with its
+  reason when no direct relationship joins the two tables ("every doctor
+  sees about 20 patients", where doctors reach patients only through
+  appointments) and when a child total the sentence states contradicts it.
+- Sentences state a time window: "in 2022", "during Q3 2024", "in March
+  2024", "from Jan 2023 to June 2024", "between March and September 2023",
+  "since 2023", "over the last 18 months", "in the past two years", "last
+  year" and "this year". The window bounds every event date of every table
+  (birth, expiry, maturity and due dates and a term's end keep their
+  ranges) and is a `window` claim, measured on the rows. A relative window
+  ends on the reference date, 2024-12-31, and is interpreted, saying so;
+  `misata.generate(..., today=...)` and `misata.parse(..., today=...)` set
+  the reference date as a `date` or an ISO string, and the window is then
+  honoured. Two windows in one sentence are both refused, as is a window
+  that would leave a curve's or a dated rate's months outside it. A month
+  or quarter a curve or a rate reads ("$120k in December 2024", "20% churn
+  in Q3 2023") is not a window. The claim's declaration names the dates it
+  holds (`payroll.period_start in 2022-01-01..2022-12-31`), and a window that
+  holds none is not honoured. A date that follows a date which is not an
+  event (an HR `hire_date`, an age at hire after `date_of_birth`) is held
+  only by a window on its own event: `bound_dates(..., event="hired")`
+  draws it in the window and derives the birth date back from it by the
+  same ages, while "payroll in 2022" leaves staff hired before 2022 as they
+  are. A window whose event's own date it leaves to its base is
+  interpreted, naming that date. `Window.event` is the verb that dates the
+  window's rows ("hired", "signed up").
+- Sentences state a rate as its own clause: "Churn is 8%.", "Our churn rate
+  is 6%.", "Fraud was 1.5%." and "Churn stands at 5%." read like "8% churn":
+  a flat rate on a boolean column is exact on the rows. "Growth is 20%" is not
+  a rate and is reported as not honoured.
+- A count before a hyphenated label sizes its table: "3000 follow-up
+  appointments" sets `appointments` to 3000 rows and binds the label.
+- A float column declared `date_diff_to` takes an optional `as_of` ISO date
+  to measure to; without it, it measures to the generation date, as before.
 
 ### Changed
 
+- `misata.generate` reports every word no reader understood as not honoured;
+  `strict=True` refuses on it. Each run of such words is an `unrecognized`
+  claim with its span ("purple elephants" in "A SaaS company with 500 users
+  and purple elephants"). Function words, words that only frame the request,
+  the phrase naming the business a sentence opens with, and words naming a
+  table, a column, a label, a measure or a period are accounted for. A domain
+  or locale keyword counts only for the template and locale the detectors
+  chose, a rate noun only when a column can carry it, a cadence ("weekly",
+  "annual") only when a column's choices carry it, and a region no locale
+  covers ("Australian", "global") is reported wherever it stands. The domain
+  pages' regional examples now name a locale Misata detects, and their
+  comments say only what that locale changes.
 - `MisataInterpretationWarning` subclasses `MisataWarning`, as
   `ConformanceWarning` does, and is its sibling: a filter on
   `ConformanceWarning` does not catch it.
@@ -488,6 +559,126 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- A sentence stating a rate as its own clause ("A SaaS company with 1000
+  users. Churn is 8%.") declares the rate exactly; the column kept its
+  template distribution before. Sentences without such a clause generate the
+  same rows.
+- Sentence-built tables no longer read the clock: every event date ends by
+  the reference date, 2024-12-31 (or `today=`), so a seed gives the same rows
+  on any day. HR `hire_date` ran up to the day of generation and `tenure_years`
+  was measured to it; both now stop at the reference date. CRM and
+  real-estate `close_date` and travel `departure_at` ran into 2025 and later
+  and now end by it, as do insurance `resolved_at`, logistics `delivered_at`
+  and pharma timesheets, which followed their base date past the end. A CRM
+  contact's `last_activity_at` now follows its `created_at`, and a deal's
+  `close_date` falls one week to six months after the deal was created;
+  before, both were drawn on their own and the row's causal shift carried
+  them as far as 2029. A parent's dates end a day before its children's, and
+  a base date ends early enough for the date that follows it to keep its
+  minimum gap, so no row is pushed past the end; this moves the last day of
+  many template ranges by a day or a week and so changes the rows of every
+  sentence-built schema. "in 2022", "during Q3 2024", "over the last 18
+  months" and the other window phrases now bound every event date, where
+  before the template's ranges stood and the year was refused. "from 2021 to
+  2023" is a window; before, a sentence with a revenue curve read it as a
+  curve from 2,021 to 2,023.
+- A `date` column shifted to follow its parent no longer rounds forward past
+  its declared end; it keeps its day instead, unless following the parent
+  already carries it past that end. Before, a row shifted onto the last day
+  of its range landed on the day after.
+
+- A sentence stating children per parent sizes the child table from its
+  parents and, for a range or an exact figure, bounds every parent's
+  children. "each customer has 3-5 orders" with 1,000 customers builds
+  4,000 orders, 3 to 5 per customer, where before the figure was read as a
+  total of 5 orders; "an average of 4 orders per customer" with 200
+  customers builds 800 orders, where before it built 4; "each driver has a
+  single vehicle" builds one vehicle per driver, where before the vehicles
+  table kept its default. A figure inside such a statement no longer sizes
+  any table.
+- Sentences read figures in every common written form. A count written with
+  a decimal and a suffix ("2.5k customers", "1.2k students") builds 2,500
+  and 1,200 rows; before, the digits after the point were read alone, as
+  5,000 and 2,000. A count written in words ("two thousand users", "one
+  hundred and fifty rooms", "a dozen drivers") or with a scale word
+  ("1.5 million users", "12 thousand users") builds that many rows, where
+  before the table kept its default. A vague quantity ("a few hundred
+  users", "thousands of customers") builds its conventional reading (300,
+  3,000) and is reported as interpreted. A fraction ("one in ten users
+  churned", "a third of orders are returned") declares the same rate as
+  its percentage, where before it was ignored.
+- A sentence stating absence declares it. "without churn", "zero fraud",
+  "nobody churns" and "none of them churned" declare the flag at an exact
+  rate of 0, where before the template's rate stood. "no refunds" on a
+  marketplace, "no orders are cancelled", "no failed transactions" and "no
+  life policies" remove the label from its column, where before "no failed
+  transactions" restricted the column to `failed` alone and the other
+  phrasings had no effect. A negation nothing in the schema carries, a
+  label a lifecycle or a parent's flag sets, and a negated table are
+  refused with the whole phrase.
+- Locale and domain keywords match whole words. "two thousand" no longer
+  selects en_US through "usa", "turbines" and "Arbitrum" no longer select
+  hi_IN through "rbi", "Indiana" no longer selects hi_IN, and "Latin
+  American" selects no locale; "UK" alone now selects en_GB. A generic word
+  alone ("sessions", "stores", "shop", "fleet", "drivers") no longer chooses
+  a template: "A yoga studio with 200 members and 1500 sessions" and "A
+  parking garage with 500 spots and 20000 parking sessions" built the gaming
+  template and now compose members and sessions, spots and parking
+  sessions; "A coffee shop chain with 12 stores and 50000 sales" built the
+  ecommerce template and now composes stores and sales; "A drone fleet with
+  30 drones making deliveries" and "A ride-hailing app with 300 drivers and
+  20000 rides" built the logistics template and now compose drones and
+  deliveries, drivers and rides. A template that builds what the sentence
+  names is kept however few keywords it matched: "A food delivery app with
+  120 restaurants, 40 couriers and 15,000 orders" and "A hospital with 300
+  patients, 40 physicians and 2000 visits" composed three bare tables and
+  now build the food delivery and healthcare templates, with physicians
+  read as doctors and visits as appointments; "A university with 5000
+  students, 300 professors and 800 courses" builds the edtech template,
+  with professors read as instructors. "webshop", "online shop" and
+  "online store" choose ecommerce ("A webshop with 1000 clients" built one
+  generic table), "parcel", "last-mile" and "freight" choose logistics, and
+  "staff", "accounts" and "physicians" size the employees, users and doctors
+  tables. Composed schemas link the entities the sentence relates: "pets
+  and their owners" gives each pet an `owner_id`, "members assigned to 20
+  trainers" each member a `trainer_id`, and the cases of "50 lawyers, 400
+  clients and 900 cases", now composed as events, reference the lawyers and
+  clients. Lawyers, professors, pupils, congregants and other people words
+  compose person tables with names and emails rather than reference codes.
+- Refund rates ("a 4% refund rate" on a marketplace, "2% refunds" on
+  insurance payments), "11% cancellations", and single-label shares written
+  as "40% on the pro plan", "35% paid with PayPal", "20% pay via bank
+  transfer" or "40% of matches are ranked" each declare one flat rate, where
+  before they were ignored. Shares of several labels listed together ("60%
+  monthly and 40% annual subscriptions") are all refused; before, the last
+  share was declared and the others ignored.
+- Sentence-built text follows its table. Edtech `courses.title` holds
+  course titles that teach the row's category at its level ("Swift in
+  Practice: Build a CLI Tool", "Your First Steps in Music Theory") and
+  streaming `content.title` holds film and series titles that follow the
+  row's genre and type ("Winter in Darwin", "The Bakery: A Year in the
+  Life"); both held product names ("Rechargeable Wireless Charger"). Travel
+  `hotels.name` holds hotel names, in the row's city where it has one
+  ("Canal Inn & Suites", "Excelsior San Jose"), where it held company names;
+  travel `reviews.title` and `reviews.body` review a stay (room, staff,
+  location, breakfast and more) with a tone that follows the rating and a
+  body that opens on the title's subject, where they reviewed a product.
+  A review names no hotel, city or price, since no row links it to one (it
+  judges value in words: "great value", "overpriced for what you get"), and
+  reviews belong to hotel and package bookings only; before, about two in
+  five reviewed a flight booking.
+  Social `comments.body` has a comment grammar of its own: 6,400 comments
+  hold 5,623 distinct texts, where they held 147. Crypto `wallets.address`
+  is an EVM address, `0x` and 40 lowercase hex digits, where it held a
+  username. Composed vehicles (cars, vans, trucks) carry a `make` and a
+  `model` of that make ("Honda", "Accord") where they carried "Car B-300";
+  other composed assets take models from two product lines ("Quanta 200")
+  rather than their own noun ("Sensor X2"); and a composed reading with no
+  named quantity is in `celsius`, `percent` or `kpa`, each value within
+  its unit's range, where its unit was the word "unit". The text types are
+  new (`course_title`, `show_title`, `lodging_name`, `lodging_review`,
+  `lodging_review_title`, `social_comment`, `wallet_address`), so a dict or
+  YAML schema generates the same rows unless it declares one.
 - A relationship `filters` or `min_children_when` value whose type differs
   from the parent column's now matches the parents holding it: `"1"` on an
   integer column, and `1` on a categorical column with `choices: [0, 1]`,

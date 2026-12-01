@@ -641,6 +641,9 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         self._reset_exact_rate_state(table_name)
         for key in [k for k in self._first_child_parents if k[2] == table_name]:
             del self._first_child_parents[key]
+        bounded = self.__dict__.get("_max_children_state", {})
+        for key in [k for k in bounded if k[2] == table_name]:
+            del bounded[key]
 
         # Reference table with inline data - yield as single batch
         if table.is_reference and table.inline_data:

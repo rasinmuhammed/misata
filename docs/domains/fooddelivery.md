@@ -17,7 +17,7 @@ tables = misata.generate(
     rows=2000,
     seed=42,
 )
-print(list(tables.keys()))   # ['customers', 'couriers', 'restaurants']
+print(list(tables.keys()))   # ['restaurants', 'customers', 'couriers', 'orders', 'order_items']
 print(tables["orders"][["total_amount", "delivery_fee", "status"]].describe())
 ```
 
@@ -50,7 +50,7 @@ import misata
 import pandas as pd
 
 tables = misata.generate(
-    "Food delivery app in a major city with 300 restaurants and 1k orders",
+    "Food delivery app with 300 restaurants and 1k orders",
     rows=1000,
     seed=42,
 )
@@ -83,7 +83,7 @@ print(delivered["delivery_minutes"].describe())
 # Indian food delivery: Indian cuisines, INR pricing, Indian cities
 tables = misata.generate("Food delivery app in India with 200 restaurants in Mumbai and Delhi", rows=1000)
 
-# UK platform: British and international cuisines, GBP pricing, UK cities
+# UK platform: "UK" and "London" select the en_GB locale
 tables = misata.generate("UK food delivery platform with 150 restaurants in London", rows=800)
 ```
 

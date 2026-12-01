@@ -70,11 +70,11 @@ print(top_players)
 ## Advanced: locale-aware generation
 
 ```python
-# Southeast Asian mobile game: regional usernames, Asian country distribution
-tables = misata.generate("MOBA game popular in Southeast Asia with 5k players", rows=5000)
+# Japanese mobile game: "Japanese" selects the ja_JP locale
+tables = misata.generate("Japanese mobile game with 5k players", rows=5000)
 
-# European esports: European player distribution, competitive ranks
-tables = misata.generate("European esports platform with 3k players and ranked matches", rows=3000)
+# German esports: "German" selects the de_DE locale
+tables = misata.generate("German esports platform with 3k players and ranked matches", rows=3000)
 ```
 
 ## Advanced: quality-guaranteed generation

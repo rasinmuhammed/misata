@@ -82,10 +82,11 @@ print(merged.groupby("difficulty")["passed"].mean())
 ## Advanced: locale-aware generation
 
 ```python
-# Indian edtech: Indian student names, INR course pricing, regional subjects
-tables = misata.generate("Indian edtech platform with 5k students and coding courses", rows=5000)
+# Indian edtech: "Indian" selects the hi_IN locale for student names
+tables = misata.generate("Indian edtech platform with 5k students and courses", rows=5000)
 
-# Global MOOC: students from US, UK, India, Nigeria, Brazil
+# No locale covers several countries: "Global" is reported as not understood
+# and names follow the default locale
 tables = misata.generate("Global online learning platform with 10k students", rows=10_000)
 ```
 
