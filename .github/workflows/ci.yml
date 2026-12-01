@@ -90,7 +90,9 @@ jobs:
   pipelines:
     # misata.solve against engines Misata did not write: dbt projects on
     # dbt-duckdb and the U.S. federal income tax code in PSLmodels
-    # Tax-Calculator. The main job skips these when the engines are absent.
+    # Tax-Calculator. The same job runs `dbt build` on projects whose raw
+    # tables and answer keys Misata generated. The main job skips these when
+    # the engines are absent.
     name: Solve against real pipelines
     runs-on: ubuntu-latest
     steps:
@@ -105,6 +107,9 @@ jobs:
       - name: Run the pipeline proofs
         run: |
           pytest tests/test_pipeline_proofs.py tests/test_solve.py -q --tb=short -k "Dbt or TaxCalculator"
+      - name: Build dbt projects on generated data
+        run: |
+          pytest tests/test_dbt_build.py -q --tb=short
 
   reproducible:
     # Same schema and seed, same data, on every platform: the golden
