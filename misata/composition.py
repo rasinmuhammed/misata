@@ -311,10 +311,11 @@ _DESTRUCTIVE: Dict[Tuple[str, str], str] = {
         "if this column is an input to a formula, nulling it afterwards leaves "
         "the derived column computed from a value no longer present",
     ("rollup", "duplicates"):
-        "duplicated rows are real rows, so any roll-up over this table counts "
-        "them; check the parent total is still the one you declared",
+        "a duplicates subset naming a column a roll-up totals is refused as "
+        "duplicates_on_aggregate; without a subset the copies keep it as generated",
     ("curve", "duplicates"):
-        "duplicated rows are counted in the curve's period totals",
+        "a duplicates subset naming a curve's value or time column is refused as "
+        "duplicates_on_aggregate; without a subset the copies keep both as generated",
     ("rollup", "outliers"):
         "outliers are placed after the roll-up, so the parent total will not "
         "match unless the roll-up is recomputed",

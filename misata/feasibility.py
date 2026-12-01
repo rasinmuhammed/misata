@@ -2737,9 +2737,38 @@ def _check_when_then_on_formula(config: Any) -> List[Conflict]:
     return out
 
 
+def _check_duplicates_on_aggregates(config: Any) -> List[Conflict]:
+    """A ``duplicates`` subset naming a column an exact aggregate totals.
+
+    A copy overwrites the recipient's subset columns with the donor's after
+    curves, rates, shares and roll-ups are fitted, so copying a summed value
+    or the period it is bucketed by moves the declared totals. Without a
+    subset those columns are kept as generated, like keys.
+    """
+    from misata.dynamics import aggregate_columns
+
+    held = aggregate_columns(config)
+    out: List[Conflict] = []
+    for spec in getattr(config, "duplicates", None) or []:
+        for column in spec.subset or []:
+            owner = held.get((spec.table, column))
+            if owner is None:
+                continue
+            where = f"{spec.table}.{column}"
+            out.append(Conflict(
+                kind="duplicates_on_aggregate", where=where,
+                declarations=[f"duplicates on {spec.table} (subset {spec.subset})", owner],
+                arithmetic=(f"each copy writes another row's {column} over the recipient's, "
+                            f"after the {owner} fixed the totals {where} feeds"),
+                remedy=(f"drop {column} from the duplicates subset, or leave subset out so "
+                        f"the copies keep every aggregate column as generated")))
+    return out
+
+
 _CHECKS = _CHECKS + (
     _check_first_child,
     _check_when_then_on_formula,
+    _check_duplicates_on_aggregates,
     _check_derived_time_gaps,
     _check_intervals,
     _check_process_wiring,

@@ -899,7 +899,11 @@ instead of `count` for a proportion.
 ```
 
 Pass `subset` or `keys` to duplicate on a partial match, which is the harder
-and more realistic case for a matching algorithm.
+and more realistic case for a matching algorithm. Without a `subset`, copies
+keep the keys and every column an exact aggregate totals (a curve's value and
+time, a group share's measure, a roll-up's summed and join columns, a ledger's
+postings) as generated, so every declared total still holds; a `subset` that
+names one of them is refused as `duplicates_on_aggregate`.
 
 ### `noise`, `outliers`
 

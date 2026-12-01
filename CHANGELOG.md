@@ -628,6 +628,18 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- Duplicated records keep every exact aggregate declaration holding. A
+  `duplicates` declaration without a `subset` and `noise_config.duplicate_rate`
+  copied every non-key column, so a copy moved an outcome curve's period
+  totals, a rate curve's anchor, a group share, a roll-up's parent total and
+  the rows a parent was owed, after each was fitted. The copy now keeps as
+  generated, like a key, every column an exact aggregate totals: a curve's or
+  rate curve's value and time column, an `exact_incidence` column and its
+  group, a group share's measure and group, a roll-up's target, summed, filter
+  and join columns, a waterfall's and a ledger's columns, and the key of a
+  relationship with `min_children` or `max_children`. A `duplicates` `subset`
+  naming one of them is refused as `duplicates_on_aggregate` (exit 3), with
+  the remedy of dropping the column from the subset.
 - `misata.load_schema` accepts `__seed__` on a mapping with `tables`, as
   `generate_from_schema` does and AGENTS.md documents, and refuses `seed`
   and `__seed__` that disagree. A `seed` passed to `load_schema` now
@@ -694,6 +706,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   amounts and the project totals rolled up from them.
   Every other template, golden case, conformance suite and example is
   unchanged.
+- A schema whose `duplicates` (without a `subset`) or
+  `noise_config.duplicate_rate` falls on a table with an exact aggregate
+  declaration copies fewer columns: the aggregate's columns keep their
+  generated values, and a `duplicates` count is measured on the remaining
+  columns. No template, golden case, conformance suite or example changes.
 - A schema with `noise_config.duplicate_rate` keeps its declared row count
   and unique keys: duplicated records overwrite rows instead of being
   appended. No template, golden case or example declares the rate.

@@ -637,15 +637,19 @@ declared count. `keys` stay distinct. The row count does not move.
 
 **Owns.** The `subset` columns of the rows it selects. Rows are overwritten, not
 appended, which is what a real re-ingest looks like: the same record arriving
-twice under two surrogate keys.
+twice under two surrogate keys. Without a `subset`, the copy and the comparison
+leave out the keys and every column an exact aggregate totals: an outcome or
+rate curve's value and time column, an `exact_incidence` column and its group,
+a group share's measure and group, a roll-up's target, summed, filter and join
+columns, a waterfall's or ledger's columns, and the key of a relationship with
+`min_children` or `max_children`. Every declared total holds over the copies.
+`noise_config.duplicate_rate` copies on the same terms.
 
-**Costs.** Duplicates are real rows, so any aggregate over the table counts them.
-Declare this on a table no roll-up or curve reconciles against, or expect those
-totals to include the copies, because they genuinely do.
-
-**Refuses.** Nothing statically. At generation time it warns and changes nothing
-if the table already holds more duplicates on `subset` than were declared, which
-means `subset` is not distinct enough to control.
+**Refuses.** `duplicates_on_aggregate`: a `subset` naming a column an exact
+aggregate totals, since the copy would move the totals it feeds. At generation
+time it warns and changes nothing if the table already holds more duplicates on
+`subset` than were declared, which means `subset` is not distinct enough to
+control.
 
 ---
 

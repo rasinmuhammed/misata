@@ -29,7 +29,7 @@ and a guarantee, and the guarantee is the product.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Iterator, List, Tuple
 
 import numpy as np
 import pandas as pd
@@ -491,6 +491,91 @@ def identity_columns(config: Any, table: str, df: pd.DataFrame) -> List[str]:
     return [c for c in dict.fromkeys(protected) if c in df.columns]
 
 
+def _rollup_columns(config: Any) -> Iterator[Tuple[str, str, str]]:
+    """``(table, column, declaration)`` for each column a roll-up writes, sums, joins or filters on."""
+    from misata.rollups import collect_declared_rollups, governed_columns, infer_rollups
+
+    specs = collect_declared_rollups(config)
+    try:
+        specs = specs + infer_rollups(config)
+    except Exception:  # noqa: BLE001 - inference is best-effort, as in generation
+        pass
+    governed = governed_columns(config)
+    relationships = getattr(config, "relationships", None) or []
+    for spec in specs:
+        if (spec.parent_table, spec.target_column) in governed:
+            continue
+        name = f"roll-up {spec.parent_table}.{spec.target_column}"
+        yield spec.parent_table, spec.target_column, name
+        leaf = [spec.column, *(spec.where or {})]
+        yield from ((spec.from_table, column, name) for column in leaf if column)
+        hops = [spec.from_table, *(spec.via or [])]
+        for child, parent in zip(hops, hops[1:], strict=False):
+            rel = next((r for r in relationships
+                        if r.parent_table == parent and r.child_table == child), None)
+            if rel is not None:
+                yield child, rel.child_key, name
+        yield hops[-1], spec.fk, name
+
+
+def _curve_columns(config: Any) -> Iterator[Tuple[str, str, str]]:
+    """Columns an outcome curve, rate curve or exact incidence counts per period or group."""
+    for curve in getattr(config, "outcome_curves", None) or []:
+        name = f"outcome curve on {curve.table}.{curve.column}"
+        if curve.value_mode != "count":
+            yield curve.table, curve.column, name
+        yield curve.table, curve.time_column, name
+    for rate in getattr(config, "rate_curves", None) or []:
+        for column in (rate.column, rate.time_column):
+            yield rate.table, column, f"rate curve on {rate.table}.{rate.column}"
+    for table, columns in (getattr(config, "columns", None) or {}).items():
+        for column in columns or []:
+            spec = (column.distribution_params or {}).get("exact_incidence")
+            if isinstance(spec, dict) and spec.get("mode") == "exact":
+                name = f"exact_incidence on {table}.{column.name}"
+                yield table, column.name, name
+                if spec.get("group_by"):
+                    yield table, spec["group_by"], name
+
+
+def _ledger_columns(config: Any) -> Iterator[Tuple[str, str, str]]:
+    """Columns group shares, waterfalls, stock flows and child-count bounds total."""
+    from misata.stockflow import read_columns, written_columns
+
+    for share in getattr(config, "group_shares", None) or []:
+        for column in (share.measure, share.group_column):
+            yield share.table, column, f"group shares on {share.table}.{share.measure}"
+    for fall in getattr(config, "waterfalls", None) or []:
+        for column in (fall.period_column, fall.type_column, fall.amount_column,
+                       fall.segment_column):
+            if column:
+                yield fall.table, column, f"waterfall on {fall.table}"
+    for flow in getattr(config, "stock_flows", None) or []:
+        for table, column, _ in read_columns(flow) + written_columns(flow):
+            yield table, column, f"stock flow {flow.table}"
+    for rel in getattr(config, "relationships", None) or []:
+        if rel.min_children or rel.max_children is not None:
+            yield (rel.child_table, rel.child_key,
+                   f"children per parent {rel.parent_table}->{rel.child_table}")
+
+
+def aggregate_columns(config: Any) -> Dict[Tuple[str, str], str]:
+    """Columns an exact aggregate declaration totals, each with the first declaration that does.
+
+    Curves and rates sum or count a column per period, group shares a
+    measure per group, roll-ups a child column per parent, ledgers and
+    waterfalls their postings, and child-count bounds the rows per parent.
+    A duplicated record keeps these as generated, as it keeps its keys:
+    copying one row's value or period over another's would move every total
+    they feed.
+    """
+    out: Dict[Tuple[str, str], str] = {}
+    for source in (_curve_columns, _rollup_columns, _ledger_columns):
+        for table, column, declaration in source(config):
+            out.setdefault((table, column), declaration)
+    return out
+
+
 def apply_duplicates(
     tables: Dict[str, pd.DataFrame],
     spec: Any,
@@ -505,10 +590,11 @@ def apply_duplicates(
     the final excess exact rather than approximate: each copy raises
     ``len(df) - len(df[subset].drop_duplicates())`` by exactly one.
 
-    Identity columns are preserved unless the caller names ``subset`` itself.
-    ``keys`` always could protect a column; nothing was putting the table's own
-    primary key in it, so the default copied the key too and broke referential
-    integrity, which is the one guarantee this engine makes unconditionally.
+    Without an explicit ``subset``, identity columns and the columns an
+    exact aggregate totals (:func:`aggregate_columns`) are kept as generated
+    and left out of the comparison, like ``keys``: a copy is the same record
+    under a fresh key, and every declared total still holds. A ``subset``
+    naming an aggregate column is refused by feasibility.
     """
     df = tables.get(spec.table)
     if df is None or df.empty:
@@ -518,7 +604,8 @@ def apply_duplicates(
     if config is not None and not spec.subset:
         # An explicit subset is the caller saying exactly which columns to copy,
         # and that is their call to make. Only the default is changed.
-        keys = list(dict.fromkeys(keys + identity_columns(config, spec.table, df)))
+        held = [c for (table, c) in aggregate_columns(config) if table == spec.table]
+        keys = list(dict.fromkeys(keys + identity_columns(config, spec.table, df) + held))
     subset = [c for c in (spec.subset or [c for c in df.columns if c not in keys])
               if c in df.columns]
     if not subset:

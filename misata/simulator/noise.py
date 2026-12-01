@@ -155,13 +155,16 @@ class NoiseMixin(SimulatorHost):
         """Columns a duplicated record keeps as generated.
 
         The primary key, unique columns, keys children reference, the columns
-        of a ``unique_combination`` and the noise configuration's
-        ``protected_columns``: a copy is the same record under a fresh key,
-        so every key stays distinct and every child keeps its parent.
+        of a ``unique_combination``, the noise configuration's
+        ``protected_columns`` and the columns an exact aggregate totals: a
+        copy is the same record under a fresh key, so every key stays
+        distinct, every child keeps its parent and every declared curve,
+        rate and total still holds.
         """
-        from misata.dynamics import identity_columns
+        from misata.dynamics import aggregate_columns, identity_columns
 
         keys = set(identity_columns(self.config, table_name, df))
+        keys.update(c for (table, c) in aggregate_columns(self.config) if table == table_name)
         for constraint in getattr(table, "constraints", None) or []:
             if constraint.type == "unique_combination":
                 keys.update(constraint.group_by)
