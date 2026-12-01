@@ -695,13 +695,14 @@ class _Rules:
 class _Translator:
     """Turns the chosen entities into tables, columns and relationships."""
 
-    def __init__(self, chosen: List[DbtEntitySpec], report: ContractReport, rows: int) -> None:
+    def __init__(self, chosen: List[DbtEntitySpec], report: ContractReport, rows: int,
+                 reserved: Iterable[str] = ()) -> None:
         from misata.semantic import SemanticInference
 
         self.report = report
         self.rows = rows
         self.inference = SemanticInference()
-        self.table_of = _table_names(chosen, report)
+        self.table_of = _table_names(chosen, report, reserved)
         self.relationships: List["Relationship"] = []
 
     # -- expressions -------------------------------------------------------
@@ -877,13 +878,15 @@ def _with_rules(col: "Column", rule: Optional[Dict[str, Any]], where: str,
     return out
 
 
-def _table_names(chosen: List[DbtEntitySpec], report: ContractReport) -> Dict[str, str]:
+def _table_names(chosen: List[DbtEntitySpec], report: ContractReport,
+                 reserved: Iterable[str] = ()) -> Dict[str, str]:
     """A table name per relation key: the seed's name, or the source's identifier.
 
-    A source table whose identifier collides with another generated table is
-    named ``<source_name>__<table>``, and still lands at its identifier.
+    A source table whose identifier collides with another generated table or
+    with a ``reserved`` name (the project's models) is named
+    ``<source_name>__<table>``, and still lands at its identifier.
     """
-    taken = {e.name for e in chosen if e.resource_type != "source"}
+    taken = {e.name for e in chosen if e.resource_type != "source"} | set(reserved)
     names: Dict[str, str] = {}
     for entity in chosen:
         name = entity.name
@@ -968,7 +971,8 @@ def build_schema_from_dbt(
 
     report = ContractReport(entities=entities)
     chosen = _choose(entities, target, relations)
-    translator = _Translator(chosen, report, rows)
+    reserved = {e.name for e in entities if e.resource_type != "source"} - {e.name for e in chosen}
+    translator = _Translator(chosen, report, rows, reserved)
     tables, columns = [], {}
     for entity in chosen:
         built = translator.table(entity)
