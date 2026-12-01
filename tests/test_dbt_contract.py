@@ -382,3 +382,16 @@ def test_date_only_columns_are_written_without_a_time(project: Path):
     apply_date_only_columns(tables, report)
     assert pd.Series(tables["raw_customers"]["signed_up_on"]).astype(str).str.fullmatch(
         r"\d{4}-\d{2}-\d{2}").all()
+
+
+def test_a_package_seed_is_left_to_dbt_and_seed_column_types_are_read():
+    manifest = _manifest()
+    manifest["nodes"]["seed.dbt_date.holidays"] = {
+        "resource_type": "seed", "name": "holidays", "package_name": "dbt_date",
+        "config": {}, "columns": {"day": _column("day", "date")},
+    }
+    manifest["nodes"]["seed.shop.regions"].update(
+        package_name="shop", config={"column_types": {"code": "integer"}})
+    schema, _ = build_schema_from_dbt(parse_manifest(manifest), rows=10)
+    assert "holidays" not in {t.name for t in schema.tables}
+    assert _columns(schema, "regions")["code"].type == "int"

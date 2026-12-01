@@ -117,6 +117,8 @@ class DbtEntitySpec:
     identifier: Optional[str] = None
     unique_id: Optional[str] = None
     contract_enforced: bool = False
+    #: A seed shipped by an installed package: dbt loads it, Misata does not.
+    from_package: bool = False
 
     @property
     def key(self) -> str:
@@ -562,13 +564,14 @@ def catalog_columns(catalog: Optional[Dict[str, Any]], unique_id: str) -> List[T
 def _manifest_columns(node: Dict[str, Any], uid: str,
                       catalog: Optional[Dict[str, Any]]) -> List[DbtColumnSpec]:
     documented = node.get("columns") or {}
+    column_types = (node.get("config") or {}).get("column_types") or {}
     in_warehouse = catalog_columns(catalog, uid)
     names = [n for n, _ in in_warehouse] or list(documented)
     warehouse_types = dict(in_warehouse)
     out = []
     for name in names:
         doc = documented.get(name) or {}
-        declared = doc.get("data_type") or warehouse_types.get(name)
+        declared = doc.get("data_type") or column_types.get(name) or warehouse_types.get(name)
         col = DbtColumnSpec(name=name, description=doc.get("description") or None,
                             data_type=str(declared).lower() if declared else None)
         for constraint in doc.get("constraints") or []:
@@ -626,6 +629,11 @@ def parse_manifest(manifest: Dict[str, Any],
                  if node.get("resource_type") in ("seed", "model", "snapshot")}
     relations.update(manifest.get("sources") or {})
     by_uid = {uid: _manifest_entity(uid, node, catalog) for uid, node in relations.items()}
+    root = (manifest.get("metadata") or {}).get("project_name")
+    for uid, entity in by_uid.items():
+        package = relations[uid].get("package_name")
+        entity.from_package = bool(entity.resource_type == "seed" and root and package
+                                   and package != root)
     by_key = {e.key: e for e in by_uid.values()}
     for node in (manifest.get("nodes") or {}).values():
         if node.get("resource_type") == "test" and node.get("test_metadata"):
@@ -916,7 +924,7 @@ def _choose(entities: List[DbtEntitySpec], target: str,
         kinds = {"auto": RAW_RESOURCE_TYPES, "seeds": ("seed",), "sources": ("source",)}
         if target not in kinds:
             raise ValueError(f"target must be one of {sorted(kinds)}, not {target!r}")
-        chosen = [e for e in entities if e.resource_type in kinds[target]]
+        chosen = [e for e in entities if e.resource_type in kinds[target] and not e.from_package]
     merged: Dict[str, DbtEntitySpec] = {}
     for entity in chosen:
         if entity.key in merged:
