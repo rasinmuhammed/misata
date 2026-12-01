@@ -46,7 +46,7 @@ _TYPE_MAP: List[Tuple[str, str]] = [
     (r"bool(?:ean)?",                                   "boolean"),
     (r"(?:big|small|tiny)?int(?:eger)?(?:\s*\(\d+\))?|serial|bigserial|smallserial", "int"),
     (r"(?:double(?:\s+precision)?|float|real|decimal|numeric|money)(?:\s*\(\d+(?:,\s*\d+)?\))?", "float"),
-    (r"(?:timestamp(?:tz)?|datetime)(?:\s+with(?:out)?\s+time\s+zone)?(?:\s*\(\d+\))?", "date"),
+    (r"(?:timestamp(?:tz)?|datetime)(?:\s+with(?:out)?\s+time\s+zone)?(?:\s*\(\d+\))?", "datetime"),
     (r"date",                                            "date"),
     (r"(?:var)?char(?:acter)?(?:\s+varying)?(?:\s*\(\d+\))?|text|string|clob|varchar2", "text"),
     (r"uuid",                                            "text"),
@@ -485,7 +485,8 @@ def from_ddl(
         for a_col, op, b_col in pair_checks:
             late, early = (a_col, b_col) if ">" in op else (b_col, a_col)
             lc, ec = by_name.get(late), by_name.get(early)
-            if lc is not None and ec is not None and lc.type == "date" and ec.type in ("date", "datetime"):
+            if (lc is not None and ec is not None and lc.type in ("date", "datetime")
+                    and ec.type in ("date", "datetime")):
                 lo_days, hi_days = _pair_duration(late, early)
                 params = dict(lc.distribution_params or {})
                 params.update(after_column=early, max_delta_days=hi_days,

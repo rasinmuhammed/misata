@@ -51,7 +51,7 @@ assert tables["orders"]["user_id"].isin(tables["users"]["id"]).all()
 | `FLOAT`, `REAL`, `DOUBLE`, `DECIMAL`, `NUMERIC`, `MONEY` | `float` |
 | `VARCHAR`, `TEXT`, `CHAR`, `STRING`, `UUID`, `JSON`, `JSONB` | `text` |
 | `DATE` | `date` |
-| `TIMESTAMP`, `DATETIME` (any variant) | `date` |
+| `TIMESTAMP`, `DATETIME` (any variant) | `datetime` (a date and a time of day) |
 | `BOOLEAN`, `BOOL` | `boolean` |
 
 ## Foreign key detection

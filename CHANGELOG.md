@@ -1132,6 +1132,14 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- **A `TIMESTAMP` column holds a time of day.** `from_ddl`, and every schema
+  read from a database, typed `TIMESTAMP`, `TIMESTAMPTZ` and `DATETIME` as
+  `date`, so their values all fell at midnight; they are now `datetime`. A
+  CHECK ordering two timestamps keeps its gap in elapsed time. The rows of a
+  DDL schema with a timestamp column change: of the shipped specs, only the
+  golden case `ddl_saas_seed7` (`accounts.created_at`, and `invoices`, which
+  draws after it) moves, from `14cfe57fab0f` to `9d33c49db1d4`. The validity
+  benchmark still finds zero violations on all five schemas.
 - **A date range includes its end day.** A `date` column declared from
   `start` to `end` (or `min_date` to `max_date`) draws whole days from the
   first to the last, both included; it never produced its declared end day
