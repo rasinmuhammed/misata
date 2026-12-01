@@ -621,14 +621,7 @@ def _insert_batch(conn, dialect: str, table_name: str, df: pd.DataFrame,
     # `day <= '2025-04-30'` includes the last day.
     for col in clean_df.columns:
         if pd.api.types.is_datetime64_any_dtype(clean_df[col]):
-            if col in date_columns:
-                clean_df[col] = clean_df[col].apply(
-                    lambda x: x.strftime("%Y-%m-%d") if pd.notnull(x) else None
-                )
-            else:
-                clean_df[col] = clean_df[col].apply(
-                    lambda x: x.isoformat(sep=" ") if pd.notnull(x) else None
-                )
+            clean_df[col] = _timestamp_text(clean_df[col], date_only=col in date_columns)
 
     rows = list(clean_df.itertuples(index=False, name=None))
 
@@ -660,6 +653,22 @@ def _insert_batch(conn, dialect: str, table_name: str, df: pd.DataFrame,
             conn.commit()
 
     return len(rows)
+
+
+def _timestamp_text(values: pd.Series, *, date_only: bool) -> pd.Series:
+    """Timestamps as ``YYYY-MM-DD`` or ``Timestamp.isoformat(sep=" ")`` text, nulls as None.
+
+    Whole-second, timezone-naive values, the common case, are formatted in
+    one vectorised pass; anything else falls back to ``isoformat``, which
+    adds the fraction and the offset.
+    """
+    if date_only:
+        text = values.dt.strftime("%Y-%m-%d")
+    elif values.dt.tz is None and not (values.dt.microsecond.any() or values.dt.nanosecond.any()):
+        text = values.dt.strftime("%Y-%m-%d %H:%M:%S")
+    else:
+        return values.apply(lambda x: x.isoformat(sep=" ") if pd.notnull(x) else None)
+    return text.astype(object).where(values.notna(), None)
 
 
 def load_tables_from_db(
