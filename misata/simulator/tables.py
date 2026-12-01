@@ -13,7 +13,7 @@ import pandas as pd
 
 from misata.exceptions import ConformanceWarning, MisataError, warn
 from misata.schema import Column, StockFlowFee, StockFlowIdentity
-from misata.simulator._helpers import _BufferPlan, _has_negative_zero
+from misata.simulator._helpers import _BufferPlan, _has_negative_zero, _null_column
 from misata.simulator._host import SimulatorHost
 
 
@@ -423,8 +423,6 @@ class TablesMixin(SimulatorHost):
             except Exception:  # noqa: BLE001 - a roll-up failure never fails an otherwise valid run
                 pass
         rollup_specs, xt_constraints = plan.rollup_specs, plan.xt_constraints
-        if not (rollup_specs or xt_constraints):
-            return
         try:
             if xt_constraints:
                 from misata.crosstable import apply_cross_table_constraints
@@ -434,10 +432,74 @@ class TablesMixin(SimulatorHost):
                 apply_rollups(buffered, first, self.config.relationships)
                 apply_cross_table_constraints(buffered, xt_constraints, self.config)
                 apply_rollups(buffered, rest, self.config.relationships)
-            else:
+            elif rollup_specs:
                 apply_rollups(buffered, rollup_specs, self.config.relationships)
         except Exception:  # noqa: BLE001 - a roll-up failure never fails an otherwise valid run
             pass
+        streamed = rollup_acc.specs if rollup_acc is not None else []
+        self._refresh_rolled_up_formulas(buffered, [*streamed, *rollup_specs])
+
+    def _refresh_rolled_up_formulas(self, buffered: Dict[str, pd.DataFrame],
+                                    specs: list) -> None:
+        """Recompute the formulas that read a roll-up, then the roll-ups that sum them.
+
+        Roll-ups run after the per-batch formula passes, so a formula over a
+        rolled-up total (a tip from an order's subtotal) is computed again
+        from the final total, and a roll-up summing or filtering on such a
+        formula (a customer's lifetime value from order totals) is applied
+        again from the result, until no recomputed column feeds a roll-up.
+        """
+        from misata.rollups import apply_rollups
+
+        changed = {(s.parent_table, s.target_column) for s in specs}
+        for _ in range(len(specs) + 1):
+            recomputed: set[tuple[str, str]] = set()
+            for table in list(buffered):
+                stale = self._formulas_reading(table, changed)
+                if stale:
+                    buffered[table] = self._recompute_formulas(buffered, table, stale)
+                    recomputed.update((table, column) for column in stale)
+            again = [s for s in specs if s.from_table in buffered and recomputed & {
+                (s.from_table, c) for c in [s.column, *(s.where or {})] if c}]
+            if not again:
+                return
+            apply_rollups(buffered, again, self.config.relationships)
+            changed = {(s.parent_table, s.target_column) for s in again}
+
+    def _formulas_reading(self, table: str, changed: set[tuple[str, str]]) -> list[str]:
+        """Formula columns of ``table`` that read a column in ``changed``, directly or through another formula."""
+        from misata.formulas import formula_references
+
+        refs = {c.name: formula_references(str(c.distribution_params["formula"]))
+                for c in self.config.get_columns(table)
+                if (c.distribution_params or {}).get("formula")}
+        dirty = {column for name, column in changed if name == table}
+        stale: set[str] = set()
+        grew = bool(refs) and bool(changed)
+        while grew:
+            grew = False
+            for name, (local, cross) in refs.items():
+                if name not in stale and (local & (dirty | stale) or cross & changed):
+                    stale.add(name)
+                    grew = True
+        return [name for name in refs if name in stale]
+
+    def _recompute_formulas(self, buffered: Dict[str, pd.DataFrame], table: str,
+                            stale: list[str]) -> pd.DataFrame:
+        """``buffered[table]`` with the ``stale`` formulas recomputed from the buffered tables.
+
+        A row the null pass blanked for a column declaring ``null_rate``,
+        ``null_when`` or ``missing_if`` stays blank.
+        """
+        df = buffered[table]
+        drawn = {c.name for c in self.config.get_columns(table) if c.name in stale
+                 and any(k in (c.distribution_params or {})
+                         for k in ("null_rate", "null_when", "missing_if"))}
+        blank = {name: df[name].isna() for name in drawn if name in df.columns}
+        df = self._apply_formula_columns(df.copy(), table, only=set(stale), tables=buffered)
+        for name, mask in blank.items():
+            _null_column(df, name, mask)
+        return df
 
     def _apply_structure_passes(self, buffered: Dict[str, pd.DataFrame],
                                 dyn_tables: set) -> List[str]:

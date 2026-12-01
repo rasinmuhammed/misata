@@ -493,18 +493,10 @@ def identity_columns(config: Any, table: str, df: pd.DataFrame) -> List[str]:
 
 def _rollup_columns(config: Any) -> Iterator[Tuple[str, str, str]]:
     """``(table, column, declaration)`` for each column a roll-up writes, sums, joins or filters on."""
-    from misata.rollups import collect_declared_rollups, governed_columns, infer_rollups
+    from misata.rollups import effective_rollups
 
-    specs = collect_declared_rollups(config)
-    try:
-        specs = specs + infer_rollups(config)
-    except Exception:  # noqa: BLE001 - inference is best-effort, as in generation
-        pass
-    governed = governed_columns(config)
     relationships = getattr(config, "relationships", None) or []
-    for spec in specs:
-        if (spec.parent_table, spec.target_column) in governed:
-            continue
+    for spec in effective_rollups(config):
         name = f"roll-up {spec.parent_table}.{spec.target_column}"
         yield spec.parent_table, spec.target_column, name
         leaf = [spec.column, *(spec.where or {})]

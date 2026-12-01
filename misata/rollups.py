@@ -167,6 +167,21 @@ def governed_columns(config: Any) -> Dict[tuple, str]:
     return out
 
 
+def effective_rollups(config: Any) -> List[RollupSpec]:
+    """Declared and inferred roll-ups, less those onto a column :func:`governed_columns` names.
+
+    The roll-ups generation applies, without the warnings it gives for the
+    ones it drops.
+    """
+    specs = collect_declared_rollups(config)
+    try:
+        specs = specs + infer_rollups(config)
+    except Exception:  # noqa: BLE001 - inference is best-effort, as in generation
+        pass
+    governed = governed_columns(config)
+    return [s for s in specs if (s.parent_table, s.target_column) not in governed]
+
+
 def infer_rollups(config: Any, tables_present: Optional[set] = None) -> List[RollupSpec]:
     """Infer roll-ups from column-name conventions against the relationship graph.
 

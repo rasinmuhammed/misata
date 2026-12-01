@@ -335,6 +335,21 @@ class FormulaEngine:
             raise ValueError(f"Failed to evaluate formula '{formula}': {e}") from e
 
 
+_CROSS_REF = re.compile(r"@(\w+)\.(\w+)")
+_NAME = re.compile(r"[A-Za-z_]\w*")
+
+
+def formula_references(formula: str) -> Tuple[set[str], set[Tuple[str, str]]]:
+    """The names a formula reads: bare names, and ``(table, column)`` for each ``@table.column``.
+
+    Bare names include function names and keywords; callers intersect them
+    with the table's columns.
+    """
+    cross = set(_CROSS_REF.findall(formula))
+    local = set(_NAME.findall(_CROSS_REF.sub(" ", formula)))
+    return local, cross
+
+
 class FormulaColumn:
     """
     Definition of a formula-based column.

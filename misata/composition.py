@@ -36,7 +36,8 @@ from typing import Any, Dict, Iterator, List, Tuple
 #                  outcome curve is fitted as its table is generated, before
 #                  null rates
 #   identity phase (DataSimulator._apply_table_identities); containment of a
-#                  moment a posted ledger reads runs here, just before the ledger
+#                  moment a posted ledger reads runs here, just before the ledger;
+#                  a formula reading a roll-up runs again after the roll-ups
 #   dynamics       (misata.dynamics.apply_dynamics)
 #   window labels  (DataSimulator._apply_window_labels, after every structure
 #                  and dynamics pass)
@@ -45,7 +46,7 @@ PASS_ORDER = [
     "columns", "causality", "constraints", "formula", "curve", "null_rate",
     # identity phase, in pipeline order
     "lifecycle", "cascade", "group_shares", "waterfall", "posted_containment", "stock_flow",
-    "scd2", "rollup",
+    "scd2", "rollup", "rollup_formula",
     "graphs", "joint", "bitemporal", "event_log", "process",
     # dynamics, last, in apply_dynamics order
     "retention", "late_arrival", "time_grid", "no_overlap", "capacity",
@@ -128,15 +129,45 @@ def _field_claims(config: Any) -> Iterator[_Raw]:
 
 
 def _column_claims(config: Any) -> Iterator[_Raw]:
-    """Formulas, roll-ups and null rates declared on a column itself."""
+    """Formulas, roll-ups and null rates declared on a column itself.
+
+    A formula reading a roll-up, directly or through another formula, is
+    computed again once the roll-ups have run, so it writes last in
+    ``rollup_formula``.
+    """
+    late = _formulas_after_rollups(config)
     for table, columns in (getattr(config, "columns", None) or {}).items():
         for column in columns or []:
             params = column.distribution_params or {}
-            for key, pass_name in (("formula", "formula"), ("rollup", "rollup")):
-                if key in params:
-                    yield table, column.name, key, pass_name, True
+            if "formula" in params:
+                pass_name = "rollup_formula" if (table, column.name) in late else "formula"
+                yield table, column.name, "formula", pass_name, True
+            if "rollup" in params:
+                yield table, column.name, "rollup", "rollup", True
             if params.get("null_rate"):
                 yield table, column.name, "null_rate", "null_rate", True
+
+
+def _formulas_after_rollups(config: Any) -> set[tuple[str, str]]:
+    """``(table, column)`` of each formula that reads a roll-up's target, directly or through another formula."""
+    from misata.formulas import formula_references
+    from misata.rollups import effective_rollups
+
+    reached = {(s.parent_table, s.target_column) for s in effective_rollups(config)}
+    if not reached:
+        return set()
+    refs = {(table, c.name): formula_references(str(c.distribution_params["formula"]))
+            for table, columns in (getattr(config, "columns", None) or {}).items()
+            for c in columns or [] if (c.distribution_params or {}).get("formula")}
+    late: set[tuple[str, str]] = set()
+    grew = True
+    while grew:
+        grew = False
+        for key, (local, cross) in refs.items():
+            if key not in late and ({(key[0], n) for n in local} | cross) & (reached | late):
+                late.add(key)
+                grew = True
+    return late
 
 
 def _table_claims(config: Any) -> Iterator[_Raw]:

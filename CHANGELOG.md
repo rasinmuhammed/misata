@@ -628,6 +628,16 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- A formula reading a roll-up holds on the rolled-up value. Roll-ups run
+  once every table is generated, after the per-batch formula passes, so
+  `tip: round(subtotal * 0.12, 2)` over a rolled-up `subtotal` was computed
+  from the subtotal drawn before the roll-up replaced it. A formula reading a
+  roll-up's target, directly, through another formula or through an
+  `@table.column` lookup, is now computed again from the final totals, and a
+  roll-up summing or filtering on such a formula is applied again from the
+  result; rows the null pass blanked for a declared `null_rate`, `null_when`
+  or `missing_if` stay blank. The composition report ranks these formulas
+  after roll-ups.
 - Duplicated records keep every exact aggregate declaration holding. A
   `duplicates` declaration without a `subset` and `noise_config.duplicate_rate`
   copied every non-key column, so a copy moved an outcome curve's period

@@ -7,7 +7,7 @@ and formula columns. It also names the columns a declaration owns, which
 noise and other passes must leave alone.
 """
 
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -641,15 +641,22 @@ class ConstraintsMixin(SimulatorHost):
             return
         _null_column(df, col.name, df[ref_col].isin(trigger_values))
 
-    def _apply_formula_columns(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame:
-        """Apply formula-based derived columns using context for lookups."""
+    def _apply_formula_columns(self, df: pd.DataFrame, table_name: str,
+                               only: Optional[set[str]] = None,
+                               tables: Optional[Dict[str, pd.DataFrame]] = None) -> pd.DataFrame:
+        """Apply formula-based derived columns using context for lookups.
+
+        ``only`` limits the pass to those formula columns, and ``tables``
+        adds whole tables the cross-table lookups read ahead of the context.
+        """
         try:
             from misata.formulas import FormulaEngine
         except ImportError:
             return df
 
         columns = self.config.get_columns(table_name)
-        formula_cols = [c for c in columns if c.distribution_params.get("formula")]
+        formula_cols = [c for c in columns if c.distribution_params.get("formula")
+                        and (only is None or c.name in only)]
 
         if not formula_cols:
             return df
@@ -658,7 +665,7 @@ class ConstraintsMixin(SimulatorHost):
         # holds only earlier tables' key, relationship and date-anchor columns.
         # Merge context with the live local df so same-table column references
         # in formulas (e.g. profit = revenue - cost) resolve correctly.
-        tables_for_engine = {**self.context, table_name: df}
+        tables_for_engine = {**self.context, **(tables or {}), table_name: df}
         engine = FormulaEngine(tables_for_engine)
 
         # Authoritative FK mapping from the declared relationships: parent table →
