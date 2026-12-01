@@ -31,7 +31,9 @@ Fixtures
     An in-process DuckDB connection with the tables loaded.
 ``misata_db``
     The database named by ``--misata-db-url`` (or ``MISATA_DB_URL``), seeded
-    once per session; the test runs in a transaction that is rolled back.
+    for the session without keeping anything (a rolled-back transaction on
+    Postgres, a copy of a file database); each test runs in a transaction
+    that is rolled back.
 ``misata_snapshot``
     ``misata_snapshot(tables)`` checks the tables' fingerprint against
     ``__snapshots__/<module>/<test>.misata``; ``--misata-update`` records it.
@@ -65,11 +67,13 @@ def pytest_addoption(parser: Any) -> None:
 
 
 def pytest_configure(config: Any) -> None:
+    from misata_pytest._data import MARKER_KEYS
+
+    arguments = ", ".join(f"{key}=None" for key in MARKER_KEYS)
     config.addinivalue_line(
         "markers",
-        "misata(schema=None, story=None, seed=None, rows=None, overrides=None): data for "
-        "the misata_tables, misata_sqlite, misata_duckdb, misata_db and misata_snapshot "
-        "fixtures")
+        f"misata({arguments}): data for the misata_tables, misata_sqlite, misata_duckdb, "
+        f"misata_db and misata_snapshot fixtures")
 
 
 @pytest.fixture

@@ -180,6 +180,33 @@ def test_a_snapshot_is_recorded_checked_and_refreshed(suite):
     _run(suite).assert_outcomes(passed=1)
 
 
+def test_snapshots_of_tests_in_two_classes_and_parameters_do_not_collide(suite):
+    suite.makepyfile(test_classes="""
+        import pytest
+
+        @pytest.mark.misata(schema="misata.yaml")
+        class TestA:
+            def test_same(self, misata_snapshot):
+                misata_snapshot()
+
+        @pytest.mark.misata(schema="misata.yaml", seed=11)
+        class TestB:
+            def test_same(self, misata_snapshot):
+                misata_snapshot()
+
+        @pytest.mark.parametrize("n", ["a/b", "a_b"])
+        @pytest.mark.misata(schema="misata.yaml")
+        def test_param(n, misata_snapshot):
+            misata_snapshot()
+    """)
+    _run(suite, "--misata-update").assert_outcomes(passed=4)
+    files = sorted(p.relative_to(suite.path).as_posix()
+                   for p in (suite.path / "__snapshots__").rglob("*.misata"))
+    assert len(files) == 4, files
+    assert any("TestA" in f for f in files) and any("TestB" in f for f in files)
+    _run(suite).assert_outcomes(passed=4)
+
+
 def test_a_snapshot_without_tables_uses_the_marker(suite):
     suite.makepyfile(test_marker_snap="""
         import pytest
@@ -236,6 +263,12 @@ ROLLBACK = """
 """
 
 
+def test_misata_db_on_an_in_memory_sqlite(suite):
+    suite.makepyfile(test_rollback=ROLLBACK)
+    _run(suite, "--misata-db-url=sqlite:///:memory:").assert_outcomes(passed=2)
+    assert not list(suite.path.glob("*memory*"))
+
+
 @pytest.mark.parametrize("dialect", ["sqlite", "duckdb"])
 def test_misata_db_rolls_each_test_back(suite, dialect):
     if dialect == "duckdb":
@@ -264,9 +297,9 @@ def test_misata_db_refuses_a_populated_database_unless_told(suite):
     refused.assert_outcomes(errors=1)
     refused.stdout.fnmatch_lines(["*never empties a database*--misata-db-append*"])
     _run(suite, f"--misata-db-url=sqlite:///{path}", "--misata-db-append").assert_outcomes(passed=1)
-    with sqlite3.connect(path) as conn:
+    with sqlite3.connect(path) as conn:   # the session seeded a copy; the file is as it was
         assert conn.execute("SELECT COUNT(*) FROM customers").fetchone()[0] == 1
-        assert conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 120
+        assert conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 0
 
 
 def test_misata_db_is_skipped_without_a_database(suite, monkeypatch):
@@ -301,6 +334,11 @@ def test_misata_db_rolls_back_on_postgres(suite):
         db_url = urlunsplit(urlsplit(url)._replace(path=f"/{name}"))
         suite.makepyfile(test_rollback=ROLLBACK)
         _run(suite, f"--misata-db-url={db_url}").assert_outcomes(passed=2)
+        # The seed was rolled back with the session, so a second run seeds again.
+        _run(suite, f"--misata-db-url={db_url}").assert_outcomes(passed=2)
+        with psycopg.connect(db_url) as conn:
+            assert conn.execute("SELECT count(*) FROM information_schema.tables "
+                                "WHERE table_schema = 'public'").fetchone()[0] == 0
         if importlib.util.find_spec("xdist") is not None:
             # Each worker seeds a schema of its own and drops it afterwards.
             _run(suite, "-n", "2", f"--misata-db-url={db_url}").assert_outcomes(passed=2)

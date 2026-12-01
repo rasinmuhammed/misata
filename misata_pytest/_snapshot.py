@@ -1,13 +1,15 @@
 """Fingerprint snapshots a test suite commits beside its tests.
 
 ``misata_snapshot(tables)`` compares ``misata.fingerprint(tables)["__all__"]``
-with ``__snapshots__/<module>/<test>.misata`` next to the test file. The
+with ``__snapshots__/<module>/<test>.misata`` next to the test file (with the
+test's class as a folder between, when it has one). The
 file holds the fingerprint on its first line. ``pytest --misata-update``
 writes or refreshes it; without the flag a missing or different snapshot
 fails the test, saying which and how to accept the change.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 from typing import Any, Mapping, Optional
@@ -17,11 +19,25 @@ import pytest
 UPDATE_OPTION = "--misata-update"
 
 
+def _file_name(name: str) -> str:
+    """``name`` as a file name; one changed by the cleaning gets a hash of the original.
+
+    Two parametrize ids that clean to the same text (``a/b`` and ``a_b``)
+    then still name different files.
+    """
+    cleaned = re.sub(r"[^\w.-]+", "_", name).strip("_")
+    if cleaned != name:
+        cleaned += "-" + hashlib.sha256(name.encode("utf-8")).hexdigest()[:8]
+    return cleaned
+
+
 def snapshot_path(request: Any) -> Path:
-    """Where the test's snapshot lives: ``__snapshots__/<module>/<test>.misata``."""
+    """Where the test's snapshot lives: ``__snapshots__/<module>[/<Class>]/<test>.misata``."""
     test_file = Path(request.node.path)
-    name = re.sub(r"[^\w.-]+", "_", request.node.name).strip("_")
-    return test_file.parent / "__snapshots__" / test_file.stem / f"{name}.misata"
+    folder = test_file.parent / "__snapshots__" / test_file.stem
+    if request.node.cls is not None:
+        folder = folder / _file_name(request.node.cls.__qualname__)
+    return folder / f"{_file_name(request.node.name)}.misata"
 
 
 class Snapshot:

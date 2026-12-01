@@ -151,29 +151,45 @@ pytest --misata-db-url duckdb:///test.duckdb
 pytest --misata-db-url postgresql://localhost/app_test
 ```
 
+The session leaves the database as it found it:
+
+- **Postgres**: the seed runs inside one transaction held for the whole
+  session and rolled back at its end, so nothing is committed and the next
+  run starts from the same database. Sequences are not transactional: a key a
+  sequence hands out advances between tests and between runs.
+- **SQLite and DuckDB files**: the session works on a copy of the file (an
+  empty one when the file does not exist), seeds the copy and deletes it at
+  the end; the file the URL names is never written. `misata_db.url` names the
+  copy, so code that opens its own connection sees the seeded rows.
+- **`sqlite:///:memory:` and `duckdb:///:memory:`**: the database lives on the
+  session's one connection.
+
+And:
+
 - The handle has `url`, `dialect`, `conn` (the DB-API connection the
   transaction is open on), `tables`, `query(sql, params)` and
   `execute(sql, params)`. Run the code under test on `misata_db.conn`, and do
-  not commit it: committed work is not rolled back.
+  not commit it: committed work is not rolled back after the test.
 - Missing tables are created; a schema read from DDL runs that DDL.
 - A database that already has rows in the marker's tables is refused, and it
   is never emptied. `--misata-db-append` keeps those rows and generates the
   rest to reference them.
-- A database file the plugin created is deleted when the session ends.
 - One schema per session: a test whose marker names a different schema is
   an error; give it its own run, or use `misata_sqlite` or `misata_duckdb`.
 - Without a URL, tests that use `misata_db` are skipped.
-- Under pytest-xdist (`pytest -n 4`) each worker seeds its own database: a
-  SQLite or DuckDB file gets the worker's name (`test-gw0.db`), and a
-  Postgres database gets one schema per worker (`misata_gw0`), created from
-  the schema's declarations, set as the connection's `search_path` and dropped
-  at the end of the session.
+- Under pytest-xdist (`pytest -n 4`) each worker works on its own copy of a
+  file database, and on Postgres in its own schema (`misata_gw0_` and a
+  run-unique suffix), created inside the session's transaction and set as the
+  connection's `search_path`, so it is rolled back with everything else.
 
 ## A fingerprint snapshot to commit
 
 `misata_snapshot` checks `misata.fingerprint(tables)["__all__"]` against
-`__snapshots__/<module>/<test>.misata` beside the test file. Called with no
-argument it checks the test's marker tables.
+`__snapshots__/<module>/<test>.misata` beside the test file, with the test's
+class as a folder between when it has one. A test id that is not a valid
+file name (a parametrize id such as `a/b`) is cleaned and given a short hash,
+so two ids never share a file. Called with no argument it checks the test's
+marker tables.
 
 ```python
 # test_snapshot.py

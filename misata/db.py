@@ -94,6 +94,7 @@ def seed_database(
     allow_untranslated: bool = False,
     db_schema: Optional[str] = None,
     table_names: Optional[Mapping[str, str]] = None,
+    connection: Optional[Tuple[str, Any]] = None,
 ) -> SeedReport:
     """
     Seed a SQLite, Postgres or DuckDB database from a SchemaConfig.
@@ -127,6 +128,9 @@ def seed_database(
             than ``public`` (Postgres) or the current schema (DuckDB).
         table_names: The relation each schema table is written as, where it
             differs from the table's name.
+        connection: A ``(dialect, connection)`` pair to write on instead of
+            opening ``db_url``: the seed runs inside the transaction its owner
+            holds and is neither committed nor rolled back.
 
     Raises:
         ConfigurationError: A table already has rows and neither ``truncate``
@@ -142,7 +146,8 @@ def seed_database(
 
     return _seed(config, db_url, generated, create=create, truncate=truncate, append=append,
                  allow_untranslated=allow_untranslated,
-                 target=Target(db_schema, dict(table_names or {})), only=None)
+                 target=Target(db_schema, dict(table_names or {})), only=None,
+                 connection=connection)
 
 
 def insert_tables(
@@ -156,6 +161,7 @@ def insert_tables(
     allow_untranslated: bool = False,
     db_schema: Optional[str] = None,
     table_names: Optional[Mapping[str, str]] = None,
+    connection: Optional[Tuple[str, Any]] = None,
 ) -> SeedReport:
     """Insert tables already generated from ``config``, as :func:`seed_database` would.
 
@@ -163,7 +169,9 @@ def insert_tables(
     written, parents first, in one transaction, under the same consent rules
     (a populated table is refused unless ``truncate`` or ``append`` says
     otherwise). ``config`` supplies their keys, types and order; a foreign
-    key to a table not given is not created.
+    key to a table not given is not created. ``connection``, a ``(dialect,
+    connection)`` pair, writes inside a transaction the caller holds instead,
+    without committing it.
 
     Raises:
         ConfigurationError: as :func:`seed_database`. Nothing is written.
@@ -176,62 +184,78 @@ def insert_tables(
 
     return _seed(config, db_url, given, create=create, truncate=truncate, append=append,
                  allow_untranslated=allow_untranslated,
-                 target=Target(db_schema, dict(table_names or {})), only=only)
+                 target=Target(db_schema, dict(table_names or {})), only=only,
+                 connection=connection)
 
 
 def _seed(config: SchemaConfig, db_url: str, batches_for: Callable[..., Iterable[Batch]], *,
           create: bool, truncate: bool, append: bool, allow_untranslated: bool,
-          target: "Target", only: Optional[set]) -> SeedReport:
-    """Create, empty and fill the tables in one transaction; see :func:`seed_database`."""
+          target: "Target", only: Optional[set],
+          connection: Optional[Tuple[str, Any]] = None) -> SeedReport:
+    """Create, empty and fill the tables in one transaction; see :func:`seed_database`.
+
+    With ``connection`` the work runs on that open connection, inside the
+    transaction its owner holds, and is neither committed nor rolled back.
+    """
     start_time = time.time()
-    dialect, conn = _connect(db_url)
+    owned = connection is None
+    dialect, conn = _connect(db_url) if connection is None else connection
     if target.schema and dialect == "sqlite":
-        conn.close()
+        if owned:
+            conn.close()
         raise ConfigurationError("SQLite has no schemas; seed it without db_schema.")
     target = Target.of(config, dialect, target.schema, target.names)
-    _dbconn.begin(conn, dialect)
+    if owned:
+        _dbconn.begin(conn, dialect)
     try:
-        # What the schema says it cannot honour is refused before anything
-        # runs; append mode decides which tables it writes only after reading them.
-        if not append:
-            _refuse_untranslated(config, None, allow_untranslated, only)
-        created = (create_tables(config, conn, dialect, commit=False, target=target, only=only)
-                   if create else [])
-        truncated = (truncate_tables(config, conn, dialect, commit=False, target=target,
-                                     only=only) if truncate else [])
-        preloaded_context, skip_tables = _seed_context(conn, dialect, config, append=append,
-                                                       truncate=truncate, target=target,
-                                                       only=only)
-        _refuse_untranslated(config, skip_tables, allow_untranslated, only)
-        writer = _Writer(conn, dialect, config, target)
-        for table_name, batch_df in batches_for(preloaded_context, skip_tables):
-            writer.write(table_name, batch_df)
-
-        # Postgres serial sequences do not advance when explicit key values
-        # are inserted, so the app's next insert would collide. Realign each
-        # sequence to its column's current max. (SQLite rowids advance on
-        # their own; DuckDB sequences are left to the schema's defaults.)
-        if dialect == "postgres" and writer.table_rows:
-            _reset_postgres_sequences(conn, [target.relation(t) for t in writer.table_rows])
-
-        _dbconn.commit(conn, dialect)
-        return SeedReport(
-            db_url=db_url,
-            dialect=dialect,
-            total_rows=sum(writer.table_rows.values()),
-            table_rows=writer.table_rows,
-            created_tables=created,
-            truncated_tables=truncated,
-            duration_seconds=time.time() - start_time,
-        )
+        report = _fill(config, conn, dialect, batches_for, create=create, truncate=truncate,
+                       append=append, allow_untranslated=allow_untranslated, target=target,
+                       only=only)
+        if owned:
+            _dbconn.commit(conn, dialect)
+        report.db_url = db_url
+        report.duration_seconds = time.time() - start_time
+        return report
     except BaseException:
-        try:
-            _dbconn.rollback(conn, dialect)
-        except Exception:  # noqa: BLE001 - cleanup must not mask the original error
-            pass
+        if owned:
+            try:
+                _dbconn.rollback(conn, dialect)
+            except Exception:  # noqa: BLE001 - cleanup must not mask the original error
+                pass
         raise
     finally:
-        conn.close()
+        if owned:
+            conn.close()
+
+
+def _fill(config: SchemaConfig, conn, dialect: str, batches_for: Callable[..., Iterable[Batch]],
+          *, create: bool, truncate: bool, append: bool, allow_untranslated: bool,
+          target: "Target", only: Optional[set]) -> SeedReport:
+    """Everything a seed writes, on an open transaction."""
+    # What the schema says it cannot honour is refused before anything
+    # runs; append mode decides which tables it writes only after reading them.
+    if not append:
+        _refuse_untranslated(config, None, allow_untranslated, only)
+    created = (create_tables(config, conn, dialect, commit=False, target=target, only=only)
+               if create else [])
+    truncated = (truncate_tables(config, conn, dialect, commit=False, target=target,
+                                 only=only) if truncate else [])
+    preloaded_context, skip_tables = _seed_context(conn, dialect, config, append=append,
+                                                   truncate=truncate, target=target, only=only)
+    _refuse_untranslated(config, skip_tables, allow_untranslated, only)
+    writer = _Writer(conn, dialect, config, target)
+    for table_name, batch_df in batches_for(preloaded_context, skip_tables):
+        writer.write(table_name, batch_df)
+
+    # Postgres serial sequences do not advance when explicit key values
+    # are inserted, so the app's next insert would collide. Realign each
+    # sequence to its column's current max. (SQLite rowids advance on
+    # their own; DuckDB sequences are left to the schema's defaults.)
+    if dialect == "postgres" and writer.table_rows:
+        _reset_postgres_sequences(conn, [target.relation(t) for t in writer.table_rows])
+    return SeedReport(db_url="", dialect=dialect, total_rows=sum(writer.table_rows.values()),
+                      table_rows=writer.table_rows, created_tables=created,
+                      truncated_tables=truncated)
 
 
 def _seed_context(conn, dialect: str, config: SchemaConfig, *, append: bool, truncate: bool,
