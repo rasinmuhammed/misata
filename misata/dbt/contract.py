@@ -873,16 +873,33 @@ def _with_rules(col: "Column", rule: Optional[Dict[str, Any]], where: str,
 
     if not rule:
         return col
-    if col.type in ("foreign_key", "categorical") and "choices" not in rule:
-        report.untranslate(f"{where}.{col.name}", "bounds on a key or categorical column",
-                           "the column's values come from its parent or its accepted_values")
+    if col.type == "foreign_key":
+        report.untranslate(f"{where}.{col.name}", "a rule on a foreign key",
+                           "its values are drawn from the parent's keys")
         return col
+    if col.type == "categorical":
+        return _narrowed(col, rule, where, report)
     if ("min" in rule or "max" in rule) and col.type not in ("int", "float"):
         col = Column(name=col.name, type="float", nullable=col.nullable, unique=col.unique,
                      description=col.description)
     out = _apply_check(col, rule)
     out.description = col.description
     return out
+
+
+def _narrowed(col: "Column", rule: Dict[str, Any], where: str,
+              report: ContractReport) -> "Column":
+    """A categorical column limited to the values both its list and the rule allow."""
+    declared = list((col.distribution_params or {}).get("choices") or [])
+    allowed = {str(v) for v in rule.get("choices") or []}
+    kept = [v for v in declared if str(v) in allowed]
+    if not allowed or not kept:
+        report.untranslate(f"{where}.{col.name}", "a rule on a categorical column",
+                           "no accepted value satisfies it" if allowed
+                           else "only a list of values narrows a categorical column")
+        return col
+    col.distribution_params = {**(col.distribution_params or {}), "choices": kept}
+    return col
 
 
 def _table_names(chosen: List[DbtEntitySpec], report: ContractReport,

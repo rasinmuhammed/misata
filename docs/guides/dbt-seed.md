@@ -312,6 +312,22 @@ tables = generate_from_schema(schema)
 apply_date_only_columns(tables, report)     # dates dbt declares as date, without a time
 ```
 
+From a story instead of a contract, write the tables yourself:
+
+```python
+import misata
+from pathlib import Path
+
+tables = misata.generate("An ecommerce store with 2k customers", rows=2000, seed=42)
+
+seeds_dir = Path("seeds/")
+seeds_dir.mkdir(exist_ok=True)
+
+for table_name, df in tables.items():
+    df.to_csv(seeds_dir / f"{table_name}.csv", index=False)
+    print(f"Written: {table_name}.csv ({len(df):,} rows)")
+```
+
 ## Related
 
 - [Database Seeding in Python](database-seeding-python.md), seed directly into a live database

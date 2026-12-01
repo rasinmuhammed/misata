@@ -395,3 +395,33 @@ def test_a_package_seed_is_left_to_dbt_and_seed_column_types_are_read():
     schema, _ = build_schema_from_dbt(parse_manifest(manifest), rows=10)
     assert "holidays" not in {t.name for t in schema.tables}
     assert _columns(schema, "regions")["code"].type == "int"
+
+
+def test_a_rule_never_turns_a_key_into_a_list(tmp_path: Path):
+    (tmp_path / "dbt_project.yml").write_text(PROJECT_YML)
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "sources.yml").write_text("""
+version: 2
+sources:
+  - name: shop
+    tables:
+      - name: customers
+        columns:
+          - name: id
+            data_tests: [unique]
+      - name: orders
+        columns:
+          - name: customer_id
+            data_tests:
+              - relationships: {to: "source('shop', 'customers')", field: id}
+              - dbt_utils.expression_is_true: {expression: "in (1, 2)"}
+          - name: status
+            data_tests:
+              - accepted_values: {values: [a, b, c]}
+              - dbt_utils.expression_is_true: {expression: "in ('b', 'c', 'z')"}
+""")
+    schema, report = read_project(tmp_path, rows=10)
+    cols = _columns(schema, "orders")
+    assert cols["customer_id"].type == "foreign_key"
+    assert cols["status"].distribution_params["choices"] == ["b", "c"]
+    assert any(u.where == "shop.orders.customer_id" for u in report.untranslated)

@@ -20,7 +20,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   inline form, and model contracts (`data_type` and `constraints:`:
   `primary_key`, `unique`, `not_null`, single-column `foreign_key`, `check`).
   Expressions go through the CHECK translator `from_ddl` uses. Anything it
-  cannot translate is listed in `ContractReport.untranslated` with the reason.
+  cannot translate is listed in `ContractReport.untranslated` with the reason;
+  a rule never turns a foreign key into a list of values. Seeds shipped by
+  installed packages are left to dbt.
 - `misata dbt-seed --from-project` generates the tables a project declares
   under `sources:` and writes each where its source reads it: as a seed named
   after the source's identifier, configured in `seeds/_misata_sources.yml`
