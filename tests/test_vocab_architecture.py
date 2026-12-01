@@ -95,7 +95,7 @@ class TestConditionalCapsules:
 
 class TestRegistryAutoAttach:
     def _watch_schema(self, table_name="watches"):
-        return misata.from_dict_schema({
+        return misata.compat.from_dict_schema({
             "name": "auction",
             "tables": {
                 table_name: {"__rows__": 40,
@@ -121,7 +121,7 @@ class TestRegistryAutoAttach:
         assert "vintage-watches" not in match_registry_capsules(schema)
 
     def test_falconry_species_attach(self):
-        tables = misata.generate_from_schema(misata.from_dict_schema({
+        tables = misata.generate_from_schema(misata.compat.from_dict_schema({
             "name": "falconry club",
             "tables": {"birds": {"__rows__": 30,
                 "id": {"type": "integer", "primary_key": True},
@@ -163,7 +163,7 @@ class TestTpmFitRetry:
 
 class TestTableLevelVocabulary:
     def test_table_dunder_vocabulary_reaches_engine(self):
-        tables = misata.generate_from_schema(misata.from_dict_schema({
+        tables = misata.generate_from_schema(misata.compat.from_dict_schema({
             "reefs": {"__rows__": 50,
                 "__vocabulary__": {"zone_name": ["Fore reef", "Back reef", "Reef crest"]},
                 "id": {"type": "integer", "primary_key": True},
@@ -174,7 +174,7 @@ class TestTableLevelVocabulary:
 
 class TestAutoDiscovery:
     def _config(self, table="synthesizers", column="model"):
-        return misata.from_dict_schema({
+        return misata.compat.from_dict_schema({
             "name": "vintage synth collection",
             "tables": {table: {"__rows__": 20,
                 "id": {"type": "integer", "primary_key": True},
@@ -234,7 +234,7 @@ class TestAutoDiscovery:
         called = []
         monkeypatch.setattr(vd, "discover_column",
                             lambda *a, **k: called.append(a) or vd.Discovery("x", "y"))
-        cfg = misata.from_dict_schema({
+        cfg = misata.compat.from_dict_schema({
             "name": "falconry club",
             "tables": {"birds": {"__rows__": 10,
                 "id": {"type": "integer", "primary_key": True},

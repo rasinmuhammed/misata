@@ -42,7 +42,7 @@ Use `preview()` to confirm what Misata understood before committing to a large g
 ```python
 import misata
 
-report = misata.preview(
+report = misata.experimental.preview(
     "A SaaS company with 5k users, MRR from $50k in Jan to $200k in Dec"
 )
 
@@ -97,7 +97,7 @@ The highest-scoring domain wins. This means `"a fintech company with churn"` cor
 If two stories are ambiguous, the `near_misses` field tells you which other domains also matched.
 
 ```python
-report = misata.preview("A fintech company with crypto wallets and 5k users")
+report = misata.experimental.preview("A fintech company with crypto wallets and 5k users")
 print(report.domain)        # "fintech"  (+5 for "fintech" literal)
 print(report.near_misses)   # {"crypto": ["crypto", "wallet"]}
 ```
@@ -280,7 +280,7 @@ A curve is only built when the story contains at least one of these signal words
 import misata
 
 # Step 1: preview (zero rows generated)
-report = misata.preview("A fintech with 5k customers, Black Friday spike", rows=5000)
+report = misata.experimental.preview("A fintech with 5k customers, Black Friday spike", rows=5000)
 if report.domain_confidence == "none":
     print("⚠ No domain detected")
     print(report.warnings)
@@ -311,7 +311,7 @@ print(tables["transactions"].head())
 **Switch to LLM for open-ended stories:** If your story doesn't fit any of the 18 domains, `LLMSchemaGenerator` can interpret it using a large language model:
 
 ```python
-from misata import LLMSchemaGenerator
+from misata.experimental import LLMSchemaGenerator
 gen = LLMSchemaGenerator(provider="groq")
 schema = gen.generate_from_story("A B2B API platform with rate limits and invoicing")
 tables = misata.generate_from_schema(schema)

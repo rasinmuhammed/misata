@@ -101,8 +101,9 @@ print(schema.summary())
 When you need precise control over every column:
 
 ```python
-from misata import SchemaConfig, Table, Column, Relationship, DataSimulator
-import pandas as pd
+import misata
+from misata import SchemaConfig
+from misata.experimental import Column, Relationship, Table
 
 config = SchemaConfig(
     name="Retail Dataset",
@@ -151,10 +152,7 @@ config = SchemaConfig(
     ],
 )
 
-sim    = DataSimulator(config)
-tables = {name: pd.concat([tables.get(name, pd.DataFrame()), batch], ignore_index=True)
-          if name in tables else batch
-          for name, batch in sim.generate_all()}
+tables = misata.generate_from_schema(config)
 ```
 
 ## Performance

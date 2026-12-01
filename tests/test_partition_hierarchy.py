@@ -529,14 +529,14 @@ class TestRelationshipDeduplication:
         }
 
     def test_the_same_edge_is_not_added_twice(self):
-        cfg = misata.from_dict_schema(self._flat())
+        cfg = misata.compat.from_dict_schema(self._flat())
         edges = [(r.parent_table, r.child_table, r.parent_key, r.child_key)
                  for r in cfg.relationships]
         assert len(edges) == len(set(edges)) == 1
 
     def test_the_richer_description_survives(self):
         """The whole point: an inline FK must not shadow a declaration."""
-        cfg = misata.from_dict_schema(
+        cfg = misata.compat.from_dict_schema(
             self._flat(partition_by=["tenant_id"], min_children=2))
         assert len(cfg.relationships) == 1
         rel = cfg.relationships[0]
@@ -548,6 +548,6 @@ class TestRelationshipDeduplication:
         flat = self._flat()
         flat["b"]["other_id"] = {"type": "foreign_key",
                                  "foreign_key": {"table": "a", "column": "a_id"}}
-        cfg = misata.from_dict_schema(flat)
+        cfg = misata.compat.from_dict_schema(flat)
         child_keys = {r.child_key for r in cfg.relationships}
         assert child_keys == {"a_id", "other_id"}

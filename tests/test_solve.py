@@ -42,7 +42,7 @@ def _quiet():
 
 
 def _schema(order_max: float = 500, refunds: float = 4_000.0) -> misata.SchemaConfig:
-    return misata.from_dict_schema({
+    return misata.compat.from_dict_schema({
         "orders": {"__rows__": 2_000,
                    "order_id": {"type": "int", "primary_key": True},
                    "amount": {"type": "float", "min": 5, "max": order_max},
@@ -152,7 +152,7 @@ class TestStops:
         assert result.tables is not None
 
     def test_a_schema_that_cannot_generate_is_infeasible_with_its_conflicts(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "orders": {"__rows__": 10, "code": {"type": "int", "unique": True, "min": 1, "max": 3},
                        "amount": {"type": "float", "min": 1, "max": 9},
                        "ordered_at": {"type": "datetime", "start": "2025-01-01",
@@ -361,7 +361,7 @@ class TestConfigAndCLI:
         result = loaded.run()
         assert result.converged
         result.write(tmp_path / "out", source_yaml=loaded.schema_path)
-        solved = misata.load_yaml_schema(tmp_path / "out" / "misata.solved.yaml")
+        solved = misata.yaml_schema.load_yaml_schema(tmp_path / "out" / "misata.solved.yaml")
         assert misata.fingerprint(misata.generate_from_schema(solved)) == misata.fingerprint(
             result.tables)
 

@@ -28,7 +28,7 @@ def test_no_text_type_can_emit_lorem_ipsum(text_type):
     cols = {"id": {"type": "integer", "primary_key": True},
             "value": {"type": "string", "text_type": text_type}}
     data = misata.generate_from_schema(
-        misata.from_dict_schema({"t": {"__rows__": 40, **cols}}, seed=9))["t"]
+        misata.compat.from_dict_schema({"t": {"__rows__": 40, **cols}}, seed=9))["t"]
     offenders = [v for v in data["value"].astype(str) if LOREM.search(v)]
     assert not offenders, f"{text_type} emitted lorem: {offenders[:2]}"
 
@@ -36,7 +36,7 @@ def test_no_text_type_can_emit_lorem_ipsum(text_type):
 def test_a_word_is_a_label_not_a_paragraph():
     """`word` means a short label. A column called cost_centre should not come
     back holding a sentence."""
-    data = misata.generate_from_schema(misata.from_dict_schema(
+    data = misata.generate_from_schema(misata.compat.from_dict_schema(
         {"t": {"__rows__": 20,
                "id": {"type": "integer", "primary_key": True},
                "cost_centre": {"type": "string", "text_type": "word"}}},
@@ -53,7 +53,7 @@ def _calendar(months=6, year=2024):
 
 def test_inline_reference_rows_are_used_verbatim():
     rows = _calendar()
-    data = misata.generate_from_schema(misata.from_dict_schema({
+    data = misata.generate_from_schema(misata.compat.from_dict_schema({
         "dim_date": {"__inline_data__": rows,
                      "date_key": {"type": "integer", "primary_key": True},
                      "snapshot_month": {"type": "string"},
@@ -68,7 +68,7 @@ def test_inline_reference_rows_are_used_verbatim():
 
 def test_a_month_always_agrees_with_its_quarter():
     """The defect this exists to stop: 2024-06 labelled Q4 of 2025."""
-    data = misata.generate_from_schema(misata.from_dict_schema({
+    data = misata.generate_from_schema(misata.compat.from_dict_schema({
         "dim_date": {"__inline_data__": _calendar(12),
                      "date_key": {"type": "integer", "primary_key": True},
                      "snapshot_month": {"type": "string"},
@@ -82,7 +82,7 @@ def test_a_month_always_agrees_with_its_quarter():
 
 
 def test_a_fact_table_still_joins_to_inline_reference_rows():
-    data = misata.generate_from_schema(misata.from_dict_schema({
+    data = misata.generate_from_schema(misata.compat.from_dict_schema({
         "dim_date": {"__inline_data__": _calendar(),
                      "date_key": {"type": "integer", "primary_key": True},
                      "snapshot_month": {"type": "string"},
@@ -103,7 +103,7 @@ def test_a_surrogate_key_is_bounded_by_its_table():
     because a primary key drew uniformly from 1 to 2,000,000 whatever the size
     of the table. On a star schema page that is the difference between a
     warehouse and a pile of random integers."""
-    data = misata.generate_from_schema(misata.from_dict_schema({
+    data = misata.generate_from_schema(misata.compat.from_dict_schema({
         "dim_department": {"__rows__": 20,
                            "department_key": {"type": "integer", "primary_key": True},
                            "name": {"type": "string", "enum": ["Sales", "Finance"]}}},
@@ -133,7 +133,7 @@ tables:
         path.write_text(yaml_text)
         from_yaml = load_yaml_schema(path).columns["dim_thing"][0]
 
-    from_dict = misata.from_dict_schema({
+    from_dict = misata.compat.from_dict_schema({
         "dim_thing": {"__rows__": 12,
                       "thing_key": {"type": "integer", "primary_key": True}}},
         seed=1).columns["dim_thing"][0]
@@ -149,7 +149,7 @@ def test_a_reference_table_keeps_its_own_key_values():
     all."""
     rows = [{"date_key": 20240100 + d, "full_date": f"2024-01-{d:02d}"}
             for d in range(1, 32)]
-    data = misata.generate_from_schema(misata.from_dict_schema({
+    data = misata.generate_from_schema(misata.compat.from_dict_schema({
         "dim_date": {"__inline_data__": rows,
                      "date_key": {"type": "integer", "primary_key": True},
                      "full_date": {"type": "date"}},

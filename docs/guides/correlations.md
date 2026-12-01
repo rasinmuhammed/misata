@@ -73,7 +73,7 @@ schema = {
         ],
     }
 }
-tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=1))
+tables = misata.generate_from_schema(misata.load_schema(schema, seed=1))
 ```
 
 In **Misata Studio**, select a table and use the **Correlations** panel in the Inspector to link two numeric columns and drag the `r` slider; this serialises to exactly the directive above.

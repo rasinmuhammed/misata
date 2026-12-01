@@ -452,7 +452,7 @@ assert active["churned_at"].isna().all()
 If no domain keyword is detected, Misata emits a warning and generates a single generic table with inferred columns. A `DetectionReport` is returned with `domain_confidence: "none"` and an actionable warning message.
 
 ```python
-report = misata.preview("quarterly sales data by region")
+report = misata.experimental.preview("quarterly sales data by region")
 # ⚠ No domain detected, domain_confidence: "none"
 # warnings: ["No domain detected. Falling back to a generic single-table schema..."]
 ```

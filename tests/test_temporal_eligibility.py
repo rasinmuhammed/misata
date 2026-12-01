@@ -280,7 +280,7 @@ def test_plain_date_range_has_no_time_of_day():
             "originated_on": {"type": "date", "min_date": "2022-01-01", "max_date": "2025-12-01"},
         },
     }
-    tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=1))
+    tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema, seed=1))
     dt = pd.to_datetime(tables["loans"]["originated_on"])
     assert bool((dt.dt.normalize() == dt).all())
 
@@ -289,7 +289,7 @@ def test_plain_date_range_has_no_time_of_day():
 def test_min_children_covers_every_parent_in_force_when_others_cannot_be_covered():
     # half the accounts closed before the transactions begin: owed a child they can never
     # have, they must not stop the accounts after them in the queue from being covered
-    schema = misata.from_dict_schema({
+    schema = misata.compat.from_dict_schema({
         "__seed__": 11,
         "accounts": {"__rows__": 400, "account_id": {"type": "integer", "primary_key": True},
                      "opened": {"type": "date", "min": "2015-01-01", "max": "2016-12-31"},
@@ -334,7 +334,7 @@ def test_min_children_is_owed_only_by_parents_in_force_over_the_declared_window(
     from misata.attestation import attest
     from misata.exceptions import ConformanceWarning
 
-    schema = misata.from_dict_schema(_spanned_accounts(400, 30_000))
+    schema = misata.compat.from_dict_schema(_spanned_accounts(400, 30_000))
     with warnings.catch_warnings():
         warnings.simplefilter("error", ConformanceWarning)
         tables = misata.generate_from_schema(schema)
@@ -349,7 +349,7 @@ def test_min_children_is_owed_only_by_parents_in_force_over_the_declared_window(
 
 
 def test_capacity_counts_only_parents_that_can_be_in_force():
-    schema = misata.from_dict_schema(_spanned_accounts(400, 300))
+    schema = misata.compat.from_dict_schema(_spanned_accounts(400, 300))
     kinds = {c.kind for c in find_conflicts(schema)}
     assert "min_children_exceeds_capacity" not in kinds
 
@@ -357,7 +357,7 @@ def test_capacity_counts_only_parents_that_can_be_in_force():
 def test_capacity_is_refused_when_every_parent_is_in_force():
     spec = _spanned_accounts(1_000, 100)
     spec["accounts"]["closed"] = {"type": "date", "min": "2025-01-01", "max": "2030-12-31"}
-    schema = misata.from_dict_schema(spec)
+    schema = misata.compat.from_dict_schema(spec)
     assert "min_children_exceeds_capacity" in {c.kind for c in find_conflicts(schema)}
     for strict in (True, False):
         with pytest.raises(InfeasibleSchema):
@@ -366,7 +366,7 @@ def test_capacity_is_refused_when_every_parent_is_in_force():
 
 def test_coverage_the_in_force_parents_cannot_have_is_refused_in_generation():
     # some accounts close before 2024, so only generation can count the parents owed
-    schema = misata.from_dict_schema(_spanned_accounts(1_000, 100))
+    schema = misata.compat.from_dict_schema(_spanned_accounts(1_000, 100))
     assert "min_children_exceeds_capacity" not in {c.kind for c in find_conflicts(schema)}
     for strict in (True, False):
         with pytest.raises(InfeasibleSchema, match="in force"):
@@ -375,7 +375,7 @@ def test_coverage_the_in_force_parents_cannot_have_is_refused_in_generation():
 
 def test_a_row_drawn_inside_its_parents_span_keeps_its_time():
     launch = pd.Timestamp("2024-03-01")
-    schema = misata.from_dict_schema({
+    schema = misata.compat.from_dict_schema({
         "__seed__": 5,
         "products": {"__rows__": 50, "product_id": {"type": "integer", "primary_key": True},
                      "launched": {"type": "date", "min": "2024-03-01", "max": "2024-03-01"}},
@@ -395,12 +395,12 @@ def test_a_row_drawn_inside_its_parents_span_keeps_its_time():
 
 
 def test_explain_says_which_parents_owe_children():
-    explanation = misata.explain(misata.from_dict_schema(_spanned_accounts(400, 30_000)))
+    explanation = misata.explain(misata.compat.from_dict_schema(_spanned_accounts(400, 30_000)))
     rel = next(r for r in explanation.relationships if r["child"] == "txns")
     assert rel["min_children"] == 1
     assert rel["owed_by"] == ("accounts in force at some moment of txns.at "
                               "2024-01-01 to 2024-12-31")
-    plain = misata.explain(misata.from_dict_schema({
+    plain = misata.explain(misata.compat.from_dict_schema({
         "a": {"__rows__": 5, "id": {"type": "integer", "primary_key": True}},
         "b": {"__rows__": 9, "id": {"type": "integer", "primary_key": True},
               "a_id": {"type": "foreign_key", "foreign_key": {"table": "a", "column": "id"}}}}))

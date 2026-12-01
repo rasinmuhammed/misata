@@ -22,6 +22,8 @@ from typing import Dict, List
 
 @dataclass
 class LocalePack:
+    """A locale's conventions for generated data: Faker locale, currency, number format and salary ranges."""
+
     # ── Identity ──────────────────────────────────────────────────────────────
     locale_code: str          # BCP-47 / Faker code, e.g. "de_DE"
     country_name: str

@@ -56,7 +56,7 @@ constraints:
 ```python
 import misata
 
-schema = misata.load_yaml_schema("misata.yaml")
+schema = misata.load_schema("misata.yaml")
 tables = misata.generate_from_schema(schema)
 ```
 
@@ -72,7 +72,7 @@ misata generate --output-dir data/
 ```python
 # Inspect a programmatically built schema, then save it
 schema = misata.parse("A healthcare company with 500 patients")
-misata.save_yaml_schema(schema, "healthcare.yaml")
+misata.experimental.save_yaml_schema(schema, "healthcare.yaml")
 ```
 
 ## Column types

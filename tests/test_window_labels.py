@@ -230,7 +230,7 @@ def test_equal_declarations_spelled_differently_are_the_same():
 # --------------------------------------------------------------------------- #
 
 def test_degradation_failure_window_is_exact_and_attests(tmp_path):
-    config = misata.from_dict_schema(
+    config = misata.compat.from_dict_schema(
         _schema_with(WEAR, window_labels=[FAILURE_24.model_dump()]))
     tables = misata.generate_from_schema(config)
     df = tables["readings"]
@@ -243,7 +243,7 @@ def test_degradation_failure_window_is_exact_and_attests(tmp_path):
 
 
 def test_a_separate_event_table_with_timestamps(tmp_path):
-    config = misata.from_dict_schema(SESSIONS)
+    config = misata.compat.from_dict_schema(SESSIONS)
     tables = misata.generate_from_schema(config)
     sessions, purchases = tables["sessions"], tables["purchases"]
     spec = config.window_labels[0]
@@ -265,29 +265,29 @@ def _collect(stream) -> dict:
 
 def test_labels_do_not_depend_on_batch_size_or_streaming():
     fleet = _schema_with(WEAR, window_labels=[FAILURE_24.model_dump()])
-    whole = misata.generate_from_schema(misata.from_dict_schema(fleet))
-    small = _collect(DataSimulator(misata.from_dict_schema(fleet), batch_size=97)
+    whole = misata.generate_from_schema(misata.compat.from_dict_schema(fleet))
+    small = _collect(DataSimulator(misata.compat.from_dict_schema(fleet), batch_size=97)
                      .generate_all())
-    streamed = _collect(misata.generate_stream(misata.from_dict_schema(fleet)))
+    streamed = _collect(misata.generate_stream(misata.compat.from_dict_schema(fleet)))
     fingerprint = misata.fingerprint(whole)["__all__"]
     assert misata.fingerprint(small)["__all__"] == fingerprint
     assert misata.fingerprint(streamed)["__all__"] == fingerprint
 
 
 def test_labels_follow_the_rows_at_any_batch_size_and_when_streamed():
-    whole = misata.generate_from_schema(misata.from_dict_schema(SESSIONS))
-    streamed = _collect(misata.generate_stream(misata.from_dict_schema(SESSIONS)))
+    whole = misata.generate_from_schema(misata.compat.from_dict_schema(SESSIONS))
+    streamed = _collect(misata.generate_stream(misata.compat.from_dict_schema(SESSIONS)))
     assert misata.fingerprint(streamed)["__all__"] == misata.fingerprint(whole)["__all__"]
-    small = _collect(DataSimulator(misata.from_dict_schema(SESSIONS), batch_size=97)
+    small = _collect(DataSimulator(misata.compat.from_dict_schema(SESSIONS), batch_size=97)
                      .generate_all())
-    spec = misata.from_dict_schema(SESSIONS).window_labels[0]
+    spec = misata.compat.from_dict_schema(SESSIONS).window_labels[0]
     purchases = small["purchases"]
     assert small["sessions"]["buys_within_7d"].tolist() == _brute_force(
         small["sessions"], purchases[purchases["status"] == "paid"], spec)
 
 
 def test_labels_are_written_after_every_other_pass():
-    config = misata.from_dict_schema(SESSIONS)
+    config = misata.compat.from_dict_schema(SESSIONS)
     assert PASS_ORDER[-1] == "window_label"
     assert column_writers(config, "sessions") == {"buys_within_7d": ["window_labels"]}
 
@@ -297,7 +297,7 @@ def test_labels_are_written_after_every_other_pass():
 # --------------------------------------------------------------------------- #
 
 def _observed(spec: WindowLabel, rows: pd.DataFrame, events: pd.DataFrame) -> str:
-    schema = misata.from_dict_schema({
+    schema = misata.compat.from_dict_schema({
         "name": "w", "tables": {
             spec.table: {"rows": 1, "columns": {
                 spec.entity_key: {"type": "int"},
@@ -341,7 +341,7 @@ def test_the_invariant_on_numeric_times_applies_the_where():
 
 
 def test_a_tampered_label_fails_the_certificate(tmp_path):
-    config = misata.from_dict_schema(SESSIONS)
+    config = misata.compat.from_dict_schema(SESSIONS)
     tables = misata.generate_from_schema(config)
     tables["sessions"].loc[0, "buys_within_7d"] = 1 - tables["sessions"].loc[0, "buys_within_7d"]
     result = attest(_write(tables, tmp_path), config)
@@ -355,7 +355,7 @@ def test_a_tampered_label_fails_the_certificate(tmp_path):
 # --------------------------------------------------------------------------- #
 
 def test_the_audit_recomputes_the_label():
-    config = misata.from_dict_schema(SESSIONS)
+    config = misata.compat.from_dict_schema(SESSIONS)
     tables = misata.generate_from_schema(config)
     clean = coherence_audit(tables, schema=config)
     assert "window_label_mismatch" not in [f.kind for f in clean.findings]
@@ -376,26 +376,26 @@ def _sessions_with(**label) -> dict:
 
 
 def test_number_window_on_datetime_is_refused():
-    config = misata.from_dict_schema(_sessions_with(window=7))
+    config = misata.compat.from_dict_schema(_sessions_with(window=7))
     assert "window_unit_mismatch" in _kinds(config)
     with pytest.raises(InfeasibleSchema, match="window_unit_mismatch|duration"):
         misata.generate_from_schema(config)
 
 
 def test_duration_window_on_a_numeric_time_is_refused():
-    config = misata.from_dict_schema(
+    config = misata.compat.from_dict_schema(
         _schema_with(WEAR, window_labels=[{**FAILURE_24.model_dump(), "window": "24h"}]))
     assert "window_unit_mismatch" in _kinds(config)
 
 
 def test_a_time_that_is_neither_number_nor_timestamp_is_refused():
-    config = misata.from_dict_schema(_sessions_with(
+    config = misata.compat.from_dict_schema(_sessions_with(
         event={**SESSIONS["window_labels"][0]["event"], "time_column": "status"}))
     assert "window_unit_mismatch" in _kinds(config)
 
 
 def test_times_of_different_kinds_are_refused():
-    config = misata.from_dict_schema(_sessions_with(
+    config = misata.compat.from_dict_schema(_sessions_with(
         event={**SESSIONS["window_labels"][0]["event"], "time_column": "purchase_id"}))
     assert "window_unit_mismatch" in _kinds(config)
 
@@ -408,7 +408,7 @@ def test_times_of_different_kinds_are_refused():
                "where": {"state": "paid"}}},
 ])
 def test_unknown_tables_and_columns_are_refused(change):
-    assert "window_label_unknown_column" in _kinds(misata.from_dict_schema(_sessions_with(**change)))
+    assert "window_label_unknown_column" in _kinds(misata.compat.from_dict_schema(_sessions_with(**change)))
 
 
 @pytest.mark.parametrize("window", [-7, 0, "0d"])
@@ -419,24 +419,24 @@ def test_a_window_that_is_not_positive_is_refused(window):
         spec = _sessions_with(window=window, time_column="session_id",
                               event={**SESSIONS["window_labels"][0]["event"],
                                      "time_column": "purchase_id"})
-    assert "window_not_positive" in _kinds(misata.from_dict_schema(spec))
+    assert "window_not_positive" in _kinds(misata.compat.from_dict_schema(spec))
 
 
 @pytest.mark.parametrize("label", ["started_at", "user_id", "session_id"])
 def test_a_label_over_another_column_is_refused(label):
-    config = misata.from_dict_schema(_sessions_with(label_column=label))
+    config = misata.compat.from_dict_schema(_sessions_with(label_column=label))
     assert "window_label_overwrites" in _kinds(config)
 
 
 def test_a_label_another_declaration_writes_is_refused():
-    config = misata.from_dict_schema({
+    config = misata.compat.from_dict_schema({
         **SESSIONS, "missingness": [{"table": "sessions", "column": "buys_within_7d",
                                      "rate": 0.1}]})
     assert "window_label_overwrites" in _kinds(config)
 
 
 def test_a_label_over_a_degradation_column_is_refused():
-    config = misata.from_dict_schema(_schema_with(
+    config = misata.compat.from_dict_schema(_schema_with(
         WEAR, window_labels=[{**FAILURE_24.model_dump(), "label_column": "rul_cycles"}]))
     assert "window_label_overwrites" in _kinds(config)
 
@@ -466,7 +466,7 @@ def _flagged(where: dict) -> dict:
                          ids=["fraction-on-int", "word-on-int", "bool-on-text-choices",
                               "outside-the-choices"])
 def test_a_where_value_the_column_cannot_hold_is_refused(where):
-    config = misata.from_dict_schema(_flagged(where))
+    config = misata.compat.from_dict_schema(_flagged(where))
     assert "window_label_where_invalid" in _kinds(config)
     with pytest.raises(InfeasibleSchema, match="event.where readings"):
         misata.generate_from_schema(config)
@@ -476,7 +476,7 @@ def test_a_word_on_a_degradation_flag_is_refused():
     label = {**FAILURE_24.model_dump(), "event": {**FAILURE_24.event.model_dump(),
                                                   "where": {"machine_failure": "yes"}}}
     assert "window_label_where_invalid" in _kinds(
-        misata.from_dict_schema(_schema_with(WEAR, window_labels=[label])))
+        misata.compat.from_dict_schema(_schema_with(WEAR, window_labels=[label])))
 
 
 @pytest.mark.parametrize("where,values", [
@@ -484,7 +484,7 @@ def test_a_word_on_a_degradation_flag_is_refused():
     ({"code": "1"}, ["1"]), ({"state": "true"}, ["true"]),
 ], ids=["text-on-int", "float-on-int", "int-choice", "text-of-int-choice", "text-choice"])
 def test_generation_certificate_and_rule_read_where_values_alike(tmp_path, where, values):
-    config = misata.from_dict_schema(_flagged(where))
+    config = misata.compat.from_dict_schema(_flagged(where))
     assert _kinds(config) == []
     tables = misata.generate_from_schema(config)
     assert 0 < tables["readings"]["soon"].sum() < len(tables["readings"])
@@ -505,8 +505,8 @@ def test_generation_certificate_and_rule_read_where_values_alike(tmp_path, where
 
 
 def test_a_valid_window_label_raises_no_conflict():
-    assert _kinds(misata.from_dict_schema(SESSIONS)) == []
-    assert _kinds(misata.from_dict_schema(
+    assert _kinds(misata.compat.from_dict_schema(SESSIONS)) == []
+    assert _kinds(misata.compat.from_dict_schema(
         _schema_with(WEAR, window_labels=[FAILURE_24.model_dump()]))) == []
 
 
@@ -515,7 +515,7 @@ def test_a_valid_window_label_raises_no_conflict():
 # --------------------------------------------------------------------------- #
 
 def test_a_single_column_where_implies_the_rule():
-    config = misata.from_dict_schema(_schema_with(WEAR, window_labels=[FAILURE_24.model_dump()]))
+    config = misata.compat.from_dict_schema(_schema_with(WEAR, window_labels=[FAILURE_24.model_dump()]))
     (binding,) = [b for b in implied_bindings(config)
                   if b.rule == "event_labels.window_label_agrees"]
     assert binding.source == "implied"
@@ -529,7 +529,7 @@ def test_a_single_column_where_implies_the_rule():
 @pytest.mark.parametrize("where", [None, {"status": "paid", "user_id": 1}])
 def test_no_rule_is_implied_without_exactly_one_where_column(where):
     event = {**SESSIONS["window_labels"][0]["event"], "where": where}
-    config = misata.from_dict_schema(_sessions_with(event=event))
+    config = misata.compat.from_dict_schema(_sessions_with(event=event))
     assert [b for b in implied_bindings(config)
             if b.rule == "event_labels.window_label_agrees"] == []
 
@@ -546,15 +546,15 @@ def test_binding_the_rule_adds_the_window_label():
     sessions = schema["tables"]["sessions"]
     schema["tables"] = {**schema["tables"], "sessions": {**sessions, "columns": {
         **sessions["columns"], "buys_within_7d": {"type": "int", "min": 0, "max": 1}}}}
-    compiled = compile_rules(misata.from_dict_schema({**schema, "rules": [BINDING]}))
+    compiled = compile_rules(misata.compat.from_dict_schema({**schema, "rules": [BINDING]}))
     assert compiled.conflicts == ()
     (label,) = compiled.schema.window_labels
-    assert same_window_label(label, misata.from_dict_schema(SESSIONS).window_labels[0])
+    assert same_window_label(label, misata.compat.from_dict_schema(SESSIONS).window_labels[0])
     assert compiled.rules[0].added and not compiled.rules[0].satisfied
 
 
 def test_binding_the_rule_to_a_declared_label_is_satisfied():
-    compiled = compile_rules(misata.from_dict_schema({**SESSIONS, "rules": [BINDING]}))
+    compiled = compile_rules(misata.compat.from_dict_schema({**SESSIONS, "rules": [BINDING]}))
     assert compiled.conflicts == ()
     assert len(compiled.schema.window_labels) == 1
     assert compiled.rules[0].satisfied and not compiled.rules[0].added
@@ -562,7 +562,7 @@ def test_binding_the_rule_to_a_declared_label_is_satisfied():
 
 def test_binding_the_rule_to_a_different_label_conflicts():
     binding = {**BINDING, "params": {"event_values": ["paid"], "window": "3d"}}
-    compiled = compile_rules(misata.from_dict_schema({**SESSIONS, "rules": [binding]}))
+    compiled = compile_rules(misata.compat.from_dict_schema({**SESSIONS, "rules": [binding]}))
     assert [c.kind for c in compiled.conflicts] == ["rule_enforcement_conflict"]
     assert "window" in compiled.conflicts[0].arithmetic
 
@@ -579,12 +579,12 @@ def test_yaml_round_trip_and_editor_schema(tmp_path):
     from misata.yaml_schema import load_yaml_schema, save_yaml_schema
 
     jsonschema = pytest.importorskip("jsonschema")
-    config = misata.from_dict_schema(SESSIONS)
+    config = misata.compat.from_dict_schema(SESSIONS)
     path = tmp_path / "misata.yaml"
     save_yaml_schema(config, path)
     document = yaml.safe_load(path.read_text())
     assert document["window_labels"][0]["window"] == "7d"
-    errors = list(jsonschema.Draft202012Validator(misata.json_schema()).iter_errors(document))
+    errors = list(jsonschema.Draft202012Validator(misata.experimental.json_schema()).iter_errors(document))
     assert errors == [], [e.message for e in errors]
     assert load_yaml_schema(path).window_labels == config.window_labels
 
@@ -593,11 +593,11 @@ def test_the_editor_schema_refuses_a_malformed_window():
     jsonschema = pytest.importorskip("jsonschema")
     document = {"name": "x", "tables": [], "window_labels": [
         {**SESSIONS["window_labels"][0], "window": "1w"}]}
-    assert list(jsonschema.Draft202012Validator(misata.json_schema()).iter_errors(document))
+    assert list(jsonschema.Draft202012Validator(misata.experimental.json_schema()).iter_errors(document))
 
 
 def test_a_malformed_dict_label_is_refused_not_skipped():
-    config = misata.from_dict_schema(_sessions_with(window="1w"))
+    config = misata.compat.from_dict_schema(_sessions_with(window="1w"))
     assert "declaration_rejected" in _kinds(config)
 
 
@@ -611,7 +611,7 @@ def test_the_certificate_sql_quotes_every_value():
 
 
 def test_duckdb_reads_the_written_label_as_an_integer(tmp_path):
-    config = misata.from_dict_schema(SESSIONS)
+    config = misata.compat.from_dict_schema(SESSIONS)
     tables = misata.generate_from_schema(config)
     _write(tables, tmp_path)
     kind = duckdb.sql(f"SELECT typeof(buys_within_7d) FROM '{tmp_path}/sessions.parquet' "
@@ -622,14 +622,14 @@ def test_duckdb_reads_the_written_label_as_an_integer(tmp_path):
 def test_events_held_only_by_the_target_are_refused():
     from misata.exceptions import MisataError
 
-    simulator = DataSimulator(misata.from_dict_schema(SESSIONS), skip_tables=["purchases"])
+    simulator = DataSimulator(misata.compat.from_dict_schema(SESSIONS), skip_tables=["purchases"])
     with pytest.raises(MisataError, match="purchases"):
         list(simulator.generate_all())
 
 
 def test_a_window_label_is_part_of_the_spec_digest():
-    with_label = misata.from_dict_schema(SESSIONS)
-    without = misata.from_dict_schema({k: v for k, v in SESSIONS.items() if k != "window_labels"})
+    with_label = misata.compat.from_dict_schema(SESSIONS)
+    without = misata.compat.from_dict_schema({k: v for k, v in SESSIONS.items() if k != "window_labels"})
     assert '"window_labels"' not in without.spec_json()
     assert '"window_labels":[{' in with_label.spec_json().replace(" ", "")
 
@@ -676,7 +676,7 @@ READERS = {
 def test_a_declaration_reading_the_label_is_refused(schema):
     # from_dict_schema routes envelope constraints into the table dicts it is
     # given, so each case parses its own copy.
-    config = misata.from_dict_schema(copy.deepcopy(schema))
+    config = misata.compat.from_dict_schema(copy.deepcopy(schema))
     (conflict,) = [c for c in find_conflicts(config)
                    if c.kind == "window_label_read_before_written"]
     assert conflict.where == "sessions.buys_within_7d"
@@ -690,7 +690,7 @@ def test_the_same_column_name_on_another_table_is_not_a_reader():
         **purchases, "columns": {**purchases["columns"], "buys_within_7d": {
             "type": "int", "min": 0, "max": 1}, "doubled": {
             "type": "int", "formula": "buys_within_7d * 2"}}}}}
-    assert "window_label_read_before_written" not in _kinds(misata.from_dict_schema(schema))
+    assert "window_label_read_before_written" not in _kinds(misata.compat.from_dict_schema(schema))
 
 
 def test_entity_keys_of_different_types_are_refused():
@@ -700,8 +700,8 @@ def test_entity_keys_of_different_types_are_refused():
                                  "buyer": {"type": "categorical", "choices": ["1", "2"]}}}}}
     event = {**SESSIONS["window_labels"][0]["event"], "entity_key": "buyer"}
     schema["window_labels"] = [{**SESSIONS["window_labels"][0], "event": event}]
-    assert "window_entity_type_mismatch" in _kinds(misata.from_dict_schema(schema))
+    assert "window_entity_type_mismatch" in _kinds(misata.compat.from_dict_schema(schema))
 
 
 def test_foreign_keys_compare_as_the_key_they_reference():
-    assert "window_entity_type_mismatch" not in _kinds(misata.from_dict_schema(SESSIONS))
+    assert "window_entity_type_mismatch" not in _kinds(misata.compat.from_dict_schema(SESSIONS))

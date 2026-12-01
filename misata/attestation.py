@@ -98,7 +98,7 @@ from misata.attestation_verify import (
     STATEMENT_TYPE,
     canonical_decimal,
 )
-from misata.exceptions import MisataError
+from misata.errors import AttestationError
 from misata.sqlutil import quote_ident, quote_literal
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -152,10 +152,6 @@ CertifiedRule = Tuple["RenderedRule", Dict[str, Any], Optional[Dict[str, Any]]]
 RuleObserver = Callable[[Any, List[CertifiedRule]], None]
 
 PathLike = Union[str, Path]
-
-
-class AttestationError(MisataError):
-    """The dataset cannot be attested: missing tables or nothing to check."""
 
 
 @dataclass(frozen=True)
@@ -1795,7 +1791,7 @@ def attest(
         script_name: File name for the verifier, for directories that already
                      have a ``verify.py``.
         extra_invariants: Checks beyond what the schema implies, appended after
-                     the derived ones; :func:`misata.solve` adds its solved
+                     the derived ones; :func:`misata.experimental.solve` adds its solved
                      targets here.
         rules:       Domain rules bound to the data beyond those the schema
                      binds. The schema's own bindings (joins completed from

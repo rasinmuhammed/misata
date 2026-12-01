@@ -264,7 +264,7 @@ def explain(schema: SchemaConfig) -> Explanation:
 
     Args:
         schema: A :class:`~misata.schema.SchemaConfig`, or the dict form
-            :func:`misata.from_dict_schema` accepts.
+            :func:`misata.compat.from_dict_schema` accepts.
     """
     from misata.attestation import derive_invariants, skipped_claims
     from misata.composition import find_overlaps

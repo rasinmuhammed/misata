@@ -8,7 +8,8 @@ OutcomeCurve or RateCurve that the FactEngine can execute exactly.
 
 Quick start::
 
-    from misata import OutcomeCurveBuilder, parse, generate_from_schema
+    from misata import generate_from_schema, parse
+    from misata.experimental import OutcomeCurveBuilder
 
     # Build a growth curve with a mid-year push and August dip
     curve = (

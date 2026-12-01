@@ -11,7 +11,7 @@ Every textual generator uses combinatorial grammar rules, seeded domain vocabula
 
 ---
 
-## ⚡ Quick Drop-in: `misata.enrich_text()`
+## ⚡ Quick Drop-in: `misata.experimental.enrich_text()`
 
 Have an existing pandas DataFrame, Series, or list of values with blank or boring text columns? Enrich them in one line with zero boilerplate:
 
@@ -21,17 +21,17 @@ import pandas as pd
 
 # 1. Enrich an entire DataFrame with automatic semantic detection
 df = pd.read_csv("support_cases.csv")
-df_enriched = misata.enrich_text(df, seed=42)
+df_enriched = misata.experimental.enrich_text(df, seed=42)
 
 # 2. Enrich a specific Series or column with an explicit text type
-df["closing_notes"] = misata.enrich_text(
+df["closing_notes"] = misata.experimental.enrich_text(
     df["closing_notes"],
     text_type="resolution_notes",
     seed=42,
 )
 
 # 3. Enrich a Python list or array
-memos = misata.enrich_text([""] * 50, text_type="transaction_memo", seed=42)
+memos = misata.experimental.enrich_text([""] * 50, text_type="transaction_memo", seed=42)
 ```
 
 ### Supported `text_type` Arguments
@@ -130,7 +130,7 @@ schema = {
         "churn_reason": {"type": "string", "text_type": "churn_reason"},
     }
 }
-tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=42))
+tables = misata.generate_from_schema(misata.load_schema(schema, seed=42))
 ```
 
 ### YAML Schema

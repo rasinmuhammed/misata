@@ -10,7 +10,7 @@ Quick start::
     import misata
 
     # Story-driven
-    ts = misata.generate_timeseries(
+    ts = misata.experimental.generate_timeseries(
         "Daily active users for a social app over 2 years, "
         "growing 15% monthly with weekly seasonality and a viral spike in June"
     )
@@ -32,7 +32,7 @@ Quick start::
         noise_ar=0.8,   # persistent noise: runs of highs and lows, not jitter
         anomalies=[Anomaly(at_period=170, magnitude=4.0, duration=3)],
     )
-    ts = misata.generate_timeseries(config=cfg)
+    ts = misata.experimental.generate_timeseries(config=cfg)
 """
 
 from __future__ import annotations
@@ -426,7 +426,7 @@ def generate_timeseries(
 
     Example::
 
-        ts = misata.generate_timeseries(
+        ts = misata.experimental.generate_timeseries(
             "Daily active users over 1 year, growing 10% monthly "
             "with weekly seasonality and a viral spike",
             start_value=5000,

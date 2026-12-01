@@ -35,7 +35,7 @@ def _trips(state: dict, *, country: bool) -> pd.DataFrame:
     if country:
         columns["tr_country"] = {"type": "string"}
         columns["tr_phone"] = {"type": "string"}
-    schema = misata.from_dict_schema({"trips": {"__rows__": 300, **columns}}, seed=1)
+    schema = misata.compat.from_dict_schema({"trips": {"__rows__": 300, **columns}}, seed=1)
     return misata.generate_from_schema(schema)["trips"]
 
 
@@ -90,7 +90,7 @@ def test_undeclared_state_still_follows_its_city():
 
 
 def test_coherence_repair_leaves_a_declared_city_alone():
-    schema = misata.from_dict_schema({"shops": {
+    schema = misata.compat.from_dict_schema({"shops": {
         "__rows__": 50,
         "id": {"type": "integer", "primary_key": True},
         "city": {"type": "categorical", "choices": ["Paris"]},
@@ -104,7 +104,7 @@ def test_coherence_repair_leaves_a_declared_city_alone():
 
 
 def _profiles(children: int) -> misata.SchemaConfig:
-    return misata.from_dict_schema({
+    return misata.compat.from_dict_schema({
         "users": {"__rows__": 300, "id": {"type": "integer", "primary_key": True}},
         "profiles": {
             "__rows__": children,
@@ -161,7 +161,7 @@ def test_nullable_declared_state_keeps_its_nulls_and_values(country):
 
 
 def _curved_orders(time_type: str, grid: "misata.schema.TimeGrid | None" = None):
-    from misata import OutcomeCurveBuilder
+    from misata.experimental import OutcomeCurveBuilder
     from misata.schema import Column, SchemaConfig, Table
 
     schema = SchemaConfig(

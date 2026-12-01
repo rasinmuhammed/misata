@@ -24,7 +24,7 @@ Contestants:
 | `misata_story` | no | one sentence naming the business and its row counts |
 | `misata_schema` | no | table and column names and types, the category labels (not their shares), no parameters |
 | `faker_script` | no | the script people write: Faker dates, numpy uniform amounts, uniform foreign keys |
-| `misata_mimic` | train half | `misata.mimic()` on the real rows |
+| `misata_mimic` | train half | `misata.experimental.mimic()` on the real rows |
 | `sdv_copula` | train half | SDV's Gaussian copula on the real rows |
 | `real_train` | train half | the real train half itself: the noise floor |
 

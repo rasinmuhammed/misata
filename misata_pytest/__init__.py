@@ -149,5 +149,5 @@ def misata_parse():
 
 @pytest.fixture
 def misata_preview():
-    import misata
-    return misata.preview
+    from misata.experimental import preview
+    return preview

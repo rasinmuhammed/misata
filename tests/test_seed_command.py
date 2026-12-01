@@ -12,7 +12,8 @@ import pandas as pd
 import pytest
 from click.testing import CliRunner
 
-from misata.cli import main, _prune_config_for_skip
+from misata._shared import prune_config_for_skip
+from misata.cli import main
 from misata.db import (
     table_row_counts,
     verify_referential_integrity,
@@ -241,7 +242,7 @@ def test_skip_cascades_to_dependent_children(db):
     # Skipping a parent (customers) must also skip its child (orders), because
     # orders.customer_id could not resolve without referencing existing rows.
     config = schema_from_db(db, default_rows=10)
-    pruned, effective = _prune_config_for_skip(config, {"customers"})
+    pruned, effective = prune_config_for_skip(config, {"customers"})
     assert "customers" in effective
     assert "orders" in effective  # cascaded
     assert "products" not in effective
@@ -284,7 +285,7 @@ def test_inferred_rollup_never_overwrites_a_declared_outcome_curve():
     }
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        orders = misata.generate_from_schema(misata.from_dict_schema(schema))["orders"]
+        orders = misata.generate_from_schema(misata.compat.from_dict_schema(schema))["orders"]
         notes = [str(w.message) for w in caught if "outcome curve" in str(w.message)]
 
     orders["order_date"] = pd.to_datetime(orders["order_date"])

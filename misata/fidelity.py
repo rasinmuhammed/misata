@@ -25,9 +25,9 @@ Usage::
 
     import misata
     real = pd.read_csv("customers.csv")
-    syn  = misata.mimic(real, rows=len(real))["table"]
+    syn  = misata.experimental.mimic(real, rows=len(real))["table"]
 
-    report = misata.fidelity_report(syn, real, target_column="churned")
+    report = misata.experimental.fidelity_report(syn, real, target_column="churned")
     print(report.summary())
     print(report.overall_score)   # 0.0 - 1.0
 """

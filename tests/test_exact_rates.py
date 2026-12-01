@@ -10,7 +10,8 @@ import pytest
 
 import misata
 
-from misata import from_dict_schema, generate_from_schema
+from misata import generate_from_schema
+from misata.compat import from_dict_schema
 from misata.simulator import DataSimulator
 
 

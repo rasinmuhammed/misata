@@ -91,7 +91,7 @@ def build(n_patients: int = 500, n_doctors: int = 50, seed: int = 7):
             "is_primary": {"type": "boolean"},
         },
     }
-    tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=seed))
+    tables = misata.generate_from_schema(schema, seed=seed)
     return _reconcile(tables, seed)
 
 

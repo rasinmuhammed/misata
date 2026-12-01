@@ -190,7 +190,7 @@ class TestAnchoredKeepsExactness:
 
     def test_audit_clean(self, declared):
         schema, tables = declared
-        assert misata.story_audit(tables, schema).clean
+        assert misata.experimental.story_audit(tables, schema).clean
 
 
 class TestFactTableCausality:
@@ -251,11 +251,11 @@ class TestModeRoundTrip:
         assert load_yaml_schema(path).generation_mode == "anchored"
 
     def test_dict_forms_accept_mode(self):
-        flat = misata.from_dict_schema(
+        flat = misata.compat.from_dict_schema(
             {"t": {"id": {"type": "integer", "primary_key": True}},
              "generation_mode": "anchored"}, row_count=10)
         assert flat.generation_mode == "anchored"
-        env = misata.from_dict_schema(
+        env = misata.compat.from_dict_schema(
             {"name": "x", "generation_mode": "anchored",
              "tables": {"t": {"columns": {"id": {"type": "integer"}}}}},
             row_count=10)

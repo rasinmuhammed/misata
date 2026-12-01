@@ -43,7 +43,7 @@ schema = {
     ],
 }
 
-tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=7))
+tables = misata.generate_from_schema(misata.load_schema(schema, seed=7))
 ```
 
 ### SchemaConfig (Python API)

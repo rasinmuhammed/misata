@@ -533,6 +533,7 @@ def generate_fixtures(
     get wrong, and it is why the resulting joins actually produce rows.
     """
     import misata
+    from misata.compat import from_dict_schema
 
     documented = [i for i in plan.inputs if i.documented]
     if not documented:
@@ -574,7 +575,7 @@ def generate_fixtures(
         "seed": seed,
         "tables": tables,
     }
-    generated = misata.generate_from_schema(misata.from_dict_schema(schema))
+    generated = misata.generate_from_schema(from_dict_schema(schema))
 
     # Return keyed by fixture name, with columns in the manifest's declared
     # order so the CSV header matches what a reader expects.

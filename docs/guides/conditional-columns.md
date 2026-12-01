@@ -33,7 +33,7 @@ schema = {
         },
     }
 }
-tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=1))
+tables = misata.generate_from_schema(misata.load_schema(schema, seed=1))
 ```
 
 Each `mapping` value is itself a set of distribution parameters, so the conditional branches can have entirely different shapes.

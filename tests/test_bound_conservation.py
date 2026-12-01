@@ -110,7 +110,7 @@ class TestSumCapKeepsDeclaredAggregates:
 
     def test_attestation_checks_the_bound(self, tmp_path):
         schema = _spending_schema()
-        misata.to_parquet(misata.generate_from_schema(schema), str(tmp_path))
+        misata.experimental.to_parquet(misata.generate_from_schema(schema), str(tmp_path))
         a = misata.attest(tmp_path, schema, write=False)
         bound = [i for i in a.invariants if i["kind"] == "sum_lte_parent"]
         assert bound and all(i["passed"] for i in bound)
@@ -203,7 +203,7 @@ class TestStockFlowOpening:
     def test_audit_and_attestation_check_the_opening(self, tmp_path):
         schema = _inventory_schema(self.OPENING)
         t = misata.generate_from_schema(schema)
-        misata.to_parquet(t, str(tmp_path))
+        misata.experimental.to_parquet(t, str(tmp_path))
         assert misata.attest(tmp_path, schema, write=False).passed
         t["stock"].loc[0, ["opening_stock", "closing_stock"]] += 5
         report = coherence_audit(t, schema=schema)

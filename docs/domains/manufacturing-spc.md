@@ -21,7 +21,7 @@ schema = {
         "process_id": {"type": "integer", "foreign_key": {"table": "processes", "column": "process_id"}},
     },
 }
-tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=19))
+tables = misata.generate_from_schema(misata.load_schema(schema, seed=19))
 print(list(tables.keys()))   # ['processes', 'subgroups']
 ```
 

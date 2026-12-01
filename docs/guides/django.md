@@ -1,11 +1,11 @@
 ---
 title: "Seed a Django Project With Synthetic Data"
-description: "misata.from_django reads your models, field types, choices, validators and foreign keys, and generates rows that load into the tables migrate created."
+description: "misata.experimental.from_django reads your models, field types, choices, validators and foreign keys, and generates rows that load into the tables migrate created."
 ---
 
 # Seeding a Django project
 
-`misata.from_django()` reads your models (field types, `max_length`,
+`misata.experimental.from_django()` reads your models (field types, `max_length`,
 `choices`, `unique`, `null`, min/max validators, decimal places, foreign keys,
 one-to-one and many-to-many) and returns a schema whose rows fit the tables
 `migrate` created.
@@ -18,7 +18,7 @@ pip install "misata[django]"
 # python manage.py shell
 import misata
 
-schema = misata.from_django(app_labels=["shop"], default_rows=500)
+schema = misata.experimental.from_django(app_labels=["shop"], default_rows=500)
 for t in schema.tables:
     if t.name == "shop_order":
         t.row_count = 5000

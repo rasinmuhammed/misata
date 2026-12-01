@@ -16,7 +16,7 @@ from misata.exceptions import ConformanceWarning, MisataWarning
 
 
 def _curve_schema(*, max_per_period: int, avg: float = 50.0):
-    return misata.from_dict_schema({
+    return misata.compat.from_dict_schema({
         "__outcome_curves__": [{
             "table": "orders", "column": "amount",
             "time_column": "order_date", "time_unit": "month",
@@ -78,7 +78,7 @@ def test_ci_filter_turns_conformance_into_an_error():
 
 def test_a_skipped_declaration_is_a_conformance_warning():
     with pytest.warns(ConformanceWarning, match="Skipping invalid __outcome_curves__"):
-        misata.from_dict_schema({
+        misata.compat.from_dict_schema({
             "__outcome_curves__": [{"table": "orders"}],
             "orders": {"order_id": {"type": "integer", "primary_key": True}},
         })

@@ -26,7 +26,7 @@ from misata.lint import lint_schema
 def _generate(schema, **kw):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return misata.generate_from_schema(misata.from_dict_schema(schema, seed=1), **kw)
+        return misata.generate_from_schema(misata.compat.from_dict_schema(schema, seed=1), **kw)
 
 
 # Each case: an impossible schema, and the same schema with its own stated
@@ -123,7 +123,7 @@ def test_the_stated_remedy_actually_resolves_it(name):
 @pytest.mark.parametrize("name", list(CASES))
 def test_every_refusal_carries_a_remedy_and_the_arithmetic(name):
     broken, _ = CASES[name]
-    conflicts = find_conflicts(misata.from_dict_schema(broken, seed=1))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(broken, seed=1))
     assert conflicts
     for conflict in conflicts:
         assert conflict.remedy.strip(), f"{name}: no remedy"
@@ -145,7 +145,7 @@ def test_lint_reports_whatever_generation_refuses(name):
     """Lint's promise is "will this generate?". Two modules used to answer that
     separately, so lint called schemas clean that generate rejected outright."""
     broken, _ = CASES[name]
-    schema = misata.from_dict_schema(broken, seed=1)
+    schema = misata.compat.from_dict_schema(broken, seed=1)
     errors = [f for f in lint_schema(schema) if f.severity == "error"]
     assert errors, f"{name}: generation refuses this and lint said nothing"
 
@@ -166,7 +166,7 @@ def test_a_healthy_schema_lints_clean_and_generates():
                               "shares": {"a": 0.5, "b": 0.3, "c": 0.2}}],
         "__duplicates__": [{"table": "orders", "count": 50}],
     }
-    schema = misata.from_dict_schema(healthy, seed=1)
+    schema = misata.compat.from_dict_schema(healthy, seed=1)
     assert not [f for f in lint_schema(schema) if f.severity == "error"]
     assert len(_generate(healthy)["orders"]) == 5000
 
@@ -194,7 +194,7 @@ def test_declared_motifs_do_not_read_as_a_broken_dag():
     }
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        config = misata.from_dict_schema(schema, seed=11)
+        config = misata.compat.from_dict_schema(schema, seed=11)
         tables = misata.generate_from_schema(config)
 
     findings = coherence_audit(tables, schema=config).findings

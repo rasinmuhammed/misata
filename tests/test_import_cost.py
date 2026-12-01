@@ -31,6 +31,11 @@ def test_import_loads_no_heavy_module():
     assert not loaded & set(HEAVY)
 
 
+def test_import_loads_only_the_package_and_its_tier_table():
+    loaded = json.loads(_run("import json, sys, misata; print(json.dumps(sorted(sys.modules)))"))
+    assert [name for name in loaded if name.split(".")[0] == "misata"] == ["misata", "misata._tiers"]
+
+
 def test_import_resolves_this_checkout():
     assert Path(_run("import misata; print(misata.__file__)").strip()) == ROOT / "misata" / "__init__.py"
 
@@ -61,11 +66,14 @@ def test_submodules_resolve_as_attributes():
 def test_exported_functions_outlive_their_submodule_import():
     # ``solve``, ``explain`` and ``fingerprint`` live in submodules of the same
     # name; importing the submodule first must not rebind the package name.
+    # ``solve`` is experimental and stays unbound, so its next read still warns.
     out = _run(
-        "import types, misata.solve, misata.explain, misata.fingerprint\n"
+        "import types, warnings, misata.solve, misata.explain, misata.fingerprint\n"
         "import misata\n"
+        "warnings.simplefilter('ignore')\n"
         "print(all(callable(misata.__dict__[n]) and not isinstance(misata.__dict__[n], types.ModuleType)"
-        " for n in ('solve', 'explain', 'fingerprint')))"
+        " for n in ('explain', 'fingerprint')) and 'solve' not in misata.__dict__"
+        " and callable(misata.solve) and not isinstance(misata.solve, types.ModuleType))"
     )
     assert out.strip() == "True"
 

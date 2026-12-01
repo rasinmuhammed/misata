@@ -100,7 +100,7 @@ def build(seed: int = RNG_SEED):
             "subgroup_id": {"type": "integer", "foreign_key": {"table": "subgroups", "column": "subgroup_id"}},
         },
     }
-    tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=seed))
+    tables = misata.generate_from_schema(schema, seed=seed)
     return _reconcile(tables, seed)
 
 

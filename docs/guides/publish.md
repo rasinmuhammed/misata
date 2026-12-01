@@ -117,9 +117,9 @@ It is never a command-line option, and Misata never logs or writes it.
 ```python
 import misata
 
-release = misata.prepare_hub_release("out", "acme/shop-orders", schema_path="misata.yaml")
+release = misata.experimental.prepare_hub_release("out", "acme/shop-orders", schema_path="misata.yaml")
 release.write_card()                  # out/DATASET_CARD.md
-url = misata.publish_to_hub(release, private=True)
+url = misata.experimental.publish_to_hub(release, private=True)
 ```
 
 `prepare_hub_release` raises `misata.publish.PublishRefused` for everything

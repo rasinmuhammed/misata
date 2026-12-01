@@ -36,19 +36,19 @@ ENVELOPE_SCHEMA = {
 
 class TestEnvelopeFormat:
     def test_envelope_unwraps_to_real_tables(self):
-        schema = misata.from_dict_schema(ENVELOPE_SCHEMA)
+        schema = misata.compat.from_dict_schema(ENVELOPE_SCHEMA)
         assert sorted(t.name for t in schema.tables) == ["customers", "orders"]
         assert schema.name == "shop"
         assert schema.seed == 7
 
     def test_references_string_builds_relationship(self):
-        schema = misata.from_dict_schema(ENVELOPE_SCHEMA)
+        schema = misata.compat.from_dict_schema(ENVELOPE_SCHEMA)
         rels = [(r.parent_table, r.child_table, r.parent_key, r.child_key)
                 for r in schema.relationships]
         assert ("customers", "orders", "customer_id", "customer_id") in rels
 
     def test_envelope_generates_with_fk_integrity_and_rollup(self):
-        schema = misata.from_dict_schema(ENVELOPE_SCHEMA)
+        schema = misata.compat.from_dict_schema(ENVELOPE_SCHEMA)
         tables = misata.generate_from_schema(schema)
         assert set(tables) == {"customers", "orders"}
         orders, cust = tables["orders"], tables["customers"]
@@ -59,7 +59,7 @@ class TestEnvelopeFormat:
         assert ((merged["total_spent"] - merged["real"]).abs() > 0.01).sum() == 0
 
     def test_envelope_relationships_arrow_string(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "tables": {
                 "users": {"rows": 50, "columns": {
                     "user_id": {"type": "int", "unique": True}}},
@@ -77,7 +77,7 @@ class TestEnvelopeFormat:
         assert orphans == 0
 
     def test_flat_format_unchanged(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "users": {"id": {"type": "integer", "primary_key": True},
                       "email": {"type": "email"}},
             "posts": {"id": {"type": "integer", "primary_key": True},
@@ -90,7 +90,7 @@ class TestEnvelopeFormat:
     def test_table_literally_named_tables_of_columns_stays_flat(self):
         # A real table named "tables" whose values are column defs must NOT
         # be mistaken for the envelope.
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "tables": {"id": {"type": "integer", "primary_key": True},
                        "label": {"type": "string"}},
         }, row_count=20)
@@ -99,7 +99,7 @@ class TestEnvelopeFormat:
 
 class TestOracleCurveAwareRowCount:
     def test_oracle_passes_on_conformant_curve_dataset(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "__outcome_curves__": [{
                 "table": "orders", "column": "amount",
                 "time_column": "order_date", "time_unit": "month",
@@ -114,21 +114,21 @@ class TestOracleCurveAwareRowCount:
                        "order_date": {"type": "date"}},
         }, seed=42)
         tables = misata.generate_from_schema(schema)
-        oracle = misata.build_oracle_report(tables, schema, seed=42)
+        oracle = misata.reporting.build_oracle_report(tables, schema, seed=42)
         assert oracle["passed"] is True
         check = oracle["guarantees"]["row_count_fulfillment"]["tables"]["orders"]
         assert check["row_count_derived_from_outcome_curve"] is True
         assert check["passed"] is True
 
     def test_non_curve_table_row_count_still_strict(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "users": {"__rows__": 100,
                       "id": {"type": "integer", "primary_key": True}},
         }, seed=1)
         tables = misata.generate_from_schema(schema)
         # Drop rows to force a row-count failure.
         tables["users"] = tables["users"].head(50)
-        oracle = misata.build_oracle_report(tables, schema, seed=1)
+        oracle = misata.reporting.build_oracle_report(tables, schema, seed=1)
         check = oracle["guarantees"]["row_count_fulfillment"]["tables"]["users"]
         assert check["passed"] is False
         assert "row_count_derived_from_outcome_curve" not in check
@@ -136,13 +136,13 @@ class TestOracleCurveAwareRowCount:
 
 class TestAnalyzeGenerationBundle:
     def test_default_runs_all_reports_with_attribute_access(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "users": {"__rows__": 60,
                       "id": {"type": "integer", "primary_key": True},
                       "age": {"type": "integer", "min": 18, "max": 90}},
         }, seed=2)
         tables = misata.generate_from_schema(schema)
-        bundle = misata.analyze_generation(tables, schema)
+        bundle = misata.reporting.analyze_generation(tables, schema)
         assert set(bundle) == {"privacy", "fidelity", "data_card"}
         assert bundle.fidelity.overall_score >= 0
         assert bundle.privacy is bundle.privacy_report
@@ -151,12 +151,12 @@ class TestAnalyzeGenerationBundle:
             _ = bundle.nonexistent_report
 
     def test_explicit_empty_list_runs_nothing(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "users": {"__rows__": 10,
                       "id": {"type": "integer", "primary_key": True}},
         }, seed=2)
         tables = misata.generate_from_schema(schema)
-        assert dict(misata.analyze_generation(tables, schema, reports=[])) == {}
+        assert dict(misata.reporting.analyze_generation(tables, schema, reports=[])) == {}
 
 
 class TestReferenceTableRealism:
@@ -165,7 +165,7 @@ class TestReferenceTableRealism:
     listing_statuses had duplicate labels)."""
 
     def _gen(self, schema_dict, seed=9):
-        return misata.generate_from_schema(misata.from_dict_schema(schema_dict, seed=seed))
+        return misata.generate_from_schema(misata.compat.from_dict_schema(schema_dict, seed=seed))
 
     def test_property_types_get_property_labels(self):
         t = self._gen({
@@ -211,7 +211,7 @@ class TestRelativeDefaultStd:
     20 (price mean=80000 rendered visually constant and correlation-dead)."""
 
     def test_float_mean_only_gets_scaled_spread(self):
-        t = misata.generate_from_schema(misata.from_dict_schema({
+        t = misata.generate_from_schema(misata.compat.from_dict_schema({
             "listings": {"__rows__": 4000,
                 "id": {"type": "integer", "primary_key": True},
                 "price": {"type": "float", "mean": 80000}},
@@ -220,7 +220,7 @@ class TestRelativeDefaultStd:
         assert rel_spread > 0.10, f"relative spread {rel_spread:.4f} too tight"
 
     def test_correlations_deliver_on_mean_only_column(self):
-        t = misata.generate_from_schema(misata.from_dict_schema({
+        t = misata.generate_from_schema(misata.compat.from_dict_schema({
             "listings": {"__rows__": 6000,
                 "__correlations__": [
                     {"col_a": "price", "col_b": "sqft", "r": 0.65},
@@ -235,7 +235,7 @@ class TestRelativeDefaultStd:
         assert abs(c.loc["price", "distance"] + 0.45) < 0.08
 
     def test_explicit_std_still_wins(self):
-        t = misata.generate_from_schema(misata.from_dict_schema({
+        t = misata.generate_from_schema(misata.compat.from_dict_schema({
             "x": {"__rows__": 3000,
                 "id": {"type": "integer", "primary_key": True},
                 "v": {"type": "float", "mean": 1000, "std": 10}},
@@ -249,7 +249,7 @@ class TestB2BMarketplaceFieldReport:
     annual_gmv was constant 50000, and hq_city sat in the wrong hq_country."""
 
     def test_segments_and_sizes_get_labels_not_names(self):
-        tables = misata.generate_from_schema(misata.from_dict_schema({
+        tables = misata.generate_from_schema(misata.compat.from_dict_schema({
             "buyer_segments": {"__rows__": 5,
                 "id": {"type": "integer", "primary_key": True},
                 "name": {"type": "string"}},
@@ -290,7 +290,7 @@ class TestB2BMarketplaceFieldReport:
 
     def test_city_belongs_to_row_country(self):
         from misata.realism import COUNTRY_CITIES
-        t = misata.generate_from_schema(misata.from_dict_schema({
+        t = misata.generate_from_schema(misata.compat.from_dict_schema({
             "suppliers": {"__rows__": 200,
                 "id": {"type": "integer", "primary_key": True},
                 "hq_city": {"type": "string"},
@@ -313,7 +313,7 @@ class TestHospitalFieldReport:
             BLOOD_TYPES, COMMON_DIAGNOSES, LAB_TESTS, MEDICATIONS,
             MEDICAL_DEPARTMENTS, MEDICAL_SPECIALTIES,
         )
-        t = misata.generate_from_schema(misata.from_dict_schema({
+        t = misata.generate_from_schema(misata.compat.from_dict_schema({
             "__domain__": "healthcare",
             "departments": {"__rows__": 6,
                 "id": {"type": "integer", "primary_key": True},
@@ -424,7 +424,7 @@ class TestRideShareFieldReportV3:
     vehicles.model and license_plate got marketing sentences)."""
 
     def _gen(self, schema_dict, seed=11):
-        return misata.generate_from_schema(misata.from_dict_schema(schema_dict, seed=seed))
+        return misata.generate_from_schema(misata.compat.from_dict_schema(schema_dict, seed=seed))
 
     def test_surge_pricing_event_types_use_surge_pool(self):
         t = self._gen({
@@ -681,7 +681,7 @@ class TestReleaseGate0_8_1_22:
     def test_lognormal_small_mean_large_min_is_log_space(self):
         # The canonical real-estate example: mean 12.5, min 80000 used to clip
         # every row onto 80000. mean must be read as log-space mu.
-        t = misata.generate_from_schema(misata.from_dict_schema({
+        t = misata.generate_from_schema(misata.compat.from_dict_schema({
             "listings": {"__rows__": 5000,
                 "id": {"type": "integer", "primary_key": True},
                 "price": {"type": "float", "distribution": "lognormal",
@@ -693,7 +693,7 @@ class TestReleaseGate0_8_1_22:
 
     def test_arithmetic_lognormal_still_works(self):
         # A normal arithmetic-mean lognormal (mean 100, no huge min) is untouched.
-        t = misata.generate_from_schema(misata.from_dict_schema({
+        t = misata.generate_from_schema(misata.compat.from_dict_schema({
             "x": {"__rows__": 5000, "id": {"type": "integer", "primary_key": True},
                   "v": {"type": "float", "distribution": "lognormal",
                         "mean": 100, "std": 40}},
@@ -720,7 +720,7 @@ class TestReleaseGate0_8_1_22:
 
     def test_dispatch_arrival_chain_ordered(self):
         import pandas as pd
-        t = misata.generate_from_schema(misata.from_dict_schema({
+        t = misata.generate_from_schema(misata.compat.from_dict_schema({
             "missions": {"__rows__": 600,
                 "id": {"type": "integer", "primary_key": True},
                 "dispatch_date": {"type": "datetime", "min": "2024-01-01", "max": "2025-12-31"},
@@ -735,7 +735,7 @@ class TestFraudFieldReportEngine:
     attributes agree, merchant/transaction pools, real MCC codes."""
 
     def _gen(self, sd, seed=9):
-        return misata.generate_from_schema(misata.from_dict_schema(sd, seed=seed))
+        return misata.generate_from_schema(misata.compat.from_dict_schema(sd, seed=seed))
 
     def test_unsupported_pattern_falls_back_to_semantic(self):
         t = self._gen({
@@ -818,7 +818,7 @@ class TestCurveBoundConflicts:
     violate the declared bound silently. Precedence: aggregate wins."""
 
     def _schema(self, seed=7):
-        return misata.from_dict_schema({
+        return misata.compat.from_dict_schema({
             "__outcome_curves__": [{
                 "table": "orders", "column": "amount",
                 "time_column": "order_date", "time_unit": "month",
@@ -845,7 +845,7 @@ class TestCurveBoundConflicts:
         assert orders["amount"].min() < 50
 
     def test_conformance_preview_flags_bound_conflict(self):
-        preview = misata.conformance_preview(self._schema())
+        preview = misata.experimental.conformance_preview(self._schema())
         assert preview.bounds_respected is False
         assert preview.curves[0].bounds_respected is False
         assert any("takes\nprecedence" in w or "takes precedence" in w
@@ -860,7 +860,7 @@ class TestCurveBoundConflicts:
         with w.catch_warnings():
             w.simplefilter("ignore")
             tables = misata.generate_from_schema(schema)
-        oracle = misata.build_oracle_report(tables, schema, seed=7)
+        oracle = misata.reporting.build_oracle_report(tables, schema, seed=7)
         kpi = oracle["guarantees"]["kpi_conformance"]
         assert kpi["bounds_passed"] is False
         curve = kpi["outcome_curves"][0]
@@ -872,7 +872,7 @@ class TestCurveBoundConflicts:
         assert curve["passed"] is True
 
     def test_feasible_targets_keep_bounds_flag_clean(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "__outcome_curves__": [{
                 "table": "orders", "column": "amount",
                 "time_column": "order_date", "time_unit": "month",
@@ -886,7 +886,7 @@ class TestCurveBoundConflicts:
                        "amount": {"type": "float", "min": 5, "max": 500},
                        "order_date": {"type": "date"}},
         }, seed=7)
-        preview = misata.conformance_preview(schema)
+        preview = misata.experimental.conformance_preview(schema)
         assert preview.bounds_respected is True
         assert preview.curves[0].bounds_respected is True
 
@@ -896,7 +896,7 @@ class TestSelfReferentialFkExcludesSelf:
     manager, while keeping referential integrity (ids only from the table)."""
 
     def _employees(self, rows, seed=11):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "employees": {"__rows__": rows,
                 "id": {"type": "integer", "primary_key": True},
                 "manager_id": {"type": "integer",
@@ -1012,7 +1012,7 @@ class TestADeclarationIsNeverSubstituted:
 
     def _gen(self, spec, column="country", rows=30):
         import misata
-        cfg = misata.from_dict_schema({
+        cfg = misata.compat.from_dict_schema({
             "t": {"__rows__": rows,
                   "id": {"type": "integer", "primary_key": True},
                   column: spec}})
@@ -1060,7 +1060,7 @@ class TestTopLevelMetadataOnTheDictPath:
 
     def _cfg(self, doc, **kw):
         import misata
-        return misata.from_dict_schema(doc, **kw)
+        return misata.compat.from_dict_schema(doc, **kw)
 
     TABLE = {"__rows__": 5, "id": {"type": "integer", "primary_key": True}}
 
@@ -1121,7 +1121,7 @@ class TestForeignKeyDefaultColumnResolvesTheRealParentKey:
     plain ``foreign_key: {"table": "customers"}`` with no column."""
 
     def test_column_omitted_resolves_to_the_declared_primary_key(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "customers": {"__rows__": 20,
                 "customer_id": {"type": "integer", "primary_key": True},
                 "name": {"type": "string", "enum": ["A", "B", "C"]}},
@@ -1141,7 +1141,7 @@ class TestForeignKeyDefaultColumnResolvesTheRealParentKey:
     def test_column_omitted_still_resolves_when_parent_key_really_is_id(self):
         # The pre-fix default happened to be right for an "id"-keyed parent;
         # this must keep working exactly as before.
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "customers": {"__rows__": 20,
                 "id": {"type": "integer", "primary_key": True},
                 "name": {"type": "string", "enum": ["A", "B", "C"]}},
@@ -1158,7 +1158,7 @@ class TestForeignKeyDefaultColumnResolvesTheRealParentKey:
         )
 
     def test_explicit_column_still_wins_over_detection(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "customers": {"__rows__": 20,
                 "customer_id": {"type": "integer", "primary_key": True},
                 "legacy_id": {"type": "integer", "unique": True, "min": 1000, "max": 1019}},
@@ -1175,7 +1175,7 @@ class TestForeignKeyDefaultColumnResolvesTheRealParentKey:
         # shape even when the child referencing it uses the flat shape --
         # _column_defs_of has to unwrap the PARENT specifically, not just
         # whichever shape the table currently being processed happens to use.
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "customers": {"rows": 20, "columns": {
                 "customer_id": {"type": "integer", "primary_key": True},
                 "name": {"type": "string", "enum": ["A", "B"]},
@@ -1212,7 +1212,7 @@ class TestTableScopedEnvelopeDirectivesAreHoisted:
                 }],
             }
         }
-        tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=1))
+        tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema, seed=1))
         df = tables["sales"]
         shares = (df.groupby("category")["revenue"].sum() / df["revenue"].sum()).round(3)
         assert shares["Electronics"] == pytest.approx(0.5, abs=0.01)
@@ -1231,7 +1231,7 @@ class TestTableScopedEnvelopeDirectivesAreHoisted:
                 "shares": {"Electronics": 0.5, "Home": 0.3, "Apparel": 0.2},
             }],
         }
-        tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=1))
+        tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema, seed=1))
         df = tables["sales"]
         shares = (df.groupby("category")["revenue"].sum() / df["revenue"].sum()).round(3)
         assert shares["Electronics"] == pytest.approx(0.5, abs=0.01)
@@ -1253,7 +1253,7 @@ class TestTableScopedEnvelopeDirectivesAreHoisted:
                 }],
             },
         }
-        tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=1))
+        tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema, seed=1))
         statuses = set(tables["orders"]["status"].unique())
         assert statuses <= {"placed", "paid", "shipped", "delivered", "refunded"}
         assert len(statuses) > 1
@@ -1275,7 +1275,7 @@ class TestTableScopedEnvelopeDirectivesAreHoisted:
             "__group_shares__": [{"table": "orders", "measure": "amount", "group_column": "channel",
                                    "shares": {"online": 0.8, "retail": 0.2}}],
         }
-        tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=1))
+        tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema, seed=1))
         sales = tables["sales"]
         sales_shares = (sales.groupby("category")["revenue"].sum() / sales["revenue"].sum()).round(2)
         assert sales_shares["A"] == pytest.approx(0.6, abs=0.02)
@@ -1303,11 +1303,11 @@ def test_generate_from_schema_takes_a_seed_without_changing_the_schema():
 
     spec = {"orders": {"__rows__": 50, "amount": {"type": "float", "min": 1, "max": 100}},
             "__seed__": 3}
-    schema = misata.from_dict_schema(spec)
+    schema = misata.compat.from_dict_schema(spec)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         seeded = misata.generate_from_schema(schema, seed=9)
-        declared = misata.generate_from_schema(misata.from_dict_schema({**spec, "__seed__": 9}))
+        declared = misata.generate_from_schema(misata.compat.from_dict_schema({**spec, "__seed__": 9}))
         default = misata.generate_from_schema(schema)
     assert schema.seed == 3
     assert misata.fingerprint(seeded) == misata.fingerprint(declared)
@@ -1319,7 +1319,7 @@ def test_generating_never_changes_the_callers_schema():
 
     import misata
 
-    schema = misata.from_dict_schema({
+    schema = misata.compat.from_dict_schema({
         "orders": {"__rows__": 200, "order_id": {"type": "integer", "unique": True,
                                                  "min": 1, "max": 200},
                    "status": {"type": "string"}, "placed_on": {"type": "date"}},

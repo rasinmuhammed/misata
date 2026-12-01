@@ -1537,7 +1537,7 @@ def generate_to_spark(
 
     Args:
         schema_or_story: A :class:`~misata.schema.SchemaConfig` built with
-                         :func:`~misata.from_dict_schema`, or a plain-English
+                         :func:`~misata.compat.from_dict_schema`, or a plain-English
                          story string (no API key required).
         spark:           Active ``SparkSession``.
         rows:            Default row count (used only when a story string is
@@ -1552,7 +1552,7 @@ def generate_to_spark(
     Example::
 
         from misata.spark import generate_to_spark
-        from misata import from_dict_schema
+        from misata.compat import from_dict_schema
 
         schema = from_dict_schema({
             "customers": {
@@ -1643,7 +1643,7 @@ def generate_to_delta(
     Example (Databricks notebook)::
 
         from misata.spark import generate_to_delta
-        from misata import from_dict_schema
+        from misata.compat import from_dict_schema
 
         schema = from_dict_schema({
             "customers":   {"__rows__": 500,  "id": {"type": "integer", "primary_key": True},

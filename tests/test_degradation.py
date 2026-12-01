@@ -184,7 +184,7 @@ degradations:
     responses:
       - {column: tool_wear_min, baseline: 0, at_failure: 200, monotonic: true, decimals: 0, floor: 0}
 """)
-        schema = misata.load_yaml_schema(path)
+        schema = misata.yaml_schema.load_yaml_schema(path)
         assert len(schema.degradations) == 1
         d = schema.degradations[0]
         assert d.units == 12
@@ -205,7 +205,7 @@ degradations:
         earlier defects shipped.
         """
         import misata
-        cfg = misata.from_dict_schema({
+        cfg = misata.compat.from_dict_schema({
             "readings": {"__rows__": 5,
                          "quality": {"type": "categorical", "choices": ["L", "H"]}},
             "__degradations__": [{
@@ -278,7 +278,7 @@ def _schema_with(degradation: Degradation, **changes):
                   "quality": {"type": "categorical", "choices": ["L", "M", "H"]}}}},
               "degradations": [degradation.model_dump()]}
     schema.update(changes)
-    return misata.from_dict_schema(schema)
+    return misata.compat.from_dict_schema(schema)
 
 
 def _write(tables, directory):

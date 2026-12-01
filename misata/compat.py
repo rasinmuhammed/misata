@@ -7,12 +7,13 @@ into Misata without rewriting them.
 
 Supported input formats:
 - Generic dict-based schemas (column name → type + constraints)
-- SQLAlchemy ORM models (via ``misata.schema_from_sqlalchemy``)
-- YAML / JSON files (via ``misata.load_recipe``)
+- SQLAlchemy ORM models (via ``misata.experimental.schema_from_sqlalchemy``)
+- YAML / JSON files (via ``misata.recipes.load_recipe``)
 
 Example::
 
     import misata
+    from misata.compat import from_dict_schema
 
     schemas = {
         "customers": {
@@ -29,7 +30,7 @@ Example::
         },
     }
 
-    schema = misata.from_dict_schema(schemas, row_count=2000)
+    schema = from_dict_schema(schemas, row_count=2000)
     tables = misata.generate_from_schema(schema)
 """
 
@@ -1150,7 +1151,7 @@ def from_dict_schema(
 
     Example::
 
-        schema = misata.from_dict_schema({
+        schema = from_dict_schema({
             "products": {
                 "id":       {"type": "integer", "primary_key": True},
                 "name":     {"type": "string"},
@@ -1367,7 +1368,7 @@ def verify_integrity(
     Example::
 
         tables = misata.generate("An ecommerce store with 5k orders", seed=42)
-        report = misata.verify_integrity(tables, schema)
+        report = misata.experimental.verify_integrity(tables, schema)
         print(report)  # IntegrityReport(ok=True, violations=0)
     """
     import pandas as pd

@@ -22,7 +22,7 @@ def _names(locale, n=300, seed=4):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return misata.generate_from_schema(
-            misata.from_dict_schema(schema, seed=seed))["p"]["name"].astype(str).tolist()
+            misata.compat.from_dict_schema(schema, seed=seed))["p"]["name"].astype(str).tolist()
 
 
 @pytest.mark.parametrize("locale", GULF_NAME_LOCALES)

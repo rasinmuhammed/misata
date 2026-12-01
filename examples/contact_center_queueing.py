@@ -128,7 +128,7 @@ def build(n_business_days: int = 30, seed: int = RNG_SEED):
             "queue_id": {"type": "integer", "foreign_key": {"table": "queues", "column": "queue_id"}},
         },
     }
-    tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=seed))
+    tables = misata.generate_from_schema(schema, seed=seed)
     return _reconcile(tables, n_business_days, seed)
 
 

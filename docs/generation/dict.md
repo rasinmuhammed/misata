@@ -1,6 +1,6 @@
 ---
 title: "Python Dict Schema for Synthetic Data Generation"
-description: "Describe tables and columns as a plain Python dict, from an ORM or a JSON schema, and convert it to a Misata schema with from_dict_schema."
+description: "Describe tables and columns as a plain Python dict, from an ORM or a JSON schema, and load it as a Misata schema with load_schema."
 ---
 
 # Python Dict Schema
@@ -10,7 +10,7 @@ Import your own schema structure, useful when you already have a dict representa
 ```python
 import misata
 
-schema = misata.from_dict_schema({
+schema = misata.load_schema({
     "customers": {
         "id":    {"type": "integer", "primary_key": True},
         "email": {"type": "email"},
@@ -25,7 +25,7 @@ schema = misata.from_dict_schema({
         },
         "amount": {"type": "float", "min": 1.0, "max": 999.0},
     },
-}, row_count=5_000)
+}, rows=5_000)
 
 tables = misata.generate_from_schema(schema)
 ```

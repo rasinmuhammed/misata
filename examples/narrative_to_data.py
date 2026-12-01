@@ -30,7 +30,7 @@ STORY = (
 )
 
 # ── 2. Preview before generating ─────────────────────────────────────────────
-report = misata.preview(STORY)
+report = misata.experimental.preview(STORY)
 print("Detection report:")
 print(report.summary())
 print()

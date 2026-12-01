@@ -34,7 +34,7 @@ from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple, Union
 import yaml
 
 from misata import attestation_verify, evalpack_verify
-from misata.exceptions import MisataError
+from misata.errors import PublishRefused
 from misata.sqlutil import quote_ident
 
 __all__ = [
@@ -65,18 +65,6 @@ _REPO_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._
 _VIEWABLE = {".parquet", ".csv", ".jsonl"}
 _INVARIANTS_SHOWN = 40
 _EXPORTS = ("datacontract.odcs.yaml", "openlineage.json")
-
-
-class PublishRefused(MisataError):
-    """The directory cannot be published as it stands.
-
-    ``verification_failed`` is True when the data does not hold what its
-    attestation says; False when something is missing or must be confirmed.
-    """
-
-    def __init__(self, message: str, *, verification_failed: bool = False):
-        super().__init__(message)
-        self.verification_failed = verification_failed
 
 
 @dataclass(frozen=True)

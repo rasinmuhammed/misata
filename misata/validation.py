@@ -13,55 +13,18 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional, cast
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
 
 from misata.engines import FactEngine
+from misata.errors import SchemaValidationError
 
 
 # ---------------------------------------------------------------------------
 # Pre-generation schema validation
 # ---------------------------------------------------------------------------
-
-class SchemaValidationError(Exception):
-    """Raised when a SchemaConfig fails pre-generation checks.
-
-    Reports every problem at once so users can fix them all in one go
-    rather than discovering them one by one during generation.
-
-    Inherits from the misata exception hierarchy when available; falls back
-    to plain Exception so this module stays importable in isolation.
-    """
-
-    def __init__(self, issues: List[str]) -> None:
-        self.issues = issues
-        bullet_list = "\n".join(f"  • {issue}" for issue in issues)
-        super().__init__(f"Schema has {len(issues)} issue(s):\n{bullet_list}")
-
-
-# Slot SchemaValidationError into the misata exception hierarchy at import time.
-# Done lazily so misata.validation stays importable even if misata.exceptions
-# hasn't been loaded yet (e.g. during isolated unit tests).
-try:
-    from misata.exceptions import SchemaError as _SchemaError
-
-    class SchemaValidationError(SchemaValidationError, _SchemaError):  # type: ignore[no-redef]
-        def __init__(self, issues: List[str]) -> None:
-            self.issues = issues
-            bullet_list = "\n".join(f"  • {issue}" for issue in issues)
-            msg = f"Schema has {len(issues)} issue(s):\n{bullet_list}"
-            # Set attributes MisataError.__str__ expects so str() works correctly.
-            self.message = msg
-            self.details: dict = {}
-            Exception.__init__(self, msg)
-
-        def __str__(self) -> str:
-            return cast(str, self.args[0])
-
-except ImportError:
-    pass
 
 
 def repair_curve_time_columns(schema: Any) -> None:
@@ -779,12 +742,12 @@ def validate_csv(
 
     Example::
 
-        report = misata.validate_csv("customers.csv")
+        report = misata.experimental.validate_csv("customers.csv")
         print(report)
 
         # With a schema
-        schema = misata.load_yaml_schema("misata.yaml")
-        report = misata.validate_csv("customers.csv", schema=schema)
+        schema = misata.load_schema("misata.yaml")
+        report = misata.experimental.validate_csv("customers.csv", schema=schema)
         print(report.score)
     """
     import pandas as pd

@@ -240,7 +240,7 @@ class TestSimulatorQuantization:
                    "distribution": "normal", "mean": 25, "std": 10}
             if quantize is not None:
                 col["quantize"] = quantize
-            return misata.from_dict_schema(
+            return misata.compat.from_dict_schema(
                 {"appointments": {
                     "id": {"type": "integer", "primary_key": True},
                     "duration_minutes": col,

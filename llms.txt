@@ -39,8 +39,8 @@ misata mcp install --client all        # configure the MCP server in Cursor, Cla
 import misata
 tables = misata.generate_from_schema(schema, seed=42)   # dict or SchemaConfig
 misata.attest("data", schema)                          # after writing the tables to data/
-misata.to_seed_sql(tables, "seed.sql", dialect="postgresql")
-misata.to_parquet(tables, "./data/")
+misata.experimental.to_seed_sql(tables, "seed.sql", dialect="postgresql")
+misata.experimental.to_parquet(tables, "./data/")
 ```
 
 MCP tools: `generate_from_schema` (primary), `generate_dataset`, `explain_schema`,

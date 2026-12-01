@@ -63,7 +63,7 @@ orders = [
 4. **"Lorem Ipsum" Text**: When asked for a product description, customer support ticket, medical note, or error message, Faker generates Latin gibberish that renders modern analytics, demos, and AI evaluation useless.
 5. **Slow Python Loops**: Faker averages 5,000–15,000 values/second. Misata's vectorized NumPy engine generates 500,000 to 16,000,000 rows/second.
 
-**The modern replacement:** Use Misata. If you just need to enrich an existing DataFrame or Series with domain text, call `misata.enrich_text(df)`. If you need multi-table datasets, call `misata.generate(...)`.
+**The modern replacement:** Use Misata. If you just need to enrich an existing DataFrame or Series with domain text, call `misata.experimental.enrich_text(df)`. If you need multi-table datasets, call `misata.generate(...)`.
 
 ---
 

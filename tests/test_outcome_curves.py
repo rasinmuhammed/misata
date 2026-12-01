@@ -197,7 +197,7 @@ class TestACurveMayRunLongerThanAYear:
         p.write_text(yaml.safe_dump(doc))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            df = misata.generate_from_schema(misata.load_yaml_schema(str(p)))["sales"]
+            df = misata.generate_from_schema(misata.yaml_schema.load_yaml_schema(str(p)))["sales"]
         import pandas as pd
         by = df.groupby(pd.to_datetime(df.sold_at).dt.strftime("%Y-%m")).revenue.sum()
         assert round(by["2024-01"], 2) == 50000.0
@@ -223,7 +223,7 @@ class TestACurveMayRunLongerThanAYear:
         }
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=1))
+            tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema, seed=1))
         df = tables["t"]
         feb = df[df["d"].astype(str).str.startswith("2024-02")]
         assert len(feb) > 0

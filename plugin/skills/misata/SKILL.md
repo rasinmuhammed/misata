@@ -42,9 +42,9 @@ requests where you do not care about the shape.
 | A dbt project | `misata dbt-seed --from-project .` uses its own tests as constraints |
 | A Prisma schema | `misata prisma-seed` |
 | SQL DDL | `misata.from_ddl(ddl)`: CHECK, UNIQUE, VARCHAR widths and NUMERIC scale carry over |
-| A real CSV to imitate | `misata.mimic(df)`: matches distributions and time-of-day rhythm, no original rows |
+| A real CSV to imitate | `misata.experimental.mimic(df)`: matches distributions and time-of-day rhythm, no original rows |
 | Tests that need data | the pytest plugin: `@pytest.mark.misata(schema="misata.yaml")` then use `misata_tables` or `misata_sqlite` |
-| Django models | `misata.from_django(app_labels=["shop"])`, then `misata.seed_database(schema, url)` |
+| Django models | `misata.experimental.from_django(app_labels=["shop"])`, then `misata.seed_database(schema, url)` |
 
 Run `misata init` to scaffold a `misata.yaml`, and `misata lint misata.yaml`
 before generating. Lint catches declarations that cannot hold together and shows
@@ -71,7 +71,7 @@ are top-level keys in `misata.yaml`:
   onboarding, fulfilment), with branch probabilities, rework loops and a
   duration per step, written out as an event-log table. Use whenever the user
   wants an event log, process-mining data or realistic step timings. Export
-  with `misata.to_xes(events, path, case_column=...)`.
+  with `misata.experimental.to_xes(events, path, case_column=...)`.
 - `event_logs`, `bitemporal`, `dag_edges`, `closures`: event-sourced,
   as-of-versioned and graph structures.
 - `preset`: `demo` (dates end today, clean), `test` (small, fixed seed), `load`
@@ -79,7 +79,7 @@ are top-level keys in `misata.yaml`:
   modest dirt). Pick the one matching the user's job.
 - `type: json` with `fields`, `type: array` with `items`: nested payloads
   (profiles, event properties, tags). Fields are generated like columns, so
-  emails and cities inside them are real. `misata.to_jsonl` / `to_polars`
+  emails and cities inside them are real. `misata.experimental.to_jsonl` / `to_polars`
   write them as nested objects.
 - `seed`: set it. Same schema and seed produce identical bytes.
 

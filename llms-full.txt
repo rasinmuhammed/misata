@@ -166,9 +166,9 @@ for table, batch in misata.generate_stream(cfg):
 fp = misata.fingerprint(tables)   # same schema + seed + version -> same hash, any OS
 
 # 2. Export options
-misata.to_seed_sql(tables, "seed.sql", dialect="postgresql")
-misata.to_parquet(tables, "./data/")
-misata.to_duckdb(tables, "analytics.duckdb")
+misata.experimental.to_seed_sql(tables, "seed.sql", dialect="postgresql")
+misata.experimental.to_parquet(tables, "./data/")
+misata.experimental.to_duckdb(tables, "analytics.duckdb")
 
 # 3. Direct DB introspection and seeding
 from misata.introspect import schema_from_db
@@ -183,7 +183,7 @@ print(f"Seeded {report.total_rows} rows into {report.dialect} with 0 orphan FKs"
 report = misata.realism_report(tables)
 print(report.summary())
 # mimic fits to real rows: realistic, but NOT anonymous and not a privacy guarantee
-twin = misata.mimic("customers.csv", rows=10_000)
+twin = misata.experimental.mimic("customers.csv", rows=10_000)
 
 # 5. Custom column logic, from any schema door
 @misata.generator("loyalty_tier")
@@ -194,15 +194,15 @@ def loyalty_tier(ctx):                  # ctx.rows, ctx.parent("customers"), ctx
 
 # 6. Event logs: a process with loops and step durations
 # schema key "__processes__" (dict) or "processes:" (YAML); see docs/guides/processes.md
-misata.to_xes(tables["ticket_flow_events"], "tickets.xes", case_column="ticket_id")
+misata.experimental.to_xes(tables["ticket_flow_events"], "tickets.xes", case_column="ticket_id")
 
 # 7. pytest: @pytest.mark.misata(schema="misata.yaml") -> misata_tables, misata_sqlite
 
 # 8. Nested columns, presets, Django, Polars
 # {"type": "json", "fields": {...}} / {"type": "array", "items": ..., "max_items": 5}
 tables = misata.generate_from_schema(schema, preset="demo")   # demo|test|load|ml|eval
-schema = misata.from_django(app_labels=["shop"])             # after django.setup()
-frames = misata.to_polars(tables)                             # json/array -> structs/lists
+schema = misata.experimental.from_django(app_labels=["shop"])  # after django.setup()
+frames = misata.experimental.to_polars(tables)                 # json/array -> structs/lists
 ```
 
 ---

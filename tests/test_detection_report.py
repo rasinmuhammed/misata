@@ -7,7 +7,8 @@ from __future__ import annotations
 import pytest
 
 import misata
-from misata import DetectionReport, StoryParser
+from misata.experimental import DetectionReport
+from misata.story_parser import StoryParser
 
 
 def test_report_is_returned_after_parse():
@@ -98,7 +99,7 @@ def test_summary_renders_without_error():
 
 def test_detection_report_exported_from_top_level():
     """misata.DetectionReport must be importable for downstream tooling."""
-    assert misata.DetectionReport is DetectionReport
+    assert misata.experimental.DetectionReport is DetectionReport
 
 
 # ---------------------------------------------------------------------------

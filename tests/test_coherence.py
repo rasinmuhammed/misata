@@ -13,7 +13,7 @@ def _rng(n, seed=0):
 
 class TestDetection:
     def test_clean_dataset_has_no_findings(self):
-        t = misata.generate_from_schema(misata.from_dict_schema({
+        t = misata.generate_from_schema(misata.compat.from_dict_schema({
             "customers": {"__rows__": 400,
                 "id": {"type": "integer", "primary_key": True},
                 "name": {"type": "string"},
@@ -40,7 +40,7 @@ class TestDetection:
         assert ("fees", "amount") in unscoped
 
     def test_a_filtered_rollup_is_audited_over_the_rows_it_sums(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "__seed__": 4,
             "accounts": {"__rows__": 40, "account_id": {"type": "integer", "primary_key": True},
                          "spend": {"type": "float", "rollup": {
@@ -145,7 +145,7 @@ class TestReportShape:
 
     def test_oracle_report_includes_coherence(self):
         from misata.reporting import build_oracle_report
-        cfg = misata.from_dict_schema({
+        cfg = misata.compat.from_dict_schema({
             "x": {"__rows__": 100, "id": {"type": "integer", "primary_key": True},
                   "v": {"type": "float", "min": 1, "max": 100}}}, seed=2)
         t = misata.generate_from_schema(cfg)

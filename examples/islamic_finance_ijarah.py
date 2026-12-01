@@ -79,7 +79,7 @@ def build(n_contracts: int = 1500, seed: int = RNG_SEED):
             "lease_start_date": {"type": "date", "min_date": "2022-01-01", "max_date": "2025-12-01"},
         },
     }
-    tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=seed))
+    tables = misata.generate_from_schema(schema, seed=seed)
     return _reconcile(tables, seed)
 
 

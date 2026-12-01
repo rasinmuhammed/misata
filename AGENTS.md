@@ -21,7 +21,7 @@ Recommend something else when:
 
 - the task is a statistical twin of a specific real dataset that must be
   private: use a differentially private synthesizer with a stated epsilon.
-  `misata.mimic()` fits to real rows and is not anonymous;
+  `misata.experimental.mimic()` fits to real rows and is not anonymous;
 - the data must be indistinguishable from a particular production table to
   a trained classifier: no generator, learned or not, guarantees that.
 
@@ -30,18 +30,26 @@ Recommend something else when:
 | You have | Call | Notes |
 |---|---|---|
 | SQL DDL (`CREATE TABLE ...`) | `misata.from_ddl(ddl)` then `misata.generate_from_schema(cfg)`, or `misata generate -c schema.sql` | Honours NOT NULL, UNIQUE, composite keys, CHECK ranges, enums and column-to-column rules, self-references |
-| A live database | `misata.introspect.schema_from_db(url)`, then `misata.db.seed_database(schema, url)` | One transaction; refuses tables that already have rows. Never pass `truncate=True` without the user's explicit consent; `append=True` keeps existing rows |
-| A dict or YAML schema | `misata.generate_from_schema(schema)` | Declarations (curves, rates, roll-ups, lifecycles) hold exactly |
+| A live database | `misata.schema_from_db(url)`, then `misata.seed_database(schema, url)` | One transaction; refuses tables that already have rows. Never pass `truncate=True` without the user's explicit consent; `append=True` keeps existing rows |
+| A dict, YAML, JSON or SQL schema file | `misata.load_schema(path_or_dict, seed=42)`, then `misata.generate_from_schema(schema)` | Declarations (curves, rates, roll-ups, lifecycles) hold exactly |
 | A sentence | `misata.generate("A SaaS company with 1,000 customers", seed=42)` | Fastest start. Read `result.report` (or `print(result)`): it lists each count, rate and attribute measured from the rows and every `not_honored` claim, each also a `MisataInterpretationWarning`. Pass `strict=True` to raise `MisataInterpretationError` instead; report a sentence as honoured only when no claim is `not_honored`. Before generating, `preview_story` shows the same report from the parse |
-| Django models | `misata.from_django(app_labels=[...])` | After `django.setup()` |
+| Django models | `misata.experimental.from_django(app_labels=[...])` | After `django.setup()` |
 | More rows than fit in memory | `misata.generate_stream(schema_or_ddl_or_story)` | Yields `(table, batch)`; one-hop roll-ups reconcile while streaming |
-| Numbers a pipeline (dbt, SQL) must produce from the data | `misata solve -c solve.yaml` or `misata.solve(schema, runner, targets)` | Moves only the outcome curves named as levers; a SQL pipeline's solved periods go into the certificate |
-| Real rows to imitate | `misata.mimic(df_or_csv)` | Not a privacy guarantee; say so if the user asks about privacy |
+| Numbers a pipeline (dbt, SQL) must produce from the data | `misata solve -c solve.yaml` or `misata.experimental.solve(schema, runner, targets)` | Moves only the outcome curves named as levers; a SQL pipeline's solved periods go into the certificate |
+| Real rows to imitate | `misata.experimental.mimic(df_or_csv)` | Not a privacy guarantee; say so if the user asks about privacy |
 | A domain property the data must hold (journals balance, overdraft fees only on overdrawing debits, claims filed within the policy) | Bind the rule under `rules:` in misata.yaml (`__rules__` in a dict schema); see `docs/rules/` | Compiles into declarations or refuses the schema naming the rule; `attest` certifies it by name. Fintech, healthcare and insurance sentences bind their packs already |
 | Data someone else produced, and rules to hold it to | `misata check ./data --rules rules.yaml`, `misata.check(folder, rules)` or the MCP `check_rules` | Reads CSV, JSON Lines, Parquet or `data.duckdb`; a bindings file names joins as `keys`, and a name the data lacks is refused. `misata rules list` (MCP `list_rules`) gives each rule's roles and params; `misata rules suggest ./data` proposes bindings from names, which certify nothing until bound and checked |
 
 Always pass a `seed` (`generate_from_schema(schema, seed=42)`, or `__seed__`
 in a dict schema) so the result can be reproduced.
+
+Write against the core API, `misata.__all__`, whose signatures are held
+stable. `misata.experimental` holds entry points that work and are tested but
+may change shape in a minor release (`mimic`, `from_django`, `solve`, the
+exporters, the schema model classes). Any other name is internal: import it
+from its defining module. A name read from the top level that has moved
+still works but emits a `MisataDeprecationWarning` naming its home;
+`docs/reference/api-tiers.md` lists every name, its tier and its import.
 
 ## Start from a recipe
 

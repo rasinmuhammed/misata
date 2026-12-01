@@ -297,7 +297,7 @@ class TestDeclarationsSurviveTheFile:
         import misata
         path = tmp_path / "misata.yaml"
         path.write_text(text)
-        return misata.load_yaml_schema(path)
+        return misata.yaml_schema.load_yaml_schema(path)
 
     FK_SPEC = """
 name: fk
@@ -486,7 +486,7 @@ class TestAPrimaryKeyIsUniqueOnEveryPath:
         import misata
         p = tmp_path / "s.yaml"
         p.write_text(yaml.safe_dump(doc))
-        return misata.load_yaml_schema(str(p))
+        return misata.yaml_schema.load_yaml_schema(str(p))
 
     DOC = {
         "name": "pk",
@@ -542,7 +542,7 @@ class TestAPrimaryKeyIsUniqueOnEveryPath:
         import misata
         yaml_col = next(c for c in self._load(tmp_path, self.DOC).columns["customers"]
                         if c.name == "customer_id")
-        dict_cfg = misata.from_dict_schema({
+        dict_cfg = misata.compat.from_dict_schema({
             "customers": {"__rows__": 2000,
                           "customer_id": {"type": "integer", "primary_key": True}}})
         dict_col = next(c for c in dict_cfg.columns["customers"]
@@ -588,6 +588,6 @@ class TestTheFileHoldsTheWholeSchema:
         jsonschema = pytest.importorskip("jsonschema")
         path = save_yaml_schema(self._schemas()[name], tmp_path / "misata.yaml")
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
-        errors = list(jsonschema.Draft202012Validator(misata.json_schema()).iter_errors(doc))
+        errors = list(jsonschema.Draft202012Validator(misata.experimental.json_schema()).iter_errors(doc))
         assert errors == [], "\n".join(
             f"{list(e.absolute_path)}: {e.message[:200]}" for e in errors[:10])

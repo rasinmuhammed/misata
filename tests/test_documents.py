@@ -253,7 +253,7 @@ class TestGenerateDocuments:
         """End-to-end: generate tables → generate_documents → files on disk."""
         import misata
         tables = misata.generate("A SaaS company with 10 users", seed=1)
-        paths = misata.generate_documents(
+        paths = misata.experimental.generate_documents(
             tables, "user_profile",
             output_dir=str(tmp_path),
             limit=3,

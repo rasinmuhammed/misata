@@ -37,6 +37,8 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import numpy as np
+
 from misata.attestation_verify import typed_source
 from misata.rules.model import (
     APPLIES_WHEN,
@@ -100,12 +102,14 @@ class RenderedRule:
 def _number(value: Any) -> str:
     """A finite number as a SQL literal; negative values are parenthesised.
 
-    Integers of any type (``operator.index``) keep their exact value and other
+    Booleans, Python's or NumPy's, are not numbers here, although older NumPy
+    releases let ``operator.index`` read a NumPy boolean as 0 or 1. Integers of
+    any type (``operator.index``) keep their exact value and other
     reals go through ``float``. A leading minus sign written straight after a
     ``-`` in the rule's SQL would open a ``--`` comment, so a negative literal,
     ``-0.0`` included, is always rendered as ``(-n)``.
     """
-    if isinstance(value, bool):
+    if isinstance(value, (bool, np.bool_)):
         raise ValueError(f"{value!r} is not a number")
     try:
         text = repr(operator.index(value))

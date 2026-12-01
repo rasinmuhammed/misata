@@ -1,0 +1,8 @@
+{
+  "commit": "9bc35f8",
+  "source": "misata.simulator as a single module",
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "pandas": "3.0.5",
+  "faker": "40.63.0"
+}

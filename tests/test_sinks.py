@@ -34,7 +34,7 @@ def _quiet():
 
 
 def _schema(rows: int = 2_500) -> misata.SchemaConfig:
-    return misata.from_dict_schema({
+    return misata.compat.from_dict_schema({
         "customers": {"__rows__": 300,
                       "customer_id": {"type": "int", "primary_key": True},
                       "tier": {"type": "categorical", "choices": ["free", "pro", "team"]}},

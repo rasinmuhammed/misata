@@ -256,10 +256,10 @@ class TestEnrichTextAPI:
         s2 = enrich_text(pd.Series([""] * 8), text_type="transaction_memo", seed=99)
         assert list(s1) == list(s2)
 
-    def test_top_level_misata_enrich_text_export(self):
+    def test_experimental_enrich_text_export(self):
         from misata.vocab_seeds import CHURN_REASONS
-        assert hasattr(misata, "enrich_text")
-        res = misata.enrich_text(pd.Series([""] * 5), text_type="churn_reason", seed=10)
+        assert hasattr(misata.experimental, "enrich_text")
+        res = misata.experimental.enrich_text(pd.Series([""] * 5), text_type="churn_reason", seed=10)
         assert len(res) == 5
         # Churn reasons are composed now, not drawn from the old list; each still
         # names a reason a customer gives.

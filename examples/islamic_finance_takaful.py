@@ -72,7 +72,7 @@ def build(n_policies: int = 1200, seed: int = RNG_SEED):
             "policy_start_date": {"type": "date", "min_date": "2023-01-01", "max_date": "2023-12-01"},
         },
     }
-    tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=seed))
+    tables = misata.generate_from_schema(schema, seed=seed)
     return _reconcile(tables, seed)
 
 

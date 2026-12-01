@@ -107,7 +107,7 @@ def test_suggestions_never_certify(tmp_path):
     runner = CliRunner()
     out = runner.invoke(main, ["rules", "suggest", str(folder)]).output
     assert yaml.safe_load(out)["rules"]
-    schema = misata.from_dict_schema({"claims": {"__rows__": 2, "claim_id": {
+    schema = misata.compat.from_dict_schema({"claims": {"__rows__": 2, "claim_id": {
         "type": "integer", "primary_key": True}}}, seed=1)
     result = misata.attest(folder, schema, write=False)
     assert result.rules == []

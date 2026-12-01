@@ -34,7 +34,7 @@ schema = {
         "length_of_stay_days": {"type": "integer", "min": 1, "max": 21},
     },
 }
-tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=42))
+tables = misata.generate_from_schema(misata.load_schema(schema, seed=42))
 print(list(tables.keys()))   # ['doctors', 'patients', 'admissions']
 ```
 

@@ -163,7 +163,7 @@ class TestSelfAuditProperty:
                              parent_key="product_id", child_key="product_id")],
         )
         tables = misata.generate_from_schema(schema)
-        report = misata.story_audit(tables, schema)
+        report = misata.experimental.story_audit(tables, schema)
         assert report.clean, f"seed {seed}: {report.summary()}"
 
 

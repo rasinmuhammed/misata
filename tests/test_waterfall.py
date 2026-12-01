@@ -115,7 +115,7 @@ class TestAudit:
     def test_clean_on_honest_data(self):
         schema = _schema()
         tables = misata.generate_from_schema(schema)
-        rep = misata.story_audit(tables, schema)
+        rep = misata.experimental.story_audit(tables, schema)
         assert not [f for f in rep.findings if f.kind == "waterfall_mismatch"]
 
     def test_catches_inflated_movement(self):
@@ -125,7 +125,7 @@ class TestAudit:
         df = sab["mrr_movements"]
         i = df[df["movement_type"] == "new"].index[0]
         df.loc[i, "amount"] = float(df.loc[i, "amount"]) + 9000.0
-        rep = misata.story_audit(sab, schema)
+        rep = misata.experimental.story_audit(sab, schema)
         findings = [f for f in rep.findings if f.kind == "waterfall_mismatch"]
         assert findings and findings[0].severity == "high"
 
@@ -166,7 +166,7 @@ class TestEvalpack:
 
 class TestDictEnvelope:
     def test_waterfalls_envelope_parses_and_applies(self):
-        schema = misata.from_dict_schema({
+        schema = misata.compat.from_dict_schema({
             "mrr_movements": {
                 "movement_id": {"type": "integer", "primary_key": True},
                 "period": {"type": "string"},

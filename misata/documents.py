@@ -12,7 +12,7 @@ Quickstart::
     tables = misata.generate("An ecommerce store with 200 orders")
 
     # Built-in template — no template file needed
-    paths = misata.generate_documents(
+    paths = misata.experimental.generate_documents(
         tables, template="invoice",
         table="orders", output_dir="/tmp/invoices"
     )
@@ -25,13 +25,13 @@ Quickstart::
       <p>Customer: {{ customer_id }} — Amount: ${{ amount }}</p>
     </body></html>
     \"\"\"
-    paths = misata.generate_documents(
+    paths = misata.experimental.generate_documents(
         tables, template=html,
         table="orders", output_dir="/tmp/custom"
     )
 
     # Auto-detect a sensible template from column names
-    paths = misata.generate_documents(
+    paths = misata.experimental.generate_documents(
         tables, template="auto",
         table="orders", output_dir="/tmp/auto"
     )
@@ -348,7 +348,7 @@ class DocumentTemplate:
 
     Example::
 
-        tmpl = misata.DocumentTemplate("invoice")
+        tmpl = misata.experimental.DocumentTemplate("invoice")
         html = tmpl.render({"order_id": "1234", "amount": 99.95})
     """
 
@@ -473,7 +473,7 @@ def generate_documents(
     Example::
 
         tables = misata.generate("A fintech company with 100 transactions")
-        paths = misata.generate_documents(
+        paths = misata.experimental.generate_documents(
             tables, "transaction_receipt",
             output_dir="/tmp/receipts",
             format="html",
@@ -566,7 +566,7 @@ def list_document_templates() -> List[str]:
 
     Example::
 
-        misata.list_document_templates()
+        misata.experimental.list_document_templates()
         # ['invoice', 'patient_report', 'transaction_receipt', 'user_profile', 'generic']
     """
     return sorted(_BUILTIN_TEMPLATES.keys())

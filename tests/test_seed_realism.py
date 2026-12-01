@@ -562,14 +562,14 @@ class TestStoryAudit:
 
     def test_clean_generation_audits_clean(self, story):
         schema, tables = story
-        report = misata.story_audit(tables, schema)
+        report = misata.experimental.story_audit(tables, schema)
         assert report.clean, report.summary()
 
     def test_fk_orphans_are_caught(self, story):
         schema, tables = story
         bad = {k: v.copy() for k, v in tables.items()}
         bad["order_items"].loc[bad["order_items"].index[:20], "order_id"] = -1
-        kinds = {f.kind for f in misata.story_audit(bad, schema).findings}
+        kinds = {f.kind for f in misata.experimental.story_audit(bad, schema).findings}
         assert "fk_orphans" in kinds
 
     def test_causality_violations_are_caught(self, story):
@@ -577,21 +577,21 @@ class TestStoryAudit:
         bad = {k: v.copy() for k, v in tables.items()}
         bad["orders"].loc[bad["orders"].index[:30], "order_date"] = \
             pd.Timestamp("2019-01-01")
-        kinds = {f.kind for f in misata.story_audit(bad, schema).findings}
+        kinds = {f.kind for f in misata.experimental.story_audit(bad, schema).findings}
         assert "temporal_causality" in kinds
 
     def test_rollup_mismatch_is_caught(self, story):
         schema, tables = story
         bad = {k: v.copy() for k, v in tables.items()}
         bad["orders"]["order_total"] = bad["orders"]["order_total"] + 500.0
-        kinds = {f.kind for f in misata.story_audit(bad, schema).findings}
+        kinds = {f.kind for f in misata.experimental.story_audit(bad, schema).findings}
         assert "rollup_mismatch" in kinds
 
     def test_negative_counts_are_caught(self, story):
         schema, tables = story
         bad = {k: v.copy() for k, v in tables.items()}
         bad["order_items"].loc[bad["order_items"].index[:15], "quantity"] = -3
-        kinds = {f.kind for f in misata.story_audit(bad, schema).findings}
+        kinds = {f.kind for f in misata.experimental.story_audit(bad, schema).findings}
         assert "bounds" in kinds
 
 
@@ -786,7 +786,7 @@ class TestWiring:
                        "user_id": {"type": "integer",
                                    "foreign_key": "users.user_id"}},
         }
-        schema = misata.from_dict_schema(d, seed=3)
+        schema = misata.compat.from_dict_schema(d, seed=3)
         assert len(schema.relationships) == 1
         t = misata.generate_from_schema(schema)
         assert t["orders"]["user_id"].isin(t["users"]["user_id"]).all()
@@ -804,7 +804,7 @@ class TestWiring:
         pytest.importorskip("duckdb")
         import json
         from misata.evalpack import build_evalpack
-        from misata import OutcomeCurveBuilder
+        from misata.experimental import OutcomeCurveBuilder
         schema = SchemaConfig(
             name="w", seed=9,
             tables=[Table(name="c", row_count=40), Table(name="o", row_count=200)],

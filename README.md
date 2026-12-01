@@ -189,7 +189,7 @@ you write instead:
 | Still scripted by hand | Where it stands |
 |---|---|
 | The expected output of logic Misata cannot invert: window functions, custom SQL, business rules | `misata solve` drives your real dbt, SQL or Python pipeline to a declared number within a stated tolerance; past that, you write the expected value |
-| Correlations you can only describe by example | `misata.mimic` fits them from real rows, and its output is not anonymous |
+| Correlations you can only describe by example | `misata.experimental.mimic` fits them from real rows, and its output is not anonymous |
 | Free text with a voice of its own | text is generated from grammars and agrees with its row; prose that reads as written is not declarable yet |
 | Version histories (SCD2) and inventory trajectories | generated to balance, not yet declared step by step |
 | Documents, images and audio | not started |
@@ -277,17 +277,21 @@ each with its tables, keys and calibrated distributions.
 | You have | Call | Notes |
 |---|---|---|
 | A sentence | `misata.generate("A SaaS company with 1,000 customers", seed=42)` | fastest start; `print(result)` shows what each phrase did and what was assumed, and `strict=True` raises if any phrase is not honoured |
-| YAML or a dict | `misata.generate_from_schema(schema)` | every declaration holds, or it refuses |
+| YAML or a dict | `misata.load_schema(path_or_dict)`, then `misata.generate_from_schema(schema)` | every declaration holds, or it refuses |
 | SQL DDL | `misata.from_ddl(ddl)` or `misata generate -c schema.sql` | NOT NULL, UNIQUE, composite keys, CHECK ranges and enums, self-references |
 | A live database | `misata seed postgresql://...` | introspects, inserts in one transaction, never truncates unless you pass `--truncate` |
 | A dbt project | `misata dbt-unit-test --select my_model` | fixtures from `manifest.json` whose keys agree |
-| Prisma or Django | `misata prisma-seed`, `misata.from_django(app_labels=[...])` | |
+| Prisma or Django | `misata prisma-seed`, `misata.experimental.from_django(app_labels=[...])` | |
 | More rows than memory | `misata.generate_stream(schema)` | yields `(table, batch)`; partitioned Parquet, one file per partition |
 | A pipeline whose output must hit a number | `misata solve -c solve.yaml` | drives inputs through your real dbt or Python pipeline to a declared outcome, within a stated tolerance |
 | A dataset to share | `misata publish data --hf you/name` | re-verifies, then uploads the data with its spec, certificate and verifier |
-| Real rows to imitate | `misata.mimic(df)` | fitted to real rows; **not** anonymous |
+| Real rows to imitate | `misata.experimental.mimic(df)` | fitted to real rows; **not** anonymous |
 
 Pass a seed every time. The same seed is the same data.
+
+`misata.__all__` is the stable core; `misata.experimental` holds entry points
+whose signatures may still change. [API tiers](docs/reference/api-tiers.md)
+lists every name and where it lives.
 
 ---
 

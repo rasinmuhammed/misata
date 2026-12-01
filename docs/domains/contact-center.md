@@ -21,7 +21,7 @@ schema = {
         "queue_id": {"type": "integer", "foreign_key": {"table": "queues", "column": "queue_id"}},
     },
 }
-tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=17))
+tables = misata.generate_from_schema(misata.load_schema(schema, seed=17))
 print(list(tables.keys()))   # ['queues', 'intervals']
 ```
 

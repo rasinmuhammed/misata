@@ -24,6 +24,8 @@ from misata.sqlutil import quote_ident, quote_qualified
 
 @dataclass
 class SeedReport:
+    """What :func:`seed_database` wrote: rows per table, tables created or truncated, time taken."""
+
     db_url: str
     dialect: str
     total_rows: int

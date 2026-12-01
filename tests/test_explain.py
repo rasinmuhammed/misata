@@ -21,9 +21,9 @@ def _quiet():
 
 
 def _curved() -> misata.SchemaConfig:
-    from misata import OutcomeCurveBuilder
+    from misata.experimental import OutcomeCurveBuilder
 
-    schema = misata.from_dict_schema({
+    schema = misata.compat.from_dict_schema({
         "customers": {"__rows__": 80, "id": {"type": "int", "primary_key": True}},
         "orders": {
             "__rows__": 500,
@@ -67,7 +67,7 @@ def test_conflicts_mean_it_will_not_generate():
     assert plan.invariants == []
     with pytest.raises(InfeasibleSchema):
         misata.generate_from_schema(
-            misata.from_dict_schema({"a": {"__rows__": 10, "x": {
+            misata.compat.from_dict_schema({"a": {"__rows__": 10, "x": {
                 "type": "int", "unique": True, "min": 1, "max": 5}}}))
 
 

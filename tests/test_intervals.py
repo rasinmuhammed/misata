@@ -85,7 +85,7 @@ def _peaks(df, resource, start, end):
 
 
 def _attest(tables, schema, tmp_path):
-    misata.to_parquet(tables, str(tmp_path))
+    misata.experimental.to_parquet(tables, str(tmp_path))
     return misata.attest(tmp_path, schema, write=False)
 
 

@@ -20,6 +20,7 @@ import pandas as pd
 from faker import Faker
 
 import misata
+from misata.reporting import build_oracle_report
 
 
 @dataclass
@@ -54,7 +55,7 @@ def _misata_run(rows: int = 500, seed: int = 42) -> tuple[Dict[str, pd.DataFrame
     schema = misata.parse(story, rows=rows)
     schema.seed = seed
     tables = misata.generate_from_schema(schema)
-    oracle = misata.build_oracle_report(tables, schema, seed=seed)
+    oracle = build_oracle_report(tables, schema, seed=seed)
     elapsed = time.perf_counter() - t0
     return tables, oracle, elapsed
 

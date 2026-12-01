@@ -8,7 +8,7 @@ import misata
 
 
 def test_a_custom_generator_reads_its_grandparents_columns():
-    schema = misata.from_dict_schema({
+    schema = misata.compat.from_dict_schema({
         "__seed__": 3,
         "customers": {"__rows__": 50, "customer_id": {"type": "integer", "primary_key": True},
                       "salary": {"type": "float", "min": 3000, "max": 9000, "decimals": 2}},

@@ -43,10 +43,10 @@ documentation index; each page is also available as raw Markdown by appending
 
 Rules:
 - Output one Python dict, built with
-  schema = misata.from_dict_schema(<the dict>, seed=42)
+  schema = misata.load_schema(<the dict>, seed=42)
   tables = misata.generate_from_schema(schema)
   Note generate_from_schema takes a SchemaConfig and takes no seed of its own;
-  the seed belongs on from_dict_schema.
+  the seed belongs on load_schema.
 - Top-level keys are table names. Each table takes "__rows__" plus its columns.
 - Column types: integer, float, string, text, date, datetime, boolean,
   foreign_key. A foreign key is
@@ -80,7 +80,7 @@ mistake.
 ### Shorter version, for a model that already has the docs
 
 ```text
-Write a Misata schema (misata.from_dict_schema(..., seed=42) then
+Write a Misata schema (misata.load_schema(..., seed=42) then
 misata.generate_from_schema(schema)) for:
 <your dataset>.
 
@@ -117,7 +117,7 @@ These run as written.
 ```python
 import misata
 
-schema = misata.from_dict_schema({
+schema = misata.load_schema({
     "customers": {
         "__rows__": 800,
         "id": {"type": "integer", "primary_key": True},
@@ -154,7 +154,7 @@ the three plans split 20/50/30, exactly.
 ### An MRR waterfall that reconciles
 
 ```python
-schema = misata.from_dict_schema({
+schema = misata.load_schema({
     "mrr_movements": {
         "__rows__": 900,
         "period": {"type": "string"},
@@ -175,7 +175,7 @@ tables = misata.generate_from_schema(schema)
 ### An order lifecycle nobody can contradict
 
 ```python
-schema = misata.from_dict_schema({
+schema = misata.load_schema({
     "orders": {
         "__rows__": 5000,
         "id": {"type": "integer", "primary_key": True},
@@ -198,7 +198,7 @@ tables = misata.generate_from_schema(schema)
 ### Dirty data on purpose, for testing a cleaning step
 
 ```python
-schema = misata.from_dict_schema({
+schema = misata.load_schema({
     "contacts": {
         "__rows__": 5000,
         "id": {"type": "integer", "primary_key": True},

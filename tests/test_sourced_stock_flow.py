@@ -106,7 +106,7 @@ def _spec(**ledger_changes) -> dict:
 def _generate(spec: dict, batch_size: int | None = None) -> dict:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        config = misata.from_dict_schema(spec)
+        config = misata.compat.from_dict_schema(spec)
         if batch_size is None:
             return misata.generate_from_schema(config)
         sim = DataSimulator(config, batch_size=batch_size)
@@ -246,7 +246,7 @@ def test_same_day_debits_replay_in_the_declared_order(order):
 
 def test_high_to_low_charges_at_least_as_many_fees_on_the_same_rows():
     tables = _generate(_spec(fee={**LEDGER["fee"], "charge": "each", "order": "high_to_low"}))
-    spec = misata.from_dict_schema(_spec(fee={**LEDGER["fee"], "charge": "each"})).stock_flows[0]
+    spec = misata.compat.from_dict_schema(_spec(fee={**LEDGER["fee"], "charge": "each"})).stock_flows[0]
     gentle = post_fees(spec, tables, tables["accounts"])
     assert len(tables["fees"]) > len(gentle)
 
@@ -256,7 +256,7 @@ def test_the_daily_cap_stops_fees_beyond_it():
     fees = tables["fees"]
     assert set(fees["transaction_id"]) == _expected_fees(tables, each=True, cap=1)
     assert fees.groupby(["account_id", fees["fee_date"].astype(str)]).size().max() == 1
-    uncapped = misata.from_dict_schema(_spec(fee={**LEDGER["fee"], "charge": "each"}))
+    uncapped = misata.compat.from_dict_schema(_spec(fee={**LEDGER["fee"], "charge": "each"}))
     assert len(post_fees(uncapped.stock_flows[0], tables, tables["accounts"])) > len(fees)
 
 
@@ -266,7 +266,7 @@ def test_declared_order_and_cap_attest(tmp_path, fee):
     pytest.importorskip("duckdb")
     spec = _spec(fee={**LEDGER["fee"], **fee})
     tables = _generate(spec)
-    result = attest(_write(tables, tmp_path), misata.from_dict_schema(spec), write=False)
+    result = attest(_write(tables, tmp_path), misata.compat.from_dict_schema(spec), write=False)
     failed = [i["id"] for i in result.statement["predicate"]["invariants"] if not i["passed"]]
     assert result.passed, failed
 
@@ -275,14 +275,14 @@ def test_a_fee_beyond_the_daily_cap_fails_the_certificate(tmp_path):
     pytest.importorskip("duckdb")
     spec = _spec(fee={**LEDGER["fee"], "charge": "each", "max_per_day": 1})
     tables = _generate(spec)
-    uncapped = misata.from_dict_schema(_spec(fee={**LEDGER["fee"], "charge": "each"}))
+    uncapped = misata.compat.from_dict_schema(_spec(fee={**LEDGER["fee"], "charge": "each"}))
     extra = post_fees(uncapped.stock_flows[0], tables, tables["accounts"])
     extra = extra[~extra["reference"].isin(tables["fees"]["transaction_id"])].iloc[:1]
     tables["fees"] = pd.concat([tables["fees"], pd.DataFrame({
         "fee_id": [10_000], "account_id": extra["key"].to_numpy(),
         "transaction_id": extra["reference"].to_numpy(), "fee_date": extra["time"].to_numpy(),
         "amount": [35.0], "fee_type": ["overdraft"]})], ignore_index=True)
-    result = attest(_write(tables, tmp_path), misata.from_dict_schema(spec), write=False)
+    result = attest(_write(tables, tmp_path), misata.compat.from_dict_schema(spec), write=False)
     failed = {i["kind"] for i in result.statement["predicate"]["invariants"] if not i["passed"]}
     assert "stock_flow_fee" in failed
 
@@ -301,10 +301,10 @@ def test_the_posting_pass_reads_only_the_finished_sources(bank):
     test_fees_post_exactly_where_an_eligible_debit_crosses_the_floor(small)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        streamed = _collect(misata.generate_stream(misata.from_dict_schema(BANK_MINI)))
+        streamed = _collect(misata.generate_stream(misata.compat.from_dict_schema(BANK_MINI)))
     assert misata.fingerprint(streamed)["__all__"] == misata.fingerprint(bank)["__all__"]
 
-    spec = misata.from_dict_schema(BANK_MINI).stock_flows[0]
+    spec = misata.compat.from_dict_schema(BANK_MINI).stock_flows[0]
     shuffled = {**bank, "transactions": bank["transactions"].sample(frac=1.0, random_state=5)}
     fees = post_fees(spec, shuffled, bank["accounts"])
     assert sorted(fees["reference"]) == sorted(bank["fees"]["transaction_id"])
@@ -330,7 +330,7 @@ def _write(tables: dict, directory):
 
 def test_sourced_ledger_attests(bank, tmp_path):
     pytest.importorskip("duckdb")
-    result = attest(_write(bank, tmp_path), misata.from_dict_schema(BANK_MINI), write=False)
+    result = attest(_write(bank, tmp_path), misata.compat.from_dict_schema(BANK_MINI), write=False)
     invariants = result.statement["predicate"]["invariants"]
     kinds = {i["kind"] for i in invariants}
     assert {"stock_flow_sources", "stock_flow_entity_opening", "stock_flow_entity_balance",
@@ -345,7 +345,7 @@ def test_tampered_ledgers_fail_their_invariant(bank, tmp_path, tamper):
     pytest.importorskip("duckdb")
     tables = {name: frame.copy() for name, frame in bank.items()}
     expected = _tamper(tables, tamper)
-    result = attest(_write(tables, tmp_path), misata.from_dict_schema(BANK_MINI), write=False)
+    result = attest(_write(tables, tmp_path), misata.compat.from_dict_schema(BANK_MINI), write=False)
     failed = {i["kind"] for i in result.statement["predicate"]["invariants"] if not i["passed"]}
     assert expected in failed
 
@@ -376,7 +376,7 @@ def _tamper(tables: dict, how: str) -> str:
 def test_the_audit_recomputes_a_sourced_ledger(bank):
     from misata.coherence import _detect_stock_flow_mismatch
 
-    schema = misata.from_dict_schema(BANK_MINI)
+    schema = misata.compat.from_dict_schema(BANK_MINI)
     assert _detect_stock_flow_mismatch(bank, schema) == []
     broken = {**bank, "daily_balances": bank["daily_balances"].copy()}
     broken["daily_balances"].loc[2, "opening_balance"] += 3.0
@@ -466,7 +466,7 @@ def test_a_fee_must_post_through_its_own_out_source():
 
 
 def _kinds(spec: dict) -> list:
-    return [c.kind for c in find_conflicts(misata.from_dict_schema(spec))]
+    return [c.kind for c in find_conflicts(misata.compat.from_dict_schema(spec))]
 
 
 def test_extra_ledger_columns_are_refused():
@@ -510,7 +510,7 @@ def test_whole_rows_rewritten_under_a_ledger_are_refused(table):
     spec = copy.deepcopy(BANK_MINI)
     key = {"transactions": "transaction_id", "accounts": "account_id", "fees": "fee_id"}[table]
     spec["duplicates"] = [{"table": table, "count": 10, "keys": [key]}]
-    conflicts = [c for c in find_conflicts(misata.from_dict_schema(spec))
+    conflicts = [c for c in find_conflicts(misata.compat.from_dict_schema(spec))
                  if c.kind == "stock_flow_source_rewritten"]
     assert [c.where for c in conflicts] == [table]
     assert "duplicates" in conflicts[0].declarations
@@ -523,7 +523,7 @@ def test_whole_rows_rewritten_under_a_ledger_are_refused(table):
 def test_an_entity_balance_rewritten_after_the_ledger_is_refused(rewrite):
     spec = copy.deepcopy(BANK_MINI)
     spec.update(rewrite)
-    conflicts = [c for c in find_conflicts(misata.from_dict_schema(spec))
+    conflicts = [c for c in find_conflicts(misata.compat.from_dict_schema(spec))
                  if c.kind == "stock_flow_source_rewritten"]
     assert [c.where for c in conflicts] == ["accounts.balance"]
 
@@ -536,7 +536,7 @@ def test_the_accounting_example_refuses_duplicated_postings(tmp_path):
     raw = yaml.safe_load(path.read_text())
     raw["duplicates"] = [{"table": "postings", "count": 200, "keys": ["posting_id"]}]
     (tmp_path / "schema.yaml").write_text(yaml.safe_dump(raw, sort_keys=False))
-    kinds = {c.kind for c in find_conflicts(misata.load_yaml_schema(tmp_path / "schema.yaml"))}
+    kinds = {c.kind for c in find_conflicts(misata.yaml_schema.load_yaml_schema(tmp_path / "schema.yaml"))}
     assert {"stock_flow_source_rewritten", "first_child_invalid"} <= kinds
 
 
@@ -557,7 +557,7 @@ def test_the_json_schema_takes_a_sourced_ledger_without_periods():
 def test_a_posted_ledger_round_trips_through_yaml(tmp_path):
     from misata.yaml_schema import load_yaml_schema, save_yaml_schema
 
-    config = misata.from_dict_schema(BANK_MINI)
+    config = misata.compat.from_dict_schema(BANK_MINI)
     path = tmp_path / "bank.yaml"
     save_yaml_schema(config, path)
     loaded = load_yaml_schema(path)
@@ -575,7 +575,7 @@ def test_posted_columns_declaring_their_own_values_are_refused():
     spec["tables"]["accounts"]["columns"]["balance"] = {"type": "float", "min": 0, "max": 1}
     spec["tables"]["daily_balances"]["columns"]["credits"] = {
         "type": "float", "distribution": "lognormal"}
-    conflicts = [c for c in find_conflicts(misata.from_dict_schema(spec))
+    conflicts = [c for c in find_conflicts(misata.compat.from_dict_schema(spec))
                  if c.kind == "stock_flow_posted_column_range"]
     assert {c.where for c in conflicts} == {"accounts.balance", "daily_balances.credits"}
     assert "remove min, max" in conflicts[0].remedy or "remove min, max" in conflicts[1].remedy
@@ -594,13 +594,13 @@ def test_a_fee_the_amount_column_cannot_hold_is_refused(amount):
 def test_explain_and_lint_say_posted_tables_have_no_fixed_count():
     from misata.lint import lint_schema
 
-    plan = misata.explain(misata.from_dict_schema(BANK_MINI))
+    plan = misata.explain(misata.compat.from_dict_schema(BANK_MINI))
     rows = {t["name"]: (t["rows"], t["rows_from"]) for t in plan.tables}
     assert rows["fees"] == (None, "posted from sources")
     assert rows["daily_balances"] == (None, "posted from sources")
     assert rows["transactions"] == (2400, "row_count")
     assert "posted from sources" in plan.summary()
-    notes = [f.message for f in lint_schema(misata.from_dict_schema(BANK_MINI))
+    notes = [f.message for f in lint_schema(misata.compat.from_dict_schema(BANK_MINI))
              if f.severity == "info" and "not used" in f.message]
     assert len(notes) == 2
 
@@ -616,7 +616,7 @@ def test_lint_notes_only_row_counts_a_posted_table_declares():
 
     spec = copy.deepcopy(BANK_MINI)
     del spec["tables"]["fees"]["rows"]
-    notes = [f.message for f in lint_schema(misata.from_dict_schema(spec))
+    notes = [f.message for f in lint_schema(misata.compat.from_dict_schema(spec))
              if f.severity == "info" and "not used" in f.message]
     assert len(notes) == 1 and notes[0].startswith("daily_balances declares 1 rows")
 
@@ -646,7 +646,7 @@ def test_a_posted_moment_is_contained_before_the_ledger_posts_it(tmp_path):
             >= pd.Timestamp("2024-02-01")).any()
     for name, frame in tables.items():
         frame.to_csv(tmp_path / f"{name}.csv", index=False)
-    result = attest(tmp_path, misata.from_dict_schema(_contained_spec()))
+    result = attest(tmp_path, misata.compat.from_dict_schema(_contained_spec()))
     assert result.passed, result.summary()
 
 
@@ -655,7 +655,7 @@ def test_posted_containment_streams_as_it_generates():
     whole = _generate(_contained_spec())
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        streamed = _collect(misata.generate_stream(misata.from_dict_schema(_contained_spec())))
+        streamed = _collect(misata.generate_stream(misata.compat.from_dict_schema(_contained_spec())))
     assert misata.fingerprint(streamed)["__all__"] == misata.fingerprint(whole)["__all__"]
     small = _generate(_contained_spec(), batch_size=997)
     joined = small["transactions"].merge(small["accounts"], on="account_id")
@@ -668,7 +668,7 @@ def test_a_span_rewritten_after_a_posted_moment_is_contained_is_refused():
     spec["tables"]["accounts"]["columns"]["closed_at"] = {
         "type": "datetime", "start": "2024-02-01", "end": "2024-12-31"}
     spec["time_grids"] = [{"table": "accounts", "column": "closed_at", "minute_grid": 15}]
-    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(spec))
     assert [(c.kind, c.where) for c in conflicts
             if c.kind == "stock_flow_source_rewritten"] == [
         ("stock_flow_source_rewritten", "accounts.closed_at")]
@@ -682,7 +682,7 @@ def test_a_span_whose_rows_are_rewritten_after_a_posted_moment_is_contained_is_r
     ledger["sources"] = ledger["sources"][:1]
     spec["tables"]["accounts"]["columns"].pop("balance")
     spec["duplicates"] = [{"table": "accounts", "count": 5, "keys": ["account_id"]}]
-    conflicts = find_conflicts(misata.from_dict_schema(spec))
+    conflicts = find_conflicts(misata.compat.from_dict_schema(spec))
     assert [(c.kind, c.where, c.declarations[1]) for c in conflicts] == [
         ("stock_flow_source_rewritten", "accounts", "duplicates")]
 
@@ -699,10 +699,10 @@ def test_an_inferred_roll_up_onto_a_ledger_source_is_dropped(tmp_path):
                                   "child_table": "transaction_lines",
                                   "parent_key": "transaction_id",
                                   "child_key": "transaction_id"})
-    config = misata.from_dict_schema(spec)
+    config = misata.compat.from_dict_schema(spec)
     with pytest.warns(ConformanceWarning, match="transactions.signed_amount is governed by "
                                                 "stock_flows daily_balances"):
         tables = misata.generate_from_schema(config)
     _write(tables, tmp_path)
-    result = attest(tmp_path, misata.from_dict_schema(spec))
+    result = attest(tmp_path, misata.compat.from_dict_schema(spec))
     assert result.passed, result.summary()

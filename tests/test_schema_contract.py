@@ -44,7 +44,7 @@ PEOPLE = {
 def build(**extra):
     spec = dict(PEOPLE)
     spec.update(extra)
-    return misata.from_dict_schema(spec, seed=7)
+    return misata.compat.from_dict_schema(spec, seed=7)
 
 
 # ── The contract itself ───────────────────────────────────────────────────────
@@ -109,7 +109,7 @@ def test_no_locale_leaves_realism_alone():
 def names(seed=7, **extra):
     spec = dict(PEOPLE)
     spec.update(extra)
-    schema = misata.from_dict_schema(spec, seed=seed)
+    schema = misata.compat.from_dict_schema(spec, seed=seed)
     return list(misata.generate_from_schema(schema)["people"]["name"])
 
 
@@ -151,7 +151,7 @@ def test_a_declared_event_is_parsed_and_applied():
             "modifier_type": "multiply", "modifier_value": 3,
         }],
     }
-    schema = misata.from_dict_schema(spec, seed=5)
+    schema = misata.compat.from_dict_schema(spec, seed=5)
     assert [e.name for e in schema.events] == ["q4_surge"]
 
     import pandas as pd
@@ -175,7 +175,7 @@ def test_an_invalid_realism_block_is_loud():
 # ── Row counts ────────────────────────────────────────────────────────────────
 
 def rows_for(spec, **kwargs):
-    schema = misata.from_dict_schema(spec, seed=1, **kwargs)
+    schema = misata.compat.from_dict_schema(spec, seed=1, **kwargs)
     return len(misata.generate_from_schema(schema)["t"])
 
 

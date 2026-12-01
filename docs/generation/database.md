@@ -36,7 +36,7 @@ misata generate --db-url postgresql://user:pass@localhost/myapp_dev --db-create
 ## SQLAlchemy models
 
 ```python
-from misata import seed_from_sqlalchemy_models
+from misata.experimental import seed_from_sqlalchemy_models
 from myapp.models import Base
 
 report = seed_from_sqlalchemy_models(
@@ -50,7 +50,7 @@ report = seed_from_sqlalchemy_models(
 ## Read back from a database
 
 ```python
-from misata import load_tables_from_db
+from misata.db import load_tables_from_db
 
 tables = load_tables_from_db("postgresql://user:pass@localhost/myapp_dev")
 print(tables["orders"].head())

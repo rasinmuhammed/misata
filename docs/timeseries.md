@@ -13,7 +13,7 @@ Generate realistic temporal sequences with trend, seasonality, noise, and anomal
 import misata
 
 # Story-driven — Misata infers everything from plain English
-ts = misata.generate_timeseries(
+ts = misata.experimental.generate_timeseries(
     "Daily active users over 1 year, growing 10% monthly "
     "with weekly seasonality and a viral spike",
     start_value=5_000,
@@ -56,7 +56,7 @@ config = TimeSeriesConfig(
     seed=42,
 )
 
-ts = misata.generate_timeseries(config=config)
+ts = misata.experimental.generate_timeseries(config=config)
 ```
 
 ## Output columns
@@ -104,8 +104,8 @@ The story parser extracts:
 # Generate correlated series manually
 import pandas as pd
 
-dau = misata.generate_timeseries("Daily active users, growing 8% monthly", start_value=10_000, seed=1)
-rev = misata.generate_timeseries("Revenue, growing 12% monthly with weekly seasonality", start_value=5_000, seed=2)
+dau = misata.experimental.generate_timeseries("Daily active users, growing 8% monthly", start_value=10_000, seed=1)
+rev = misata.experimental.generate_timeseries("Revenue, growing 12% monthly with weekly seasonality", start_value=5_000, seed=2)
 
 combined = dau[["date", "daily_active_users"]].merge(rev[["date", "revenue"]], on="date")
 combined["arpu"] = combined["revenue"] / combined["daily_active_users"]

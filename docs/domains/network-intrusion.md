@@ -27,7 +27,7 @@ schema = {
             "weights": [0.80, 0.12, 0.03, 0.02, 0.03]},
     },
 }
-tables = misata.generate_from_schema(misata.from_dict_schema(schema, seed=13))
+tables = misata.generate_from_schema(misata.load_schema(schema, seed=13))
 print(list(tables.keys()))   # ['hosts', 'flows']
 ```
 

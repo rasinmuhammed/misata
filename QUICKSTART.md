@@ -101,7 +101,7 @@ export GROQ_API_KEY=gsk_...   # or OPENAI_API_KEY
 ```
 
 ```python
-from misata import LLMSchemaGenerator
+from misata.experimental import LLMSchemaGenerator
 import misata
 
 gen    = LLMSchemaGenerator(provider="groq")

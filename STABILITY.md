@@ -22,7 +22,8 @@ From 1.0, versions are `MAJOR.MINOR.PATCH`, as in
 | MINOR (1.**5**.0) | new declarations, new defaults, realism improvements, changed output bytes (announced) | removed or renamed public API, a valid schema becoming invalid |
 | MAJOR (**2**.0.0) | removals and breaking changes, each listed with a migration note | changes without a migration note |
 
-The four-part pre-1.0 versions (`0.9.6.60`) end at 1.0.
+Before 1.0 a release may carry a fourth part for a follow-up fix to the
+same MINOR (`0.9.8.1`). From 1.0 every version has exactly three parts.
 
 ## Release cadence
 
@@ -66,6 +67,19 @@ across every MINOR and PATCH release of the same MAJOR:
   defaults improve. Declare it to make it a guarantee.
 - **Warnings and messages.** Wording is not API.
 
+## API tiers
+
+Every name of the Python API belongs to one tier, listed in
+[API tiers](docs/reference/api-tiers.md):
+
+- **Core** is `misata.__all__`. Core names and their signatures are promised
+  for all of 1.x: a change that would break a caller waits for 2.0.
+- **Experimental** is `misata.experimental`. These names work and are tested,
+  but a MINOR release may change their signatures; each such change has a
+  changelog entry.
+- **Internal** names are everything else. They are not public, and may
+  change or go in any release.
+
 ## Sentences
 
 A sentence given to `misata.generate()` is read by a rule parser, and what it
@@ -89,8 +103,8 @@ What the parser recognises may grow, and the defaults the report lists may
 improve: a phrase reported as not honoured may become honoured in a later
 release. `SentenceResult`, `Interpretation`, `MisataInterpretationWarning` and
 `MisataInterpretationError` are imported from `misata.interpretation` and
-`misata.exceptions`, not from the top-level `misata` namespace; which names are
-public at 1.0 is the checklist item below.
+`misata.errors`, not from the top-level `misata` namespace (see
+[API tiers](docs/reference/api-tiers.md)).
 
 ## Domain rules
 
@@ -125,17 +139,26 @@ A domain rule is named `<pack>.<name>` and carries a `version`:
 ## Deprecation
 
 A public name, CLI flag or schema key that is going away first emits a
-`DeprecationWarning` naming its replacement, for at least two MINOR releases,
+`MisataDeprecationWarning` (a `DeprecationWarning`) naming its replacement, for at least two MINOR releases,
 and is removed only in the next MAJOR. The changelog lists every deprecation
 under **Deprecated**.
 
 ## Checklist before 1.0
 
 - [x] Adopt this page.
-- [x] Three-part versions (0.9.7) and batched releases.
+- [x] Batched releases (0.9.7).
 - [x] Changelog notes carry **Output changes** and **Breaking** sections.
 - [x] Duplicate exports removed from `misata.__all__`.
 - [ ] Flip `misata.generate(strict=...)` to `True` and update the examples that rely on the warning.
-- [ ] Decide which of the ~160 names in `misata.__all__` are public at 1.0;
-      deprecate the rest with a warning first.
-- [ ] Re-check the `Development Status` classifier against this policy at 1.0.
+- [x] Decide which names are public at 1.0: the 30 core names in
+      `misata.__all__`, with the rest experimental or internal and
+      deprecated at the package root with a warning
+      ([API tiers](docs/reference/api-tiers.md)).
+- [ ] Three-part versions from 1.0 (0.9.8.1 still has four).
+- [ ] Set the `Development Status` classifier to `5 - Production/Stable` at
+      1.0 (it is `4 - Beta` until then).
+
+The next release is 0.9.9, for fixes, realism and value
+([0.9.9 release plan](docs/release/0.9.9.md)). 1.0 follows only after 0.9.9 has
+been evaluated in use. The full list for 1.0, with who does each step of the
+release, is the [1.0 release checklist](docs/release/1.0-checklist.md).

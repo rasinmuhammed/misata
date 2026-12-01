@@ -39,7 +39,7 @@ def to_parquet(
     Example::
 
         tables = misata.generate("A SaaS company with 1000 users.", seed=42)
-        paths  = misata.to_parquet(tables, "./data/")
+        paths  = misata.experimental.to_parquet(tables, "./data/")
         # ./data/users.parquet
         # ./data/subscriptions.parquet
     """
@@ -85,7 +85,7 @@ def to_duckdb(
     Example::
 
         tables = misata.generate("A fintech company with 2000 customers.", seed=42)
-        conn   = misata.to_duckdb(tables)
+        conn   = misata.experimental.to_duckdb(tables)
 
         result = conn.execute("SELECT COUNT(*) FROM transactions WHERE is_fraud").fetchone()
         print(result[0])  # 400
@@ -94,7 +94,7 @@ def to_duckdb(
 
     Persistent file::
 
-        conn = misata.to_duckdb(tables, db_path="./analytics.duckdb")
+        conn = misata.experimental.to_duckdb(tables, db_path="./analytics.duckdb")
     """
     try:
         import duckdb
@@ -195,7 +195,7 @@ def to_jsonl(
 
     Example::
 
-        paths = misata.to_jsonl(tables, "./data/")
+        paths = misata.experimental.to_jsonl(tables, "./data/")
     """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -217,7 +217,7 @@ def to_polars(tables: Dict[str, Any], schema: Any = None) -> Dict[str, Any]:
 
     Example::
 
-        frames = misata.to_polars(misata.generate_from_schema(schema))
+        frames = misata.experimental.to_polars(misata.generate_from_schema(schema))
         frames["orders"].group_by("customer_id").len()
     """
     try:
@@ -260,7 +260,7 @@ def to_sql(
 
     Example::
 
-        paths = misata.to_sql(tables, "./data/", dialect="postgresql")
+        paths = misata.experimental.to_sql(tables, "./data/", dialect="postgresql")
     """
 
     output_dir = Path(output_dir)
@@ -499,7 +499,7 @@ def to_arrow(
 
     Example::
 
-        paths = misata.to_arrow(tables, "./data/")
+        paths = misata.experimental.to_arrow(tables, "./data/")
     """
     try:
         import pyarrow as pa
