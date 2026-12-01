@@ -191,3 +191,18 @@ def test_the_cli_reports_an_unknown_key_as_a_usage_error(tmp_path):
     assert result.exit_code == EXIT_USAGE
     assert "did you mean 'unique'?" in result.output
     assert "Traceback" not in result.output
+
+
+@pytest.mark.parametrize("command", [["dbt-seed"], ["dbt-fixture"]])
+def test_the_dbt_commands_report_an_unknown_key_as_a_usage_error(tmp_path, command):
+    from click.testing import CliRunner
+
+    from misata.cli import main
+    from misata.cli_output import EXIT_USAGE
+
+    path = tmp_path / "bad.yaml"
+    path.write_text(yaml.safe_dump(_doc(**{"tables.orders.columns.order_id.uniqe": True})))
+    result = CliRunner().invoke(main, [*command, "-c", str(path)])
+    assert result.exit_code == EXIT_USAGE, result.output
+    assert "bad.yaml: tables.orders.columns.order_id: unknown key 'uniqe'" in result.output
+    assert "Traceback" not in result.output

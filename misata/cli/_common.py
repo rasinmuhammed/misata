@@ -76,10 +76,21 @@ def _load_schema(path: str, seed: Optional[int] = None,
     try:
         return load_schema_file(path, seed=seed, rows=rows)
     except SchemaValidationError as exc:
-        message = str(exc)
-        fail(message if Path(path).name in message else f"{path}: {message}", EXIT_USAGE)
+        # The loader names the file in every problem it reports.
+        fail(str(exc), EXIT_USAGE)
     except ValueError as exc:
         fail(f"{path}: {exc}", EXIT_USAGE)
+
+
+def _load_yaml_config(path: str, rows: int, seed: Optional[int]) -> SchemaConfig:
+    """A misata.yaml file; one the format refuses exits 2 with the reason."""
+    from misata.errors import SchemaValidationError
+    from misata.yaml_schema import load_yaml_schema
+
+    try:
+        return load_yaml_schema(path, rows=rows, seed=seed)
+    except SchemaValidationError as exc:
+        fail(str(exc), EXIT_USAGE)
 
 
 def _write_json(path: Path, payload: Dict[str, Any]) -> None:
