@@ -267,12 +267,12 @@ class ForeignKeysMixin(SimulatorHost):
                 follows.setdefault(column, rel.child_key)
         for name, declared in params.items():
             parent = str(declared.get("relative_to") or "").partition(".")[0]
-            rel = next((r for r in self.config.relationships
+            key = next((r.child_key for r in self.config.relationships
                         if r.child_table == table_name and r.parent_table == parent), None)
             if declared.get("after_column"):
                 follows.setdefault(name, str(declared["after_column"]))
-            elif rel is not None:
-                follows.setdefault(name, rel.child_key)
+            elif key is not None:
+                follows.setdefault(name, key)
         return follows
 
     def _get_parent_ids(self, relationship: Relationship) -> np.ndarray:
