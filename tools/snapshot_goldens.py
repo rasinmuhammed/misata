@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import enum
+import inspect
 import json
 import sys
 import warnings
@@ -176,16 +177,26 @@ def _parameter(param: Any) -> dict[str, Any]:
         "is_flag": getattr(param, "is_flag", False),
         "count": getattr(param, "count", False),
         "hidden": getattr(param, "hidden", False),
-        "help": getattr(param, "help", None),
+        "help": _docstring(getattr(param, "help", None)),
         "envvar": _plain(param.envvar),
     }
 
 
+def _docstring(text: str | None) -> str | None:
+    """Help text without the indentation its docstring carried.
+
+    Python 3.13 strips docstring indentation at compile time and earlier
+    versions keep it, so the raw text differs by interpreter while the help
+    Click renders does not.
+    """
+    return inspect.cleandoc(text) if isinstance(text, str) else text
+
+
 def _command(command: Any) -> dict[str, Any]:
     return {
-        "help": command.help,
-        "short_help": command.short_help,
-        "epilog": command.epilog,
+        "help": _docstring(command.help),
+        "short_help": _docstring(command.short_help),
+        "epilog": _docstring(command.epilog),
         "hidden": command.hidden,
         "deprecated": _plain(command.deprecated),
         "params": [_parameter(p) for p in command.params],

@@ -2,7 +2,7 @@
   "misata": {
     "deprecated": false,
     "epilog": null,
-    "help": "\nMisata - declare the outcome, get data that matches it\n\nGenerate industry-realistic data from natural language stories.\n",
+    "help": "Misata - declare the outcome, get data that matches it\n\nGenerate industry-realistic data from natural language stories.",
     "hidden": false,
     "params": [
       {
@@ -55,7 +55,7 @@
   "misata attest": {
     "deprecated": false,
     "epilog": null,
-    "help": "Attest that a written dataset holds what its schema declared.\n\nRecomputes every declared invariant (curve totals, rates, shares, ledger\nidentities, foreign keys, unique columns) with DuckDB against the files in\nDATA_DIR and pins each file by SHA-256. Writes attestation.intoto.json (an\nin-toto Statement), attestation.dsse.json (unsigned DSSE envelope) and\nverify.py (re-checks everything with only duckdb installed).\n\nExit status is 0 when every invariant holds, 1 when one does not, and 2\nwhen the dataset cannot be attested. Bound domain rules that apply to no\nrow are listed as warnings; --require-exercised fails them. With --json\nthe envelope's data carries the summary and the full Statement.\n\nExamples:\n\n    misata attest ./out --schema misata.yaml\n\n    cosign attest-blob --statement ./out/attestation.intoto.json \\\n        --bundle ./out/attestation.sigstore.json ./out/orders.parquet\n",
+    "help": "Attest that a written dataset holds what its schema declared.\n\nRecomputes every declared invariant (curve totals, rates, shares, ledger\nidentities, foreign keys, unique columns) with DuckDB against the files in\nDATA_DIR and pins each file by SHA-256. Writes attestation.intoto.json (an\nin-toto Statement), attestation.dsse.json (unsigned DSSE envelope) and\nverify.py (re-checks everything with only duckdb installed).\n\nExit status is 0 when every invariant holds, 1 when one does not, and 2\nwhen the dataset cannot be attested. Bound domain rules that apply to no\nrow are listed as warnings; --require-exercised fails them. With --json\nthe envelope's data carries the summary and the full Statement.\n\nExamples:\n\n    misata attest ./out --schema misata.yaml\n\n    cosign attest-blob --statement ./out/attestation.intoto.json \\\n        --bundle ./out/attestation.sigstore.json ./out/orders.parquet",
     "hidden": false,
     "params": [
       {
@@ -192,7 +192,7 @@
   "misata audit": {
     "deprecated": false,
     "epilog": null,
-    "help": "Audit a folder of CSVs for the contradictions that make data look fake.\n\nWorks on ANY tabular data, whoever generated it: faker scripts, SDV,\nMockaroo, a hand-written seed file, or Misata itself. Checks the invariant\ncatalog: orders that shipped before they were placed, ages that disagree\nwith birth dates, cancelled orders carrying tracking numbers, counts below\nzero, percents above 100, 50% fraud rates, states that are order statuses,\nand (with a schema) FK orphans, child events predating their parents, and\nparent totals that do not equal the sum of their children.\n\nExamples:\n\n    misata audit ./seed_data/\n\n    misata audit ./seed_data/ --schema misata.yaml --strict\n",
+    "help": "Audit a folder of CSVs for the contradictions that make data look fake.\n\nWorks on ANY tabular data, whoever generated it: faker scripts, SDV,\nMockaroo, a hand-written seed file, or Misata itself. Checks the invariant\ncatalog: orders that shipped before they were placed, ages that disagree\nwith birth dates, cancelled orders carrying tracking numbers, counts below\nzero, percents above 100, 50% fraud rates, states that are order statuses,\nand (with a schema) FK orphans, child events predating their parents, and\nparent totals that do not equal the sum of their children.\n\nExamples:\n\n    misata audit ./seed_data/\n\n    misata audit ./seed_data/ --schema misata.yaml --strict",
     "hidden": false,
     "params": [
       {
@@ -302,7 +302,7 @@
   "misata capsule": {
     "deprecated": false,
     "epilog": null,
-    "help": "Create, inspect, and use domain vocabulary capsules.\n\nA capsule is one shareable JSON file of domain vocabularies. Mine one\nfrom example CSVs (no LLM needed), or generate one with an LLM once and\nuse it deterministically forever:\n\n    misata capsule create --domain veterinary --from-csv ./samples/\n    misata generate --story \"a vet clinic...\" --capsule veterinary.capsule.json\n",
+    "help": "Create, inspect, and use domain vocabulary capsules.\n\nA capsule is one shareable JSON file of domain vocabularies. Mine one\nfrom example CSVs (no LLM needed), or generate one with an LLM once and\nuse it deterministically forever:\n\n    misata capsule create --domain veterinary --from-csv ./samples/\n    misata generate --story \"a vet clinic...\" --capsule veterinary.capsule.json",
     "hidden": false,
     "params": [],
     "short_help": null
@@ -695,7 +695,7 @@
   "misata check": {
     "deprecated": false,
     "epilog": null,
-    "help": "Check domain rules against any data folder, whoever wrote it.\n\nReads CSV, JSON Lines or Parquet files (or data.duckdb) in DATA_DIR with\nDuckDB and runs every rule the bindings file binds. Prints each rule's\ntitle, its violations out of the rows it applies to, and a few violating\nrows. A binding naming a table or column the folder lacks is refused. A\nrule that applies to no row is a warning unless --require-exercised, and\na check where no rule applies to any row fails. Nothing is written into\nDATA_DIR unless --attest is given.\n\nExit status is 0 when every rule holds, 1 when one fails or none applies\nto any row, and 2 when the bindings or the data cannot be read or a\nbinding names data the folder lacks. With --json the envelope's data\ncarries every rule's outcome (and the Statement, with --attest).\n\nExamples:\n\n    misata check ./exports --rules rules.yaml\n\n    misata check ./exports -r misata.yaml --require-exercised --attest\n",
+    "help": "Check domain rules against any data folder, whoever wrote it.\n\nReads CSV, JSON Lines or Parquet files (or data.duckdb) in DATA_DIR with\nDuckDB and runs every rule the bindings file binds. Prints each rule's\ntitle, its violations out of the rows it applies to, and a few violating\nrows. A binding naming a table or column the folder lacks is refused. A\nrule that applies to no row is a warning unless --require-exercised, and\na check where no rule applies to any row fails. Nothing is written into\nDATA_DIR unless --attest is given.\n\nExit status is 0 when every rule holds, 1 when one fails or none applies\nto any row, and 2 when the bindings or the data cannot be read or a\nbinding names data the folder lacks. With --json the envelope's data\ncarries every rule's outcome (and the Statement, with --attest).\n\nExamples:\n\n    misata check ./exports --rules rules.yaml\n\n    misata check ./exports -r misata.yaml --require-exercised --attest",
     "hidden": false,
     "params": [
       {
@@ -854,7 +854,7 @@
   "misata dbt-fixture": {
     "deprecated": false,
     "epilog": null,
-    "help": "Generate dbt 1.8+ unit test fixture CSVs from a story or schema.\n\n\b\nCreates small, focused CSV files designed for dbt unit tests, plus an\nexample YAML file showing how to wire them into your dbt project.\n\n\b\nFeatures:\n  • Generates small fixtures (default 50 rows) — perfect for unit tests\n  • Auto-detects dbt project's test-paths\n  • Produces _unit_tests_example.yml with ready-to-copy dbt unit test blocks\n  • Preserves FK integrity across fixture files\n\n\b\nExamples:\n    misata dbt-fixture -s \"Ecommerce with 500 orders, 5% returns\"\n    misata dbt-fixture --config misata.yaml --tables orders,customers\n    misata dbt-fixture -s \"SaaS with churn\" --rows 30 -o tests/fixtures/\n",
+    "help": "Generate dbt 1.8+ unit test fixture CSVs from a story or schema.\n\n\b\nCreates small, focused CSV files designed for dbt unit tests, plus an\nexample YAML file showing how to wire them into your dbt project.\n\n\b\nFeatures:\n  • Generates small fixtures (default 50 rows) — perfect for unit tests\n  • Auto-detects dbt project's test-paths\n  • Produces _unit_tests_example.yml with ready-to-copy dbt unit test blocks\n  • Preserves FK integrity across fixture files\n\n\b\nExamples:\n    misata dbt-fixture -s \"Ecommerce with 500 orders, 5% returns\"\n    misata dbt-fixture --config misata.yaml --tables orders,customers\n    misata dbt-fixture -s \"SaaS with churn\" --rows 30 -o tests/fixtures/",
     "hidden": false,
     "params": [
       {
@@ -1056,7 +1056,7 @@
   "misata dbt-mutate": {
     "deprecated": false,
     "epilog": null,
-    "help": "Measure whether your data can tell correct SQL from plausible wrong SQL.\n\n\b\nLine coverage means nothing for a data pipeline: the SQL always runs. The\nreal question is whether the rows you test with could reveal an error. This\nrewrites each model with a plausible mistake, rebuilds it, and checks\nwhether the output actually changes.\n\n\b\nA mutation whose output is IDENTICAL is \"survived\": your data is blind to\nthat whole class of error, however many tests are green. A mutation that\nchanges the output is \"caught\".\n\n\b\nYour model files are restored after every mutation, including on failure.\n\n\b\n  misata dbt-mutate --select customers\n  misata dbt-mutate --report-json report.json --fail-under 60\n",
+    "help": "Measure whether your data can tell correct SQL from plausible wrong SQL.\n\n\b\nLine coverage means nothing for a data pipeline: the SQL always runs. The\nreal question is whether the rows you test with could reveal an error. This\nrewrites each model with a plausible mistake, rebuilds it, and checks\nwhether the output actually changes.\n\n\b\nA mutation whose output is IDENTICAL is \"survived\": your data is blind to\nthat whole class of error, however many tests are green. A mutation that\nchanges the output is \"caught\".\n\n\b\nYour model files are restored after every mutation, including on failure.\n\n\b\n  misata dbt-mutate --select customers\n  misata dbt-mutate --report-json report.json --fail-under 60",
     "hidden": false,
     "params": [
       {
@@ -1281,7 +1281,7 @@
   "misata dbt-seed": {
     "deprecated": false,
     "epilog": null,
-    "help": "Generate synthetic data into a dbt seeds/ directory with full integration.\n\n\b\nGenerates CSV seed files, a dbt-compatible schema.yml with tests (unique,\nnot_null, relationships), and a misata.yaml for reproducibility. Auto-detects\nyour dbt project's seed-paths from dbt_project.yml.\n\n\b\nFeatures:\n  • Auto-generates _misata_seeds.yml with dbt tests\n  • Auto-detects dbt project and seed-paths\n  • Warns when seed files exceed dbt size recommendations\n  • Saves misata.yaml for one-command reproducibility\n\n\b\nExamples:\n    misata dbt-seed -s \"A SaaS company with 1k users, 20% churn\"\n    misata dbt-seed --config misata.yaml --rows 5000\n    misata dbt-seed -s \"Fintech with fraud\" --locale en_US --force\n    misata dbt-seed -s \"Ecommerce\" --no-schema-yml --seeds-dir my_seeds/\n",
+    "help": "Generate synthetic data into a dbt seeds/ directory with full integration.\n\n\b\nGenerates CSV seed files, a dbt-compatible schema.yml with tests (unique,\nnot_null, relationships), and a misata.yaml for reproducibility. Auto-detects\nyour dbt project's seed-paths from dbt_project.yml.\n\n\b\nFeatures:\n  • Auto-generates _misata_seeds.yml with dbt tests\n  • Auto-detects dbt project and seed-paths\n  • Warns when seed files exceed dbt size recommendations\n  • Saves misata.yaml for one-command reproducibility\n\n\b\nExamples:\n    misata dbt-seed -s \"A SaaS company with 1k users, 20% churn\"\n    misata dbt-seed --config misata.yaml --rows 5000\n    misata dbt-seed -s \"Fintech with fraud\" --locale en_US --force\n    misata dbt-seed -s \"Ecommerce\" --no-schema-yml --seeds-dir my_seeds/",
     "hidden": false,
     "params": [
       {
@@ -1579,7 +1579,7 @@
   "misata dbt-unit-test": {
     "deprecated": false,
     "epilog": null,
-    "help": "Generate dbt unit test fixtures from your project's own manifest.\n\n\b\nReads target/manifest.json, so the inputs are real: every ref and source the\nmodel depends on is declared (dbt fails compilation otherwise), columns and\ntypes come from your schema.yml, and foreign keys come from your own\nrelationships tests. All inputs are generated in one pass, so the keys\nacross the fixtures resolve and the model's joins actually produce rows.\n\n\b\nThe `expect` block is emitted with your model's real column names but the\nvalues are left to you: knowing the correct output means knowing what the\nSQL should do, and a fixture that asserts the wrong answer is worse than\nnone.\n\n\b\nExamples:\n    misata dbt-unit-test --coverage\n    misata dbt-unit-test --select customer_orders\n    misata dbt-unit-test --select customer_orders --write\n",
+    "help": "Generate dbt unit test fixtures from your project's own manifest.\n\n\b\nReads target/manifest.json, so the inputs are real: every ref and source the\nmodel depends on is declared (dbt fails compilation otherwise), columns and\ntypes come from your schema.yml, and foreign keys come from your own\nrelationships tests. All inputs are generated in one pass, so the keys\nacross the fixtures resolve and the model's joins actually produce rows.\n\n\b\nThe `expect` block is emitted with your model's real column names but the\nvalues are left to you: knowing the correct output means knowing what the\nSQL should do, and a fixture that asserts the wrong answer is worse than\nnone.\n\n\b\nExamples:\n    misata dbt-unit-test --coverage\n    misata dbt-unit-test --select customer_orders\n    misata dbt-unit-test --select customer_orders --write",
     "hidden": false,
     "params": [
       {
@@ -1773,7 +1773,7 @@
   "misata evalpack": {
     "deprecated": false,
     "epilog": null,
-    "help": "Build a verified evaluation pack: database + question/answer pairs.\n\nEvery expected answer derives from the declared spec (outcome-curve\ntargets, allocation plan, rate anchors, FK relationships) and is then\nverified by executing its gold SQL with DuckDB against the written CSVs.\nQuestions that fail exact verification are dropped and logged, never\nshipped. Requires: pip install 'misata[evalpack]'\n\nExample:\n\n    misata evalpack --config misata.yaml -o ./my_pack --seed 42 --rotations 3\n",
+    "help": "Build a verified evaluation pack: database + question/answer pairs.\n\nEvery expected answer derives from the declared spec (outcome-curve\ntargets, allocation plan, rate anchors, FK relationships) and is then\nverified by executing its gold SQL with DuckDB against the written CSVs.\nQuestions that fail exact verification are dropped and logged, never\nshipped. Requires: pip install 'misata[evalpack]'\n\nExample:\n\n    misata evalpack --config misata.yaml -o ./my_pack --seed 42 --rotations 3",
     "hidden": false,
     "params": [
       {
@@ -1911,7 +1911,7 @@
   "misata examples": {
     "deprecated": false,
     "epilog": null,
-    "help": "\nShow example stories and usage patterns.\n",
+    "help": "Show example stories and usage patterns.",
     "hidden": false,
     "params": [
       {
@@ -1942,7 +1942,7 @@
   "misata explain": {
     "deprecated": false,
     "epilog": null,
-    "help": "Show what a schema will generate, without generating it.\n\nLists each table with its planned row count and approximate memory, the\ndeclarations and the columns each one writes, curve plans and their\nwarnings, and how many invariants an attestation of the output will\ncheck. Exits 3 with every conflict named when generation would refuse.\n\nExamples:\n\n    misata explain misata.yaml\n\n    misata explain misata.yaml --json\n",
+    "help": "Show what a schema will generate, without generating it.\n\nLists each table with its planned row count and approximate memory, the\ndeclarations and the columns each one writes, curve plans and their\nwarnings, and how many invariants an attestation of the output will\ncheck. Exits 3 with every conflict named when generation would refuse.\n\nExamples:\n\n    misata explain misata.yaml\n\n    misata explain misata.yaml --json",
     "hidden": false,
     "params": [
       {
@@ -2023,7 +2023,7 @@
   "misata generate": {
     "deprecated": false,
     "epilog": null,
-    "help": "\nGenerate synthetic data from a story or configuration file.\n\nExamples:\n\n    # From natural language story (rule-based)\n    misata generate --story \"A SaaS company with 50K users, 20% churn in Q3\"\n\n    # From story with LLM (requires GROQ_API_KEY)\n    misata generate --story \"SaaS company with churn\" --use-llm\n\n    # From configuration file\n    misata generate --config config.yaml --output-dir ./data\n",
+    "help": "Generate synthetic data from a story or configuration file.\n\nExamples:\n\n    # From natural language story (rule-based)\n    misata generate --story \"A SaaS company with 50K users, 20% churn in Q3\"\n\n    # From story with LLM (requires GROQ_API_KEY)\n    misata generate --story \"SaaS company with churn\" --use-llm\n\n    # From configuration file\n    misata generate --config config.yaml --output-dir ./data",
     "hidden": false,
     "params": [
       {
@@ -2669,7 +2669,7 @@
   "misata graph": {
     "deprecated": false,
     "epilog": null,
-    "help": "\nREVERSE ENGINEERING: Generate data from a chart description.\n\nDescribe your desired chart pattern and get matching data.\n\nExample:\n\n    misata graph \"Monthly revenue from $100K to $1M over 2 years, with Q2 dips\"\n",
+    "help": "REVERSE ENGINEERING: Generate data from a chart description.\n\nDescribe your desired chart pattern and get matching data.\n\nExample:\n\n    misata graph \"Monthly revenue from $100K to $1M over 2 years, with Q2 dips\"",
     "hidden": false,
     "params": [
       {
@@ -2751,7 +2751,7 @@
   "misata init": {
     "deprecated": false,
     "epilog": null,
-    "help": "Scaffold a misata.yaml schema file in the current directory.\n\n\b\nExamples:\n    misata init                                    # commented template\n    misata init --story \"A SaaS company\"          # from natural language\n    misata init --db postgresql://localhost/myapp  # from existing database\n    git commit misata.yaml\n    misata generate                                # teammates regenerate data\n",
+    "help": "Scaffold a misata.yaml schema file in the current directory.\n\n\b\nExamples:\n    misata init                                    # commented template\n    misata init --story \"A SaaS company\"          # from natural language\n    misata init --db postgresql://localhost/myapp  # from existing database\n    git commit misata.yaml\n    misata generate                                # teammates regenerate data",
     "hidden": false,
     "params": [
       {
@@ -2923,7 +2923,7 @@
   "misata lint": {
     "deprecated": false,
     "epilog": null,
-    "help": "Check a schema for infeasible declarations BEFORE generating anything.\n\nRuns the same feasibility arithmetic generation applies, in milliseconds:\naggregate targets versus declared bounds, row-count clamps,\nreversed date ranges, unique ranges too small for the row count,\nrelationships pointing nowhere, group shares that cannot fit their\nbuckets, waterfalls with more movements than rows.\n\nAn error means generation will refuse or knowingly violate a declaration;\na warning means generation proceeds with a documented sacrifice.\n\nExamples:\n\n    misata lint misata.yaml\n\n    misata lint schema.json --strict\n",
+    "help": "Check a schema for infeasible declarations BEFORE generating anything.\n\nRuns the same feasibility arithmetic generation applies, in milliseconds:\naggregate targets versus declared bounds, row-count clamps,\nreversed date ranges, unique ranges too small for the row count,\nrelationships pointing nowhere, group shares that cannot fit their\nbuckets, waterfalls with more movements than rows.\n\nAn error means generation will refuse or knowingly violate a declaration;\na warning means generation proceeds with a documented sacrifice.\n\nExamples:\n\n    misata lint misata.yaml\n\n    misata lint schema.json --strict",
     "hidden": false,
     "params": [
       {
@@ -3034,7 +3034,7 @@
   "misata mcp install": {
     "deprecated": false,
     "epilog": null,
-    "help": "Auto-configure Misata MCP in Cursor, Claude Desktop, and Windsurf.\n\n\b\nWrites the standard MCP configuration so your AI coding agents can\nimmediately call Misata to create sandboxes, seed databases, and generate\noutcome-conformant test data.\n",
+    "help": "Auto-configure Misata MCP in Cursor, Claude Desktop, and Windsurf.\n\n\b\nWrites the standard MCP configuration so your AI coding agents can\nimmediately call Misata to create sandboxes, seed databases, and generate\noutcome-conformant test data.",
     "hidden": false,
     "params": [
       {
@@ -3184,7 +3184,7 @@
   "misata mimic": {
     "deprecated": false,
     "epilog": null,
-    "help": "\nGenerate a synthetic twin of a CSV file (not a privacy guarantee).\n\nMisata profiles every column's distribution, cardinality, and semantic\ntype, then samples a new dataset with the same structure. The output is\nfitted to real rows and can reproduce rare real values, so it is not\nanonymous; generate from a schema when no real data may go in.\n\n\b\nExamples:\n\n    misata mimic customers.csv\n    misata mimic orders.csv --rows 100000 --output ./synthetic\n    misata mimic data.csv --seed 42\n",
+    "help": "Generate a synthetic twin of a CSV file (not a privacy guarantee).\n\nMisata profiles every column's distribution, cardinality, and semantic\ntype, then samples a new dataset with the same structure. The output is\nfitted to real rows and can reproduce rare real values, so it is not\nanonymous; generate from a schema when no real data may go in.\n\n\b\nExamples:\n\n    misata mimic customers.csv\n    misata mimic orders.csv --rows 100000 --output ./synthetic\n    misata mimic data.csv --seed 42",
     "hidden": false,
     "params": [
       {
@@ -3317,7 +3317,7 @@
   "misata parse": {
     "deprecated": false,
     "epilog": null,
-    "help": "\nParse a story and output the generated configuration.\n\nUseful for reviewing and editing the configuration before generation.\n\nExample:\n\n    misata parse \"SaaS company with 50K users\" --output saas_config.yaml\n",
+    "help": "Parse a story and output the generated configuration.\n\nUseful for reviewing and editing the configuration before generation.\n\nExample:\n\n    misata parse \"SaaS company with 50K users\" --output saas_config.yaml",
     "hidden": false,
     "params": [
       {
@@ -3444,7 +3444,7 @@
   "misata prisma-seed": {
     "deprecated": false,
     "epilog": null,
-    "help": "Generate seed data from a Prisma schema.\n\n\b\nReads the schema.prisma your app already maintains and generates CSVs that\nrespect it: @relation becomes foreign keys with zero orphans, enums become\nthe exact value pools, @id/@unique are honoured, @@id/@@unique become\ncomposite-uniqueness, and optional fields may be null. Attributes misata\ncannot honour are listed, never guessed at.\n\n\b\nExamples:\n    cd my-app && misata prisma-seed\n    misata prisma-seed --schema prisma/schema.prisma --rows 1000\n",
+    "help": "Generate seed data from a Prisma schema.\n\n\b\nReads the schema.prisma your app already maintains and generates CSVs that\nrespect it: @relation becomes foreign keys with zero orphans, enums become\nthe exact value pools, @id/@unique are honoured, @@id/@@unique become\ncomposite-uniqueness, and optional fields may be null. Attributes misata\ncannot honour are listed, never guessed at.\n\n\b\nExamples:\n    cd my-app && misata prisma-seed\n    misata prisma-seed --schema prisma/schema.prisma --rows 1000",
     "hidden": false,
     "params": [
       {
@@ -3598,7 +3598,7 @@
   "misata provenance": {
     "deprecated": false,
     "epilog": null,
-    "help": "Print the data-provenance statement, plus what a folder was made from.\n\nAnswers the questions procurement asks: what real data went in, network\nuse at generation time, determinism per (version, schema, seed), the LLM\nboundary and where vocabularies come from. With a folder, adds the\ninputs its attestation records (Misata version, schema hash, seed,\nresult), whether ``misata mimic`` fitted it to real rows, and a sha256\nand row count per data file, ready to attach to a data-sharing review.\n\nExamples:\n\n    misata provenance\n\n    misata provenance ./generated_data/\n",
+    "help": "Print the data-provenance statement, plus what a folder was made from.\n\nAnswers the questions procurement asks: what real data went in, network\nuse at generation time, determinism per (version, schema, seed), the LLM\nboundary and where vocabularies come from. With a folder, adds the\ninputs its attestation records (Misata version, schema hash, seed,\nresult), whether ``misata mimic`` fitted it to real rows, and a sha256\nand row count per data file, ready to attach to a data-sharing review.\n\nExamples:\n\n    misata provenance\n\n    misata provenance ./generated_data/",
     "hidden": false,
     "params": [
       {
@@ -3657,7 +3657,7 @@
   "misata publish": {
     "deprecated": false,
     "epilog": null,
-    "help": "Publish a verified dataset or evalpack to the Hugging Face Hub.\n\nRe-checks every file's SHA-256 and every attested invariant first, and\nuploads nothing unless all of them hold. The upload carries the tables\n(one viewer config per table), the spec, the attestation, verify.py and a\ndataset card generated from them. The token comes from HF_TOKEN or\n`hf auth login`; it is never an option.\n\nExits 0 when published (or, with --dry-run, ready), 1 when the data does\nnot hold what its attestation says or the Hub refuses, and 2 when\nsomething is missing.\n\nExamples:\n\n    misata publish out --hf acme/shop-orders --schema misata.yaml --dry-run\n\n    misata publish pack --hf acme/retail-answer-key --private\n",
+    "help": "Publish a verified dataset or evalpack to the Hugging Face Hub.\n\nRe-checks every file's SHA-256 and every attested invariant first, and\nuploads nothing unless all of them hold. The upload carries the tables\n(one viewer config per table), the spec, the attestation, verify.py and a\ndataset card generated from them. The token comes from HF_TOKEN or\n`hf auth login`; it is never an option.\n\nExits 0 when published (or, with --dry-run, ready), 1 when the data does\nnot hold what its attestation says or the Hub refuses, and 2 when\nsomething is missing.\n\nExamples:\n\n    misata publish out --hf acme/shop-orders --schema misata.yaml --dry-run\n\n    misata publish pack --hf acme/retail-answer-key --private",
     "hidden": false,
     "params": [
       {
@@ -3855,7 +3855,7 @@
   "misata quality": {
     "deprecated": false,
     "epilog": null,
-    "help": "\nRun data quality checks on CSV files or a database.\n",
+    "help": "Run data quality checks on CSV files or a database.",
     "hidden": false,
     "params": [
       {
@@ -3988,7 +3988,7 @@
   "misata realism": {
     "deprecated": false,
     "epilog": null,
-    "help": "Scan a folder of CSVs for the statistical tells of generated data.\n\nWhere `misata audit` catches contradictions, this catches shapes real data\nalmost never has: amounts spread evenly from min to max, every customer\nwith the same number of orders, flat weekday and hour profiles,\ntimestamps piled up at midnight, emails unrelated to names, placeholder\ndomains, perfectly balanced categories, no nulls anywhere. No real data\nis needed. Works on data from any generator.\n\nExamples:\n\n    misata realism ./seed_data/\n\n    misata realism ./seed_data/ --skip too_clean --strict\n",
+    "help": "Scan a folder of CSVs for the statistical tells of generated data.\n\nWhere `misata audit` catches contradictions, this catches shapes real data\nalmost never has: amounts spread evenly from min to max, every customer\nwith the same number of orders, flat weekday and hour profiles,\ntimestamps piled up at midnight, emails unrelated to names, placeholder\ndomains, perfectly balanced categories, no nulls anywhere. No real data\nis needed. Works on data from any generator.\n\nExamples:\n\n    misata realism ./seed_data/\n\n    misata realism ./seed_data/ --skip too_clean --strict",
     "hidden": false,
     "params": [
       {
@@ -4600,7 +4600,7 @@
   "misata rules": {
     "deprecated": false,
     "epilog": null,
-    "help": "Work with domain rule packs.\n\nA rule pack is a YAML file of named, versioned domain rules, each with\nthe SQL that checks it and two fixtures that prove the SQL.\n\nExample:\n\n    misata rules list                       # every shipped rule\n    misata rules validate                   # every shipped pack\n    misata rules validate my_rules.yaml physical\n",
+    "help": "Work with domain rule packs.\n\nA rule pack is a YAML file of named, versioned domain rules, each with\nthe SQL that checks it and two fixtures that prove the SQL.\n\nExample:\n\n    misata rules list                       # every shipped rule\n    misata rules validate                   # every shipped pack\n    misata rules validate my_rules.yaml physical",
     "hidden": false,
     "params": [],
     "short_help": null
@@ -4608,7 +4608,7 @@
   "misata rules list": {
     "deprecated": false,
     "epilog": null,
-    "help": "List every shipped rule, with the roles a binding fills and its params.\n\nEach rule prints its id, version and title, then its roles and its\nparams with their defaults. With --json the envelope's data.rules holds each rule's roles (kind, and\na column's type and table role or a join's from and to) and params (kind\nand default).\n\nExample:\n\n    misata rules list --pack insurance\n",
+    "help": "List every shipped rule, with the roles a binding fills and its params.\n\nEach rule prints its id, version and title, then its roles and its\nparams with their defaults. With --json the envelope's data.rules holds each rule's roles (kind, and\na column's type and table role or a join's from and to) and params (kind\nand default).\n\nExample:\n\n    misata rules list --pack insurance",
     "hidden": false,
     "params": [
       {
@@ -4661,7 +4661,7 @@
   "misata rules suggest": {
     "deprecated": false,
     "epilog": null,
-    "help": "Propose rule bindings for a schema file or a data folder, as YAML.\n\nEach shipped rule is bound when every one of its roles matches exactly\none table or column by name and type; an ambiguous role is left out.\nPaste the output under `rules:` in misata.yaml, or save it as a bindings\nfile for `misata check`. Nothing is written, and a suggestion certifies\nnothing until it is bound. Exits 0 when there are no suggestions.\n\nExample:\n\n    misata rules suggest ./exports > rules.yaml\n",
+    "help": "Propose rule bindings for a schema file or a data folder, as YAML.\n\nEach shipped rule is bound when every one of its roles matches exactly\none table or column by name and type; an ambiguous role is left out.\nPaste the output under `rules:` in misata.yaml, or save it as a bindings\nfile for `misata check`. Nothing is written, and a suggestion certifies\nnothing until it is bound. Exits 0 when there are no suggestions.\n\nExample:\n\n    misata rules suggest ./exports > rules.yaml",
     "hidden": false,
     "params": [
       {
@@ -4720,7 +4720,7 @@
   "misata rules validate": {
     "deprecated": false,
     "epilog": null,
-    "help": "Prove every rule in each PACK on its fixtures and dry-run its SQL.\n\nPACK is a rule-pack file or the name of a shipped pack; with none, every\nshipped pack is validated. Exits 1 when any pack has a problem.\n",
+    "help": "Prove every rule in each PACK on its fixtures and dry-run its SQL.\n\nPACK is a rule-pack file or the name of a shipped pack; with none, every\nshipped pack is validated. Exits 1 when any pack has a problem.",
     "hidden": false,
     "params": [
       {
@@ -4773,7 +4773,7 @@
   "misata sandbox": {
     "deprecated": false,
     "epilog": null,
-    "help": "Create an instant, isolated sandbox database for testing.\n\n\b\nSpins up a queryable SQLite database pre-seeded with realistic,\nreferentially intact tables (0 orphan foreign keys) so you or your AI coding\nagent can test SQL queries, endpoints, or analytics immediately.\n\n\b\nExamples:\n    misata sandbox --domain saas\n    misata sandbox -c misata.yaml --db sandbox.db\n    misata sandbox --story \"a car rental agency with vehicles, bookings, and customers\"\n    misata sandbox --domain ecommerce --rows 250\n    misata sandbox --domain fintech --sql \"SELECT * FROM transactions LIMIT 5\"\n",
+    "help": "Create an instant, isolated sandbox database for testing.\n\n\b\nSpins up a queryable SQLite database pre-seeded with realistic,\nreferentially intact tables (0 orphan foreign keys) so you or your AI coding\nagent can test SQL queries, endpoints, or analytics immediately.\n\n\b\nExamples:\n    misata sandbox --domain saas\n    misata sandbox -c misata.yaml --db sandbox.db\n    misata sandbox --story \"a car rental agency with vehicles, bookings, and customers\"\n    misata sandbox --domain ecommerce --rows 250\n    misata sandbox --domain fintech --sql \"SELECT * FROM transactions LIMIT 5\"",
     "hidden": false,
     "params": [
       {
@@ -4993,7 +4993,7 @@
   "misata schema": {
     "deprecated": false,
     "epilog": null,
-    "help": "\nGenerate a Misata schema from a database or SQLAlchemy models.\n",
+    "help": "Generate a Misata schema from a database or SQLAlchemy models.",
     "hidden": false,
     "params": [
       {
@@ -5120,7 +5120,7 @@
   "misata seed": {
     "deprecated": false,
     "epilog": null,
-    "help": "Fill a live database with realistic, referentially-intact data.\n\n\b\nReads the tables, columns, and foreign keys straight from your database,\ngenerates data that respects them, inserts parents before children, then\nverifies against the database itself that every foreign key resolves. No\nschema file, no codegen, no ORM: point it at a connection string, or let it\nauto-detect from your .env or local database files.\n\n\b\nExamples:\n    misata seed                                            # auto-detects from .env or local DB\n    misata seed postgresql://localhost/myapp_dev\n    misata seed postgresql://localhost/myapp_dev --truncate --rows 500\n    misata seed postgresql://localhost/myapp_dev --append   # keep existing rows\n    misata seed sqlite:///dev.db --skip schema_migrations --dry-run\n",
+    "help": "Fill a live database with realistic, referentially-intact data.\n\n\b\nReads the tables, columns, and foreign keys straight from your database,\ngenerates data that respects them, inserts parents before children, then\nverifies against the database itself that every foreign key resolves. No\nschema file, no codegen, no ORM: point it at a connection string, or let it\nauto-detect from your .env or local database files.\n\n\b\nExamples:\n    misata seed                                            # auto-detects from .env or local DB\n    misata seed postgresql://localhost/myapp_dev\n    misata seed postgresql://localhost/myapp_dev --truncate --rows 500\n    misata seed postgresql://localhost/myapp_dev --append   # keep existing rows\n    misata seed sqlite:///dev.db --skip schema_migrations --dry-run",
     "hidden": false,
     "params": [
       {
@@ -5379,7 +5379,7 @@
   "misata serve": {
     "deprecated": false,
     "epilog": null,
-    "help": "\nStart the Misata API server for the web UI.\n\nExample:\n\n    misata serve --port 8000\n",
+    "help": "Start the Misata API server for the web UI.\n\nExample:\n\n    misata serve --port 8000",
     "hidden": false,
     "params": [
       {
@@ -5434,7 +5434,7 @@
   "misata solve": {
     "deprecated": false,
     "epilog": null,
-    "help": "Move outcome curves until a pipeline's metrics hit their targets.\n\nGenerates from the schema, runs the pipeline (DuckDB SQL or a dbt\nproject), compares each metric with its target period by period, and\nadjusts only the curves the targets name as levers. With --output-dir,\nwrites the closest dataset, schema.solved.json, solve.json and an\nattestation whose solved periods verify with verify.py.\n\nExits 0 when every period is within tolerance, 1 when the run stops\nshort (the trajectory says how close it came), 2 for a config it cannot\nuse, and 3 when the schema cannot generate.\n\nExamples:\n\n    misata solve -c solve.yaml\n\n    misata solve -c solve.yaml -o solved --format parquet --json\n",
+    "help": "Move outcome curves until a pipeline's metrics hit their targets.\n\nGenerates from the schema, runs the pipeline (DuckDB SQL or a dbt\nproject), compares each metric with its target period by period, and\nadjusts only the curves the targets name as levers. With --output-dir,\nwrites the closest dataset, schema.solved.json, solve.json and an\nattestation whose solved periods verify with verify.py.\n\nExits 0 when every period is within tolerance, 1 when the run stops\nshort (the trajectory says how close it came), 2 for a config it cannot\nuse, and 3 when the schema cannot generate.\n\nExamples:\n\n    misata solve -c solve.yaml\n\n    misata solve -c solve.yaml -o solved --format parquet --json",
     "hidden": false,
     "params": [
       {
@@ -5579,7 +5579,7 @@
   "misata studio": {
     "deprecated": false,
     "epilog": null,
-    "help": "\nLaunch Misata Studio - the visual schema designer.\n\nFeatures:\n- Upload CSV to reverse-engineer schema\n- Visual distribution curve editor (Reverse Graph)\n- Generate millions of matching rows\n\nExample:\n\n    misata studio\n    misata studio --port 8080\n",
+    "help": "Launch Misata Studio - the visual schema designer.\n\nFeatures:\n- Upload CSV to reverse-engineer schema\n- Visual distribution curve editor (Reverse Graph)\n- Generate millions of matching rows\n\nExample:\n\n    misata studio\n    misata studio --port 8080",
     "hidden": false,
     "params": [
       {
@@ -5656,7 +5656,7 @@
   "misata synth-import": {
     "deprecated": false,
     "epilog": null,
-    "help": "Translate a synth namespace into a Misata schema.\n\nsynth stopped receiving commits in September 2024. If you have a namespace\nthat still works, this reads it and writes the equivalent misata.yaml,\nlisting anything it could not translate rather than guessing at it.\n\n    cd my-project && misata synth-import\n    misata synth-import --namespace ./synth --out schema.yaml --scale 100\n",
+    "help": "Translate a synth namespace into a Misata schema.\n\nsynth stopped receiving commits in September 2024. If you have a namespace\nthat still works, this reads it and writes the equivalent misata.yaml,\nlisting anything it could not translate rather than guessing at it.\n\n    cd my-project && misata synth-import\n    misata synth-import --namespace ./synth --out schema.yaml --scale 100",
     "hidden": false,
     "params": [
       {
@@ -5809,7 +5809,7 @@
   "misata template": {
     "deprecated": false,
     "epilog": null,
-    "help": "\nGenerate data from an industry template.\n\nAvailable templates: saas, ecommerce, fitness, healthcare\n\nExamples:\n\n    misata template saas\n    misata template ecommerce --scale 0.5\n    misata template fitness --output-dir ./fitness_data\n",
+    "help": "Generate data from an industry template.\n\nAvailable templates: saas, ecommerce, fitness, healthcare\n\nExamples:\n\n    misata template saas\n    misata template ecommerce --scale 0.5\n    misata template fitness --output-dir ./fitness_data",
     "hidden": false,
     "params": [
       {
@@ -5938,7 +5938,7 @@
   "misata templates-list": {
     "deprecated": false,
     "epilog": null,
-    "help": "\nList available industry templates.\n",
+    "help": "List available industry templates.",
     "hidden": false,
     "params": [
       {
@@ -5969,7 +5969,7 @@
   "misata validate": {
     "deprecated": false,
     "epilog": null,
-    "help": "Profile a CSV file and optionally check it against a schema.\n\nExamples:\n\n    misata validate customers.csv\n\n    misata validate orders.csv --schema misata.yaml\n\n    misata validate orders.csv --story \"A SaaS company with orders table\"\n",
+    "help": "Profile a CSV file and optionally check it against a schema.\n\nExamples:\n\n    misata validate customers.csv\n\n    misata validate orders.csv --schema misata.yaml\n\n    misata validate orders.csv --story \"A SaaS company with orders table\"",
     "hidden": false,
     "params": [
       {
@@ -6101,7 +6101,7 @@
   "misata validate-data": {
     "deprecated": false,
     "epilog": null,
-    "help": "\nValidate a folder of CSVs or a live database against a schema.\n\n(This was unreachable: it shared the name `validate` with the CSV\nprofiler below, and the later registration replaced it.)\n\nExample:\n\n    misata validate-data --data-dir ./generated_data\n    misata validate-data --db-url sqlite:///./misata.db --config schema.yaml\n",
+    "help": "Validate a folder of CSVs or a live database against a schema.\n\n(This was unreachable: it shared the name `validate` with the CSV\nprofiler below, and the later registration replaced it.)\n\nExample:\n\n    misata validate-data --data-dir ./generated_data\n    misata validate-data --db-url sqlite:///./misata.db --config schema.yaml",
     "hidden": false,
     "params": [
       {

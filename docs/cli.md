@@ -185,6 +185,7 @@ Run domain rules over any data folder, whoever wrote it: CSV, JSON Lines
 or Parquet files (directly or under `tables/`, a `<table>/` folder of
 Parquet parts) or a `data.duckdb` file, read with DuckDB.
 
+<!-- stranger: skip (needs a folder of exported data) -->
 ```bash
 misata check ./exports --rules rules.yaml
 misata check ./exports -r misata.yaml --require-exercised
@@ -560,6 +561,7 @@ go to `--output-dir` (default `./generated_data`). To hold a curve exactly
 without an LLM, declare it as an
 [outcome curve](guides/outcome_curves.md).
 
+<!-- stranger: skip (needs a Groq API key) -->
 ```bash
 misata graph "Monthly revenue from $100K to $1M over 2 years, with Q2 dips" -o revenue/
 ```
@@ -586,6 +588,7 @@ rather than guessed at. `--scale` multiplies every collection's length,
 `--seed` (default 42) is written into the schema, and an existing output file
 is kept unless you pass `--force`.
 
+<!-- stranger: skip (needs a synth namespace) -->
 ```bash
 cd my-project && misata synth-import
 misata synth-import --namespace ./synth --out schema.yaml --scale 100
@@ -616,6 +619,7 @@ it afterwards is offline and deterministic.
 - `misata capsule install NAME` copies a shipped capsule to
   `~/.misata/capsules` for editing, and exits 2 for an unknown name.
 
+<!-- stranger: skip (needs a folder of sample CSVs) -->
 ```bash
 misata capsule create --domain coffee --from-csv ./samples/
 misata capsule show coffee.capsule.json
@@ -640,6 +644,7 @@ The MCP server that lets AI coding agents call Misata (requires
   `global`) and, unless `--no-rules`, agent rules for Cursor, Windsurf and
   Claude Code.
 
+<!-- stranger: skip (needs the mcp extra and a local agent) -->
 ```bash
 misata mcp install --client cursor --scope project
 misata mcp status
