@@ -2749,7 +2749,8 @@ def _check_when_then_on_formula(config: Any) -> List[Conflict]:
     Formulas run again after constraints so a derived column follows the
     constrained inputs; that run rewrites every row of the formula column, so
     the ``when_then`` could never hold. An inequality on a formula column is
-    a check on its values and stays legal.
+    a check on its values and stays legal; generation refuses it
+    (``inequality_on_formula``) where the formula's values break it.
     """
     out: List[Conflict] = []
     for table in getattr(config, "tables", None) or []:

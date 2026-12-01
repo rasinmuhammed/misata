@@ -513,8 +513,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `InfeasibleSchema` (exit 3) at generation, with the remedy of writing the
   condition into the formula with `where(...)` or declaring `null_if` on it.
   A `when_then` on a formula's input and an `inequality` on a formula column
-  stay legal. The composition report ranks formulas after constraints, which
-  is when their last run writes (#14).
+  stay legal. The inequality checks the formula's values and never rewrites
+  them: a repair used to overwrite the formula (every
+  `amount_allowed = amount_billed * 1.2` under `amount_allowed <=
+  amount_billed` came out equal to `amount_billed`), and now a formula that
+  breaks the inequality on any row is refused at generation as
+  `inequality_on_formula` (exit 3). The composition report ranks formulas
+  after constraints, which is when their last run writes (#14).
 - **Breaking: an unknown key is refused.** `misata.yaml`, `load_schema`,
   `from_dict_schema` and `generate_from_schema` given a dict raise
   `SchemaValidationError` for a key the format does not define, at every

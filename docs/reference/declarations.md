@@ -998,6 +998,9 @@ every row, so the rule could never hold. Write the condition into the formula
 (`formula: "where(outcome == 'denied', 0, round(billed * ratio, 2))"`), or
 declare `null_if` on the formula column to blank it. A `when_then` on one of
 the formula's inputs, and an `inequality` on the formula column, stay legal.
+The inequality checks the formula's values and never rewrites them; a
+formula that breaks it on any row is refused at generation
+(`inequality_on_formula`).
 
 See [When Misata refuses](../failure-modes.md) and
 [Known limitations](https://misata.studio/limitations).

@@ -336,8 +336,9 @@ _DESTRUCTIVE: Dict[Tuple[str, str], str] = {
     ("constraints", "formula"):
         "the formula runs again after constraints and recomputes every row of "
         "this column: a when_then that writes it is refused as "
-        "when_then_on_formula, and a repair an inequality makes here is "
-        "recomputed away, so the inequality holds through the formula's inputs",
+        "when_then_on_formula, and an inequality on it never rewrites it but "
+        "checks the formula's values, refusing generation as "
+        "inequality_on_formula where the formula breaks it",
     ("formula", "missingness"):
         "if this column is an input to a formula, nulling it afterwards leaves "
         "the derived column computed from a value no longer present",

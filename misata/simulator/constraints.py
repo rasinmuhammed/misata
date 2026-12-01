@@ -463,6 +463,10 @@ class ConstraintsMixin(SimulatorHost):
 
         if constraint.action == "drop":
             return df.loc[~violating].reset_index(drop=True)
+        # A formula owns its column: the rule checks the formula's values
+        # (_check_formula_inequalities) and never rewrites them.
+        if a in self._get_formula_columns(self._table_of(df, constraint)):
+            return df
 
         # cap (default): move column_a to the right side of column_b by a gap
         # drawn from the rows that already satisfy the rule, so the repaired
@@ -471,6 +475,47 @@ class ConstraintsMixin(SimulatorHost):
         # edge: the gap is at least one step (a day, a unit, a cent).
         df.loc[violating, a] = self._repair_inequality(col_a, col_b, satisfied & both_present,
                                                        violating, op)
+        return df
+
+    def _table_of(self, df: pd.DataFrame, constraint: Any) -> str:
+        """The table that declares ``constraint``."""
+        return next((t.name for t in self.config.tables
+                     if any(c is constraint for c in (t.constraints or []))), "")
+
+    def _check_formula_inequalities(self, df: pd.DataFrame, table: Any) -> pd.DataFrame:
+        """Refuse the schema where a formula's values break an inequality on its column.
+
+        A formula column is computed on every row and the inequality never
+        rewrites it, so a row the formula puts on the wrong side means the two
+        declarations cannot both hold.
+        """
+        from misata.errors import InfeasibleSchema
+        from misata.feasibility import Conflict
+
+        formulas = {c.name: c.distribution_params["formula"]
+                    for c in self.config.get_columns(table.name)
+                    if c.distribution_params.get("formula")}
+        conflicts = []
+        for rule in table.constraints or []:
+            a, b, op = rule.column_a, rule.column_b, rule.operator
+            if (rule.type != "inequality" or rule.action == "drop" or op not in self._OPS
+                    or a not in formulas or b not in df.columns):
+                continue
+            pair = df[a].notna() & df[b].notna()
+            broken = int((pair & ~self._OPS[op](df[a], df[b])).sum())
+            if not broken:
+                continue
+            where = f"{table.name}.{a}"
+            conflicts.append(Conflict(
+                kind="inequality_on_formula", where=where,
+                declarations=[f"constraint '{rule.name}' ({a} {op} {b})",
+                              f"{where} formula: {formulas[a]}"],
+                arithmetic=(f"the formula gives {broken} of {int(pair.sum())} rows a {a} "
+                            f"that breaks {a} {op} {b}, and the formula's value is final"),
+                remedy=(f"change the formula so it satisfies {a} {op} {b} (for example with "
+                        f"min(...) or where(...)), or drop the constraint")))
+        if conflicts:
+            raise InfeasibleSchema(conflicts)
         return df
 
     def _repair_inequality(self, col_a: pd.Series, col_b: pd.Series, ok: pd.Series,

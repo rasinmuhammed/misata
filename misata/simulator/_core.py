@@ -833,6 +833,7 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
             # idempotent, so re-running is safe when nothing changed.
             df_batch = self._run_pass("formulas", table_name, rows_generated,
                                       self._apply_formula_columns, df_batch, table_name)
+            df_batch = self._check_formula_inequalities(df_batch, table)
 
             # Apply per-column anomaly injection
             df_batch = self._run_pass("anomalies", table_name, rows_generated,

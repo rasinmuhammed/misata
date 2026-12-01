@@ -4,7 +4,9 @@ Formulas run again after constraints so a derived column follows the
 constrained inputs; a ``when_then`` written onto the derived column itself
 would be overwritten by that run. The pair is refused before any row
 exists, naming both declarations and pointing at ``where(...)`` inside the
-formula. An inequality on a formula column remains a check on its values.
+formula. An inequality on a formula column is a check on the formula's
+values: it holds when the formula satisfies it, and generation is refused
+when the formula breaks it, rather than one overwriting the other.
 """
 
 from __future__ import annotations
@@ -86,6 +88,22 @@ def test_inequality_on_formula_column_is_allowed():
         warnings.simplefilter("ignore")
         claims = misata.generate_from_schema(schema)["claims"]
     assert (claims["amount_allowed"] <= claims["amount_billed"]).all()
+    expected = (claims["amount_billed"] * claims["ratio"]).round(2)
+    assert (claims["amount_allowed"] - expected).abs().max() < 1e-9
+
+
+@pytest.mark.parametrize("rows", [300, 25_000])
+def test_an_inequality_the_formula_breaks_is_refused(rows: int):
+    schema = _schema({"name": "allowed_le_billed", "type": "inequality",
+                      "column_a": "amount_allowed", "operator": "<=",
+                      "column_b": "amount_billed"}, formula="amount_billed * 1.2")
+    schema["tables"]["claims"]["rows"] = rows
+    with pytest.raises(InfeasibleSchema) as raised:
+        misata.generate_from_schema(schema)
+    conflicts = [c for c in raised.value.conflicts if c.kind == "inequality_on_formula"]
+    assert [c.where for c in conflicts] == ["claims.amount_allowed"]
+    assert "allowed_le_billed" in conflicts[0].declarations[0]
+    assert "amount_billed * 1.2" in conflicts[0].declarations[1]
 
 
 def test_the_remedy_holds():
