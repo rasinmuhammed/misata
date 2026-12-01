@@ -1305,6 +1305,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `interpreted` attribute claim, "describes the business, not a column",
   instead of an unbound one, so strict mode accepts it. The report changes;
   the rows do not.
+- A schema whose `min_children` coverage left a parent uncovered while a
+  row was free for it (temporal eligibility or `partition_by` narrowing the
+  rows some parents may take) now covers it, so those rows' keys change. No
+  template, golden case, conformance suite or example changes.
 
 ## [0.9.8.1] - 2026-11-01
 
