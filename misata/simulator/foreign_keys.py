@@ -74,17 +74,27 @@ def _place_on_donors(values: np.ndarray, owed: list, positions: np.ndarray, batc
     ``floor``. Nothing is drawn, so the rows a covered schema generates
     do not depend on whether this pass ran.
     """
+    if not owed:
+        return []
+    codes, parents = pd.factorize(values, use_na_sentinel=False)
+    spare = np.array([count(p) > floor(p) for p in parents], dtype=bool)[codes]
     unplaced: list = []
     for parent in owed:
-        for pos in _rows_open_to(parent, positions, eligibility, partition):
-            donor = values[pos]
-            if count(donor) > floor(donor):
-                batch[donor] -= 1
-                values[pos] = parent
-                batch[parent] += 1
-                break
-        else:
+        open_ = _rows_open_to(parent, positions, eligibility, partition)
+        open_ = open_[spare[open_]]
+        if not len(open_):
             unplaced.append(parent)
+            continue
+        pos = open_[0]
+        donor = values[pos]
+        batch[donor] -= 1
+        values[pos] = parent
+        batch[parent] += 1
+        # The taken row now belongs to a parent still at or under its minimum,
+        # and its donor's other rows stop being spare once it reaches its own.
+        spare[pos] = False
+        if count(donor) <= floor(donor):
+            spare[codes == codes[pos]] = False
     return unplaced
 
 
