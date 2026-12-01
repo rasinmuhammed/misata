@@ -5,7 +5,7 @@ description: Generate realistic EdTech synthetic datasets in Python, instructors
 
 # Generate EdTech Synthetic Data in Python
 
-EdTech platforms have a distinctive data model: instructors create courses, students enroll and progress at non-uniform rates, and quiz scores cluster toward passing. Misata generates a five-table EdTech dataset, instructors, courses, students, enrollments, and quiz attempts, with no orphaned foreign keys and a completion date only on enrollments that have one.
+EdTech platforms have a distinctive data model: instructors create courses, students enroll and progress at non-uniform rates, and quiz scores cluster toward passing. Misata generates a five-table EdTech dataset, instructors, courses, students, enrollments, and quiz attempts, with no orphaned foreign keys, and a completion date, full progress and a certificate only on enrollments that were completed.
 
 ```python
 import misata
@@ -36,7 +36,7 @@ Five tables: `instructors` → `courses` → `enrollments` (linking students to 
 ### Realistic distributions
 
 - **Enrollment `status`** is completed 41%, active 39%, dropped 12%, paused 8%; `completed_at` falls one week to a year after `enrolled_at` and is empty on about 60% of enrollments, as is `rating_given`
-- **`progress_pct`** is beta-distributed with a median near 58%, drawn independently of `status`; `certificate_issued` is true on about 38% of enrollments, also independently of `status`
+- **`progress_pct`** follows `status`: 100 on every completed enrollment, short of 100 on every other, with a median near 58% for active and paused learners and near 25% for those who dropped out; `certificate_issued` is true on about 85% of completed enrollments and on no other
 - **`score_pct`** clusters toward passing (half of attempts score 55–81) with a fail tail; `passed` is true on about 72% of attempts
 - **Course `price`** is lognormal with a median near $31; `is_free` flags about 14% of courses
 - **`level`** is beginner 38%, intermediate 37%, advanced 18%, all_levels 7%
@@ -58,9 +58,12 @@ enrollments = tables["enrollments"].copy()
 enrollments["month"] = pd.to_datetime(enrollments["enrolled_at"]).dt.month
 print(enrollments.groupby("month").size())
 
-# Certificate issuance rate
-cert_rate = tables["enrollments"]["certificate_issued"].mean()
+# Certificate issuance rate among completions; nobody else holds a certificate
+completed = tables["enrollments"]["status"] == "completed"
+cert_rate = tables["enrollments"].loc[completed, "certificate_issued"].mean()
 print(f"Certificate issuance rate: {cert_rate:.1%}")
+assert not tables["enrollments"].loc[~completed, "certificate_issued"].any()
+assert (tables["enrollments"].loc[completed, "progress_pct"] == 100).all()
 
 # Quiz pass rate by course level
 merged = tables["quiz_attempts"].merge(

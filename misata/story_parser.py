@@ -3989,12 +3989,24 @@ class StoryParser:
                     "choices": ["active", "completed", "dropped", "paused"],
                     "probabilities": [0.38, 0.42, 0.12, 0.08],
                 }),
-                Column(name="progress_pct",  type="float", distribution_params={"distribution": "beta", "a": 1.5, "b": 1.2, "min": 0.0, "max": 100.0, "decimals": 1}),
+                # A completed course is 100% done; a learner still going is
+                # anywhere short of it, and one who dropped out usually early.
+                Column(name="progress_pct",  type="float", distribution_params={
+                    "distribution": "beta", "a": 1.5, "b": 1.2, "min": 0.0, "max": 99.0, "decimals": 1,
+                    "profiles": [
+                        {"when": "status == 'completed'", "distribution": "uniform", "min": 100.0, "max": 100.0},
+                        {"when": "status == 'dropped'", "a": 1.2, "b": 3.0, "max": 95.0},
+                    ],
+                }),
                 Column(name="completed_at",  type="datetime", distribution_params={
                     "after_column": "enrolled_at", "min_delta_days": 7, "max_delta_days": 365, "latest": "2024-12-31T23:59:59",
                     "null_if": {"column": "status", "values": ["active", "dropped", "paused"]},
                 }),
-                Column(name="certificate_issued", type="boolean", distribution_params={"probability": 0.38}),
+                # Most who complete a course take its certificate; nobody else has one.
+                Column(name="certificate_issued", type="boolean", distribution_params={
+                    "depends_on": "status",
+                    "mapping": {"completed": 0.85, "active": 0.0, "dropped": 0.0, "paused": 0.0},
+                }),
                 Column(name="rating_given",  type="float", distribution_params={
                     "distribution": "beta", "a": 5.0, "b": 1.5, "min": 1.0, "max": 5.0, "decimals": 1,
                     "null_if": {"column": "status", "values": ["active", "dropped", "paused"]},

@@ -292,8 +292,10 @@ tables = misata.generate(
 | `instructors` | `instructor_id`, `name`, `email`, `specialty`, `rating`, `courses_taught` |
 | `courses` | `course_id`, `instructor_id`, `title`, `category`, `price`, `difficulty`, `duration_hours`, `rating` |
 | `students` | `student_id`, `name`, `email`, `country`, `joined_at`, `total_courses_enrolled` |
-| `enrollments` | `enrollment_id`, `student_id`, `course_id`, `enrolled_at`, `completion_pct`, `completed_at`, `certificate_issued` |
+| `enrollments` | `enrollment_id`, `student_id`, `course_id`, `enrolled_at`, `status`, `progress_pct`, `completed_at`, `certificate_issued` |
 | `quiz_attempts` | `attempt_id`, `enrollment_id`, `quiz_name`, `score`, `passed`, `attempted_at` |
+
+**Coherence rules:** a completed enrollment has `progress_pct` 100, a `completed_at` and, usually, a certificate; any other enrollment is short of 100% and has neither.
 
 **Narrative support:** none yet. The EdTech template declares no outcome curve, so a seasonal phrase such as `back to school surge` is reported as not honoured, with the reason that a trend needs an outcome curve.
 
