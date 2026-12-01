@@ -29,7 +29,7 @@ and a guarantee, and the guarantee is the product.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, Iterator, List, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -38,6 +38,8 @@ from misata.exceptions import ConformanceWarning, warn
 
 NS_PER_DAY = 86_400_000_000_000
 NS_PER_MINUTE = 60_000_000_000
+#: How a missing datetime reads as int64 nanoseconds.
+NAT_NS = np.iinfo(np.int64).min
 
 
 # --------------------------------------------------------------------------- #
@@ -392,6 +394,10 @@ def apply_time_grid(
     With ``config``, the columns declared ``after_column`` this one move with
     it and keep their declared gaps: a ``date`` follower moves by the
     calendar days its base's day moved. The column's own base stays put.
+    A column that itself follows a base keeps its own gap: a value the next
+    slot would carry past ``max_delta_days`` takes the latest slot inside
+    the gap instead, which feasibility guarantees exists
+    (``time_grid_outside_gap``).
     """
     df = tables.get(spec.table)
     if df is None or df.empty or spec.column not in df.columns:
@@ -433,7 +439,11 @@ def apply_time_grid(
         sub = rng.integers(0, 60, size=len(slot)) * (NS_PER_MINUTE // 60)
 
     out = df.copy()
-    stamped = _from_ns(day * NS_PER_DAY + slot * NS_PER_MINUTE + sub)
+    new_ns = np.where(known, day * NS_PER_DAY + slot * NS_PER_MINUTE + sub, 0)
+    gap = _gap_window(out, config, spec.table, spec.column) if config is not None else None
+    if gap is not None:
+        new_ns = _held_in_gap(new_ns, known, gap, grid, first, last)
+    stamped = _from_ns(new_ns)
     stamped[~known] = pd.NaT
     new_ns = _to_ns(stamped)
 
@@ -445,7 +455,7 @@ def apply_time_grid(
     # keeps the exact gap it had. A column the move lands exactly on is
     # carried too: 09:09 -> 09:15 beside a departure at 09:15 would otherwise
     # turn "left after arriving" into a zero-length stay.
-    rows = np.flatnonzero(known & (new_ns > ns))
+    rows = np.flatnonzero(known & (new_ns != ns))
     if rows.size:
         from misata.intervals import _carry_followers, _carry_later
 
@@ -457,6 +467,51 @@ def apply_time_grid(
     out[spec.column] = stamped.values
     tables[spec.table] = out
     return tables
+
+
+def _gap_window(df: pd.DataFrame, config: Any, table: str,
+                column: str) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """The earliest and latest instant, in ns, each row's ``after_column`` gap allows ``column``.
+
+    None when ``column`` follows no base in ``df`` as a datetime.
+    """
+    declared = {c.name: c for c in (getattr(config, "columns", None) or {}).get(table, [])}
+    spec = declared.get(column)
+    params = (spec.distribution_params or {}) if spec is not None else {}
+    base = params.get("after_column")
+    if spec is None or spec.type != "datetime" or base not in df.columns:
+        return None
+    base_ns = _to_ns(pd.to_datetime(df[base], errors="coerce"))
+    missing = base_ns == NAT_NS
+    low = int(float(params.get("min_delta_days", 1)) * NS_PER_DAY)
+    high = int(float(params.get("max_delta_days", 30)) * NS_PER_DAY)
+    return (np.where(missing, NAT_NS, base_ns + np.where(missing, 0, low)),
+            np.where(missing, NAT_NS, base_ns + np.where(missing, 0, high)))
+
+
+def _held_in_gap(stamped: np.ndarray, known: np.ndarray, gap: Tuple[np.ndarray, np.ndarray],
+                 grid: int, first: int, last: int) -> np.ndarray:
+    """``stamped`` with each slot past its gap's end moved to the latest slot inside it.
+
+    ``first`` and ``last`` are the day's first and last slot in minutes. A
+    value whose base is missing keeps its slot.
+    """
+    lower, upper = gap
+    over = known & (lower != NAT_NS) & (stamped > upper)
+    if not over.any():
+        return stamped
+    limit = upper[over]
+    day = limit // NS_PER_DAY
+    minute = ((limit - day * NS_PER_DAY) // NS_PER_MINUTE) // grid * grid
+    minute = np.minimum(minute, last)
+    early = minute < first
+    day = day - early.astype("int64")
+    minute = np.where(early, last, minute)
+    slot = day * NS_PER_DAY + minute * NS_PER_MINUTE
+    sub = np.minimum(stamped[over] % NS_PER_MINUTE, limit - slot)
+    out = stamped.copy()
+    out[over] = slot + sub
+    return out
 
 
 # --------------------------------------------------------------------------- #

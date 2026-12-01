@@ -566,8 +566,15 @@ by construction: causality is enforced before this pass runs and every causal
 guarantee in Misata is a lower bound, so lowering a timestamp here could
 silently undo one.
 
+A column that itself follows another (`after_column`) stays inside its gap: a
+value the next slot would carry past `max_delta_days` takes the latest slot
+inside the gap instead, which may be earlier than it was but never before
+`min_delta_days`.
+
 **Refuses.** A grid with no slot inside its hour window (a 24-hour grid inside
-09:00–10:00).
+09:00–10:00). `time_grid_outside_gap`: a grid on an `after_column` follower
+whose gap is shorter than the longest wait between two slots, so some rows
+would have no slot inside it.
 
 **Note.** Misata has snapped timestamps onto grids since early on, guessed from
 the column name. That guess is still the default and is still unverified. This
@@ -815,6 +822,11 @@ Before generating, a `min_delta_days` above `max_delta_days`
 (`delta_days_inverted`), a `relative_to` that names no column of a parent
 the table has a relationship to (`relative_to_unreachable`), and an
 `after_column` the table does not declare (`after_column_unknown`).
+
+**Certified as.** `after_column_gap`, one per `after_column` time. A gap the
+written rows cannot show is listed under `skipped` with the reason: a
+`max_date` clamp, a dirt declaration on either time, or a later pass that
+rewrites the follower or moves the base without carrying it.
 
 ### `window_labels`: a label exact from the next event
 

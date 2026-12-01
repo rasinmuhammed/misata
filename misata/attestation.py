@@ -1342,55 +1342,89 @@ def _time_grid_invariants(schema: "SchemaConfig") -> List[Invariant]:
 _GAP_CARRIERS = ("time_grids", "no_overlap", "parent_time ", "parent_end ")
 
 
-def _gap_holds_through(schema: "SchemaConfig", table: str, follower: str, base: str) -> bool:
-    """Whether no later pass rewrites ``follower``, or moves ``base`` without it."""
+def _gap_breaker(schema: "SchemaConfig", table: str, follower: str, base: str) -> str | None:
+    """The pass that could change the gap from ``base`` to ``follower`` after it is drawn, or None.
+
+    A pass rewriting the follower, other than a time grid that keeps it
+    inside its gap, and a pass moving the base without carrying its
+    followers both could.
+    """
     from misata.composition import column_writers, row_rewriters
 
     writers = column_writers(schema, table)
-    if writers.get(follower) or "retention" in row_rewriters(schema, table):
-        return False
-    return all(w.startswith(_GAP_CARRIERS) for w in writers.get(base, []))
+    if "retention" in row_rewriters(schema, table):
+        return "retention"
+    rewrites = [w for w in writers.get(follower, []) if not w.startswith("time_grids")]
+    if rewrites:
+        return rewrites[0]
+    return next((w for w in writers.get(base, []) if not w.startswith(_GAP_CARRIERS)), None)
 
 
-def _after_column_invariants(schema: "SchemaConfig") -> List[Invariant]:
-    """Each ``after_column`` gap, from ``min_delta_days`` to ``max_delta_days``.
+def _after_column_skip(schema: "SchemaConfig", table: str, column: Any, base: Any,
+                       disturbed: Optional[set]) -> str | None:
+    """Why the gap from ``base`` to ``column`` is not certified, or None when it is."""
+    params = column.distribution_params or {}
+    if column.type not in ("date", "datetime") or base.type not in ("date", "datetime"):
+        return f"{base.name} and {column.name} are not both dates or datetimes"
+    if "max_date" in params:
+        return f"the max_date clamp on {column.name} may hold it short of its gap"
+    if disturbed is None:
+        return "noise disturbs every column"
+    dirty = sorted(name for name in (column.name, base.name) if (table, name) in disturbed)
+    if dirty:
+        return f"a dirt declaration disturbs {', '.join(dirty)}"
+    breaker = _gap_breaker(schema, table, column.name, base.name)
+    if breaker:
+        return f"{breaker} rewrites {column.name} or moves {base.name} after the gap is drawn"
+    return None
+
+
+def _after_column_claims(schema: "SchemaConfig") -> tuple[List[Invariant], list[dict[str, str]]]:
+    """Each ``after_column`` gap, from ``min_delta_days`` to ``max_delta_days``, and those left out.
 
     A ``date`` counts whole calendar days from its base's day; a
     ``datetime`` counts the elapsed time. A declared ``latest`` may shorten
     a gap down to zero, so only the order and the maximum are certified
-    there. A gap a later pass could change is not certified: a follower a
-    dirt declaration or another pass rewrites, a base moved by a pass that
-    does not carry its followers, or a ``max_date`` clamp.
+    there. A gap a later pass could change is listed as skipped with the
+    reason: a follower a dirt declaration or another pass rewrites, a base
+    moved by a pass that does not carry its followers, or a ``max_date``
+    clamp.
     """
     disturbed = disturbed_columns(schema)
-    if disturbed is None:
-        return []
-    out = []
+    out: List[Invariant] = []
+    skipped: list[dict[str, str]] = []
     for table in schema.tables:
         columns = {c.name: c for c in schema.get_columns(table.name)}
         for column in columns.values():
             params = column.distribution_params or {}
             base = columns.get(str(params.get("after_column") or ""))
-            if (base is None or column.type not in ("date", "datetime")
-                    or base.type not in ("date", "datetime") or "max_date" in params
-                    or {(table.name, column.name), (table.name, base.name)} & disturbed
-                    or not _gap_holds_through(schema, table.name, column.name, base.name)):
+            if base is None:
                 continue
-            low = 0 if params.get("latest") is not None else int(params.get("min_delta_days", 1))
-            high = int(params.get("max_delta_days", 30))
-            later, earlier = _time_sql(quote_ident(column.name)), _time_sql(quote_ident(base.name))
-            if column.type == "date":
-                gap = f"date_diff('day', CAST({earlier} AS DATE), CAST({later} AS DATE))"
-                low_bound, high_bound = str(low), str(high)
-            else:
-                gap = f"(epoch_us({later}) - epoch_us({earlier}))"
-                low_bound, high_bound = (str(low * 86_400_000_000), str(high * 86_400_000_000))
-            out.append(Invariant(
-                id=f"{table.name}.{column.name}.after_column", kind="after_column_gap",
-                sql=(f"SELECT COUNT(*) FROM {quote_ident(table.name)} WHERE {later} IS NOT NULL "
-                     f"AND {earlier} IS NOT NULL AND ({gap} < {low_bound} OR {gap} > {high_bound})"),
-                expected="0", value_type="integer", table=table.name))
-    return out
+            claim = f"{table.name}.{column.name}.after_column"
+            reason = _after_column_skip(schema, table.name, column, base, disturbed)
+            if reason:
+                skipped.append({"id": claim, "kind": "after_column_gap", "reason": reason})
+                continue
+            out.append(_after_column_invariant(claim, table.name, column, base))
+    return out, skipped
+
+
+def _after_column_invariant(claim: str, table: str, column: Any, base: Any) -> Invariant:
+    params = column.distribution_params or {}
+    low = 0 if params.get("latest") is not None else int(params.get("min_delta_days", 1))
+    high = int(params.get("max_delta_days", 30))
+    later, earlier = _time_sql(quote_ident(column.name)), _time_sql(quote_ident(base.name))
+    if column.type == "date":
+        gap = f"date_diff('day', CAST({earlier} AS DATE), CAST({later} AS DATE))"
+        low_bound, high_bound = str(low), str(high)
+    else:
+        gap = f"(epoch_us({later}) - epoch_us({earlier}))"
+        low_bound, high_bound = (str(low * 86_400_000_000), str(high * 86_400_000_000))
+    return Invariant(
+        id=claim, kind="after_column_gap",
+        sql=(f"SELECT COUNT(*) FROM {quote_ident(table)} WHERE {later} IS NOT NULL "
+             f"AND {earlier} IS NOT NULL AND ({gap} < {low_bound} OR {gap} > {high_bound})"),
+        expected="0", value_type="integer", table=table)
 
 
 def _temporal_invariants(schema: "SchemaConfig") -> List[Invariant]:
@@ -1672,12 +1706,14 @@ def skipped_claims(schema: SchemaConfig) -> list[dict[str, str]]:
     """The declared guarantees an attestation does not certify, each with the reason.
 
     A degradation's claims on a column another declaration rewrites after
-    generation, and a conditional ``min_children`` whose condition columns a
-    dirt declaration disturbs, are listed here instead of among the
-    invariants.
+    generation, a conditional ``min_children`` whose condition columns a
+    dirt declaration disturbs, and every cascade, first child and
+    ``after_column`` gap the rows cannot show are listed here instead of
+    among the invariants.
     """
     return (_degradation_claims(schema)[1] + _min_children_claims(schema)[1]
-            + _first_child_claims(schema)[1] + _cascade_claims(schema)[1])
+            + _first_child_claims(schema)[1] + _cascade_claims(schema)[1]
+            + _after_column_claims(schema)[1])
 
 
 def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
@@ -1717,7 +1753,7 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     invariants += _cross_table_bound_invariants(schema)
     invariants += _stock_flow_invariants(schema)
     invariants += _time_grid_invariants(schema)
-    invariants += _after_column_invariants(schema)
+    invariants += _after_column_claims(schema)[0]
     invariants += _temporal_invariants(schema)
     invariants += _interval_invariants(schema)
     invariants += _degradation_claims(schema)[0]

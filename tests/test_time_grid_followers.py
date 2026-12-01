@@ -105,3 +105,70 @@ def test_the_certificate_checks_after_column_gaps(tmp_path):
     failed = attest(tmp_path, config, write=False)
     assert {f["id"] for f in failed.failures} == {"appointments.reminder_on.after_column",
                                                   "appointments.seen_at.after_column"}
+
+
+def _gridded_follower(min_delta: float, max_delta: float, seconds: str = "zero"):
+    schema = {"seed": 42, "tables": {"orders": {"rows": 3000, "columns": {
+        "order_id": {"type": "int", "unique": True},
+        "placed_at": {"type": "datetime", "start": "2024-01-01", "end": "2024-06-30"},
+        "shipped_at": {"type": "datetime", "after_column": "placed_at",
+                       "min_delta_days": min_delta, "max_delta_days": max_delta},
+        "delivered_at": {"type": "datetime", "after_column": "shipped_at",
+                         "min_delta_days": 1, "max_delta_days": 2}}}},
+        "time_grids": [{"table": "orders", "column": "shipped_at", "minute_grid": 60,
+                        "hours": [9, 17], "seconds": seconds}]}
+    return misata.load_schema(schema)
+
+
+@pytest.mark.parametrize("seconds", ["zero", "uniform"])
+def test_a_grid_on_a_follower_keeps_it_inside_its_gap(seconds: str, tmp_path):
+    from misata.attestation import attest
+
+    config = _gridded_follower(0, 1, seconds)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        df = misata.generate_from_schema(config)["orders"]
+    gap = (pd.to_datetime(df["shipped_at"]) - pd.to_datetime(df["placed_at"])) / pd.Timedelta(days=1)
+    assert gap.between(0, 1).all(), int((~gap.between(0, 1)).sum())
+    times = pd.to_datetime(df["shipped_at"])
+    assert (times.dt.minute == 0).all() and times.dt.hour.between(9, 16).all()
+    later = (pd.to_datetime(df["delivered_at"]) - times) / pd.Timedelta(days=1)
+    assert later.between(1, 2).all()
+    df.to_parquet(tmp_path / "orders.parquet")
+    result = attest(tmp_path, config, write=False)
+    assert result.passed, [f["id"] for f in result.failures]
+    ids = {i["id"] for i in result.statement["predicate"]["invariants"]}
+    assert {"orders.shipped_at.after_column", "orders.delivered_at.after_column"} <= ids
+
+
+def test_a_grid_on_a_follower_with_no_slot_in_its_gap_is_refused():
+    from misata.feasibility import find_conflicts
+
+    config = _gridded_follower(0, 0.25)
+    conflicts = [c for c in find_conflicts(config) if c.kind == "time_grid_outside_gap"]
+    assert [c.where for c in conflicts] == ["orders.shipped_at"]
+
+
+def test_every_after_column_gap_left_out_is_named(tmp_path):
+    from misata.attestation import attest
+
+    schema = {"seed": 3, "tables": {"t": {"rows": 200, "columns": {
+        "t_id": {"type": "int", "unique": True},
+        "opened_at": {"type": "datetime", "start": "2024-01-01", "end": "2024-06-30"},
+        "closed_at": {"type": "datetime", "after_column": "opened_at",
+                      "min_delta_days": 0, "max_delta_days": 30, "max_date": "today"},
+        "noted_at": {"type": "datetime", "after_column": "opened_at",
+                     "min_delta_days": 0, "max_delta_days": 3}}}},
+        "missingness": [{"table": "t", "column": "noted_at", "rate": 0.1}]}
+    config = misata.load_schema(schema)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        df = misata.generate_from_schema(config)["t"]
+    df.to_parquet(tmp_path / "t.parquet")
+    result = attest(tmp_path, config, write=False)
+    certified = {i["id"] for i in result.statement["predicate"]["invariants"]}
+    skipped = {s["id"]: s["reason"] for s in result.skipped}
+    for column in ("closed_at", "noted_at"):
+        claim = f"t.{column}.after_column"
+        assert (claim in certified) != (claim in skipped), claim
+    assert "t.closed_at.after_column" in skipped

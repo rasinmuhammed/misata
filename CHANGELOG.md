@@ -17,7 +17,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   order and the maximum are certified. A gap a later pass could change (a
   follower a dirt declaration or another pass rewrites, a base moved by a
   pass that does not carry its followers, a `max_date` clamp) is not
-  certified (#20).
+  certified and is listed under `skipped` with the reason (#20).
+- A time grid on an `after_column` follower keeps the follower inside its
+  gap: a value the next slot would carry past `max_delta_days` takes the
+  latest slot inside the gap instead (981 of 3,000 gaps of up to a day ran
+  over at seed 42 on a nine-to-five hourly grid), and the gap is certified. A gap shorter than the longest wait
+  between two slots is refused as `time_grid_outside_gap` (exit 3).
 - `text_type: emirates_id` generates UAE identity numbers,
   `784-YYYY-NNNNNNN-C`: the UAE's numeric country code, a birth year from 1945
   to 2006, a seven-digit serial and the Luhn check digit, so each fifteen-digit

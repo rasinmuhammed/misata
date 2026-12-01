@@ -1343,6 +1343,51 @@ def _check_grid_capacity(config: Any) -> List[Conflict]:
     return out
 
 
+def _grid_slot_spacing(spec: Any) -> int | None:
+    """The longest wait, in minutes, from one slot of ``spec``'s grid to the next, or None."""
+    grid = max(1, int(getattr(spec, "minute_grid", 15) or 15))
+    low, high = spec.hours if spec.hours else (0, 24)
+    first = -(-(int(low) * 60) // grid) * grid
+    last = ((int(high) * 60 - 1) // grid) * grid
+    if first > last:
+        return None
+    return max(grid if last > first else 0, first + 24 * 60 - last)
+
+
+def _check_grid_on_follower(config: Any) -> List[Conflict]:
+    """A time grid on an ``after_column`` follower whose gap may hold no slot.
+
+    The grid moves the follower to a slot inside its gap after the base,
+    so every gap must be at least as long as the longest wait between two
+    slots; a shorter one leaves some rows no slot to take.
+    """
+    out: List[Conflict] = []
+    for spec in getattr(config, "time_grids", None) or []:
+        column = _columns_of(config, spec.table).get(spec.column)
+        params = (getattr(column, "distribution_params", None) or {}) if column else {}
+        if column is None or column.type != "datetime" or not params.get("after_column"):
+            continue
+        spacing = _grid_slot_spacing(spec)
+        low = float(params.get("min_delta_days", 1))
+        high = float(params.get("max_delta_days", 30))
+        span = (high - low) * 24 * 60
+        if spacing is None or span >= spacing:
+            continue
+        where = f"{spec.table}.{spec.column}"
+        out.append(Conflict(
+            kind="time_grid_outside_gap", where=where,
+            declarations=[f"time_grids minute_grid = {spec.minute_grid}"
+                          + (f", hours = {tuple(spec.hours)}" if spec.hours else ""),
+                          f"{where} after_column {params['after_column']} "
+                          f"{low:g} to {high:g} days"],
+            arithmetic=(f"the gap spans {span:g} minutes, and slots can be {spacing} minutes "
+                        f"apart, so some rows have no slot inside their gap"),
+            remedy=(f"widen max_delta_days to at least {low + spacing / 1440:.4g}, use a "
+                    f"finer minute_grid or wider hours, or grid {params['after_column']} "
+                    f"instead")))
+    return out
+
+
 def _check_grid_on_period_column(config: Any) -> List[Conflict]:
     """A time grid on the column a curve buckets its periods by.
 
@@ -2863,6 +2908,7 @@ _CHECKS = _CHECKS + (
     _check_dropped_declarations,
     _check_dag_capacity,
     _check_grid_capacity,
+    _check_grid_on_follower,
     _check_grid_on_period_column,
     _check_identity_shares,
     _check_stock_flow_sources,
