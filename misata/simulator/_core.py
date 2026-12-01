@@ -1007,15 +1007,7 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
                 if df is not None:
                     buffered[table_name] = df
             else:
-                chunks = self._generate_chunks(table_name)
-                if rollup_acc is not None and table_name in rollup_acc.tables():
-                    chunks = rollup_acc.feed(table_name, chunks)
-                batches = (self._normalise_float_zeros(b) for b in self._batched(chunks))
-                if table_name in held:
-                    held_batches[table_name] = list(batches)
-                else:
-                    for batch in batches:
-                        yield table_name, batch
+                yield from self._stream_table(table_name, rollup_acc, held, held_batches)
 
         # Phase 2: cascades, then identities, then roll-ups, over the buffered
         # tables. Group shares run before roll-ups so parent summary columns
@@ -1036,6 +1028,19 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
                 yield table_name, batch
         for table_name in process_tables:
             yield table_name, self._normalise_float_zeros(buffered[table_name])
+
+    def _stream_table(self, table_name: str, rollup_acc: Any, held: set,
+                      held_batches: Dict[str, List[pd.DataFrame]]):
+        """Yield a streaming table's batches, or keep them in ``held_batches`` when it is held."""
+        chunks = self._generate_chunks(table_name)
+        if rollup_acc is not None and table_name in rollup_acc.tables():
+            chunks = rollup_acc.feed(table_name, chunks)
+        batches = (self._normalise_float_zeros(b) for b in self._batched(chunks))
+        if table_name in held:
+            held_batches[table_name] = list(batches)
+            return
+        for batch in batches:
+            yield table_name, batch
 
     def generate_with_reports(
         self,
