@@ -157,6 +157,9 @@
           "description": {
             "type": "string"
           }
+        },
+        "patternProperties": {
+          "^x-": {}
         }
       }
     },
@@ -245,6 +248,9 @@
             "type": "string",
             "description": "The segment this waterfall applies to; must be distinct across the table's specs."
           }
+        },
+        "patternProperties": {
+          "^x-": {}
         }
       }
     },
@@ -516,7 +522,10 @@
               "sources"
             ]
           }
-        ]
+        ],
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "lifecycles": {
@@ -685,7 +694,10 @@
           "states"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "retention": {
@@ -752,7 +764,10 @@
           "curve"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "missingness": {
@@ -837,7 +852,10 @@
           "rate"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "late_arrivals": {
@@ -895,7 +913,10 @@
           "ingest_time"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "time_grids": {
@@ -956,7 +977,10 @@
           "column"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "no_overlap": {
@@ -990,6 +1014,9 @@
           "description": {
             "type": "string"
           }
+        },
+        "patternProperties": {
+          "^x-": {}
         }
       }
     },
@@ -1045,7 +1072,10 @@
               "capacity_column"
             ]
           }
-        ]
+        ],
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "duplicates": {
@@ -1111,7 +1141,10 @@
           "table"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "event_logs": {
@@ -1169,7 +1202,10 @@
           "state_events"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "processes": {
@@ -1265,7 +1301,10 @@
           "case_key",
           "initial",
           "transitions"
-        ]
+        ],
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "outliers": {
@@ -1330,7 +1369,10 @@
           "column"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "typos": {
@@ -1379,7 +1421,10 @@
           "column"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "bitemporal": {
@@ -1436,7 +1481,10 @@
           "superseded_at"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "dag_edges": {
@@ -1479,7 +1527,10 @@
           "to_column"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "closures": {
@@ -1539,7 +1590,10 @@
           "descendant_column"
         ],
         "type": "object",
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "degradations": {
@@ -1671,7 +1725,90 @@
                 }
               }
             }
+          },
+          "unit_variation": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0.1,
+            "description": "Spread of each unit's own multiplier per response, so units differ from one another."
+          },
+          "bearing_rpm": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Shaft speed. When set, bearing defect frequency columns (BPFO, BPFI, BSF, FTF) are written from the bearing geometry."
+          },
+          "bearing_n_elements": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 9,
+            "description": "Rolling elements in the bearing."
+          },
+          "bearing_ball_diameter": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": 0.3126,
+            "description": "Rolling element diameter."
+          },
+          "bearing_pitch_diameter": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": 1.537,
+            "description": "Pitch diameter of the bearing."
+          },
+          "bearing_contact_angle_deg": {
+            "type": "number",
+            "default": 0.0,
+            "description": "Contact angle, in degrees."
+          },
+          "line_frequency_hz": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Supply frequency. With bearing_rpm, motor current sideband and acoustic emission columns are written from the same defect frequencies."
+          },
+          "maintenance_policy": {
+            "enum": [
+              "scheduled",
+              "condition_based"
+            ],
+            "description": "scheduled repairs a unit every maintenance_interval_cycles; condition_based repairs it when damage would cross maintenance_trigger_damage. Repairs are logged in maintenance_events_table."
+          },
+          "maintenance_interval_cycles": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Cycles between scheduled repairs."
+          },
+          "maintenance_trigger_damage": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "description": "Damage at which a condition-based repair happens."
+          },
+          "maintenance_restoration": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 1.0,
+            "description": "Fraction of accumulated damage a repair removes; 1 restores the unit as new."
+          },
+          "maintenance_wear_penalty": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0.08,
+            "description": "Fraction by which each imperfect repair shortens the unit's remaining nominal life."
+          },
+          "maintenance_events_table": {
+            "type": "string",
+            "default": "maintenance_events",
+            "description": "Table the repairs are written to."
+          },
+          "maintenance_min_cooldown_cycles": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Fewest cycles between two repairs of one unit; 5% of the unit's nominal life when omitted."
           }
+        },
+        "patternProperties": {
+          "^x-": {}
         }
       }
     },
@@ -1783,7 +1920,10 @@
           "from_column",
           "to_column"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "joint_distributions": {
@@ -1841,7 +1981,10 @@
           "table",
           "margins"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
       }
     },
     "window_labels": {
@@ -1918,6 +2061,9 @@
           "description": {
             "type": "string"
           }
+        },
+        "patternProperties": {
+          "^x-": {}
         }
       }
     },
@@ -2108,6 +2254,9 @@
             "$ref": "#/$defs/constraint"
           }
         }
+      },
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "column": {
@@ -2181,7 +2330,14 @@
             "beta",
             "power_law",
             "pareto",
-            "categorical"
+            "categorical",
+            "zipf",
+            "gamma",
+            "poisson",
+            "binomial",
+            "empirical",
+            "sequence",
+            "custom"
           ]
         },
         "mean": {
@@ -2447,7 +2603,236 @@
         "generator": {
           "type": "string",
           "description": "Name of a function registered with @misata.generator."
+        },
+        "semantic": {
+          "type": "string",
+          "description": "What the values are, such as a person's name or a SKU; it overrides the kind inferred from the column name."
+        },
+        "subtype": {
+          "type": "string",
+          "description": "Another spelling of text_type."
+        },
+        "references": {
+          "type": "string",
+          "pattern": "^[^.]+\\.[^.]+$",
+          "description": "On a foreign_key column: the parent key it points at, as table.column. It declares the relationship."
+        },
+        "rollup": {
+          "type": "object",
+          "description": "The column equals an aggregate of a child table's rows: from_table, fk, agg (sum, count, mean, min or max), column, and an optional via chain of intermediate tables."
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "when"
+            ]
+          },
+          "description": "Parameters per subgroup: each entry holds a when condition on the row's columns and the parameters that apply to the rows meeting it. Other rows keep the column's own parameters."
+        },
+        "null_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Fraction of rows set to NULL at random. Declare missingness for an exact count."
+        },
+        "null_when": {
+          "type": "string",
+          "description": "Condition on the row's columns under which the value is NULL."
+        },
+        "missing_if": {
+          "type": "object",
+          "description": "Values missing at a rate driven by another column: predictor, mechanism (MAR or MNAR), base_rate, max_rate and relationship."
+        },
+        "pattern": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "Shape of each text value: literals with # for a digit, ? for a letter, \\d, [A-Z] and {n} repeats. A list draws one pattern per row."
+        },
+        "pattern_weights": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Weights of the patterns in a pattern list."
+        },
+        "template": {
+          "type": "string",
+          "description": "Sentence template whose {placeholders} are filled from variables and the row's columns."
+        },
+        "templates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Sentence templates, one drawn per row; see template."
+        },
+        "variables": {
+          "type": "object",
+          "description": "Values for the template placeholders, each a list keyed by placeholder name."
+        },
+        "weights": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Another spelling of probabilities."
+        },
+        "probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Boolean columns: the chance that a row is true."
+        },
+        "lambda": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Rate of the poisson distribution."
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of trials of the binomial distribution."
+        },
+        "p": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Success probability of the binomial distribution."
+        },
+        "shape": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Shape of the gamma distribution."
+        },
+        "quantiles": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Values the empirical distribution draws between, as ascending quantiles."
+        },
+        "control_points": {
+          "type": "array",
+          "description": "Points of a custom distribution's histogram; values stay within min and max."
+        },
+        "exact_incidence": {
+          "type": "object",
+          "description": "An exact share of rows holding the positive value: mode exact with a rate, or with group_by and rates per group. Each total is the rate times the rows, rounded half up."
+        },
+        "time_series": {
+          "type": "object",
+          "description": "Values autocorrelated within each entity: entity_id, order_by and model (AR1 by default)."
+        },
+        "inherits_curve_from": {
+          "type": "string",
+          "description": "Date columns: dates drawn from the density of a parent's time column, named as table.column."
+        },
+        "hour_weights": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 24,
+          "maxItems": 24,
+          "description": "Datetime columns: the weight of each hour of the day, from midnight."
+        },
+        "weekday_weights": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 7,
+          "maxItems": 7,
+          "description": "Date and datetime columns: the weight of each weekday, from Monday."
+        },
+        "time_profile": {
+          "enum": [
+            "uniform"
+          ],
+          "description": "uniform turns off the default daily and weekly rhythm."
+        },
+        "start_hour": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23,
+          "description": "Time columns: the earliest hour."
+        },
+        "end_hour": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24,
+          "description": "Time columns: the hour the values stay before."
+        },
+        "popularity_sigma": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Foreign keys: spread of the lognormal weight that decides how many children each parent receives."
+        },
+        "zero_inflate": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "object"
+            }
+          ],
+          "description": "Fraction of rows set to exactly 0, as a number or as {p: number}."
+        },
+        "zipf_exponent": {
+          "type": "number",
+          "description": "Exponent of the rank-frequency law that sampling auto and zipf draw choices with."
+        },
+        "zipf_offset": {
+          "type": "number",
+          "description": "Rank offset of the law sampling auto draws choices with."
+        },
+        "quantize": {
+          "type": "boolean",
+          "description": "false keeps drawn numbers as drawn instead of moving them to the values people choose."
+        },
+        "as_of": {
+          "type": "string",
+          "description": "With date_diff_to: the ISO date measured to; the generation date when omitted."
+        },
+        "item_name": {
+          "type": "string",
+          "description": "Array columns: the name each item is generated under."
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Array columns: the number of items when min_items and max_items are not given."
+        },
+        "smart_generate": {
+          "type": "boolean",
+          "description": "Text columns: draw values from the domain vocabulary for the column."
+        },
+        "domain_hint": {
+          "type": "string",
+          "description": "Text columns: the domain the vocabulary is drawn from."
+        },
+        "context": {
+          "type": "string",
+          "description": "Text columns: prose describing what the values are, for the vocabulary generator."
         }
+      },
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "relationship": {
@@ -2603,7 +2988,10 @@
                 }
               ]
             }
-          ]
+          ],
+          "patternProperties": {
+            "^x-": {}
+          }
         }
       ]
     },
@@ -2742,7 +3130,10 @@
           "description": "Parent column the child value (or the sum of children) may not exceed."
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      }
     },
     "event": {
       "type": "object",
@@ -2802,6 +3193,9 @@
             "additionalProperties": true
           }
         }
+      },
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "outcome_curve": {
@@ -2950,6 +3344,10 @@
             ]
           }
         }
+      },
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "noise_config": {
@@ -3012,6 +3410,9 @@
         "exact_duplicates": {
           "type": "boolean"
         }
+      },
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "rate_curve": {
@@ -3077,6 +3478,10 @@
             }
           }
         }
+      },
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "realism_config": {
@@ -3159,6 +3564,9 @@
           "type": "string",
           "description": "Path to a realism capsule JSON file."
         }
+      },
+      "patternProperties": {
+        "^x-": {}
       }
     },
     "rule_binding": {
@@ -3224,7 +3632,13 @@
           ],
           "description": "How the binding arose: written by hand (the default) or contributed by a template."
         }
+      },
+      "patternProperties": {
+        "^x-": {}
       }
     }
+  },
+  "patternProperties": {
+    "^x-": {}
   }
 }

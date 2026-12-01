@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Type, TypeVar, Union, get_args
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple, Type, TypeVar, Union, get_args
 
 
 import yaml
@@ -60,6 +60,17 @@ from misata.schema import (
     check_spec_version,
 )
 from misata.exceptions import ConformanceWarning, warn
+from misata.format_keys import (
+    column_keys,
+    declaration_fields,
+    document_keys,
+    model_keys,
+    refuse,
+    relationship_keys,
+    table_keys,
+    unknown_keys,
+    without_extensions,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -432,6 +443,87 @@ def _parse_rule_binding(raw: Any) -> RuleBinding:
         _model_from(RuleBinding, raw, f"rule binding {raw.get('rule', '<unnamed>')!r}"))
 
 
+#: Keys whose right place is not where they were written, with where it is.
+_TABLE_KEY_NOTES = {
+    "noise": "noise applies to the whole dataset and is declared at the top level, as `noise:`",
+}
+
+
+def _entries_checked(entries: Any, known: FrozenSet[str], where: str,
+                     problems: List[str]) -> Any:
+    """``entries``, a declaration list, with each entry's unknown keys added to ``problems``
+    and its extension keys removed."""
+    if not isinstance(entries, list):
+        return entries
+    out = []
+    for i, entry in enumerate(entries):
+        problems.extend(unknown_keys(entry, known, f"{where}[{i}]"))
+        out.append(without_extensions(entry) if isinstance(entry, dict) else entry)
+    return out if any(a is not b for a, b in zip(out, entries, strict=True)) else entries
+
+
+def _block_checked(block: Any, where: str, problems: List[str]) -> Any:
+    """The declarations, constraints, noise and realism of ``block`` (the document
+    or a table block) checked and stripped of extension keys."""
+    if not isinstance(block, dict):
+        return block
+    prefix = f"{where}." if where else ""
+    known = dict(declaration_fields())
+    known["constraints"] = model_keys(Constraint) | {"table"}
+    known["relationships"] = relationship_keys()
+    changed = {}
+    for key, value in block.items():
+        if key in known:
+            checked = _entries_checked(value, known[key], f"{prefix}{key}", problems)
+        elif key in ("noise", "realism") and not where:
+            model = NoiseConfig if key == "noise" else RealismConfig
+            problems.extend(unknown_keys(value, model_keys(model), key))
+            checked = without_extensions(value) if isinstance(value, dict) else value
+        else:
+            continue
+        if checked is not value:
+            changed[key] = checked
+    return {**block, **changed} if changed else block
+
+
+def _table_checked(name: str, tdef: Any, problems: List[str]) -> Any:
+    """A table block with its unknown keys reported and extension keys removed."""
+    if not isinstance(tdef, dict):
+        return tdef
+    where = f"tables.{name}"
+    problems.extend(unknown_keys(tdef, table_keys(), where, _TABLE_KEY_NOTES))
+    tdef = _block_checked(tdef, where, problems)
+    columns = tdef.get("columns")
+    if not isinstance(columns, dict):
+        return tdef
+    stripped = {}
+    for column, cdef in columns.items():
+        problems.extend(unknown_keys(cdef, column_keys(), f"{where}.columns.{column}"))
+        stripped[column] = without_extensions(cdef) if isinstance(cdef, dict) else cdef
+    if all(stripped[c] is columns[c] for c in columns):
+        return tdef
+    return {**tdef, "columns": stripped}
+
+
+def _checked_document(raw: Dict[str, Any], source: str) -> Dict[str, Any]:
+    """``raw`` with every extension key removed, after refusing every unknown key.
+
+    The document, its tables, columns, relationships, declaration entries,
+    constraints, ``noise`` and ``realism`` are checked. All problems are
+    reported in one :class:`~misata.errors.SchemaValidationError`. ``raw``
+    itself is returned when it carries no extension key.
+    """
+    problems = unknown_keys(raw, document_keys(), "")
+    checked: Dict[str, Any] = _block_checked(raw, "", problems)
+    tables = checked.get("tables")
+    if isinstance(tables, dict):
+        new_tables = {name: _table_checked(name, tdef, problems) for name, tdef in tables.items()}
+        if any(new_tables[n] is not tables[n] for n in tables):
+            checked = {**checked, "tables": new_tables}
+    refuse(problems, source)
+    return checked
+
+
 def _parse_table(table_name: str, tdef: Dict[str, Any],
                  default_rows: int) -> Tuple[Table, List[Column]]:
     """A table block as its :class:`Table` and columns.
@@ -539,6 +631,7 @@ def _schema_from_yaml(
     mapping came from in warnings about declarations that were skipped.
     """
     spec_version = check_spec_version(raw.get("spec_version", SUPPORTED_SPEC_VERSIONS[0]))
+    raw = _checked_document(raw, source)
     name = raw.get("name", name)
     generation_mode = raw.get("generation_mode", "anchored")
     domain = raw.get("domain")
@@ -963,11 +1056,23 @@ def _relationship_to_yaml(r: Relationship) -> Union[str, Dict[str, Any]]:
             "child_table": r.child_table, "child_key": r.child_key, **fields}
 
 
-def _column_to_dict(col: Column) -> Dict[str, Any]:
-    """A column as ``misata.yaml`` writes it: its type, flags and every parameter.
+#: Markers the engine sets on parameters it chose itself, with the parameters
+#: each one marks.
+_DEFAULT_MARKERS: Dict[str, Tuple[str, ...]] = {
+    "_distribution_is_default": ("distribution",),
+    "_text_type_is_default": ("text_type",),
+    "_semantic_default_bounds": ("min", "max"),
+}
 
-    A distribution the column never declared is left out, so the loader
-    defaults it again instead of recording the default as a choice.
+
+def _column_to_dict(col: Column) -> Dict[str, Any]:
+    """A column as ``misata.yaml`` writes it: its type, flags and every declared parameter.
+
+    A parameter the engine chose itself (a default distribution, a text type
+    guessed from the name, bounds inferred from the meaning) is left out with
+    its marker, so the loader treats it as undeclared again. Other internal
+    parameters, whose names start with an underscore, are not part of the
+    format and are not written.
     """
     d: Dict[str, Any] = {"type": col.type}
     if col.unique:
@@ -977,9 +1082,11 @@ def _column_to_dict(col: Column) -> Dict[str, Any]:
     if col.description:
         d["description"] = col.description
     params = dict(col.distribution_params or {})
-    if params.pop("_distribution_is_default", False):
-        params.pop("distribution", None)
-    d.update(params)
+    for marker, chosen in _DEFAULT_MARKERS.items():
+        if params.get(marker):
+            for key in chosen:
+                params.pop(key, None)
+    d.update({key: value for key, value in params.items() if not key.startswith("_")})
     return d
 
 

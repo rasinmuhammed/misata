@@ -379,7 +379,8 @@ tables:
         takes every field the model defines and rejects anything else. A typo
         must not be a no-op."""
         import pytest
-        with pytest.raises(ValueError, match="unknown field"):
+        from misata.errors import SchemaValidationError
+        with pytest.raises(SchemaValidationError, match="unknown key"):
             self._load(tmp_path, """
 name: typo
 tables:

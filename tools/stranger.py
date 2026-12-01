@@ -57,6 +57,10 @@ VERIFIER = re.compile(r"(^|/)verify(_attestation)?\.py$")
 # docs/usecases/ holds copies of the recipe pages, which run from examples/.
 RECIPE_COPIES = ROOT / "docs" / "usecases"
 
+# Design notes and implementation plans: their YAML blocks describe tools and
+# test fixtures, not datasets a reader generates.
+DESIGN_NOTES = ROOT / "docs" / "superpowers"
+
 # A YAML block whose first line is a comment naming a file, such as
 # `# solve.yaml`, is that file: the commands after it on the page read it.
 NAMED_FILE = re.compile(r"\A#\s*([\w.-]+\.ya?ml)\s*$", re.M)
@@ -334,6 +338,7 @@ def main() -> int:
     docs = sorted(ROOT.glob("docs/**/*.md")) + [ROOT / "README.md"]
     docs += sorted(ROOT.glob("examples/usecases/*/README.md"))
     docs = [d for d in docs if d.exists() and RECIPE_COPIES not in d.parents
+            and DESIGN_NOTES not in d.parents
             and (args.only is None or args.only in d.relative_to(ROOT).as_posix())]
     examples = extract(docs)
 

@@ -1312,8 +1312,8 @@ def test_malformed_curve_directive_is_refused_by_name():
         "loans": {"__rows__": 500, "id": {"type": "integer", "primary_key": True},
                   "loan_date": {"type": "date", "start": "2024-01-01", "end": "2024-12-31"},
                   "defaulted": {"type": "boolean", "probability": 0.1}},
-        # malformed: missing `table`, wrong keys (the shape an old studio build sent)
-        "__rate_curves__": [{"column": "loans.defaulted", "start_rate": 0.03, "end_rate": 0.11}],
+        # malformed: missing `table` and every period
+        "__rate_curves__": [{"column": "loans.defaulted"}],
         "__outcome_curves__": [{"column": "amount"}],
     }
     from misata.feasibility import InfeasibleSchema
@@ -1334,7 +1334,7 @@ def test_a_malformed_directive_still_generates_when_strict_is_off():
         "loans": {"__rows__": 500, "id": {"type": "integer", "primary_key": True},
                   "loan_date": {"type": "date", "start": "2024-01-01", "end": "2024-12-31"},
                   "defaulted": {"type": "boolean", "probability": 0.1}},
-        "__rate_curves__": [{"column": "loans.defaulted", "start_rate": 0.03, "end_rate": 0.11}],
+        "__rate_curves__": [{"column": "loans.defaulted"}],
         "__outcome_curves__": [{"column": "amount"}],
     }
     with _w.catch_warnings(record=True) as caught:
@@ -1344,6 +1344,23 @@ def test_a_malformed_directive_still_generates_when_strict_is_off():
     assert len(df) == 500
     assert any("Skipping invalid" in str(x.message) for x in caught), \
         "the warning must survive, it is the only signal left in this mode"
+
+
+def test_a_directive_with_keys_it_does_not_define_is_refused_at_parse():
+    """The shape an old studio build sent: keys no rate curve has. They are
+    named, with where they are, before anything is generated."""
+    from misata.errors import SchemaValidationError
+
+    schema = {
+        "loans": {"__rows__": 500, "id": {"type": "integer", "primary_key": True},
+                  "defaulted": {"type": "boolean", "probability": 0.1}},
+        "__rate_curves__": [{"column": "loans.defaulted", "start_rate": 0.03, "end_rate": 0.11}],
+    }
+    with pytest.raises(SchemaValidationError) as excinfo:
+        from_dict_schema(schema, seed=1)
+    message = str(excinfo.value)
+    assert "__rate_curves__[0]: unknown key 'start_rate'" in message, message
+    assert "'end_rate'" in message, message
 
 
 def test_dict_schema_forwards_depends_on_default():

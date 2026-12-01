@@ -37,7 +37,7 @@ Example::
 from __future__ import annotations
 
 import re
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, FrozenSet, List, Optional, Tuple
 
 from misata.schema import (
     Degradation,
@@ -53,11 +53,29 @@ from misata.schema import (
     RealismConfig,
     Relationship,
     SchemaConfig,
+    SCD2Config,
     SUPPORTED_SPEC_VERSIONS,
     Table,
     check_spec_version,
 )
 from misata.exceptions import ConformanceWarning, warn
+from misata.format_keys import (
+    column_keys,
+    declaration_fields,
+    document_keys,
+    model_keys,
+    refuse,
+    relationship_keys,
+    table_keys,
+    unknown_keys,
+    without_extensions,
+)
+
+#: Keys whose right place is not where they were written, with where it is.
+_TABLE_KEY_NOTES = {
+    "noise": "noise applies to the whole dataset and is declared at the top level, as `noise:`",
+    "__noise__": "noise applies to the whole dataset and is declared at the top level, as `__noise__`",
+}
 
 
 # Envelope keys hoisted into their dunder form by ``_normalise_envelope``.
@@ -124,6 +142,37 @@ _DROPPED: List[Tuple[str, int, str]] = []
 #: the contract test passes for a stated reason rather than by omission.
 #: ``description`` is prose for the reader and changes no data.
 UNHANDLED_TOP_LEVEL_KEYS = frozenset({"description"})
+
+#: Top-level keys of the dunder dialect read directly, besides the hoisted
+#: declaration lists of ``_ENVELOPE_KEYS``.
+_DIRECT_DUNDER_KEYS: Tuple[str, ...] = (
+    "__name__", "__seed__", "__domain__", "__generation_mode__", "__rows__",
+    "__relationships__", "__spec_version__",
+)
+
+#: Every top-level dunder key ``from_dict_schema`` reads.
+TOP_LEVEL_DUNDER_KEYS = frozenset([d for _, d in _ENVELOPE_KEYS] + list(_DIRECT_DUNDER_KEYS))
+
+#: Table-level keys of the dunder dialect, besides nested declarations.
+_TABLE_DIRECT_DUNDER_KEYS = frozenset({
+    "__rows__", "__row_count__", "__constraints__", "__correlations__", "__vocabulary__",
+    "__state_machine__", "__cluster_effect__", "__inline_data__", "__rows_data__",
+    "__table_description__", "__description__", "__scd2__", "__is_reference__",
+})
+
+#: A table written in the misata.yaml shape (with a ``columns`` mapping) may
+#: carry these keys, each read as the dunder key it names.
+_NESTED_TABLE_KEYS: Dict[str, str] = {
+    "description": "__description__",
+    "correlations": "__correlations__",
+    "constraints": "__constraints__",
+    "scd2": "__scd2__",
+    "is_reference": "__is_reference__",
+    "inline_data": "__inline_data__",
+}
+
+#: Column keys of the dict dialect beyond those misata.yaml defines.
+_DIALECT_COLUMN_KEYS = frozenset({"lam"})
 
 
 # ---------------------------------------------------------------------------
@@ -623,8 +672,11 @@ def _parse_relationship_entry(entry: Any) -> Optional[Relationship]:
                                         parent_key=p_key, child_key=c_key)
         return None
     if isinstance(entry, dict):
+        # A mapping reads exactly as misata.yaml reads it, short spellings included.
+        from misata.yaml_schema import _parse_relationship
+
         try:
-            return Relationship(**entry)
+            return _parse_relationship(entry)
         except (TypeError, ValueError):
             return None
     return None
@@ -700,6 +752,10 @@ _TABLE_HOISTABLE_ENVELOPE_KEYS: Tuple[str, ...] = tuple(
     if dunder not in ("__realism__", "__vocabulary__")
 )
 
+#: Every table-level dunder key ``from_dict_schema`` reads: the table's own and
+#: the declarations a table may nest.
+TABLE_DUNDER_KEYS = _TABLE_DIRECT_DUNDER_KEYS | frozenset(_TABLE_HOISTABLE_ENVELOPE_KEYS)
+
 # Hoisted directives whose entries name their tables some other way, so the
 # enclosing table is not written into them: a rule binding names every table it
 # touches through its roles.
@@ -732,6 +788,117 @@ def _hoist_table_scoped_envelope_directives(schemas: Dict[str, Any]) -> Dict[str
     for dunder, entries in hoisted.items():
         patched[dunder] = list(patched.get(dunder) or []) + entries
     return patched
+
+
+def _nested_table_as_dunders(table_def: Dict[str, Any]) -> Dict[str, Any]:
+    """A table in the misata.yaml shape with its table keys in the dunder dialect.
+
+    ``description``, ``correlations``, ``constraints``, ``scd2``,
+    ``is_reference``, ``inline_data`` and every table-scoped declaration read
+    exactly as they do in misata.yaml. A table in the flat shape, whose keys
+    are its columns, is returned unchanged.
+    """
+    if not isinstance(table_def.get("columns"), dict):
+        return table_def
+    scoped = {plain: dunder for plain, dunder in _ENVELOPE_KEYS
+              if dunder in _TABLE_HOISTABLE_ENVELOPE_KEYS and plain in table_keys()}
+    renames = {**_NESTED_TABLE_KEYS, **scoped}
+    if not any(key in table_def for key in renames):
+        return table_def
+    out: Dict[str, Any] = {}
+    for key, value in table_def.items():
+        target = renames.get(key, key)
+        if isinstance(out.get(target), list) and isinstance(value, list):
+            out[target] = [*out[target], *value]
+        else:
+            out[target] = value
+    return out
+
+
+def _declaration_known(key: str) -> Optional[FrozenSet[str]]:
+    """The fields an entry of the declaration list ``key`` may hold, in either spelling."""
+    plain = key[2:-2] if key.startswith("__") and key.endswith("__") else key
+    if plain == "constraints":
+        return model_keys(Constraint) | {"table"}
+    if plain == "relationships":
+        return relationship_keys()
+    if plain == "rate_curves":
+        return model_keys(RateCurve) | _RATE_POINT_SPELLINGS
+    return declaration_fields().get(plain)
+
+
+def _strip_entries(block: Dict[str, Any], where: str, problems: List[str]) -> Dict[str, Any]:
+    """``block`` with each declaration entry checked and stripped of extension keys."""
+    out: Dict[str, Any] = {}
+    for key, value in block.items():
+        known = _declaration_known(key) if isinstance(value, list) else None
+        if known is not None:
+            value = [without_extensions(entry) if isinstance(entry, dict) else entry
+                     for entry in value]
+            for i, entry in enumerate(value):
+                problems.extend(unknown_keys(entry, known, f"{where}{key}[{i}]"))
+        out[key] = value
+    return out
+
+
+def _dict_column_keys() -> FrozenSet[str]:
+    return column_keys() | _CONSUMED_COLUMN_KEYS | _DIALECT_COLUMN_KEYS
+
+
+def _checked_table(name: str, table_def: Dict[str, Any], where: str,
+                   problems: List[str]) -> Dict[str, Any]:
+    """A table definition with unknown keys reported and extension keys removed."""
+    table_def = dict(without_extensions(table_def))
+    nested = isinstance(table_def.get("columns"), dict)
+    if nested:
+        problems.extend(unknown_keys(table_def, table_keys() | {"row_count"} | TABLE_DUNDER_KEYS,
+                                     where, _TABLE_KEY_NOTES))
+        columns = dict(without_extensions(table_def["columns"]))
+        column_where = f"{where}.columns"
+    else:
+        metadata = {k: v for k, v in table_def.items()
+                    if k.startswith("__") or not isinstance(v, dict)}
+        problems.extend(unknown_keys(metadata, {"rows", "row_count", "inline_data"}
+                                     | TABLE_DUNDER_KEYS, where, _TABLE_KEY_NOTES))
+        columns = {k: v for k, v in table_def.items() if k not in metadata}
+        column_where = where
+    for column, col_def in columns.items():
+        problems.extend(unknown_keys(col_def, _dict_column_keys(), f"{column_where}.{column}"))
+        if isinstance(col_def, dict):
+            columns[column] = dict(without_extensions(col_def))
+    if nested:
+        table_def["columns"] = columns
+    else:
+        table_def.update(columns)
+    return _strip_entries(table_def, f"{where}.", problems)
+
+
+def _checked_dict_schema(schemas: Dict[str, Any]) -> Dict[str, Any]:
+    """``schemas`` with every extension key removed, after refusing every unknown key.
+
+    Accepts the envelope form (``tables`` keyed by name) and the flat form
+    (tables at the top level, directives as dunder keys); every problem is
+    reported in one :class:`~misata.errors.SchemaValidationError`.
+    """
+    schemas = dict(without_extensions(schemas))
+    known = document_keys() | HANDLED_TOP_LEVEL_KEYS | UNHANDLED_TOP_LEVEL_KEYS | TOP_LEVEL_DUNDER_KEYS
+    problems: List[str] = []
+    raw_tables = schemas.get("tables")
+    if (isinstance(raw_tables, dict) and raw_tables
+            and all(_looks_like_table_def(v) for v in raw_tables.values())):
+        problems.extend(unknown_keys(schemas, known, ""))
+        schemas["tables"] = {name: _checked_table(name, tdef, f"tables.{name}", problems)
+                             for name, tdef in raw_tables.items()}
+    else:
+        metadata = {k: v for k, v in schemas.items()
+                    if k.startswith("__") or not isinstance(v, dict)}
+        problems.extend(unknown_keys(metadata, known, ""))
+        for name, tdef in schemas.items():
+            if name not in metadata:
+                schemas[name] = _checked_table(name, tdef, name, problems)
+    schemas = _strip_entries(schemas, "", problems)
+    refuse(problems)
+    return schemas
 
 
 def _dedupe_relationships(rels: List[Relationship]) -> List[Relationship]:
@@ -784,6 +951,10 @@ def _build_entries(key: str, entries: Any, build: Callable[[Any], Any]) -> List[
     return out
 
 
+#: Spellings a rate curve accepts for its ``rate_points``.
+_RATE_POINT_SPELLINGS = frozenset({"curve_points", "points"})
+
+
 def _build_rate_curve(rate_def: Any) -> RateCurve:
     """A rate curve, accepting ``curve_points`` or ``points`` for ``rate_points``.
 
@@ -791,7 +962,7 @@ def _build_rate_curve(rate_def: Any) -> RateCurve:
     it is read as the rate points rather than ignored.
     """
     if isinstance(rate_def, dict) and not rate_def.get("rate_points"):
-        rate_def = {**{k: v for k, v in rate_def.items() if k not in ("curve_points", "points")},
+        rate_def = {**{k: v for k, v in rate_def.items() if k not in _RATE_POINT_SPELLINGS},
                     "rate_points": rate_def.get("curve_points") or rate_def.get("points") or []}
         if not rate_def["rate_points"]:
             raise ValueError("no rate_points: give [{'period': 'YYYY-MM', 'rate': 0.03}, ...]")
@@ -1090,8 +1261,10 @@ def _table_from_def(
         correlations=table_correlations,
         state_machine=table_def.get("__state_machine__") or None,
         cluster_effect=table_def.get("__cluster_effect__") or None,
-        is_reference=bool(inline_rows),
+        is_reference=bool(inline_rows or table_def.get("__is_reference__")),
         inline_data=inline_rows,
+        scd2=(SCD2Config(**table_def["__scd2__"])
+              if isinstance(table_def.get("__scd2__"), dict) else None),
     )
     if not inline_rows and not _declares_row_count(table_def):
         # The count is the schema-wide default, not the table's own, so it is
@@ -1183,7 +1356,11 @@ def from_dict_schema(
     """
     _DROPPED.clear()
     spec_version = _declared_spec_version(schemas)
+    schemas = _checked_dict_schema(schemas)
     schemas = _unwrap_envelope(schemas)
+    schemas = {name: (_nested_table_as_dunders(tdef)
+                      if isinstance(tdef, dict) and not name.startswith("__") else tdef)
+               for name, tdef in schemas.items()}
     schemas = _hoist_table_scoped_envelope_directives(schemas)
 
     # `locale` is published at the top level by the JSON Schema and lives on

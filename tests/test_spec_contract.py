@@ -208,3 +208,63 @@ tables:
     regions = misata.generate_from_schema(schema)["regions"]
     assert regions.to_dict("records") == [{"region_id": 1, "label": "North"},
                                           {"region_id": 2, "label": "South"}]
+
+
+# ── Every key the engine reads is a published key ───────────────────────────
+
+_PARAM_READ = re.compile(
+    r"\b(?:params|distribution_params)(?:\.get\(\s*|\[\s*)[\"']([a-z][a-z0-9_]*)[\"']"
+    r"|[\"']([a-z][a-z0-9_]*)[\"'] in (?:params|distribution_params)\b")
+
+
+def test_every_column_parameter_the_engine_reads_is_published():
+    """The loaders refuse a column key the schema does not list, so a parameter
+    the engine reads and the schema omits could never be declared."""
+    source = "\n".join(path.read_text(encoding="utf-8")
+                       for path in (ROOT / "misata" / "simulator").rglob("*.py"))
+    read = {a or b for a, b in _PARAM_READ.findall(source)}
+    assert read - set(COLUMN) == set()
+
+
+def test_every_declaration_entry_publishes_exactly_its_model_fields():
+    from misata.format_keys import declaration_fields
+    from misata.schema import Constraint
+
+    for key, fields in declaration_fields().items():
+        items = SCHEMA["properties"][key]["items"]
+        if "$ref" in items:
+            items = SCHEMA["$defs"][items["$ref"].rsplit("/", 1)[-1]]
+        assert set(items["properties"]) == set(fields), key
+    constraint = set(SCHEMA["$defs"]["constraint"]["properties"])
+    assert constraint == set(Constraint.model_fields) | {"table"}
+
+
+def test_every_closed_object_accepts_extensions():
+    """A mapping that refuses unknown keys still takes ``x-`` keys."""
+    closed = []
+
+    def walk(node, where):
+        if isinstance(node, dict):
+            if node.get("additionalProperties") is False and "properties" in node:
+                closed.append((where, node))
+            for key, value in node.items():
+                walk(value, f"{where}/{key}")
+        elif isinstance(node, list):
+            for i, value in enumerate(node):
+                walk(value, f"{where}/{i}")
+
+    walk(SCHEMA, "#")
+    loader_levels = ["#", "#/$defs/table", "#/$defs/column", "#/$defs/constraint",
+                     "#/$defs/noise_config", "#/$defs/realism_config"]
+    found = {where: node for where, node in closed}
+    for where in loader_levels:
+        assert found[where].get("patternProperties") == {"^x-": {}}, where
+
+
+def test_every_dunder_key_the_dict_loader_reads_is_known():
+    from misata import compat
+
+    source = (ROOT / "misata" / "compat.py").read_text(encoding="utf-8")
+    read = set(re.findall(r"[\"'](__[a-z_]+__)[\"']", source))
+    known = compat.TOP_LEVEL_DUNDER_KEYS | compat.TABLE_DUNDER_KEYS
+    assert read - known == set()
