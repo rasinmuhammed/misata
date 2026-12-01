@@ -153,6 +153,13 @@ def _unwrap(text: str) -> str:
     return text
 
 
+def _unwrap_atom(m: "re.Match[str]") -> str:
+    """A parenthesised name or literal without its parentheses, unless it is an IN list."""
+    if re.search(r"\bIN\s*$", m.string[:m.start()], re.I):
+        return m.group(0)
+    return m.group(1)
+
+
 def normalise(expression: str) -> str:
     """One spelling for a CHECK expression, whichever database rendered it."""
     text = expression.strip()
@@ -163,7 +170,7 @@ def normalise(expression: str) -> str:
         previous = text
         text = _CAST.sub("", text)
         text = _CAST_CALL.sub(r"\1", text)
-        text = _WRAPPED_ATOM.sub(r"\1", text)
+        text = _WRAPPED_ATOM.sub(_unwrap_atom, text)
         text = _ANY_ARRAY.sub(lambda m: f" IN ({m.group(1) or m.group(2)})", text)
         text = _NOT_ALL_ARRAY.sub(lambda m: f" NOT IN ({m.group(1) or m.group(2)})", text)
     text = re.sub(r"\s+", " ", text)

@@ -77,3 +77,11 @@ def test_quoted_identifiers_and_strings_with_commas():
 
 def test_normalise_strips_only_what_the_database_added():
     assert normalise("CHECK ((length((email)::text) <= 40))") == "length(email) <= 40"
+
+
+@pytest.mark.parametrize("expression", ["state IN ('CA')", "CHECK ((state IN ('CA')))",
+                                        "state = ANY (ARRAY['CA'::text])", "n IN (3)"])
+def test_a_one_item_list_keeps_its_parentheses(expression):
+    t = translate_check(expression)
+    assert t.complete, t.unread
+    assert len(next(iter(t.columns.values()))["choices"]) == 1
