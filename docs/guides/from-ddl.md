@@ -174,22 +174,34 @@ so the constraints a database would reject them for are part of the import:
 | `PRIMARY KEY` (single column), inline `UNIQUE`, `UNIQUE (col)` | `unique: true`. A text primary key becomes a code (`CUS-########`, or a UUID when it is 36+ characters wide), never a sentence |
 | `VARCHAR(n)`, `CHAR(n)` | `max_length: n`: longer values are cut at a word boundary, and a uniqueness suffix never pushes a value past its width |
 | `CHAR(2)` named like `country`, `state`, `lang`; `CHAR(3)` named like `currency` | ISO 3166 / US state / ISO 639 / ISO 4217 codes instead of full names |
-| `NUMERIC(p, s)` / `DECIMAL(p, s)` | `decimals: s` |
-| `CHECK (col IN ('a', 'b'))` | categorical `choices` |
-| `CHECK (col BETWEEN x AND y)`, `CHECK (col >= x AND col < y)` | `min` / `max` (strict bounds step inward) |
+| `NUMERIC(p, s)` / `DECIMAL(p, s)` | `decimals: s`, and bounds cut to what the column stores; with no bound of its own and fewer than three integer digits, a uniform draw from zero to that magnitude |
+| `CHECK (col IN ('a', 'b'))`, `CHECK (col = 'a')` | categorical `choices` |
+| `CREATE TYPE t AS ENUM (...)`, inline `ENUM(...)` | categorical `choices` |
+| `CHECK (col BETWEEN x AND y)`, `CHECK (col >= x AND col < y)`, `CHECK (0 < col)` | `min` / `max` (strict bounds step inward) |
 | `CHECK (length(col) <= n)` | `max_length` |
+| `CHECK (col IS NOT NULL)` | `nullable: false` |
+| `CHECK (b > a)`, `CHECK (b IS NULL OR b >= a)` | an `inequality` constraint between the two columns |
+| `PRIMARY KEY (a, b)`, `UNIQUE (a, b)` | a `unique_combination` constraint |
+| `FOREIGN KEY (a, b) REFERENCES p (a, b)` | one relationship per column, each later column drawn from the parent rows that match the earlier ones, so the pair exists in `p` |
+| `GENERATED ... AS IDENTITY`, `GENERATED ALWAYS AS (expr)` | `computed: identity` / `computed: generated`: the column is never inserted, and the database computes it |
 
-A `CHECK` the importer cannot translate (an `OR`, two columns, a function
-call) is counted in a warning: the database still enforces it, so seeding can
-fail on it, and because `seed_database` runs in one transaction a failure
-leaves the database exactly as it was.
+A `CHECK` the importer cannot translate (an `OR` other than an `IS NULL`
+guard, a `LIKE`, a function call) is listed in the schema's `report` with the
+reason, and warned about. The parts of a CHECK it did read still apply.
+`seed_database` refuses a table carrying one unless you pass
+`allow_untranslated=True`; the database then checks every row, and because
+the seed runs in one transaction a failure leaves the database exactly as
+it was.
+
+The schema keeps the DDL it was read from as `schema.ddl` (and `ddl:` in a
+saved `misata.yaml`), and `seed_database(schema, url, create=True)` runs it
+verbatim, so the database gets your exact keys, CHECKs and types.
 
 ## Limitations
 
-- **Computed / generated columns**: `GENERATED ALWAYS AS` expressions are not evaluated; the column is treated as its base type
+- **Computed / generated columns**: the expression is not evaluated; files written by `generate` carry drawn values for the column, and a database computes its own
 - **Untranslatable `CHECK` constraints**: see above; declare the rule in `misata.yaml` instead
-- **Composite `UNIQUE (a, b)`**: not enforced during generation
-- **Enum types**: `CREATE TYPE ... AS ENUM` is not parsed; use `misata.yaml` to define categorical choices
+- **A multi-column foreign key whose columns are named differently from the parent's**: reported, not drawn
 - **Complex DEFAULT expressions**: `DEFAULT NOW()`, `DEFAULT uuid_generate_v4()` are ignored; Misata generates values from type-appropriate distributions
 
 ## Related

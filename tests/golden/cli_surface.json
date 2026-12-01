@@ -5120,7 +5120,7 @@
   "misata seed": {
     "deprecated": false,
     "epilog": null,
-    "help": "Fill a live database with realistic, referentially-intact data.\n\n\b\nReads the tables, columns, and foreign keys straight from your database,\ngenerates data that respects them, inserts parents before children, then\nverifies against the database itself that every foreign key resolves. No\nschema file, no codegen, no ORM: point it at a connection string, or let it\nauto-detect from your .env or local database files.\n\n\b\nExamples:\n    misata seed                                            # auto-detects from .env or local DB\n    misata seed postgresql://localhost/myapp_dev\n    misata seed postgresql://localhost/myapp_dev --truncate --rows 500\n    misata seed postgresql://localhost/myapp_dev --append   # keep existing rows\n    misata seed sqlite:///dev.db --skip schema_migrations --dry-run",
+    "help": "Fill a live database with realistic, referentially-intact data.\n\n\b\nReads the tables, columns, keys and CHECK constraints straight from your\ndatabase (or from the schema file given with --config), generates data\nthat respects them, inserts parents before children in one transaction,\nthen verifies against the database itself that every foreign key\nresolves. A constraint Misata cannot translate is named, and its table is\nrefused unless --allow-untranslated is given. Works with SQLite,\nPostgres and DuckDB URLs, or auto-detects from your .env or local\ndatabase files.\n\n\b\nExamples:\n    misata seed                                            # auto-detects from .env or local DB\n    misata seed postgresql://localhost/myapp_dev\n    misata seed postgresql://localhost/myapp_dev --truncate --rows 500\n    misata seed postgresql://localhost/myapp_dev --append   # keep existing rows\n    misata seed sqlite:///dev.db --skip schema_migrations --dry-run\n    misata seed -c schema.sql duckdb:///dev.duckdb --create",
     "hidden": false,
     "params": [
       {
@@ -5143,6 +5143,35 @@
         "type_info": {
           "name": "text",
           "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Seed from this schema (misata.yaml, JSON or SQL DDL) instead of reading the database's own.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "config_path",
+        "nargs": 1,
+        "opts": [
+          "--config",
+          "-c"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "file",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": false,
+          "exists": true,
+          "file_okay": true,
+          "name": "file",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
         }
       },
       {
@@ -5216,6 +5245,28 @@
         "count": false,
         "default": false,
         "envvar": null,
+        "help": "With --config: create missing tables first. A DDL schema runs its DDL verbatim.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "create",
+        "nargs": 1,
+        "opts": [
+          "--create"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
         "help": "Wipe target tables (children first) before seeding.",
         "hidden": false,
         "is_flag": true,
@@ -5258,9 +5309,31 @@
       },
       {
         "count": false,
-        "default": 42,
+        "default": false,
         "envvar": null,
-        "help": "Random seed for reproducibility (default: 42).",
+        "help": "Seed tables with a constraint Misata could not translate; the database still checks every row.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "allow_untranslated",
+        "nargs": 1,
+        "opts": [
+          "--allow-untranslated"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Random seed for reproducibility (default: the schema's, else 42).",
         "hidden": false,
         "is_flag": false,
         "kind": "option",

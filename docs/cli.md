@@ -130,8 +130,8 @@ misata generate -c schema.sql -o out --attest           # SQL DDL: keys, CHECKs,
 | `--output-dir` | `.` | Directory to write output files |
 | `--format` | `csv` | `csv`, `jsonl` and `parquet` write one file per table; `jsonl` keeps nested columns as objects and lists; `duckdb` (DuckDB 1.3 or later) writes every table into `data.duckdb`. Rows are written as they are generated, so output size is bounded by disk, not memory |
 | `--partition-by` | none | With `--format parquet`, tables that have this column are written Hive-style: `orders/status=paid/part-00000.parquet`, one file per partition with a row group per batch. A column with more than 10,000 values is refused |
-| `--db-url` | none | Database URL for direct seeding |
-| `--db-create` | false | Create tables if they don't exist |
+| `--db-url` | none | Database URL for direct seeding: `sqlite:///`, `postgresql://` or `duckdb:///` |
+| `--db-create` | false | Create tables first: a schema read from DDL runs that DDL verbatim; any other gets a CREATE TABLE per missing table |
 | `--attest` | false | Attest the written files against the schema; exits 1 if a declaration does not hold |
 | `--strict` | false | Only with `--story` read by the rule parser (exit 2 with `--config`, `--sqlalchemy`, `--use-llm` or no `--story`). Refuse with exit 3 and write nothing when any part of the sentence is not honoured: judged from the parse before generating, and again from the generated rows, which are held in memory until measured. With `--db-url` the rows are measured before any is inserted, and a refusal rolls back the seed's transaction. Without it, unhonoured claims are printed (and listed under `data.interpretation` with `--json`) and the exit code is unchanged |
 
@@ -139,21 +139,48 @@ misata generate -c schema.sql -o out --attest           # SQL DDL: keys, CHECKs,
 
 ## `misata seed`
 
-Fill a live Postgres or SQLite database from its own schema: tables and
-foreign keys are read from the database, rows are inserted parents first in
-one transaction, and every foreign key is checked against the database
-afterwards. See [Seed a live database](guides/seed-a-live-database.md).
+Fill a live Postgres, SQLite or DuckDB database: the schema is read from the
+database's own catalog (keys, composite keys, foreign keys, UNIQUE and CHECK
+constraints, identity and generated columns), or from a schema file with
+`-c`. Rows are inserted parents first in one transaction, and every foreign
+key is checked against the database afterwards. See
+[Seed a live database](guides/seed-a-live-database.md).
 
 ```bash
 misata seed postgresql://localhost/myapp_dev --dry-run      # the plan, nothing written
 misata seed postgresql://localhost/myapp_dev --rows 500
 misata seed sqlite:///dev.db --skip schema_migrations
+misata seed duckdb:///dev.duckdb --rows 200
 misata seed postgresql://localhost/myapp_dev --append       # keep populated tables
 misata seed postgresql://localhost/myapp_dev --truncate --yes
+misata seed -c schema.sql sqlite:///dev.db --create --yes   # run the DDL, then seed
 ```
 
 A table that already has rows is refused unless you pass `--truncate`
 (wipe it first) or `--append` (leave it and fill only the empty tables).
+A table with a constraint Misata could not translate is refused unless you
+pass `--allow-untranslated`; the database still checks every row.
+
+| Option | Default | Description |
+|:--|:--|:--|
+| `-c`, `--config` | none | Seed from this schema (`misata.yaml`, JSON or SQL DDL) instead of the database's own |
+| `--create` | false | With `-c`: create missing tables. A schema read from DDL runs that DDL verbatim, and only when none of its tables exists yet |
+| `--rows`, `-n` | 1000 | Base row count; reference and transaction tables scale from it |
+| `--tables` | all | Comma-separated tables to seed |
+| `--skip` | none | Comma-separated tables to leave untouched; their dependants are skipped too |
+| `--truncate` | false | Empty the tables, children first, before seeding |
+| `--append` | false | Keep populated tables; seed only the empty ones, drawing foreign keys from existing rows |
+| `--allow-untranslated` | false | Seed tables whose report lists an untranslated constraint |
+| `--seed` | the schema's, else 42 | Random seed |
+| `--dry-run` | false | Print the plan and exit; with `--sql-out`, write the seed script instead |
+| `--sql-out` | none | Also write the rows as a topologically ordered `seed.sql` |
+| `--yes`, `-y` | false | Skip the confirmation prompt |
+
+With `--json` the envelope's `data` holds `table_rows`, `total_rows`,
+`created_tables`, `truncated_tables`, `duration_seconds`, `integrity`
+(`verified`, `complete`, `orphans`, `skipped`) and, when there are any,
+`untranslated` (`table`, `kind`, `expression`, `reason`). A refusal exits 1
+with the reason as the envelope's `message`.
 
 ---
 

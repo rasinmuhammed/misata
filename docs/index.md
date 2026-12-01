@@ -51,7 +51,7 @@ pip install misata
 | You have | Call | Read |
 |---|---|---|
 | SQL DDL (`CREATE TABLE ...`) | `misata generate -c schema.sql`, or `misata.from_ddl(ddl)` | [Seed a dev database from its DDL](usecases/seed-a-dev-database.md) |
-| A live Postgres or SQLite database | `misata seed postgresql://...`, or `schema_from_db(url)` then `seed_database(schema, url)` | [Seed a live database](guides/seed-a-live-database.md) |
+| A live Postgres, SQLite or DuckDB database | `misata seed postgresql://...`, or `schema_from_db(url)` then `seed_database(schema, url)` | [Seed a live database](guides/seed-a-live-database.md) |
 | A YAML or dict schema | `misata generate -c misata.yaml`, or `misata.generate_from_schema(schema)` | [YAML schema](generation/yaml.md) |
 | A sentence | `misata.generate("A SaaS company with 1,000 customers", seed=42)` | [Plain English](generation/story.md) |
 | Django models | `misata.experimental.from_django(app_labels=[...])` | [Django](guides/django.md) |

@@ -482,3 +482,26 @@ def test_a_failed_duckdb_seed_writes_nothing(tmp_path):
     with pytest.raises(Exception):
         seed_database(schema, url, use_llm=False)
     assert misata_rows(url, "t") == 0
+
+
+# --------------------------------------------------------------------------- #
+# The guide's code runs as written
+# --------------------------------------------------------------------------- #
+
+def test_the_seeding_guides_python_runs(tmp_path, monkeypatch, capsys):
+    import re
+    from pathlib import Path
+
+    page = (Path(__file__).resolve().parents[1] / "docs" / "guides"
+            / "seed-a-live-database.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"```python\n(.*?)```", page, re.S)
+    assert blocks
+    monkeypatch.chdir(tmp_path)
+    namespace: dict = {}
+    for block in blocks:
+        exec(compile(block, "seed-a-live-database.md", "exec"), namespace)
+    out = capsys.readouterr().out
+    assert "Every constraint was translated." in out
+    assert namespace["report"].table_rows["orders"] > 0
+    with pytest.raises(ConfigurationError):
+        namespace["seed_database"](namespace["schema"], "sqlite:///shop.db")

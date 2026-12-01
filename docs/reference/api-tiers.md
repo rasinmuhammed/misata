@@ -58,8 +58,8 @@ mx.to_parquet(tables, "out/")
 
 | Name | Purpose |
 |---|---|
-| `seed_database` | Seed a database from a SchemaConfig. |
-| `schema_from_db` | A schema read from a live SQLite or PostgreSQL database: its tables, columns, keys and constraints. |
+| `seed_database` | Seed a SQLite, Postgres or DuckDB database from a SchemaConfig. |
+| `schema_from_db` | A schema read from a live SQLite, Postgres or DuckDB database. |
 
 ### Verify
 
@@ -165,7 +165,7 @@ mx.to_parquet(tables, "out/")
 | `to_seed_sql` | `misata.export` | Export all tables into a single, topologically sorted SQL seed file. |
 | `to_arrow` | `misata.export` | Write each table as an Apache Arrow IPC file (.arrow). |
 | `decode_json_columns` | `misata.export` | A copy of `df` with JSON text columns parsed into dicts and lists. |
-| `seed_database_sqlalchemy` | `misata.db` | Seed a database using a SQLAlchemy engine. |
+| `seed_database_sqlalchemy` | `misata.db` | Seed the database a SQLAlchemy engine points at; see `seed_database`. |
 | `seed_from_sqlalchemy_models` | `misata.db` | Build a schema from SQLAlchemy models/metadata and seed the database. |
 | `schema_from_sqlalchemy` | `misata.introspect` | A schema built from SQLAlchemy models, a declarative base or a `MetaData`. |
 | `HubRelease` | `misata.publish` | Everything one publish uploads, checked and ready to send. |

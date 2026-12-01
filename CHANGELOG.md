@@ -39,7 +39,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   verbatim, so the database gets the author's keys, CHECKs, types, views and
   comments. A schema without DDL gets a CREATE TABLE with its primary key,
   composite keys, foreign keys typed like the key they reference, and CHECKs
-  from declared choices and uniform ranges.
+  from declared choices and uniform ranges on columns no other declaration
+  (an event, a curve, a lifecycle, a dirt declaration) rewrites.
 - `seed_database_sqlalchemy` takes `append`, `review` and
   `allow_untranslated`, and `schema_from_sqlalchemy` reads composite keys,
   CHECK constraints, `Identity` and `Computed` columns through the same
@@ -794,6 +795,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   views as tables, or inserts into identity and generated columns.
 - `from_ddl` no longer reads `FOREIGN KEY (a, b) REFERENCES ...` as a column
   named `FOREIGN`, and reads a bare `DOUBLE` as a float.
+- The seeding guides (`seed-a-live-database`, `database-seeding-python`)
+  name the databases Misata connects to (SQLite, Postgres, DuckDB); MySQL and
+  "any SQLAlchemy database" were never supported.
 - `seed_database_sqlalchemy` opens the engine's URL with its password and
   without the driver suffix; it used `str(engine.url)`, which masks the
   password.

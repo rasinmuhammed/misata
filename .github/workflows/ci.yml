@@ -106,6 +106,39 @@ jobs:
         run: |
           pytest tests/test_pipeline_proofs.py tests/test_solve.py -q --tb=short -k "Dbt or TaxCalculator"
 
+  databases:
+    # Introspect a live database, seed it in one transaction and let the
+    # server re-check every constraint: SQLite and DuckDB in process, Postgres
+    # 16 as a service container. The main job skips the Postgres cases.
+    name: Seed round trip on Postgres 16
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: misata
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MISATA_TEST_PG_URL: postgresql://postgres:misata@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          pip install -e ".[dev,db,orm]"
+      - name: Round trip on SQLite, DuckDB and Postgres
+        run: |
+          pytest tests/test_db_roundtrip.py tests/test_sqlalchemy_schema.py tests/test_seed_command.py -q --tb=short
+
   reproducible:
     # Same schema and seed, same data, on every platform: the golden
     # fingerprints were recorded on Linux and must match here byte for byte.
