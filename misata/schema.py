@@ -52,6 +52,17 @@ def _check_latest(params: dict[str, Any], column_name: str | None) -> None:
                          f"timestamp") from exc
 
 
+#: Column parameters under which a column's values come from other values (a
+#: formula, a roll-up, another column, a parent, a curve, the database) or
+#: from bounds the engine chose, not from the column's own declared draw. A
+#: column carrying any of them holds its declared range or choices only as far
+#: as that derivation does.
+DERIVED_VALUE_KEYS = frozenset({
+    "formula", "rollup", "depends_on", "mapping", "after_column", "relative_to",
+    "inherits_curve_from", "time_series", "computed", "_semantic_default_bounds",
+})
+
+
 class Column(BaseModel):
     """
     Defines a single column in a table.

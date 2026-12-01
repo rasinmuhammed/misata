@@ -7,6 +7,7 @@ Supports SQLite (stdlib), Postgres (psycopg v3) and DuckDB.
 from __future__ import annotations
 
 import time
+from contextlib import suppress
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from io import StringIO
@@ -17,7 +18,7 @@ import pandas as pd
 
 from misata import _dbconn
 from misata.exceptions import ConfigurationError
-from misata.schema import SchemaConfig
+from misata.schema import DERIVED_VALUE_KEYS, SchemaConfig
 from misata.simulator import DataSimulator
 from misata.sqlutil import quote_ident, quote_literal, quote_qualified
 
@@ -776,11 +777,18 @@ def _insert_batch(conn, dialect: str, table_name: str, df: pd.DataFrame,
     if dialect == "duckdb":
         # DuckDB reads the frame in place, with its own types: datetimes stay
         # timestamps and a NaN in a float column is NULL.
+        import duckdb
+
         conn.register("misata_batch", df)
         try:
             conn.execute(f"INSERT INTO {into} ({col_list}) SELECT {col_list} FROM misata_batch")
-        finally:
-            conn.unregister("misata_batch")
+        except duckdb.Error:
+            # The failed insert aborts the transaction, so the unregister may
+            # fail too; the insert's own error is the one that names the cause.
+            with suppress(duckdb.Error):
+                conn.unregister("misata_batch")
+            raise
+        conn.unregister("misata_batch")
         if commit:
             conn.commit()
         return len(df)
@@ -833,16 +841,21 @@ def _insert_batch(conn, dialect: str, table_name: str, df: pd.DataFrame,
 
 
 def _timestamp_text(values: pd.Series, *, date_only: bool) -> pd.Series:
-    """Timestamps as ``YYYY-MM-DD`` or ``Timestamp.isoformat(sep=" ")`` text, nulls as None.
+    """Timestamps as ``YYYY-MM-DD`` or ``YYYY-MM-DD HH:MM:SS[.ffffff]`` text, nulls as None.
 
-    Whole-second, timezone-naive values, the common case, are formatted in
-    one vectorised pass; anything else falls back to ``isoformat``, which
-    adds the fraction and the offset.
+    A value with a fraction of a second carries its microseconds, as
+    ``Timestamp.isoformat(sep=" ")`` writes them; nanoseconds are dropped,
+    since SQLite, Postgres and DuckDB timestamps hold microseconds. A
+    timezone-aware column keeps ``isoformat``, offset included.
     """
     if date_only:
         text = values.dt.strftime("%Y-%m-%d")
-    elif values.dt.tz is None and not (values.dt.microsecond.any() or values.dt.nanosecond.any()):
+    elif values.dt.tz is None:
         text = values.dt.strftime("%Y-%m-%d %H:%M:%S")
+        micro = values.dt.microsecond
+        fraction = micro.ne(0) & values.notna()
+        if fraction.any():
+            text = text.where(~fraction, text + "." + micro.astype("Int64").astype(str).str.zfill(6))
     else:
         return values.apply(lambda x: x.isoformat(sep=" ") if pd.notnull(x) else None)
     return text.astype(object).where(values.notna(), None)
@@ -948,12 +961,6 @@ def _column_type(config: SchemaConfig, table_name: str, column: Any, dialect: st
     return _map_type("int", dialect)
 
 
-#: Column parameters whose values come from somewhere other than the column's
-#: own choices or range.
-_DERIVED_PARAMS = ("formula", "rollup", "depends_on", "mapping", "inherits_curve_from",
-                   "time_series", "_semantic_default_bounds")
-
-
 def _names_in(value: Any, out: set) -> set:
     """Every string in a declaration's dump, keys included."""
     if isinstance(value, str):
@@ -1004,7 +1011,7 @@ def _declared_check(column: Any, rewritten: Optional[set]) -> Optional[str]:
     rewrite (``rewritten``; None means any) are left out.
     """
     params = column.distribution_params or {}
-    if rewritten is None or column.name in rewritten or any(params.get(k) for k in _DERIVED_PARAMS):
+    if rewritten is None or column.name in rewritten or any(params.get(k) for k in DERIVED_VALUE_KEYS):
         return None
     name = quote_ident(column.name)
     if column.type == "categorical" and params.get("choices"):

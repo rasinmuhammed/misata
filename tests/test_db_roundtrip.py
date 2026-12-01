@@ -479,7 +479,9 @@ def test_duckdb_seeding_keeps_the_consent_rules(tmp_path):
 def test_a_failed_duckdb_seed_writes_nothing(tmp_path):
     url = _duckdb(tmp_path, "CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER CHECK (n < 0));")
     schema = misata.from_ddl("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER);", default_rows=5)
-    with pytest.raises(Exception):
+    import duckdb
+
+    with pytest.raises(duckdb.ConstraintException, match="CHECK constraint"):
         seed_database(schema, url, use_llm=False)
     assert misata_rows(url, "t") == 0
 
@@ -627,3 +629,18 @@ def test_an_untranslated_generated_column_does_not_block_seeding(tmp_path):
     tables = misata.generate_from_schema(schema)["notes"]
     assert (tables["body_len"] == tables["body"].str.len()).all()
     assert tables["odd"].isna().all()
+
+
+def test_timestamp_text_matches_isoformat_to_the_microsecond():
+    import numpy as np
+    import pandas as pd
+
+    from misata.db import _timestamp_text
+
+    rng = np.random.default_rng(1)
+    values = pd.Series(pd.to_datetime("2024-01-01")
+                       + pd.to_timedelta(rng.integers(0, 10**12, 500), unit="us"))
+    values[::7] = values[::7].dt.floor("s")
+    values[3] = pd.NaT
+    expected = [v.isoformat(sep=" ") if pd.notnull(v) else None for v in values]
+    assert _timestamp_text(values, date_only=False).tolist() == expected
