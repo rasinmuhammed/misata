@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from misata.composer import singularize
@@ -225,14 +225,31 @@ def within(position: int, spans: Sequence[Span]) -> bool:
 
 # --- declarations ----------------------------------------------------------------
 
-def resize_table(schema: SchemaConfig, table: Table, rows: int) -> None:
-    """Set ``table``'s row count, widening unique integer key ranges sized for the old count."""
+def resize_table(schema: SchemaConfig, table: Table, rows: int,
+                 stated: Collection[str] = ()) -> None:
+    """Set ``table``'s row count, widening unique integer key ranges sized for the old count.
+
+    A child the template owes ``min_children`` rows per row of ``table``
+    grows with it when it would otherwise be too small to give each its
+    children, keeping its rows per parent; a child whose count the
+    sentence states (``stated``) keeps it, and feasibility names the clash.
+    """
+    before = table.row_count
     table.row_count = rows
     for col in (schema.columns or {}).get(table.name, []):
         p = col.distribution_params or {}
         if (col.unique and col.type == "int" and isinstance(p.get("min"), (int, float))
                 and isinstance(p.get("max"), (int, float)) and p["max"] - p["min"] + 1 < rows):
             p["max"] = int(p["min"]) + rows
+    for rel in schema.relationships:
+        child = schema.get_table(rel.child_table)
+        if (rel.parent_table != table.name or not rel.min_children or child is None
+                or child is table or child.name in stated
+                or child.row_count >= rel.min_children * rows):
+            continue
+        per_parent = child.row_count / before if before else rel.min_children
+        resize_table(schema, child, max(rel.min_children * rows, round(per_parent * rows)),
+                     stated)
 
 
 def _stated_figure(statement: PerParent) -> str:
@@ -332,7 +349,7 @@ def _declare_one(schema: SchemaConfig, statement: PerParent,
             total=stated, child=child, parents=parents, parent=parent,
             stated=_stated_figure(statement)), child), None
     rows, own_total = sized
-    resize_table(schema, child_table, rows)
+    resize_table(schema, child_table, rows, stated_counts)
     params: dict[str, object] = {"parent": parent, "parent_key": rel.parent_key,
                                  "child_key": rel.child_key}
     status: ClaimStatus = "honored"

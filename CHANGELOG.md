@@ -403,6 +403,33 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Changed
 
+- **A parent total is inferred from its line items only when it is one.**
+  The inference that writes an order's `subtotal`, `total`, `*_total` or
+  `*_amount` as the sum of its line items no longer fires on a bill
+  component or a payment: a name carrying `tip`, `tax`, `fee`, `discount`,
+  `shipping`, `delivery`, `refund`, `deposit`, `balance`, `credit`, `unit`
+  and similar words keeps its declared distribution. Nor does it fire on a
+  column with its own `formula` or `rollup`, or sum a per-unit price on a
+  line that carries a quantity. Declare a `rollup` for any total the names
+  do not cover (#19).
+- **The food-delivery template prices its bills from their lines.** Each
+  order line has `line_total = round(quantity * unit_price, 2)`, an order's
+  `subtotal` is the declared roll-up of its lines, every order has at least
+  one line (`min_children: 1`), and the tip is a share of the subtotal:
+  `tip_rate` (beta over 0-25%, most tips near 12%) and
+  `tip_amount = round(subtotal * tip_rate, 2)`. The tip equalled the
+  subtotal on every order, and the subtotal summed unit prices without their
+  quantities; orders without lines had a subtotal of 0 below its declared
+  minimum of 5. Lines cluster on orders as the ecommerce template's do
+  (`popularity_sigma: 0.4`), and a stated line-item count sizes the table
+  (#19).
+- **A sentence that resizes a table grows the children it owes rows.** When
+  "N <things>" or "an average of N <children> per <parent>" grows a table
+  whose relationship to a child declares `min_children`, and the child would
+  be too small to give every row its children, the child grows with it at
+  its rows per parent, unless the sentence states the child's count. Such
+  sentences were refused as infeasible ("A food delivery app with 200
+  restaurants and an average of 30 orders per restaurant").
 - **A `relative_to` gap includes `max_delta_days`**, as `after_column`'s
   always has: one rule for both, from `min_delta_days` to `max_delta_days`
   with both bounds included, stated in `spec/README.md`, the language
@@ -709,6 +736,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- The food-delivery template's fingerprints at seeds 42 and 7 change: orders
+  gain `tip_rate`, order lines gain `line_total`, the subtotal is the sum of
+  the lines' totals, tips are a share of it, and every order has a line, so
+  the lines' order keys are drawn again.
 - The pharma template (`timesheets.date`, `relative_to` its project's start
   with `max_delta_days: 540`) can now land on day 540, since a `relative_to`
   gap includes its maximum; its fingerprints at seeds 42 and 7 change, and

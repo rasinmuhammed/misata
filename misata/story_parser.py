@@ -2086,9 +2086,11 @@ class StoryParser:
         products" is the user's count, so it wins over the builder's. Unique integer key ranges sized for the old
         count are widened to fit the new one.
         """
-        for table, n, _ in self._explicit_count_matches(story, schema):
+        matches = self._explicit_count_matches(story, schema)
+        stated = {table.name for table, _, _ in matches}
+        for table, n, _ in matches:
             if table.row_count != n:
-                resize_table(schema, table, n)
+                resize_table(schema, table, n, stated)
 
     def _declare_per_parent(self, story: str, schema: "SchemaConfig") -> tuple[list[Claim], list[Default]]:
         """Declare the sentence's children-per-parent figures; return their claims and defaults."""
@@ -3770,7 +3772,7 @@ class StoryParser:
         num_customers   = self.scale_params.get("users", default_rows)
         num_couriers    = max(10, num_restaurants // 2)
         num_orders      = self.scale_params.get("orders", default_rows)
-        num_items       = int(num_orders * 2.5)
+        num_items       = self.scale_params.get("order_items", int(num_orders * 2.5))
 
         tables = [
             Table(name="restaurants",  row_count=num_restaurants),
@@ -3830,9 +3832,13 @@ class StoryParser:
                     "choices": ["delivered", "in_transit", "preparing", "cancelled", "refunded"],
                     "probabilities": [0.72, 0.12, 0.08, 0.05, 0.03],
                 }),
-                Column(name="subtotal",      type="float", distribution_params={"distribution": "lognormal", "mu": 3.2, "sigma": 0.7, "min": 5.0, "max": 300.0, "decimals": 2}),
+                # The subtotal is the sum of the order's lines; the tip is a
+                # share of it, 0-25% with most tips near 12%.
+                Column(name="subtotal",      type="float", distribution_params={"rollup": {
+                    "from_table": "order_items", "fk": "order_id", "agg": "sum", "column": "line_total"}}),
                 Column(name="delivery_fee",  type="float", distribution_params={"distribution": "lognormal", "mu": 1.5, "sigma": 0.5, "min": 0.99, "max": 9.99, "decimals": 2}),
-                Column(name="tip_amount",    type="float", distribution_params={"distribution": "lognormal", "mu": 1.2, "sigma": 0.8, "min": 0.0, "max": 30.0, "decimals": 2}),
+                Column(name="tip_rate",      type="float", distribution_params={"distribution": "beta", "a": 4.0, "b": 4.0, "min": 0.0, "max": 0.25, "decimals": 3}),
+                Column(name="tip_amount",    type="float", distribution_params={"formula": "round(subtotal * tip_rate, 2)"}),
                 Column(name="payment_method", type="categorical", distribution_params={
                     "choices": ["credit_card", "debit_card", "paypal", "apple_pay", "google_pay", "cash"],
                     "probabilities": [0.38, 0.25, 0.14, 0.10, 0.09, 0.04],
@@ -3847,7 +3853,8 @@ class StoryParser:
             ],
             "order_items": [
                 Column(name="item_id",       type="int", unique=True, distribution_params={"min": 1, "max": num_items + 1}),
-                Column(name="order_id",      type="foreign_key"),
+                # Baskets vary but stay basket-sized.
+                Column(name="order_id",      type="foreign_key", distribution_params={"popularity_sigma": 0.4}),
                 Column(name="item_name",     type="text", distribution_params={"text_type": "menu_item"}),
                 Column(name="category",      type="categorical", distribution_params={
                     "choices": ["main", "side", "drink", "dessert", "starter", "combo"],
@@ -3855,6 +3862,7 @@ class StoryParser:
                 }),
                 Column(name="quantity",      type="int", distribution_params={"distribution": "lognormal", "mu": 0.4, "sigma": 0.6, "min": 1, "max": 10, "decimals": 0}),
                 Column(name="unit_price",    type="float", distribution_params={"distribution": "lognormal", "mu": 2.3, "sigma": 0.6, "min": 1.5, "max": 60.0, "decimals": 2}),
+                Column(name="line_total",    type="float", distribution_params={"formula": "round(quantity * unit_price, 2)"}),
                 Column(name="special_instructions", type="boolean", distribution_params={"probability": 0.15}),
             ],
         }
@@ -3862,7 +3870,9 @@ class StoryParser:
             Relationship(parent_table="customers",   child_table="orders",      parent_key="customer_id",   child_key="customer_id"),
             Relationship(parent_table="restaurants", child_table="orders",      parent_key="restaurant_id", child_key="restaurant_id"),
             Relationship(parent_table="couriers",    child_table="orders",      parent_key="courier_id",    child_key="courier_id"),
-            Relationship(parent_table="orders",      child_table="order_items", parent_key="order_id",      child_key="order_id"),
+            # Every order has at least one line, so every subtotal is a sum of lines.
+            Relationship(parent_table="orders",      child_table="order_items", parent_key="order_id",      child_key="order_id",
+                         min_children=1),
         ]
         return SchemaConfig(
             name="Food Delivery Dataset", description=f"Generated from story: {story}",

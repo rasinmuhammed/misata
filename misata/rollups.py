@@ -206,8 +206,9 @@ def infer_rollups(config: Any, tables_present: Optional[set] = None) -> List[Rol
         for col in cols:
             if col.name in existing_targets:
                 continue   # explicit declaration wins
-            if (col.distribution_params or {}).get("rollup"):
-                continue
+            params = col.distribution_params or {}
+            if params.get("rollup") or params.get("formula"):
+                continue   # a column's own declaration wins
             match = _match_name_rule(col.name)
             if match is None:
                 continue
@@ -244,8 +245,20 @@ def infer_rollups(config: Any, tables_present: Optional[set] = None) -> List[Rol
 # recognised by being an unambiguous line-item table. Kept strict so it never
 # fires on an order that also has a payments child (which would double count).
 _TOTAL_COL_RE = re.compile(r"^(grand_total|sub_?total|total|.+_total|.+_amount|amount)$")
+# Words naming a component of a bill or a payment against it rather than the
+# sum of its lines: a tip_amount or a tax_total is charged on top of the lines,
+# a refund_amount or a balance_amount settles them, a unit_amount prices one.
+_COMPONENT_TOKENS = frozenset({
+    "tip", "tips", "gratuity", "tax", "taxes", "vat", "gst", "hst", "duty", "duties",
+    "fee", "fees", "surcharge", "service", "commission", "discount", "discounts",
+    "coupon", "promo", "rebate", "cashback", "credit", "shipping", "freight",
+    "delivery", "handling", "postage", "insurance", "interest", "penalty", "refund",
+    "refunded", "deposit", "paid", "payment", "payments", "balance", "outstanding",
+    "due", "unit", "change", "donation", "adjustment", "copay", "deductible",
+})
 _LINE_MEASURE_NAMES = ("line_total", "line_amount", "line_subtotal",
                        "extended_price", "extended_amount")
+_QUANTITY_NAMES = frozenset({"quantity", "qty", "units", "unit_count", "quantity_ordered"})
 _LINE_TABLE_TOKENS = ("item", "items", "line", "lines", "detail", "details",
                       "lineitem", "orderline")
 
@@ -263,7 +276,8 @@ def _looks_like_line_item_child(config: Any, child_table: str):
         return None
     if measure is None:
         # A line table with no explicit line measure: sum a single obvious
-        # money column if there is exactly one.
+        # money column if there is exactly one. A price on a line that
+        # carries a quantity is per unit, and its sum is no line total.
         money = [c.name for c in cols
                  if c.type == "float" and not c.unique and not c.name.endswith("_id")
                  and any(k in c.name.lower()
@@ -271,7 +285,23 @@ def _looks_like_line_item_child(config: Any, child_table: str):
         if len(money) != 1:
             return None
         measure = money[0]
+        if "price" in measure.lower() and names.keys() & _QUANTITY_NAMES:
+            return None
     return measure
+
+
+def _is_line_item_total(column: Any) -> bool:
+    """True when ``column`` is named as a bill's total and declares no value of its own.
+
+    A name like ``subtotal`` or ``order_amount`` qualifies; one carrying a
+    component word (``tip_amount``, ``tax_total``) does not, and neither does
+    a column with its own ``formula`` or ``rollup``.
+    """
+    name = column.name.lower()
+    params = column.distribution_params or {}
+    return (bool(_TOTAL_COL_RE.match(name)) and not params.get("formula")
+            and not params.get("rollup")
+            and _COMPONENT_TOKENS.isdisjoint(name.split("_")))
 
 
 def _infer_line_item_totals(config: Any, existing: List[RollupSpec]) -> List[RollupSpec]:
@@ -296,11 +326,7 @@ def _infer_line_item_totals(config: Any, existing: List[RollupSpec]) -> List[Rol
         for col in cols:
             if (parent_table, col.name) in declared:
                 continue
-            if (col.distribution_params or {}).get("rollup"):
-                continue
-            if col.type != "float":
-                continue
-            if not _TOTAL_COL_RE.match(col.name.lower()):
+            if col.type != "float" or not _is_line_item_total(col):
                 continue
             specs.append(RollupSpec(
                 parent_table=parent_table, target_column=col.name,
