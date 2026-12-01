@@ -261,6 +261,17 @@ def _is_bare_year(raw_value: str) -> bool:
 #: Food orders that have not reached the customer, or never will.
 _UNDELIVERED = ["in_transit", "preparing", "cancelled", "refunded"]
 
+#: The tokens the crypto template lists: symbol, then name and category.
+_TOKENS = {
+    "ETH": ("Ethereum", "layer1"), "BTC": ("Bitcoin", "layer1"), "SOL": ("Solana", "layer1"),
+    "USDC": ("USD Coin", "stablecoin"), "USDT": ("Tether", "stablecoin"), "BNB": ("BNB", "layer1"),
+    "MATIC": ("Polygon", "layer2"), "AVAX": ("Avalanche", "layer1"), "ARB": ("Arbitrum", "layer2"),
+    "OP": ("Optimism", "layer2"), "LINK": ("Chainlink", "defi"), "UNI": ("Uniswap", "governance"),
+    "AAVE": ("Aave", "defi"), "CRV": ("Curve", "defi"), "SNX": ("Synthetix", "defi"),
+    "MKR": ("Maker", "governance"), "COMP": ("Compound", "governance"), "YFI": ("yearn.finance", "governance"),
+    "SUSHI": ("SushiSwap", "defi"), "BAL": ("Balancer", "defi"),
+}
+
 #: The airports the travel template flies between.
 _AIRPORTS = ("JFK", "LAX", "LHR", "CDG", "DXB", "SIN", "HND", "SYD", "ORD", "FRA", "AMS", "BOM")
 
@@ -4280,18 +4291,15 @@ class StoryParser:
             ],
             "tokens": [
                 Column(name="token_id",     type="int", unique=True, distribution_params={"min": 1, "max": num_tokens + 1}),
-                Column(name="symbol",       type="categorical", distribution_params={
-                    "choices": ["ETH", "BTC", "SOL", "USDC", "USDT", "BNB", "MATIC", "AVAX", "ARB", "OP",
-                                "LINK", "UNI", "AAVE", "CRV", "SNX", "MKR", "COMP", "YFI", "SUSHI", "BAL"],
-                }),
+                Column(name="symbol",       type="categorical", distribution_params={"choices": list(_TOKENS)}),
+                # A token's name and category are the ones its symbol stands for.
                 Column(name="name",         type="categorical", distribution_params={
-                    "choices": ["Ethereum", "Bitcoin", "Solana", "USD Coin", "Tether", "BNB", "Polygon", "Avalanche",
-                                "Arbitrum", "Optimism", "Chainlink", "Uniswap", "Aave", "Curve", "Synthetix",
-                                "Maker", "Compound", "yearn.finance", "SushiSwap", "Balancer"],
+                    "choices": [name for name, _ in _TOKENS.values()], "depends_on": "symbol",
+                    "mapping": {symbol: [name] for symbol, (name, _) in _TOKENS.items()},
                 }),
                 Column(name="category",     type="categorical", distribution_params={
-                    "choices": ["layer1", "layer2", "stablecoin", "defi", "governance"],
-                    "probabilities": [0.25, 0.20, 0.15, 0.25, 0.15],
+                    "choices": ["layer1", "layer2", "stablecoin", "defi", "governance"], "depends_on": "symbol",
+                    "mapping": {symbol: [category] for symbol, (_, category) in _TOKENS.items()},
                 }),
                 Column(name="market_cap",   type="float", distribution_params={
                     "distribution": "lognormal", "mu": 20.0, "sigma": 3.0, "min": 1_000_000.0, "decimals": 0,

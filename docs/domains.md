@@ -359,11 +359,11 @@ print(tables["deals"][["stage", "value", "probability"]].groupby("stage").mean()
 | Table | Key columns |
 |:--|:--|
 | `wallets` | `wallet_id`, `address`, `chain`, `balance_usd`, `created_at`, `wallet_type` |
-| `tokens` | `token_id`, `symbol`, `name`, `chain`, `contract_address`, `market_cap` |
+| `tokens` | `token_id`, `symbol`, `name`, `category`, `market_cap`, `listed_at` |
 | `transactions` | `tx_id`, `wallet_id`, `token_id`, `tx_hash`, `type`, `amount`, `gas_fee`, `timestamp`, `status` |
 | `token_prices` | `price_id`, `token_id`, `price_usd`, `volume_24h`, `market_cap`, `recorded_at` |
 
-**Distributions:** Wallet addresses are hex-format (40 chars, `0x` prefix). Gas fees lognormal. Token prices lognormal with high variance. Transaction types: transfer 60%, swap 25%, stake 10%, bridge 5%.
+**Distributions:** Wallet addresses are hex-format (40 chars, `0x` prefix). A token's `name` and `category` are the ones its `symbol` stands for (ETH is Ethereum, a layer1). Gas fees lognormal. Token prices lognormal with high variance. Transaction types: transfer 60%, swap 25%, stake 10%, bridge 5%.
 
 ```python
 tables = misata.generate(

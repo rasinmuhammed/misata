@@ -37,6 +37,7 @@ Four tables: `wallets`, `tokens`, `transactions` (each sent `from_wallet` a wall
 ### Realistic distributions
 
 - **Wallet addresses** are 0x-prefixed hex strings of the correct 40-character EVM format
+- **Tokens** pair each `symbol` with its own `name` and `category`: ETH is Ethereum, a layer1; USDC is USD Coin, a stablecoin; ARB is Arbitrum, a layer2
 - **`gas_fee_usd`** is lognormal, from low-congestion fees of cents to peak-gas fees capped at $500
 - **`txn_type`** is transfer 35%, swap 28%, stake 12%, unstake 8%, bridge 7%, mint 4%, burn 4%, claim 2%; `status` is 92% confirmed, 5% pending, 3% failed
 - **`usd_balance`** is lognormal with a heavy tail: the median wallet holds about $1,000, a few whales hold millions
