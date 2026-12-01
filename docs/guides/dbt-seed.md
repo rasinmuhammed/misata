@@ -88,8 +88,9 @@ dbt's default `generate_schema_name` would put that seed in
 `<target schema>_raw`, so Misata also writes `macros/misata_source_schema.sql`.
 It keeps the schema exactly as configured for seeds whose `meta` carries
 `misata_source` and calls dbt's own default for every other node, so no
-model moves. If your project already defines `generate_schema_name`, Misata
-leaves it alone and says so; your macro then decides where the seeds land.
+model moves. If your project, or a package installed in `dbt_packages`,
+already defines `generate_schema_name`, Misata leaves it alone and names the
+file; that macro then decides where the seeds land.
 
 dbt does not know that a seed feeds a source, so on an empty warehouse
 `dbt build` can test a source before its seed has loaded. Run `dbt seed`
@@ -106,9 +107,12 @@ dbt build
 
 Every source table is inserted into `raw.<identifier>` in one transaction;
 seeds you declare are still written as CSV for `dbt seed`. A table that
-already has rows is refused unless you pass `--force`, which empties the
-populated tables (a truncate) and refills them in the same transaction;
-nothing is ever emptied without it. Missing tables are created with the
+already has rows is refused unless you pass `--truncate`, which empties the
+populated tables and refills them in the same transaction; nothing is ever
+emptied without it (`--force` only overwrites CSV files). The
+`_misata_sources.yml` and schema macro a seeds-mode run wrote are removed,
+since their seeds would load the same tables again; a file Misata did not
+write is left alone. Missing tables are created with the
 keys the contract declares. DuckDB and Postgres (`postgresql://...`, with
 `misata[db]`) are supported.
 
@@ -162,7 +166,8 @@ for the generated seeds, and `misata.yaml` is the schema they came from.
 | `--seeds-dir` | from `dbt_project.yml`, else `seeds/` | dbt seeds directory |
 | `--rows`, `-n` | `1000` | Rows per table from a contract; rows for the primary table from a story |
 | `--seed` | `42` | Random seed for reproducibility |
-| `--force` | `False` | Overwrite existing CSV files; under `--target-schema`, empty the populated tables (truncate) before inserting. Never implied |
+| `--force` | `False` | Overwrite seed CSV files that already exist |
+| `--truncate` | `False` | With `--target-schema`: empty the source tables that already have rows before inserting. Never implied |
 
 Run bare inside a dbt project, `misata dbt-seed` uses `misata.yaml` when the
 directory has one and the project's contract otherwise.

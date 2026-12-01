@@ -1707,7 +1707,7 @@
         "count": false,
         "default": false,
         "envvar": null,
-        "help": "Overwrite existing seed CSV files.",
+        "help": "Overwrite seed CSV files that already exist.",
         "hidden": false,
         "is_flag": true,
         "kind": "option",
@@ -1716,6 +1716,28 @@
         "nargs": 1,
         "opts": [
           "--force"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "With --target-schema: empty the source tables that already have rows before inserting. Never implied; without it they are refused.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "truncate",
+        "nargs": 1,
+        "opts": [
+          "--truncate"
         ],
         "required": false,
         "secondary_opts": [],
@@ -1877,7 +1899,7 @@
         "count": false,
         "default": null,
         "envvar": null,
-        "help": "Insert the generated source tables into this schema of --db-url instead of writing them as seeds. Populated tables are refused unless --force, which empties them first.",
+        "help": "Insert the generated source tables into this schema of --db-url instead of writing them as seeds. Populated tables are refused unless --truncate.",
         "hidden": false,
         "is_flag": false,
         "kind": "option",

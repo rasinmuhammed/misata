@@ -30,7 +30,10 @@ from misata.cli_output import EXIT_FAILED, EXIT_OK, EXIT_USAGE, emit, fail
 @click.option("--seed", type=int, default=42,
               help="Random seed for reproducibility (default: 42).")
 @click.option("--force", is_flag=True, default=False,
-              help="Overwrite existing seed CSV files.")
+              help="Overwrite seed CSV files that already exist.")
+@click.option("--truncate", is_flag=True, default=False,
+              help="With --target-schema: empty the source tables that already have rows "
+                   "before inserting. Never implied; without it they are refused.")
 @click.option("--schema-yml/--no-schema-yml", "emit_schema_yml", default=True,
               help="Generate a dbt schema.yml with tests (default: on).")
 @click.option("--save-misata-yaml/--no-save-misata-yaml", "save_misata", default=True,
@@ -49,7 +52,7 @@ from misata.cli_output import EXIT_FAILED, EXIT_OK, EXIT_USAGE, emit, fail
 @click.option("--target-schema", "target_schema", type=str, default=None,
               help="Insert the generated source tables into this schema of --db-url "
                    "instead of writing them as seeds. Populated tables are refused "
-                   "unless --force, which empties them first.")
+                   "unless --truncate.")
 @click.option("--db-url", "db_url", type=str, default=None,
               help="DuckDB or Postgres URL that --target-schema writes to "
                    "(duckdb:///warehouse.duckdb, postgresql://...).")
@@ -60,6 +63,7 @@ def dbt_seed_cmd(
     rows: int,
     seed: int,
     force: bool,
+    truncate: bool,
     emit_schema_yml: bool,
     save_misata: bool,
     locale: Optional[str],
@@ -145,7 +149,7 @@ def dbt_seed_cmd(
         if story or config:
             fail("--from-project cannot be combined with --story/--config", EXIT_USAGE)
         _seed_project(
-            dbt_project, seeds_path, rows=rows, seed=seed, force=force,
+            dbt_project, seeds_path, rows=rows, seed=seed, force=force, truncate=truncate,
             manifest=Path(from_manifest) if from_manifest else None,
             target_schema=target_schema, db_url=db_url, locale=locale, capsule=capsule,
         )
@@ -260,6 +264,7 @@ def _print_size_reports(written, skipped, size_reports) -> None:
 
 
 def _seed_project(project, seeds_path: Path, *, rows: int, seed: int, force: bool,
+                  truncate: bool,
                   manifest: Optional[Path], target_schema: Optional[str],
                   db_url: Optional[str], locale: Optional[str],
                   capsule: Optional[str]) -> None:
@@ -268,7 +273,9 @@ def _seed_project(project, seeds_path: Path, *, rows: int, seed: int, force: boo
 
     from misata.dbt import write_seeds_with_report
     from misata.dbt.contract import ManifestError, apply_date_only_columns, read_project
-    from misata.dbt.placement import write_source_seed_config, write_tables_to_schema
+    from misata.dbt.placement import (
+        remove_source_seed_config, write_source_seed_config, write_tables_to_schema,
+    )
     from misata.exceptions import ConfigurationError
     from misata.simulator import DataSimulator
 
@@ -289,7 +296,7 @@ def _seed_project(project, seeds_path: Path, *, rows: int, seed: int, force: boo
         try:
             loaded = write_tables_to_schema({t: tables[t] for t in sources}, str(db_url),
                                             target_schema, report, schema_config,
-                                            replace=force)
+                                            replace=truncate)
         except ConfigurationError as exc:
             fail(str(exc), EXIT_FAILED)
         for relation, count in loaded.items():
@@ -303,6 +310,9 @@ def _seed_project(project, seeds_path: Path, *, rows: int, seed: int, force: boo
         tables = {t: df for t, df in tables.items() if t not in report.placements}
     written, skipped, size_reports = write_seeds_with_report(tables, seeds_path, force=force)
     _print_size_reports(written, skipped, size_reports)
+    if target_schema:
+        for path in remove_source_seed_config(seeds_path, project):
+            console.print(f"  [green]✓[/green] removed {path}, left by a seeds run")
     placement = write_source_seed_config(report, [] if target_schema else sources,
                                          seeds_path, project)
     for path in (placement.properties, placement.macro):

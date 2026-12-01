@@ -172,8 +172,34 @@ def test_target_schema_refuses_tables_that_have_rows(project: Path):
     again = CliRunner().invoke(main, ["dbt-seed", "--from-project", "--rows", "30",
                                       "--target-schema", "raw", "--db-url", url])
     assert again.exit_code != 0
-    assert "already" in again.output and "--force" in again.output
-    _run("--target-schema", "raw", "--db-url", url, "--force")
+    assert "already" in again.output and "--truncate" in again.output
+    forced = CliRunner().invoke(main, ["dbt-seed", "--from-project", "--rows", "30",
+                                       "--target-schema", "raw", "--db-url", url, "--force"])
+    assert forced.exit_code != 0, "--force overwrites files; it never empties tables"
+    _run("--target-schema", "raw", "--db-url", url, "--truncate")
+
+
+def test_target_schema_removes_only_the_seed_config_misata_wrote(project: Path):
+    pytest.importorskip("duckdb")
+    _run()
+    written = project / "seeds" / "_misata_sources.yml"
+    macro = project / "macros" / "misata_source_schema.sql"
+    assert written.exists() and macro.exists()
+    mine = project / "macros" / "mine.sql"
+    mine.write_text("{% macro hello() %}hi{% endmacro %}")
+    _run("--target-schema", "raw", "--db-url", f"duckdb:///{project / 'w.duckdb'}")
+    assert not written.exists() and not macro.exists()
+    assert mine.exists()
+
+
+def test_a_generate_schema_name_from_an_installed_package_is_noticed(project: Path):
+    package = project / "dbt_packages" / "helpers" / "macros"
+    package.mkdir(parents=True)
+    (package / "schemas.sql").write_text(
+        "{% macro generate_schema_name(custom_schema_name, node) %}x{% endmacro %}")
+    result = _run()
+    assert "dbt_packages/helpers/macros/schemas.sql" in result.output
+    assert not (project / "macros" / "misata_source_schema.sql").exists()
 
 
 def test_target_schema_needs_a_database(project: Path):
@@ -192,7 +218,7 @@ def test_target_schema_writes_into_postgres(project: Path):
     with psycopg.connect(url, autocommit=True) as con:
         con.execute("DROP SCHEMA IF EXISTS misata_dbt_test CASCADE")
     _run("--target-schema", "misata_dbt_test", "--db-url", url)
-    _run("--target-schema", "misata_dbt_test", "--db-url", url, "--force")
+    _run("--target-schema", "misata_dbt_test", "--db-url", url, "--truncate")
     with psycopg.connect(url, autocommit=True) as con:
         try:
             orphans = con.execute(

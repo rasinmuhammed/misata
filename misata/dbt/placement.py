@@ -29,7 +29,7 @@ warehouse may test a source before its seed is loaded: run ``dbt seed`` first.
 ``<schema>.<identifier>`` of a DuckDB or Postgres database by the same writer
 ``misata.seed_database`` uses, in one transaction, and dbt reads them as it
 would in production. A table that already has rows is refused unless the
-caller passes ``replace=True`` (``--force``), which empties it first.
+caller passes ``replace=True`` (``--truncate``), which empties it first.
 """
 
 from __future__ import annotations
@@ -83,15 +83,55 @@ class SeedPlacement:
 
 
 def project_schema_macro(project: "DbtProjectInfo") -> Optional[Path]:
-    """The project's own ``generate_schema_name`` macro file, if it has one."""
-    for base in project.macro_paths:
-        root = project.project_root / base
+    """A ``generate_schema_name`` macro the project defines or an installed package ships.
+
+    The project's macro paths are searched first, then ``dbt_packages`` (or
+    the project's ``packages-install-path``).
+    """
+    roots = [project.project_root / base for base in project.macro_paths]
+    roots.append(project.project_root / _packages_path(project))
+    for root in roots:
         if not root.is_dir():
             continue
         for path in sorted(root.rglob("*.sql")):
             if path.name != SCHEMA_MACRO and _OWN_MACRO.search(path.read_text(encoding="utf-8")):
                 return path
     return None
+
+
+def _packages_path(project: "DbtProjectInfo") -> str:
+    """Where ``dbt deps`` installs packages for this project."""
+    config = project.project_root / "dbt_project.yml"
+    try:
+        data = yaml.safe_load(config.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        data = {}
+    return str(data.get("packages-install-path") or "dbt_packages")
+
+
+#: The first line of each file ``write_source_seed_config`` writes.
+_PROPERTIES_HEADER = "# Written by `misata dbt-seed`"
+_MACRO_HEADER = "{#- Written by `misata dbt-seed`"
+
+
+def remove_source_seed_config(seeds_dir: Path, project: "DbtProjectInfo") -> List[Path]:
+    """Remove the seed configuration a seeds-mode run wrote, and nothing else.
+
+    Writing sources into a database schema makes ``_misata_sources.yml`` and
+    the schema macro stale: their seeds would load the same tables a second
+    time. Only files that start with the header Misata writes are removed.
+    """
+    candidates = [seeds_dir / SOURCE_SEED_PROPERTIES]
+    candidates += [project.project_root / base / SCHEMA_MACRO for base in project.macro_paths]
+    removed = []
+    for path in candidates:
+        if not path.is_file():
+            continue
+        head = path.read_text(encoding="utf-8").lstrip()
+        if head.startswith(_PROPERTIES_HEADER) or head.startswith(_MACRO_HEADER):
+            path.unlink()
+            removed.append(path)
+    return removed
 
 
 def source_seed_properties(report: "ContractReport", tables: List[str]) -> str:
@@ -129,7 +169,8 @@ def write_source_seed_config(report: "ContractReport", tables: List[str],
     if own is not None:
         out.project_macro = own
         out.notes.append(
-            f"{own.relative_to(project.project_root)} defines generate_schema_name, so it "
+            f"{own.relative_to(project.project_root).as_posix()} defines generate_schema_name, "
+            f"so it "
             f"decides the schema each source seed loads into. It must return the custom "
             f"schema unchanged for seeds whose meta has misata_source.")
         return out
@@ -161,7 +202,7 @@ def write_tables_to_schema(
     filled before children; a missing table is created from ``config`` (its
     keys and types) and the schema with it. A table that already has rows is
     refused unless ``replace`` is true, which empties the tables first
-    (``truncate`` in :func:`misata.db.seed_database`): ``--force`` on the
+    (``truncate`` in :func:`misata.db.seed_database`): ``--truncate`` on the
     command line, never implied.
 
     Returns:
@@ -187,6 +228,6 @@ def write_tables_to_schema(
         if "already have rows" not in str(exc):
             raise
         raise ConfigurationError(
-            f"{str(exc).split('. Pass')[0]} in schema {schema!r}. Pass --force to replace "
-            f"their rows; nothing was written.") from exc
+            f"{str(exc).split('. Pass')[0]} in schema {schema!r}. Pass --truncate to "
+            f"empty them first; nothing was written.") from exc
     return {f"{schema}.{names[table]}": count for table, count in seeded.table_rows.items()}
