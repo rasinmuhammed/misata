@@ -2632,8 +2632,54 @@ def _check_declared_not_null(config: Any) -> List[Conflict]:
     return out
 
 
+def _when_text(rule: Any) -> str:
+    """A ``when_then`` condition written as a formula expression."""
+    op = {"in": "in", "not_in": "not in"}.get(rule.when_op, rule.when_op)
+    return f"{rule.when_column} {op} {rule.when_value!r}"
+
+
+def _check_when_then_on_formula(config: Any) -> List[Conflict]:
+    """A ``when_then`` that sets, nulls or fills a column a formula computes.
+
+    Formulas run again after constraints so a derived column follows the
+    constrained inputs; that run rewrites every row of the formula column, so
+    the ``when_then`` could never hold. An inequality on a formula column is
+    a check on its values and stays legal.
+    """
+    out: List[Conflict] = []
+    for table in getattr(config, "tables", None) or []:
+        columns = _columns_of(config, table.name)
+        for rule in getattr(table, "constraints", None) or []:
+            column = columns.get(rule.then_column or "")
+            if rule.type != "when_then" or rule.then is None or column is None:
+                continue
+            formula = (column.distribution_params or {}).get("formula")
+            if not formula:
+                continue
+            where = f"{table.name}.{column.name}"
+            target = {"set": f"{rule.then_value!r}", "null": "NULL"}.get(
+                rule.then, "a value where it is NULL")
+            value = repr(rule.then_value) if rule.then == "set" else "<value>"
+            rewrite = (f"formula: \"where({_when_text(rule)}, {value}, {formula})\"")
+            if rule.then == "null" and rule.when_op in ("==", "in"):
+                values = rule.when_value if isinstance(rule.when_value, list) else [rule.when_value]
+                rewrite = f"null_if: {{column: {rule.when_column}, values: {values!r}}}"
+            out.append(Conflict(
+                kind="when_then_on_formula", where=where,
+                declarations=[f"constraint '{rule.name}' (when_then {rule.then})",
+                              f"{where} formula: {formula}"],
+                arithmetic=(f"'{rule.name}' writes {target} into {where} where "
+                            f"{rule.when_column} matches, and the formula recomputes "
+                            f"every row of {where} after constraints run"),
+                remedy=(f"declare the condition on the formula column, e.g. {rewrite}, and "
+                        f"drop the when_then; or point the when_then at one of the formula's "
+                        f"inputs")))
+    return out
+
+
 _CHECKS = _CHECKS + (
     _check_first_child,
+    _check_when_then_on_formula,
     _check_intervals,
     _check_process_wiring,
     _check_injected_counts,

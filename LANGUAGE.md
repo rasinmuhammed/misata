@@ -292,6 +292,11 @@ Constraint(type="when_then", when_column="status", when_op="in",
 `then` is `null`, `not_null` (filled from `then_value`, else by sampling the
 column's own non-null values), or `set`.
 
+A formula column is computed again after constraints, so a `when_then` whose
+`then_column` has a `formula` is refused (`when_then_on_formula`): write the
+condition into the formula with `where(...)`, or declare `null_if` on it to
+blank it. An `inequality` on a formula column stays legal.
+
 ### `lte_parent` / `sum_lte_parent`: child money bounded by its parent
 
 Row-level clamp, and per-parent proportional rescale. The FK is resolved from the

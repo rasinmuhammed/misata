@@ -985,6 +985,13 @@ nonzero `rate` or `else_rate`, or a time declared `relative_to` or
 `after_column` such a column. The certificate holds a
 declared NOT NULL, so such a schema could not pass it.
 
+A `when_then` that sets, nulls or fills a column with a `formula` is refused
+(`when_then_on_formula`): formulas run again after constraints and recompute
+every row, so the rule could never hold. Write the condition into the formula
+(`formula: "where(outcome == 'denied', 0, round(billed * ratio, 2))"`), or
+declare `null_if` on the formula column to blank it. A `when_then` on one of
+the formula's inputs, and an `inequality` on the formula column, stay legal.
+
 See [When Misata refuses](../failure-modes.md) and
 [Known limitations](https://misata.studio/limitations).
 

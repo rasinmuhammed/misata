@@ -403,6 +403,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Changed
 
+- **Breaking: a `when_then` on a formula column is refused.** A `when_then`
+  that sets, nulls or fills a column with a `formula` was overwritten without
+  a word, because formulas run again after constraints. It is now the
+  conflict `when_then_on_formula`, shown by `explain` and raised as
+  `InfeasibleSchema` (exit 3) at generation, with the remedy of writing the
+  condition into the formula with `where(...)` or declaring `null_if` on it.
+  A `when_then` on a formula's input and an `inequality` on a formula column
+  stay legal. The composition report ranks formulas after constraints, which
+  is when their last run writes (#14).
 - **Breaking: an unknown key is refused.** `misata.yaml`, `load_schema`,
   `from_dict_schema` and `generate_from_schema` given a dict raise
   `SchemaValidationError` for a key the format does not define, at every
@@ -595,6 +604,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- A domain rule whose `when_then` writes a column a formula computes (the
+  fintech template's and `bank_in_a_box.py`'s `transactions.direction`)
+  compiles to the formula: the constraint is not added, `explain` lists it
+  as written by the formula, and the rule's own check certifies it.
 - Every sentence template attests PASSED at seeds 42 and 7. The SaaS
   template failed its own certificate because the churn cascade writes
   `cancelled` into `subscriptions.status`, a value outside the column's

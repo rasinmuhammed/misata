@@ -29,8 +29,12 @@ from typing import Any, Dict, Iterator, List, Tuple
 # than remembered: a composition checker that is wrong about the order reports
 # confident false positives, which is worse than not having one.
 #
-#   per batch      (DataSimulator.generate_batches); an outcome curve is fitted
-#                  as its table is generated, before null rates
+#   per batch      (DataSimulator.generate_batches); formulas run before the
+#                  constraints, so a constraint can read a derived value, and
+#                  again after them, so a derived value follows its constrained
+#                  inputs; the second run writes last and is the rank here. An
+#                  outcome curve is fitted as its table is generated, before
+#                  null rates
 #   identity phase (DataSimulator._apply_table_identities); containment of a
 #                  moment a posted ledger reads runs here, just before the ledger
 #   dynamics       (misata.dynamics.apply_dynamics)
@@ -38,7 +42,7 @@ from typing import Any, Dict, Iterator, List, Tuple
 #                  and dynamics pass)
 PASS_ORDER = [
     # per batch, in pipeline order
-    "columns", "formula", "causality", "constraints", "curve", "null_rate",
+    "columns", "causality", "constraints", "formula", "curve", "null_rate",
     # identity phase, in pipeline order
     "lifecycle", "cascade", "group_shares", "waterfall", "posted_containment", "stock_flow",
     "scd2", "rollup",
@@ -298,6 +302,11 @@ _DESTRUCTIVE: Dict[Tuple[str, str], str] = {
         "containment moves a child's moment into its parent's span after the "
         "grid ran and picks a grid slot, so the grid holds unless the span "
         "has no slot",
+    ("constraints", "formula"):
+        "the formula runs again after constraints and recomputes every row of "
+        "this column: a when_then that writes it is refused as "
+        "when_then_on_formula, and a repair an inequality makes here is "
+        "recomputed away, so the inequality holds through the formula's inputs",
     ("formula", "missingness"):
         "if this column is an input to a formula, nulling it afterwards leaves "
         "the derived column computed from a value no longer present",
