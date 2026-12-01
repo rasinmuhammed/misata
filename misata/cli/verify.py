@@ -7,7 +7,7 @@
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import click
 import pandas as pd
@@ -19,6 +19,39 @@ from misata import SchemaConfig, __version__
 from misata.cli._common import _attestation_data, _load_schema, console, main, print_banner
 from misata.cli_output import EXIT_FAILED, EXIT_OK, EXIT_USAGE, emit, fail
 from misata.yaml_schema import load_yaml_schema
+
+
+def _check_inputs(data_dir: Optional[str], db_url: Optional[str], config: Optional[str],
+                  limit: Optional[int]) -> Tuple[Dict[str, pd.DataFrame], Optional[SchemaConfig]]:
+    """The tables to check and the schema to check them against.
+
+    Exits 2 when neither a folder nor a database is given, when the folder
+    holds no CSV file, or when the schema file cannot be read.
+    """
+    if not data_dir and not db_url:
+        fail("Provide --data-dir or --db-url.", EXIT_USAGE)
+    schema_config = _load_schema(config) if config else None
+
+    tables: Dict[str, pd.DataFrame] = {}
+    if data_dir:
+        console.print(f"Checking data in: [cyan]{data_dir}[/cyan]\n")
+        for csv_file in sorted(Path(data_dir).glob("*.csv")):
+            tables[csv_file.stem] = pd.read_csv(csv_file)
+    else:
+        from misata.db import load_tables_from_db
+
+        console.print(f"Checking data in: [cyan]{db_url}[/cyan]\n")
+        tables = load_tables_from_db(db_url, limit=limit)
+    if not tables:
+        fail(f"No tables found in {data_dir or db_url}.", EXIT_USAGE)
+    for name, df in tables.items():
+        console.print(f"  Loaded {name}: {len(df):,} rows")
+    console.print()
+    return tables, schema_config
+
+
+_SCHEMA_HELP = ("Schema the data was generated from (misata.yaml, a SchemaConfig "
+                "dump or DDL), for relationship checks")
 
 
 @main.command("validate-data")
@@ -40,7 +73,7 @@ from misata.yaml_schema import load_yaml_schema
     "-c",
     type=click.Path(exists=True),
     required=False,
-    help="Optional schema config for relationship validation",
+    help=_SCHEMA_HELP,
 )
 @click.option(
     "--limit",
@@ -53,54 +86,23 @@ def validate_data_cmd(data_dir: Optional[str], db_url: Optional[str], config: Op
     """
     Validate a folder of CSVs or a live database against a schema.
 
-    (This was unreachable: it shared the name `validate` with the CSV
-    profiler below, and the later registration replaced it.)
+    Checks value ranges, dates, empty strings, foreign keys and declared
+    outcome curves. Exits 1 when a check finds an error, 2 when no data
+    source is given.
 
     Example:
 
-        misata validate-data --data-dir ./generated_data
-        misata validate-data --db-url sqlite:///./misata.db --config schema.yaml
+        misata validate-data --data-dir ./generated_data --config misata.yaml
+        misata validate-data --db-url sqlite:///./misata.db --config misata.yaml
     """
     print_banner()
 
-    import pandas as pd
-
     from misata.validation import validate_data
 
-    if not data_dir and not db_url:
-        console.print("[red]Error: Provide --data-dir or --db-url[/red]")
-        return
-
-    schema_config = None
-    if config:
-        import yaml
-        with open(config, "r") as f:
-            config_dict = yaml.safe_load(f)
-        schema_config = SchemaConfig(**config_dict)
-
-    # Load all CSVs
-    tables = {}
-    if data_dir:
-        console.print(f"🔍 Validating data in: [cyan]{data_dir}[/cyan]\\n")
-        data_path = Path(data_dir)
-        for csv_file in data_path.glob("*.csv"):
-            table_name = csv_file.stem
-            tables[table_name] = pd.read_csv(csv_file)
-            console.print(f"  Loaded {table_name}: {len(tables[table_name]):,} rows")
-    else:
-        from misata.db import load_tables_from_db
-        console.print(f"🔍 Validating data in: [cyan]{db_url}[/cyan]\\n")
-        tables = load_tables_from_db(db_url, limit=limit)
-        for name, df in tables.items():
-            console.print(f"  Loaded {name}: {len(df):,} rows")
-
-    if not tables:
-        console.print("[yellow]No CSV files found in directory.[/yellow]")
-        return
-
-    console.print()
+    tables, schema_config = _check_inputs(data_dir, db_url, config, limit)
     report = validate_data(tables, schema_config)
     console.print(report.summary())
+    sys.exit(EXIT_FAILED if report.has_errors else EXIT_OK)
 
 
 @main.command("quality")
@@ -122,7 +124,7 @@ def validate_data_cmd(data_dir: Optional[str], db_url: Optional[str], config: Op
     "-c",
     type=click.Path(exists=True),
     required=False,
-    help="Optional schema config for relationship checks",
+    help=_SCHEMA_HELP,
 )
 @click.option(
     "--limit",
@@ -133,40 +135,18 @@ def validate_data_cmd(data_dir: Optional[str], db_url: Optional[str], config: Op
 def quality_cmd(data_dir: Optional[str], db_url: Optional[str], config: Optional[str], limit: Optional[int]) -> None:
     """
     Run data quality checks on CSV files or a database.
+
+    Exits 1 when a check finds an error, 2 when no data source is given.
     """
     print_banner()
 
-    if not data_dir and not db_url:
-        console.print("[red]Error: Provide --data-dir or --db-url[/red]")
-        return
-
-    schema_config = None
-    if config:
-        import yaml
-        with open(config, "r") as f:
-            config_dict = yaml.safe_load(f)
-        schema_config = SchemaConfig(**config_dict)
-
-    import pandas as pd
-
     from misata.quality import DataQualityChecker
 
-    if data_dir:
-        tables = {}
-        data_path = Path(data_dir)
-        for csv_file in data_path.glob("*.csv"):
-            table_name = csv_file.stem
-            tables[table_name] = pd.read_csv(csv_file)
-            console.print(f"  Loaded {table_name}: {len(tables[table_name]):,} rows")
-    else:
-        from misata.db import load_tables_from_db
-        tables = load_tables_from_db(db_url, limit=limit)
-        for name, df in tables.items():
-            console.print(f"  Loaded {name}: {len(df):,} rows")
-
+    tables, schema_config = _check_inputs(data_dir, db_url, config, limit)
     checker = DataQualityChecker()
     report = checker.check_all(tables, schema_config.relationships if schema_config else [])
     console.print(report.summary())
+    sys.exit(EXIT_OK if report.passed else EXIT_FAILED)
 
 
 @main.command("validate")

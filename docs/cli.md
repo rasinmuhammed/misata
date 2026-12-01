@@ -518,8 +518,9 @@ misata generate --config saas.yaml
 A recipe is a YAML file that pins one reproducible run: a sentence or an
 embedded schema, the seed, the output folder, an optional database to seed
 and which reports to write. `recipe init` writes a starter recipe
-(`recipe.yaml`); `--schema-config` embeds a schema in the layout
-`misata parse` writes. `recipe run` generates from it and writes
+(`recipe.yaml`); `--schema-config` embeds a schema file, read as
+`generate --config` reads it (`misata.yaml`, a `SchemaConfig` dump, the dict
+schema form or DDL), and exits 2 when the file is not a schema. `recipe run` generates from it and writes
 `run_manifest.json` beside the data, with `validation_report.json`,
 `quality_report.json`, `oracle_report.json` and, with `--audit`,
 `audit_report.json` as the recipe asks.
@@ -538,18 +539,21 @@ Check a folder of CSVs (`--data-dir`) or a live database (`--db-url`, with
 `--limit` rows per table) and print a report. `validate-data` runs the
 validation checks of `misata.validation`; `quality` checks distribution plausibility,
 temporal consistency and time-series shape, and gives a score. With `--config`, both
-also check the relationships the schema declares; the file is read in the
-layout `misata parse` writes, field for field.
+also check the relationships the schema declares; the file is read as
+`generate --config` reads it (`misata.yaml`, a `SchemaConfig` dump, the dict
+schema form or DDL).
 
 ```bash
-misata validate-data --data-dir ./generated_data
-misata validate-data --db-url sqlite:///./misata.db --config schema.yaml
+misata validate-data --data-dir ./generated_data --config misata.yaml
+misata validate-data --db-url sqlite:///./misata.db --config misata.yaml
 misata quality --data-dir ./generated_data
 ```
 
-Both print their findings and exit 0 whatever they find. To fail a CI step
-on the data, use [`misata attest`](#misata-attest) or
-[`misata check`](#misata-check).
+Both print their findings and exit 1 when a finding is an error, 0 when
+none is (warnings alone exit 0), and 2 when there is no `--data-dir` or
+`--db-url`, the folder holds no CSV file, or the schema file cannot be read.
+To certify the declarations themselves, use [`misata attest`](#misata-attest)
+or [`misata check`](#misata-check).
 
 ---
 

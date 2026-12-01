@@ -3,7 +3,7 @@
 
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
 import click
 
@@ -11,6 +11,7 @@ from misata import SchemaConfig, __version__
 from misata.audit import AuditLogger
 from misata.cli._common import (
     _generate_tables,
+    _load_schema,
     _load_yaml_or_json,
     _serialize_quality_report,
     _serialize_validation_report,
@@ -36,6 +37,19 @@ def _resolve_recipe_schema(recipe: RecipeSpec, rows: int) -> SchemaConfig:
 
     parser = StoryParser()
     return parser.parse(recipe.story, default_rows=rows)
+
+
+def _schema_payload(path: str) -> Dict[str, Any]:
+    """The mapping a recipe embeds for the schema file at ``path``.
+
+    The file is read as ``generate -c`` reads it, so one it refuses exits 2.
+    A YAML or JSON schema is embedded as written; a DDL file as the schema
+    it describes.
+    """
+    schema = _load_schema(path)
+    if Path(path).suffix.lower() == ".sql":
+        return schema.model_dump(mode="json", exclude_none=True)
+    return _load_yaml_or_json(path)
 
 
 @main.group()
@@ -85,7 +99,7 @@ def recipe_init(
     """Create a starter YAML recipe."""
     print_banner()
 
-    schema_payload = _load_yaml_or_json(schema_config) if schema_config else None
+    schema_payload = _schema_payload(schema_config) if schema_config else None
     recipe_story = story if story or schema_payload is None else None
     if recipe_story is None and schema_payload is None:
         recipe_story = "Describe your dataset here"

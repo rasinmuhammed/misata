@@ -603,6 +603,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - `misata.simulator` and `misata.cli` are packages of smaller modules. Import
   paths are unchanged: `from misata.simulator import DataSimulator`, the
   `misata` console script and `python -m misata.cli` work as before.
+- **`misata validate-data` and `misata quality` exit by their findings.**
+  They exit 1 when the report holds an error and 2 when no `--data-dir` or
+  `--db-url` is given, the folder holds no CSV file or the schema file
+  cannot be read; they exited 0 in every case. Warnings alone still exit 0
+  (#29).
 
 ### Deprecated
 
@@ -790,6 +795,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   was a different class from `misata.SchemaValidationError`, so
   `except misata.SchemaValidationError` missed schema errors raised as the
   former. Every import path now names the class in `misata.errors`.
+- `misata validate-data`, `misata quality` and `misata recipe init
+  --schema-config` read a schema file as `generate --config` does, so the
+  `misata.yaml` `misata init` writes is accepted; they read only the
+  layout `misata parse` writes and failed on a `misata.yaml` with a pydantic
+  error. A recipe's embedded schema is read the same way when it runs (#29).
+- Every command `misata examples` prints runs: the template example uses
+  `--scale` instead of an option `misata template` does not have, and each
+  command is printed on one line, ready to copy, with what it needs beyond
+  Misata (an LLM key) noted beside it (#30).
 
 ### Output changes
 
@@ -1885,7 +1899,6 @@ and integrity hold as before. Pin `misata==0.9.6.60` to keep old bytes.
 - `misata validate --data-dir/--db-url` moved to `misata validate-data` (it
   was unreachable under the old name).
 - `poisson` and `binomial` on a float column raise (they were uniform).
-
 
 ### Gulf names, and shares that respect declared bounds
 
@@ -3045,7 +3058,6 @@ that list against the published JSON Schema. A key added to the schema and not
 wired up now fails a test instead of silently doing nothing. That check found
 `events`, which is still accepted and dropped, and is recorded as a known gap
 rather than left to be rediscovered.
-
 
 ### `from_ddl` could not read the most ordinary schema in SQL
 
