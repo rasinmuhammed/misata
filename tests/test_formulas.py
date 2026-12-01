@@ -293,3 +293,67 @@ def test_a_child_key_computed_by_formula_keeps_its_formula():
     deals = t["deals"].merge(t["contacts"], on="contact_id", suffixes=("", "_of_contact"))
     assert (deals["company_id"] == deals["company_id_of_contact"]).all()
     assert t["deals"]["company_id"].isin(t["companies"]["company_id"]).all()
+
+
+def _crm_with(**relationship) -> "object":
+    from misata.schema import Column, Relationship, SchemaConfig, Table
+
+    return SchemaConfig(
+        name="crm", seed=5, tables=[Table(name="companies", row_count=100),
+                                    Table(name="contacts", row_count=150),
+                                    Table(name="deals", row_count=400)],
+        columns={
+            "companies": [Column(name="company_id", type="int", unique=True,
+                                 distribution_params={"min": 1, "max": 101}),
+                          Column(name="founded", type="date",
+                                 distribution_params={"start": "2020-01-01", "end": "2022-12-31"})],
+            "contacts": [Column(name="contact_id", type="int", unique=True,
+                                distribution_params={"min": 1, "max": 151}),
+                         Column(name="company_id", type="int")],
+            "deals": [Column(name="deal_id", type="int", unique=True,
+                             distribution_params={"min": 1, "max": 401}),
+                      Column(name="contact_id", type="int"),
+                      Column(name="company_id", type="int",
+                             distribution_params={"formula": "@contacts.company_id"}),
+                      Column(name="opened", type="date",
+                             distribution_params={"start": "2023-01-01", "end": "2023-12-31"})],
+        },
+        relationships=[
+            Relationship(parent_table="companies", child_table="contacts",
+                         parent_key="company_id", child_key="company_id"),
+            Relationship(parent_table="contacts", child_table="deals",
+                         parent_key="contact_id", child_key="contact_id"),
+            Relationship(parent_table="companies", child_table="deals",
+                         parent_key="company_id", child_key="company_id", **relationship),
+        ])
+
+
+@pytest.mark.parametrize("declared, named", [
+    ({"min_children": 2}, "min_children=2"),
+    ({"max_children": 3}, "max_children=3"),
+    ({"partition_by": ["company_id"]}, "partition_by"),
+    ({"parent_time": "founded", "child_time": "opened"}, "parent_time"),
+    ({"filters": {"founded": "2021-01-01"}}, "filters"),
+])
+def test_a_formula_child_key_refuses_what_only_key_assignment_could_hold(declared, named):
+    import misata
+    from misata.errors import InfeasibleSchema
+    from misata.feasibility import find_conflicts
+
+    schema = _crm_with(**declared)
+    conflicts = [c for c in find_conflicts(schema) if c.kind == "relationship_on_formula_key"]
+    assert len(conflicts) == 1
+    conflict = conflicts[0]
+    assert conflict.where == "deals.company_id"
+    assert any(named in d for d in conflict.declarations)
+    assert "@contacts.company_id" in conflict.arithmetic
+    assert "formula" in conflict.remedy
+    with pytest.raises(InfeasibleSchema):
+        misata.generate_from_schema(schema)
+
+
+def test_a_formula_child_key_on_a_plain_relationship_is_legal():
+    from misata.feasibility import find_conflicts
+
+    assert not [c for c in find_conflicts(_crm_with())
+                if c.kind == "relationship_on_formula_key"]

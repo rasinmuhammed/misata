@@ -934,7 +934,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `@contacts.company_id`, and stays a key of `companies` (98% of deals named
   a contact at another company). A relationship's child column that declares
   a `formula` keeps it; the schema turned it into a plain foreign key and
-  dropped the formula without a word.
+  dropped the formula without a word. Since the formula computes the key on
+  every row, a relationship on that key declaring `min_children`,
+  `max_children`, `min_children_when`, `partition_by`, `parent_time`,
+  `child_time`, `parent_end`, `filters` or `first_child` is refused as
+  `relationship_on_formula_key` (exit 3), with the remedy of declaring it on
+  the relationship the formula reads its key through.
 - An order that would be delivered after the data ends is still in
   transit: the food-delivery template pends it with a `when_then` rule on
   `delivered_at`, which a window phrase ("between January and June 2024")

@@ -2737,6 +2737,50 @@ def _check_when_then_on_formula(config: Any) -> List[Conflict]:
     return out
 
 
+#: Relationship declarations held by assigning the child key, as a field and how it reads.
+_KEY_ASSIGNMENT_FIELDS = (
+    ("min_children", lambda v: f"min_children={v}"),
+    ("max_children", lambda v: f"max_children={v}"),
+    ("min_children_when", lambda v: f"min_children_when={v}"),
+    ("partition_by", lambda v: f"partition_by={list(v)}"),
+    ("parent_time", lambda v: f"parent_time={v}"),
+    ("child_time", lambda v: f"child_time={v}"),
+    ("parent_end", lambda v: f"parent_end={v}"),
+    ("filters", lambda v: f"filters={v}"),
+    ("first_child", lambda v: f"first_child={v}"),
+)
+
+
+def _check_relationship_on_formula_key(config: Any) -> List[Conflict]:
+    """A relationship declaration that only assigning the child key could hold, on a formula key.
+
+    A child key with a ``formula`` takes the formula's value on every row
+    (a deal's company read off its contact), so the key is never drawn and
+    no declaration that shapes the draw (children per parent, partitions,
+    temporal eligibility, filters, a first child) can act on it.
+    """
+    out: List[Conflict] = []
+    for rel in getattr(config, "relationships", None) or []:
+        column = _columns_of(config, rel.child_table).get(rel.child_key)
+        formula = (getattr(column, "distribution_params", None) or {}).get("formula")
+        if not formula:
+            continue
+        declared = [show(getattr(rel, name)) for name, show in _KEY_ASSIGNMENT_FIELDS
+                    if getattr(rel, name, None)]
+        if not declared:
+            continue
+        where = f"{rel.child_table}.{rel.child_key}"
+        out.append(Conflict(
+            kind="relationship_on_formula_key", where=where,
+            declarations=[f"{', '.join(declared)} on {rel.parent_table}→{rel.child_table}",
+                          f"{where} formula: {formula}"],
+            arithmetic=(f"{where} is computed by its formula ({formula}) on every row, so "
+                        f"no key is drawn for {', '.join(declared)} to shape"),
+            remedy=(f"declare these on the relationship the formula reads its key through, "
+                    f"or drop the formula from {where} so its key is drawn")))
+    return out
+
+
 def _check_duplicates_on_aggregates(config: Any) -> List[Conflict]:
     """A ``duplicates`` subset naming a column an exact aggregate totals.
 
@@ -2767,6 +2811,7 @@ def _check_duplicates_on_aggregates(config: Any) -> List[Conflict]:
 
 _CHECKS = _CHECKS + (
     _check_first_child,
+    _check_relationship_on_formula_key,
     _check_when_then_on_formula,
     _check_duplicates_on_aggregates,
     _check_derived_time_gaps,

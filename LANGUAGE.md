@@ -353,6 +353,10 @@ say so, otherwise once the owed parents are counted.
 `min_children_when_invalid`: a condition with `min_children` 0, on a
 self-referencing or unique key, on a column the parent lacks or a later
 pass rewrites, or with a value the column cannot hold.
+`relationship_on_formula_key`: `min_children`, `max_children`,
+`min_children_when`, `partition_by`, temporal eligibility, `filters` or
+`first_child` on a relationship whose child key has a `formula`, which
+computes the key on every row so none is drawn for them to shape.
 
 **Certified as.** `min_children`, counting only the owed parents; a claim
 whose condition column noise or dirt disturbs is listed under `skipped`.
