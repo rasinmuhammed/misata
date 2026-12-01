@@ -415,6 +415,14 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - Keys starting with `x-` are extensions: every level of a misata.yaml or
   dict schema, and the JSON Schema, accepts them and ignores them, so a file
   can carry its author's own metadata.
+- `misata.generator(name, fn, reads=[...])` declares the ancestor columns a
+  custom generator reads, as `(table, column)` pairs or `"table.column"`
+  strings. Every ancestor of a table with a custom generator kept all of its
+  columns in memory, since the generator might read any of them; with
+  `reads` declared by every generator below it, an ancestor keeps only the
+  declared columns and what generation needs anyway. The rows are the same.
+  `misata.plugins.generator_reads(name)` returns what a generator declared
+  (#26).
 
 ### Changed
 

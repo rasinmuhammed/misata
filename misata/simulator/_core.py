@@ -423,6 +423,30 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         and any ancestor's rows through ``ctx.tables``, following its keys up
         (a credit's account's customer's salary).
         """
+        return any(True for _ in self._descendant_generators(table_name))
+
+    def _custom_generator_reads(self, table_name: str) -> Optional[set]:
+        """The ``(table, column)`` pairs the generators below this table read.
+
+        ``None`` when one of them declares no ``reads``, so it may read any
+        column of any ancestor.
+        """
+        reads: set = set()
+        for declared in self._descendant_generators(table_name):
+            if declared is None:
+                return None
+            reads |= declared
+        return reads
+
+    def _descendant_generators(self, table_name: str) -> Any:
+        """What each custom generator on a descendant of this table declares it reads.
+
+        Yields a set of ``(table, column)`` pairs per generator, or ``None``
+        for one that declares nothing: a ``custom_generators`` callable, or a
+        registered generator without ``reads``.
+        """
+        from misata.plugins import generator_reads
+
         seen = {table_name}
         frontier = [table_name]
         while frontier:
@@ -431,13 +455,14 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
                 child = rel.child_table
                 if rel.parent_table != parent or child in seen:
                     continue
-                if self.custom_generators.get(child) or any(
-                        (c.distribution_params or {}).get("generator")
-                        for c in self.config.columns.get(child, [])):
-                    return True
                 seen.add(child)
                 frontier.append(child)
-        return False
+                for _ in self.custom_generators.get(child) or {}:
+                    yield None
+                for column in self.config.columns.get(child, []):
+                    name = (column.distribution_params or {}).get("generator")
+                    if name:
+                        yield generator_reads(name)
 
     def _collect_context_columns(self, table_name: str, df: pd.DataFrame) -> List[str]:
         """Return the columns that must be retained for future FK/date/depends_on lookups.
@@ -454,9 +479,12 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
 
         # A descendant with a custom generator may read any ancestor
         # attribute through ctx.parent() and ctx.tables, so its ancestors
-        # keep every column.
+        # keep every column, or the columns its generators declare they read.
         if self._feeds_custom_generator(table_name):
-            return list(df.columns)
+            reads = self._custom_generator_reads(table_name)
+            if reads is None:
+                return list(df.columns)
+            needed_cols.update(column for table, column in reads if table == table_name)
 
         _head = table_name.lower().rstrip("s")
         for rel in self.config.relationships:
