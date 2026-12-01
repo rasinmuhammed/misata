@@ -666,7 +666,10 @@ class ConstraintsMixin(SimulatorHost):
         # Merge context with the live local df so same-table column references
         # in formulas (e.g. profit = revenue - cost) resolve correctly.
         tables_for_engine = {**self.context, **(tables or {}), table_name: df}
-        engine = FormulaEngine(tables_for_engine)
+        # random() and randint() draw from the pass's seeded stream, which is
+        # the same each time the pass runs on a chunk, so a formula is
+        # computed again to the same values.
+        engine = FormulaEngine(tables_for_engine, rng=self.rng)
 
         # Authoritative FK mapping from the declared relationships: parent table →
         # the exact child FK column. This lets a cross-table formula

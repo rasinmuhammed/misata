@@ -788,7 +788,7 @@ class RealisticTextGenerator:
                     from misata.locales.registry import LocaleRegistry
                     pack = LocaleRegistry.global_instance().get_pack(self.locale)
                     suffix = pack.company_suffixes
-                    return np.array([f"{faker.company().split()[0]} {np.random.choice(suffix)}" for _ in range(size)])
+                    return np.array([f"{faker.company().split()[0]} {self.rng.choice(suffix)}" for _ in range(size)])
                 except Exception:  # noqa: BLE001 - Faker providers vary by locale
                     return np.array([faker.company() for _ in range(size)])
             company_names = self._user_vocab("company_name")

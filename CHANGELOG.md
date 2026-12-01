@@ -843,6 +843,14 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   force for it, in its partition, and held by a parent above its own
   minimum. Output is unchanged wherever the first pass already covered
   every parent (#23).
+- A formula calling `random()` or `randint()` (or `np.random()`) draws from
+  the schema's seeded stream, one value per row, so the same seed gives the
+  same rows. Both called NumPy's global generator: the values changed from
+  run to run, depended on and advanced the caller's `np.random` state, and
+  `random()` gave every row of a batch the same value. `randint(low, high)`
+  keeps NumPy's exclusive `high`. A `FormulaEngine` built without `rng=`
+  refuses either function rather than reading the global state. A
+  locale's company-name suffix no longer reads the global state either.
 
 ### Output changes
 
@@ -1335,6 +1343,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   rows the default batch size gives; it gave other rows before. At the
   default batch size every template, golden case, conformance suite and
   example is unchanged.
+- A schema whose formula calls `random()` or `randint()` gives other values
+  in that column: drawn per row from the seed, where they came from NumPy's
+  global state. No template, golden case, conformance suite or example
+  declares one.
 
 ## [0.9.8.1] - 2026-11-01
 
