@@ -646,6 +646,31 @@ def _read_by_other_rows(config: Any, table: str) -> set:
     return read & own
 
 
+def row_rule_columns(config: Any, table: str) -> set:
+    """Columns of ``table`` whose value a row-level declaration relates to another value.
+
+    A formula column and every column a formula reads, the columns of each
+    constraint and of each time that follows another, and a column a
+    cross-table constraint on another table compares against. Moving one of
+    these on its own could break the rule that ties it.
+    """
+    out: set = set()
+    for group in _row_couplings(config, table):
+        if len(group) > 1:
+            out |= group
+    for column in (getattr(config, "columns", None) or {}).get(table, []):
+        if (column.distribution_params or {}).get("formula"):
+            out.add(column.name)
+    for spec in getattr(config, "tables", None) or []:
+        for rule in getattr(spec, "constraints", None) or []:
+            if spec.name == table:
+                out |= {getattr(rule, k, None) for k in ("column", "column_a", "column_b")}
+            elif getattr(rule, "parent_table", None) == table:
+                out.add(getattr(rule, "parent_column", None))
+    out.discard(None)
+    return out
+
+
 def held_columns(config: Any, table: str) -> set:
     """Columns of ``table`` a duplicated record keeps as generated, besides its keys.
 

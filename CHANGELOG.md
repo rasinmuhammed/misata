@@ -498,7 +498,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   declared) and failed the certificate's unique invariants; the `ml` preset
   emitted duplicate keys the same way. With `exact_duplicates: false` a
   copy's float columns move by about one percent, inside the column's
-  declared range and decimals (#18).
+  declared range and decimals, except a float a row rule ties to another
+  column (a formula column, a formula's inputs, a constraint's columns),
+  which is copied exactly so the rule holds on the copy (#18).
 - **Breaking: a `when_then` on a formula column is refused.** A `when_then`
   that sets, nulls or fills a column with a `formula` was overwritten without
   a word, because formulas run again after constraints. It is now the

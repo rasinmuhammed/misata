@@ -181,9 +181,12 @@ class NoiseMixin(SimulatorHost):
         The row count holds, as for the ``duplicates`` declaration. Donors
         and recipients are rows unique on the copied columns, so each copy
         adds one duplicate. With ``exact`` False, the copied float columns
-        of each recipient move by about one percent, a near-duplicate.
+        of each recipient move by about one percent, a near-duplicate; a
+        float a row rule ties to another column (a formula, its inputs, a
+        constraint's columns) is copied exactly, so every row rule still
+        holds on the copy.
         """
-        from misata.dynamics import copy_rows, exact_count
+        from misata.dynamics import copy_rows, exact_count, row_rule_columns
 
         keys = self._record_keys(table_name, table, df)
         subset = [c for c in df.columns if c not in keys]
@@ -196,8 +199,9 @@ class NoiseMixin(SimulatorHost):
         out, recipients = copy_rows(df, subset, eligible, need, rng)
         if not exact:
             declared = {c.name: c.distribution_params or {} for c in self.config.get_columns(table_name)}
+            tied = row_rule_columns(self.config, table_name)
             for col in subset:
-                if pd.api.types.is_float_dtype(out[col]):
+                if col not in tied and pd.api.types.is_float_dtype(out[col]):
                     out[col] = _nudged(out[col].to_numpy(copy=True), recipients,
                                        declared.get(col, {}), rng)
         return out

@@ -91,3 +91,38 @@ def test_ml_preset_keeps_keys_unique(seed: int):
     assert len(tables["customers"]) == 1000
     assert tables["customers"]["customer_id"].is_unique
     assert tables["orders"]["order_id"].is_unique
+
+
+def _coupled_schema() -> dict:
+    return {"__seed__": 3,
+            "__noise__": {"mode": "custom", "duplicate_rate": 0.3, "exact_duplicates": False},
+            "items": {
+                "__rows__": 2000,
+                "item_id": {"type": "integer", "primary_key": True},
+                "price": {"type": "float", "min": 1, "max": 100, "decimals": 2},
+                "total": {"type": "float", "formula": "price * 2"},
+                "lo": {"type": "float", "min": 0, "max": 50},
+                "hi": {"type": "float", "min": 50, "max": 51},
+                "weight": {"type": "float", "min": 1, "max": 20, "decimals": 1},
+                "listed_at": {"type": "datetime", "start": "2024-01-01", "end": "2024-06-30"},
+                "sold_at": {"type": "datetime", "after_column": "listed_at",
+                            "min_delta_days": 1, "max_delta_days": 3},
+                "cat": {"type": "categorical", "choices": ["a", "b", "c"]},
+                "__constraints__": [{"name": "lohi", "type": "inequality", "column_a": "lo",
+                                     "operator": "<=", "column_b": "hi"}],
+            }}
+
+
+def test_near_duplicates_keep_every_row_rule():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        items = misata.generate_from_schema(misata.compat.from_dict_schema(_coupled_schema()))["items"]
+    assert len(items) == 2000 and items["item_id"].is_unique
+    assert ((items["total"] - items["price"] * 2).abs() < 1e-9).all()
+    assert (items["lo"] <= items["hi"]).all()
+    gap = (items["sold_at"] - items["listed_at"]).dt.total_seconds() / 86_400
+    assert gap.between(1, 3).all()
+    copied = items.duplicated(subset=["price", "total", "lo", "hi", "cat", "listed_at"], keep=False)
+    assert copied.sum() >= 2 * 500
+    moved = items[copied].duplicated(subset=["price", "total", "weight"], keep=False)
+    assert (~moved).sum() > 0
