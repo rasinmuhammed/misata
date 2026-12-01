@@ -983,6 +983,11 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         plan = self._plan_buffers(sorted_tables, cascade_events, bounded_memory)
         rollup_acc = plan.rollup_acc
         buffered: Dict[str, pd.DataFrame] = {}
+        # A table that streams but descends from a held table waits with it,
+        # so every table is yielded after the tables it references. Bounded
+        # memory streams instead: its callers write files, not foreign keys.
+        held = set() if bounded_memory else self._held_descendants(sorted_tables, plan, degraded)
+        held_batches: Dict[str, List[pd.DataFrame]] = {}
 
         # Phase 1: generate in dependency order.
         for table_name in sorted_tables:
@@ -1005,8 +1010,12 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
                 chunks = self._generate_chunks(table_name)
                 if rollup_acc is not None and table_name in rollup_acc.tables():
                     chunks = rollup_acc.feed(table_name, chunks)
-                for batch in self._batched(chunks):
-                    yield table_name, self._normalise_float_zeros(batch)
+                batches = (self._normalise_float_zeros(b) for b in self._batched(chunks))
+                if table_name in held:
+                    held_batches[table_name] = list(batches)
+                else:
+                    for batch in batches:
+                        yield table_name, batch
 
         # Phase 2: cascades, then identities, then roll-ups, over the buffered
         # tables. Group shares run before roll-ups so parent summary columns
@@ -1019,10 +1028,12 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         process_tables = self._apply_structure_passes(buffered, plan.dyn_tables)
         self._apply_window_labels(buffered)
 
-        # Phase 3: yield buffered tables in original dependency order.
+        # Phase 3: yield the held tables in dependency order.
         for table_name in sorted_tables:
             if table_name in buffered:
                 yield table_name, self._normalise_float_zeros(buffered[table_name])
+            for batch in held_batches.pop(table_name, ()):
+                yield table_name, batch
         for table_name in process_tables:
             yield table_name, self._normalise_float_zeros(buffered[table_name])
 

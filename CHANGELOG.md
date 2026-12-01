@@ -741,6 +741,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- Every table is yielded after the tables it references. A table held back
+  for a whole-table pass (a CHECK between two columns, a composite key, a
+  roll-up, an identity, a lifecycle, a dynamics declaration) now holds back
+  its descendants too, so `seed_database` no longer inserts a child before
+  its parent and fails its foreign key. Only the order changes; the rows are
+  the same. `generate_all(bounded_memory=True)`, which writes files, still
+  streams each table as it is generated.
 - A time declared `after_column` keeps its gap when a `time_grids` slot or a
   `no_overlap` timeline moves its base. The grid carried only the row's
   times that sat between the old and new slot, so a `date` follower one day
