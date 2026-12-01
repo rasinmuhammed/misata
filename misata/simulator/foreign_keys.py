@@ -44,7 +44,8 @@ def _rows_open_to(parent: Any, positions: np.ndarray, eligibility: _Eligibility 
     """The rows of ``positions``, in that order, that ``parent`` may take.
 
     A row qualifies when ``parent`` is in force at its moment and, under a
-    partition, the row lies in the parent's partition.
+    partition, the row lies in the parent's partition; the partition's child
+    values are an object array, built once by the caller.
     """
     keep = np.ones(len(positions), dtype=bool)
     if eligibility is not None:
@@ -59,7 +60,7 @@ def _rows_open_to(parent: Any, positions: np.ndarray, eligibility: _Eligibility 
         parent_part, child_part = partition
         want = parent_part.get(parent, _MISSING)
         if want is not _MISSING:
-            keep &= np.asarray(child_part, dtype=object)[positions] == want
+            keep &= child_part[positions] == want
     return positions[keep]
 
 
@@ -76,6 +77,8 @@ def _place_on_donors(values: np.ndarray, owed: list, positions: np.ndarray, batc
     """
     if not owed:
         return []
+    if partition is not None:
+        partition = (partition[0], np.asarray(partition[1], dtype=object))
     codes, parents = pd.factorize(values, use_na_sentinel=False)
     spare = np.array([count(p) > floor(p) for p in parents], dtype=bool)[codes]
     unplaced: list = []

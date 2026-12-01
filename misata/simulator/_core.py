@@ -665,7 +665,8 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         The rows are generated in chunks of :attr:`CHUNK_ROWS` and sliced or
         joined into batches of the requested size; the last batch holds the
         remainder. A table generated whole (a fact table, a reference table)
-        is one batch.
+        is sliced the same way, except at the default size, where it arrives
+        as one batch.
 
         Args:
             table_name: Name of the table to generate
