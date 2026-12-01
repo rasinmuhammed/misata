@@ -31,7 +31,7 @@ The key words "must", "must not", "should" and "may" are used as in RFC 2119.
 ## Document structure
 
 The top level is a mapping. Only `tables` is required, and no key outside the
-list below is allowed.
+list below is allowed; see [Unknown keys and extensions](#unknown-keys-and-extensions).
 
 | Key | Meaning |
 |---|---|
@@ -54,6 +54,34 @@ list below is allowed.
 Every declaration key holds a list of entries. Most entries name the table
 they apply to with `table`; the others name their tables in their own fields
 (`processes` by `cases_table`, `rules` by role).
+
+### Unknown keys and extensions
+
+Every mapping the format defines (the document, a table, a column, a
+relationship, a declaration entry, a constraint, `noise` and `realism`) holds
+only the keys listed for it. A generator must refuse a document holding any
+other key, naming where it is and, when one is close, the key that was
+probably meant:
+
+```text
+shop.yaml: tables.orders.columns.amount: unknown key 'nullabel'; did you mean 'nullable'?
+```
+
+It should report every unknown key at once rather than the first only.
+
+A key starting with `x-` is an extension. Every one of those mappings accepts
+it, and a generator must ignore it: it changes no data. Extensions are the
+place for an author's own metadata:
+
+```yaml
+x-owner: data-platform
+tables:
+  orders:
+    x-source: billing.orders
+    rows: 1000
+    columns:
+      amount: {type: float, min: 1, max: 900, x-unit: USD}
+```
 
 ## Tables
 
@@ -97,11 +125,12 @@ Common keys, valid on every type:
 - `description`: prose for the reader.
 
 Further keys shape values: distributions and their parameters (`mean`,
-`std`, `mu`, `sigma`, `alpha`, `a`, `b`, `scale`), dependencies between columns
-(`after_column`, `relative_to`, `depends_on` with `mapping`, `formula`,
-`null_if`) and text (`text_type`, `generator`). The schema lists each with its
-meaning. A column mapping may carry further keys, which a generator reads as
-parameters of its own.
+`std`, `mu`, `sigma`, `alpha`, `a`, `b`, `scale`, `lambda`, `quantiles`),
+dependencies between columns (`after_column`, `relative_to`, `depends_on` with
+`mapping`, `formula`, `rollup`, `profiles`, `null_if`), time rhythms
+(`hour_weights`, `weekday_weights`) and text (`text_type`, `pattern`,
+`templates`, `generator`). The schema lists every column key with its
+meaning; a column holds no other key but extensions.
 
 ## Relationships
 
