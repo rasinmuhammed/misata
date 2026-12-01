@@ -139,15 +139,23 @@ class NoiseMixin(SimulatorHost):
         df: pd.DataFrame,
         table_name: str,
         table: Any,
+        row_offset: int = 0,
     ) -> pd.DataFrame:
-        """Apply optional post-generation noise without contaminating context."""
+        """Apply optional post-generation noise without contaminating context.
+
+        ``row_offset`` is the table row ``df`` starts at, which places it in
+        the table-wide split of the duplicate count.
+        """
         noise_config = self._resolve_noise_config(table_name, table, df)
         if not noise_config:
             return df
         rate = noise_config.pop("duplicate_rate", 0.0)
         out = self.noise_injector.apply(df, noise_config)
         if rate > 0:
-            out = self._duplicate_records(out, table_name, table, rate,
+            plan = self._batch_plan((table_name, "noise:duplicate_rate"), table_name, rate)
+            need = sum(n for start, n in plan.items()
+                       if row_offset <= start < row_offset + len(df))
+            out = self._duplicate_records(out, table_name, table, need,
                                           exact=noise_config.get("exact_duplicates", True))
         return out
 
@@ -174,25 +182,31 @@ class NoiseMixin(SimulatorHost):
         keys.update(getattr(noise, "protected_columns", None) or [])
         return keys
 
-    def _duplicate_records(self, df: pd.DataFrame, table_name: str, table: Any, rate: float,
+    def _duplicate_records(self, df: pd.DataFrame, table_name: str, table: Any, need: int,
                            *, exact: bool) -> pd.DataFrame:
-        """Overwrite ``rate`` of the rows with copies of other rows, keys kept.
+        """Overwrite ``need`` rows with copies of other rows, keys kept.
 
         The row count holds, as for the ``duplicates`` declaration. Donors
         and recipients are rows unique on the copied columns, so each copy
-        adds one duplicate. With ``exact`` False, the copied float columns
+        adds one duplicate; when too few rows are unique on them the count
+        is cut to what they allow, with a warning. With ``exact`` False, the copied float columns
         of each recipient move by about one percent, a near-duplicate; a
         float a row rule ties to another column (a formula, its inputs, a
         constraint's columns) is copied exactly, so every row rule still
         holds on the copy.
         """
-        from misata.dynamics import copy_rows, exact_count, row_rule_columns
+        from misata.dynamics import copy_rows, row_rule_columns
 
         keys = self._record_keys(table_name, table, df)
         subset = [c for c in df.columns if c not in keys]
         eligible = np.flatnonzero(~df.duplicated(subset=subset, keep=False).to_numpy()) \
             if subset else np.array([], dtype=np.int64)
-        need = min(exact_count(len(df), rate), len(eligible) // 2)
+        if need > len(eligible) // 2:
+            warn(f"noise duplicate_rate on {table_name}: {need} duplicate rows were asked of "
+                 f"{len(df)}, but only {len(eligible)} are unique on the copied columns, so "
+                 f"{len(eligible) // 2} are made; lower duplicate_rate to at most half the "
+                 f"rows that can be copied", ConformanceWarning)
+            need = len(eligible) // 2
         if need == 0:
             return df
         rng = self.noise_injector.rng

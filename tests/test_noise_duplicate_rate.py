@@ -126,3 +126,36 @@ def test_near_duplicates_keep_every_row_rule():
     assert copied.sum() >= 2 * 500
     moved = items[copied].duplicated(subset=["price", "total", "weight"], keep=False)
     assert (~moved).sum() > 0
+
+
+def _people(rows: int, rate: float) -> dict:
+    return {"__seed__": 9, "__noise__": {"mode": "custom", "duplicate_rate": rate},
+            "people": {"__rows__": rows,
+                       "person_id": {"type": "integer", "primary_key": True},
+                       "name": {"type": "string", "text_type": "name"},
+                       "score": {"type": "float", "min": 0, "max": 1000}}}
+
+
+def _copies(rows: int, rate: float) -> int:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        people = misata.generate_from_schema(misata.compat.from_dict_schema(_people(rows, rate)))
+    return int(people["people"].duplicated(subset=["name", "score"]).sum())
+
+
+@pytest.mark.parametrize("rows, rate, expected", [
+    (35_000, 5e-5, 2),        # 1.75 rows: two, not one per 10,000-row chunk
+    (45_000, 5e-5, 2),        # 2.25 rows: two, not four rounded up chunk by chunk
+    (25_000, 0.0001, 3),      # 2.5 rows, rounded half up across the table
+    (30_000, 0.01, 300),
+])
+def test_the_duplicate_count_is_the_tables_rate(rows: int, rate: float, expected: int):
+    assert _copies(rows, rate) == expected
+
+
+def test_a_clamped_duplicate_rate_warns():
+    from misata.exceptions import ConformanceWarning
+
+    schema = _people(400, 0.8)
+    with pytest.warns(ConformanceWarning, match="duplicate_rate"):
+        misata.generate_from_schema(misata.compat.from_dict_schema(schema))

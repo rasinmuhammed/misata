@@ -865,7 +865,7 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
             self._update_context(table_name, df_batch)
             output_df = self._run_pass("noise", table_name, rows_generated,
                                        self._apply_configured_noise,
-                                       df_batch.copy(), table_name, table)
+                                       df_batch.copy(), table_name, table, rows_generated)
             yield output_df
 
             rows_generated += batch_size

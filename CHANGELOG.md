@@ -505,7 +505,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   copy's float columns move by about one percent, inside the column's
   declared range and decimals, except a float a row rule ties to another
   column (a formula column, a formula's inputs, a constraint's columns),
-  which is copied exactly so the rule holds on the copy (#18).
+  which is copied exactly so the rule holds on the copy. The number of
+  copies is the rate of the table's rows, rounded half up once and spread
+  over the 10,000-row chunks, where each chunk rounded its own share (a rate
+  of 0.005% made one copy per chunk); a rate asking for more copies than
+  half the rows unique on the copied columns makes that many and warns
+  (`ConformanceWarning`) instead of cutting the count silently (#18).
 - **Breaking: a `when_then` on a formula column is refused.** A `when_then`
   that sets, nulls or fills a column with a `formula` was overwritten without
   a word, because formulas run again after constraints. It is now the
