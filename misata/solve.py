@@ -918,8 +918,14 @@ class SolveResult:
                 if table.name in self.tables:
                     sink.write(table.name, self.tables[table.name])
         spec = root / SOLVED_SPEC
-        spec.write_text(json.dumps(self.schema.model_dump(mode="json"), indent=2,
-                                   sort_keys=True) + "\n", encoding="utf-8")
+        # The format version is written only when it is not the default, as
+        # save_yaml_schema and the spec digest treat it.
+        from misata.schema import SUPPORTED_SPEC_VERSIONS
+
+        default_version = self.schema.spec_version == SUPPORTED_SPEC_VERSIONS[0]
+        dump = self.schema.model_dump(mode="json",
+                                      exclude={"spec_version"} if default_version else None)
+        spec.write_text(json.dumps(dump, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         if source_yaml is not None:
             self._write_solved_yaml(Path(source_yaml), root)
         (root / "solve.json").write_text(json.dumps(self.to_dict(), indent=2) + "\n",
