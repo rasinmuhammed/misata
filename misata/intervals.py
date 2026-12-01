@@ -215,17 +215,18 @@ def _chain_root(config: Any, table: str, df: pd.DataFrame, column: str) -> str:
 
 
 def _carry_followers(df: pd.DataFrame, config: Any, table: str, moved_column: str,
-                     rows: np.ndarray, delta: np.ndarray) -> set[str]:
+                     rows: np.ndarray, delta: np.ndarray, *, upstream: bool = True) -> set[str]:
     """Move the ``after_column`` chain of ``moved_column`` by each row's ``delta``.
 
     Every time declared a fixed gap after another keeps that gap whichever way
-    the contained time moved: its followers move with it, and so do the
-    times it follows, up to the head of the chain. A ``date`` counts its gap
-    in calendar days from its base's day, so it moves by the days that day
-    moved. Returns the columns moved, so later carrying skips them.
+    the contained time moved: its followers move with it and, with
+    ``upstream``, so do the times it follows, up to the head of the chain. A
+    ``date`` counts its gap in calendar days from its base's day, so it moves
+    by the days that day moved. Returns the columns moved, so later carrying
+    skips them.
     """
     types, params = _column_types(config, table), _params(config, table)
-    root = _chain_root(config, table, df, moved_column)
+    root = _chain_root(config, table, df, moved_column) if upstream else moved_column
     chain = ([root] if root != moved_column else []) + gap_followers(config, table, df, [root])
     carried = [name for name in chain if name != moved_column]
     start = _ns(df, moved_column)[0][rows]
@@ -322,9 +323,18 @@ def apply_no_overlap(tables: Dict[str, pd.DataFrame], spec: Any, config: Any) ->
         return
     types = _column_types(config, spec.table)
     new_end = new_start + duration
-    _carry_later(df, spec.start, moved, start[moved], new_start[moved], {spec.end})
+    delta = new_start[moved] - start[moved]
+    # The start's declared followers keep their gaps (an end declared after
+    # the start among them); an end drawn on its own keeps the duration and
+    # carries its own followers.
+    carried = _carry_followers(df, config, spec.table, spec.start, moved, delta, upstream=False)
+    if spec.end not in carried:
+        carried |= _carry_followers(df, config, spec.table, spec.end, moved, delta,
+                                    upstream=False)
+    _carry_later(df, spec.start, moved, start[moved], new_start[moved], carried | {spec.end})
     _write_ns(df, spec.start, new_start, moved, types.get(spec.start))
-    _write_ns(df, spec.end, new_end, moved, types.get(spec.end))
+    if spec.end not in carried:
+        _write_ns(df, spec.end, new_end, moved, types.get(spec.end))
     tables[spec.table] = df
 
 
@@ -711,7 +721,8 @@ def interval_tables(config: Any) -> Set[str]:
     rewritten = _rewritten_times(config)
     posted = posted_times(config)
     for rel in contained_relationships(config):
-        if (rel.parent_end or (rel.parent_table, rel.parent_time) in rewritten
+        if (rel.parent_end or rel.max_children is not None
+                or (rel.parent_table, rel.parent_time) in rewritten
                 or (rel.child_table, rel.child_time) in posted):
             out |= {rel.parent_table, rel.child_table}
     return out

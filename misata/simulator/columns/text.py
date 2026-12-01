@@ -42,6 +42,7 @@ _REALISTIC_TYPE_MAP = {
     "phone":                  "phone_number",
     "phone_number":           "phone_number",
     "national_id":            "national_id",
+    "emirates_id":            "emirates_id",
     "ssn":                    "national_id",
     "cpf":                    "national_id",
     "aadhaar":                "national_id",
@@ -110,7 +111,10 @@ class TextColumns(SimulatorHost):
         """
         text_type = params.get("text_type", "sentence")
         _explicit_semantic, declared = _declared_semantic(column, params)
-        if text_type == "uuid" or declared == "uuid":
+        # A text type guessed from the column's name gives way to a declared
+        # pattern: `emirates_id` reads like a key, its pattern says otherwise.
+        guessed = bool(params.get("_text_type_is_default")) and not _explicit_semantic
+        if declared == "uuid" and not (guessed and "pattern" in params):
             return self._random_uuids(column, size)
         if text_type == "json" or declared == "json":
             return _placeholder_json(column, size)

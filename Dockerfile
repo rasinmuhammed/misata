@@ -20,7 +20,8 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # Metadata first so a source-only change does not re-resolve dependencies.
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md setup.py MANIFEST.in ./
+COPY spec ./spec
 COPY misata ./misata
 
 # `[mcp]` pulls the FastMCP runtime; `[formulas]` provides simpleeval, without

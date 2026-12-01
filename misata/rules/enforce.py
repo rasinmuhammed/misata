@@ -291,14 +291,27 @@ def _json(model: BaseModel, field: str) -> Any:
     return model.model_dump(mode="json", include={field})[field]
 
 
+def _formula_of(schema: SchemaConfig, table: str, column: str | None) -> str | None:
+    """The formula that computes ``table.column``, or None."""
+    declared = next((c for c in schema.columns.get(table, []) if c.name == column), None)
+    return (declared.distribution_params or {}).get("formula") if declared is not None else None
+
+
 def _compile_constraint(schema: SchemaConfig, spec: dict[str, Any]) -> tuple[str, str]:
-    """Append the constraint unless one equal to it on every field but ``name`` exists."""
+    """Append the constraint unless one equal to it on every field but ``name`` exists.
+
+    A ``when_then`` whose column a formula computes is held by that formula,
+    which runs after constraints: the constraint is not added, and the rule's
+    own check certifies that the formula writes what the rule states.
+    """
     fields = dict(spec)
     name = str(fields.pop("table", None))
     table = _table(schema, name, "constraint")
     _known_fields(Constraint.model_fields, fields, "constraint", name)
     candidate: Constraint = _validated(Constraint, fields, "constraint", name)
     text = _constraint_text(name, candidate, fields)
+    if candidate.type == "when_then" and _formula_of(schema, name, candidate.then_column):
+        return SATISFIED, f"{text}, written by the formula on {name}.{candidate.then_column}"
     plain = candidate.model_dump(mode="json", exclude={"name"})
     if any(c.model_dump(mode="json", exclude={"name"}) == plain for c in table.constraints):
         return SATISFIED, text

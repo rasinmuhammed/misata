@@ -11,19 +11,15 @@ the top level, both were dropped by the envelope normaliser, and a schema
 asking for Japanese names returned American ones without complaint.
 """
 
-import json
-from pathlib import Path
-
 import pytest
 
 import misata
+from misata import _schemas
 from misata.compat import HANDLED_TOP_LEVEL_KEYS, UNHANDLED_TOP_LEVEL_KEYS
-
-SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schema" / "misata.schema.json"
 
 
 def published_keys():
-    return set(json.loads(SCHEMA_PATH.read_text())["properties"])
+    return set(_schemas.load("misata.schema.json")["properties"])
 
 
 PEOPLE = {

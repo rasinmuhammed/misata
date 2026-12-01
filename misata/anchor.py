@@ -66,3 +66,40 @@ def anchored_rng(holders: Sequence[Any], seed: Optional[int],
     finally:
         for h, old in saved:
             h.rng = old
+
+
+class RowDraws:
+    """Per-row draws that depend only on each row's place in its table.
+
+    Rows ``start`` to ``start + rows`` are split at multiples of ``chunk``
+    and each piece draws from its own stream, anchored to (seed, *parts,
+    piece start). A chunk evaluated alone and the same rows evaluated within
+    a whole table therefore draw the same values, row for row. Provides the
+    two methods formula functions call: :meth:`random` and :meth:`integers`.
+    """
+
+    def __init__(self, seed: Optional[int], parts: Sequence[Any], start: int, rows: int,
+                 chunk: int) -> None:
+        self.rows = rows
+        self._pieces: list[tuple[int, np.random.Generator]] = []
+        at = start
+        while at < start + rows:
+            piece = chunk * (at // chunk)
+            end = min(piece + chunk, start + rows)
+            self._pieces.append((end - at, derive_rng(seed, *parts, piece)))
+            at = end
+
+    def _check(self, size: int) -> None:
+        if size != self.rows:
+            raise ValueError(f"RowDraws covers {self.rows} rows, not {size}")
+
+    def random(self, size: int) -> np.ndarray:
+        """One uniform value in ``[0, 1)`` per row."""
+        self._check(size)
+        return np.concatenate([g.random(n) for n, g in self._pieces] or [np.empty(0)])
+
+    def integers(self, low: int, high: int, size: int) -> np.ndarray:
+        """One integer in ``[low, high)`` per row."""
+        self._check(size)
+        return np.concatenate([g.integers(low, high, size=n) for n, g in self._pieces]
+                              or [np.empty(0, dtype=np.int64)])

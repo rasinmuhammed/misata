@@ -5,9 +5,9 @@ description: Generate realistic crypto and Web3 synthetic datasets in Python, wa
 
 # Generate Crypto and Web3 Synthetic Data in Python
 
-Blockchain analytics, DeFi protocol testing, and on-chain ML models all require transaction data that looks real: 0x-prefixed hex wallet addresses, gas fees that follow lognormal distributions reflecting network congestion variance, and transaction type mixes that match mainnet patterns (transfer 60%, swap 25%, stake 10%, bridge 5%). Misata generates a four-table Web3 dataset, wallets, tokens, transactions, and price history, with all of this built in.
+Blockchain analytics, DeFi protocol testing, and on-chain ML models all require transaction data that looks real: 0x-prefixed hex wallet addresses, gas fees that follow lognormal distributions reflecting network congestion variance, and a realistic mix of transaction types. Misata generates a four-table Web3 dataset, wallets, tokens, transactions, and price history, with all of this built in.
 
-Every `tx_hash` is unique. Every wallet address is correct EVM format. Token price records are temporally ordered. Transaction amounts are lognormal with a heavy tail reflecting DeFi's whale-dominated value distribution.
+Every `txn_id` is unique. Every wallet address is correct EVM format. Transaction amounts and USD values are lognormal with a heavy tail reflecting DeFi's whale-dominated value distribution.
 
 ```python
 import misata
@@ -18,29 +18,30 @@ tables = misata.generate(
     seed=42,
 )
 print(list(tables.keys()))   # ['wallets', 'tokens', 'transactions', 'token_prices']
-print(tables["wallets"][["chain", "balance_usd"]].groupby("chain").describe())
+print(tables["wallets"][["chain", "usd_balance"]].groupby("chain").describe())
 ```
 
 ## What Misata generates
 
-Four tables: `wallets`, `tokens`, `transactions` (referencing wallets and tokens), and `token_prices` (time-series price records per token). Full FK integrity throughout.
+Four tables: `wallets`, `tokens`, `transactions` (each sent `from_wallet` a wallet, in a token), and `token_prices` (daily price records per token). Full FK integrity throughout.
 
 ### Tables and columns
 
-| Table | Key columns |
+| Table | Columns |
 |:--|:--|
-| `wallets` | `wallet_id`, `address`, `chain`, `balance_usd`, `created_at`, `wallet_type` |
-| `tokens` | `token_id`, `symbol`, `name`, `chain`, `contract_address`, `market_cap` |
-| `transactions` | `tx_id`, `wallet_id`, `token_id`, `tx_hash`, `type`, `amount`, `gas_fee`, `timestamp`, `status` |
-| `token_prices` | `price_id`, `token_id`, `price_usd`, `volume_24h`, `market_cap`, `recorded_at` |
+| `wallets` | `wallet_id`, `address`, `chain`, `wallet_type`, `eth_balance`, `usd_balance`, `is_defi_active`, `created_at` |
+| `tokens` | `token_id`, `symbol`, `name`, `category`, `market_cap`, `listed_at` |
+| `transactions` | `txn_id`, `from_wallet`, `token_id`, `txn_type`, `amount`, `usd_value`, `gas_fee_usd`, `status`, `block_number`, `txn_at` |
+| `token_prices` | `price_id`, `token_id`, `price_usd`, `volume_24h`, `market_cap`, `pct_change_24h`, `recorded_at` |
 
 ### Realistic distributions
 
 - **Wallet addresses** are 0x-prefixed hex strings of the correct 40-character EVM format
-- **Gas fees** lognormal, realistic variance from low-congestion to peak-gas periods
-- **Transaction types** match mainnet proportions: transfer 60%, swap 25%, stake 10%, bridge 5%
-- **`balance_usd`** is Pareto-distributed, most wallets hold small amounts, a few whales hold most of the value
-- **Price volatility** reflects realistic crypto price behavior with high variance
+- **Tokens** pair each `symbol` with its own `name` and `category`: ETH is Ethereum, a layer1; USDC is USD Coin, a stablecoin; ARB is Arbitrum, a layer2
+- **`gas_fee_usd`** is lognormal, from low-congestion fees of cents to peak-gas fees capped at $500
+- **`txn_type`** is transfer 35%, swap 28%, stake 12%, unstake 8%, bridge 7%, mint 4%, burn 4%, claim 2%; `status` is 92% confirmed, 5% pending, 3% failed
+- **`usd_balance`** is lognormal with a heavy tail: the median wallet holds about $1,000, a few whales hold millions
+- **`pct_change_24h`** on `token_prices` is normal around zero with a 5-point standard deviation, clipped to -50% and +100%
 
 ## Quick start
 
@@ -48,16 +49,16 @@ Four tables: `wallets`, `tokens`, `transactions` (referencing wallets and tokens
 import misata
 
 tables = misata.generate(
-    "An Ethereum DeFi protocol with wallets, swaps, and staking transactions",
+    "A crypto DeFi protocol with wallets, tokens and transactions",
     rows=2000,
     seed=42,
 )
 
 # Transaction type distribution
-print(tables["transactions"]["type"].value_counts(normalize=True))
+print(tables["transactions"]["txn_type"].value_counts(normalize=True))
 
 # Gas fee stats by transaction type
-print(tables["transactions"].groupby("type")["gas_fee"].describe())
+print(tables["transactions"].groupby("txn_type")["gas_fee_usd"].describe())
 
 # Wallet address format check
 print(tables["wallets"]["address"].head())  # all start with 0x
@@ -75,12 +76,17 @@ assert tables["wallets"]["address"].str.startswith("0x").all()
 
 ## Advanced: multi-chain generation
 
-```python
-# Ethereum and Polygon focused
-tables = misata.generate("Multi-chain DEX with Ethereum and Polygon wallets", rows=2000)
+Every wallet's `chain` is one of seven: ethereum 35%, solana 20%, polygon 15%, bnb_chain 12%, avalanche 8%, arbitrum 6%, optimism 4%. A sentence naming chains does not reweight them; to focus on some chains, parse the sentence and declare the mix:
 
-# Solana ecosystem: different address format, SOL-native tokens
-tables = misata.generate("Solana DeFi protocol with wallet transactions", rows=1500)
+```python
+import misata
+
+schema = misata.parse("A crypto DeFi protocol with wallets, tokens and transactions", rows=2000)
+chain = next(c for c in schema.columns["wallets"] if c.name == "chain")
+chain.distribution_params["choices"] = ["ethereum", "polygon"]
+chain.distribution_params["probabilities"] = [0.7, 0.3]
+tables = misata.generate_from_schema(schema, seed=42)
+print(tables["wallets"]["chain"].value_counts(normalize=True))
 ```
 
 ## Advanced: quality-guaranteed generation
@@ -89,7 +95,7 @@ tables = misata.generate("Solana DeFi protocol with wallet transactions", rows=1
 tables = misata.generate(
     "Crypto trading platform with 2k wallets",
     min_quality_score=85,
-    smart_correlations=True,  # auto-adds gas_fee↔transaction_type complexity
+    smart_correlations=True,  # infers correlations between related numeric columns of a table
     rows=2000,
     seed=42,
 )

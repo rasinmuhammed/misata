@@ -551,3 +551,64 @@ class TestRelationshipDeduplication:
         cfg = misata.compat.from_dict_schema(flat)
         child_keys = {r.child_key for r in cfg.relationships}
         assert child_keys == {"a_id", "other_id"}
+
+
+# --------------------------------------------------------------------------- #
+# a hierarchy dated by one moment
+# --------------------------------------------------------------------------- #
+
+def _threads(dated: bool) -> SchemaConfig:
+    timing = {"parent_time": "written_at", "child_time": "written_at"} if dated else {}
+    return SchemaConfig(
+        name="threads", seed=11,
+        tables=[Table(name="posts", row_count=40), Table(name="comments", row_count=600)],
+        columns={
+            "posts": [Column(name="post_id", type="int", unique=True,
+                             distribution_params={"min": 1, "max": 40})],
+            "comments": [
+                Column(name="comment_id", type="int", unique=True,
+                       distribution_params={"min": 1, "max": 600}),
+                Column(name="post_id", type="foreign_key"),
+                Column(name="written_at", type="datetime",
+                       distribution_params={"start": "2024-01-01", "end": "2024-03-31"}),
+                Column(name="parent_id", type="foreign_key", nullable=True),
+                Column(name="is_reply", type="boolean",
+                       distribution_params={"formula": "notnull(parent_id)"}),
+            ],
+        },
+        relationships=[
+            Relationship(parent_table="posts", child_table="comments",
+                         parent_key="post_id", child_key="post_id"),
+            Relationship(parent_table="comments", child_table="comments",
+                         parent_key="comment_id", child_key="parent_id",
+                         partition_by=["post_id"], **timing),
+        ],
+    )
+
+
+def _answered(comments: pd.DataFrame) -> pd.DataFrame:
+    replies = comments[comments["parent_id"].notna()]
+    return replies.merge(comments[["comment_id", "post_id", "written_at"]],
+                         left_on="parent_id", right_on="comment_id", suffixes=("", "_parent"))
+
+
+def test_a_dated_hierarchy_points_back_in_time_within_its_partition():
+    comments = misata.generate_from_schema(_threads(dated=True))["comments"]
+    answered = _answered(comments)
+    assert len(answered) == comments["parent_id"].notna().sum() > 0
+    assert (answered["post_id"] == answered["post_id_parent"]).all()
+    assert (answered["written_at"] >= answered["written_at_parent"]).all()
+    assert (comments["is_reply"] == comments["parent_id"].notna()).all()
+    # One root per post: the earliest comment on it.
+    roots = comments[comments["parent_id"].isna()]
+    first = comments.groupby("post_id")["written_at"].min()
+    assert (roots.set_index("post_id")["written_at"] == first.loc[roots["post_id"]]).all()
+
+
+def test_an_undated_hierarchy_points_back_in_insertion_order():
+    """Without a declared moment the order is the rows' own, as before."""
+    comments = misata.generate_from_schema(_threads(dated=False))["comments"]
+    answered = _answered(comments)
+    position = {cid: i for i, cid in enumerate(comments["comment_id"])}
+    assert all(position[p] < position[c] for p, c in zip(answered["parent_id"], answered["comment_id"],
+                                                          strict=True))

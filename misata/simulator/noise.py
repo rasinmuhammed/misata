@@ -17,6 +17,20 @@ from misata.simulator._helpers import _null_column
 from misata.simulator._host import SimulatorHost
 
 
+def _nudged(values: np.ndarray, rows: np.ndarray, params: Dict[str, Any],
+            rng: np.random.Generator) -> np.ndarray:
+    """``values`` with ``rows`` moved by about one percent, inside the column's declared range and decimals."""
+    moved = values[rows] * (1 + rng.normal(0, 0.01, len(rows)))
+    low, high = params.get("min"), params.get("max")
+    if isinstance(low, (int, float)) or isinstance(high, (int, float)):
+        moved = np.clip(moved, low if isinstance(low, (int, float)) else None,
+                        high if isinstance(high, (int, float)) else None)
+    if isinstance(params.get("decimals"), int):
+        moved = np.round(moved, params["decimals"])
+    values[rows] = moved
+    return values
+
+
 class NoiseMixin(SimulatorHost):
     """Noise, correlation and missingness for :class:`~misata.simulator.DataSimulator`."""
 
@@ -125,12 +139,91 @@ class NoiseMixin(SimulatorHost):
         df: pd.DataFrame,
         table_name: str,
         table: Any,
+        row_offset: Optional[int] = None,
     ) -> pd.DataFrame:
-        """Apply optional post-generation noise without contaminating context."""
+        """Apply optional post-generation noise without contaminating context.
+
+        ``row_offset`` is the table row a chunk ``df`` starts at, which places
+        it in the table-wide split of the duplicate count; None means ``df``
+        is the whole table.
+        """
         noise_config = self._resolve_noise_config(table_name, table, df)
         if not noise_config:
             return df
-        return self.noise_injector.apply(df, noise_config)
+        from misata.dynamics import exact_count
+
+        rate = noise_config.pop("duplicate_rate", 0.0)
+        out = self.noise_injector.apply(df, noise_config)
+        if rate > 0:
+            if row_offset is None:
+                need = exact_count(len(df), rate)
+            else:
+                plan = self._batch_plan((table_name, "noise:duplicate_rate"), table_name, rate)
+                need = plan.get(row_offset, 0)
+            out = self._duplicate_records(out, table_name, table, need,
+                                          exact=noise_config.get("exact_duplicates", True))
+        return out
+
+    def _record_keys(self, table_name: str, table: Any, df: pd.DataFrame) -> set[str]:
+        """Columns a duplicated record keeps as generated.
+
+        The primary key, unique columns, keys children reference, the columns
+        of a ``unique_combination``, the noise configuration's
+        ``protected_columns``, the columns an exact aggregate totals and the
+        columns other tables' rows were generated against, with those a row
+        rule ties to them: a copy is the same record under a fresh key, so
+        every key stays distinct, every child keeps its parent and its place
+        in that parent's span, and every declared curve, rate, total and row
+        rule still holds.
+        """
+        from misata.dynamics import held_columns, identity_columns
+
+        keys = set(identity_columns(self.config, table_name, df))
+        keys.update(held_columns(self.config, table_name))
+        for constraint in getattr(table, "constraints", None) or []:
+            if constraint.type == "unique_combination":
+                keys.update(constraint.group_by)
+        noise = self.config.noise_config
+        keys.update(getattr(noise, "protected_columns", None) or [])
+        return keys
+
+    def _duplicate_records(self, df: pd.DataFrame, table_name: str, table: Any, need: int,
+                           *, exact: bool) -> pd.DataFrame:
+        """Overwrite ``need`` rows with copies of other rows, keys kept.
+
+        The row count holds, as for the ``duplicates`` declaration. Donors
+        and recipients are rows unique on the copied columns, so each copy
+        adds one duplicate; when too few rows are unique on them the count
+        is cut to what they allow, with a warning. With ``exact`` False, the copied float columns
+        of each recipient move by about one percent, a near-duplicate; a
+        float a row rule ties to another column (a formula, its inputs, a
+        constraint's columns) is copied exactly, so every row rule still
+        holds on the copy.
+        """
+        from misata.dynamics import copy_rows, row_rule_columns
+
+        keys = self._record_keys(table_name, table, df)
+        subset = [c for c in df.columns if c not in keys]
+        eligible = np.flatnonzero(~df.duplicated(subset=subset, keep=False).to_numpy()) \
+            if subset else np.array([], dtype=np.int64)
+        if need > len(eligible) // 2:
+            warn(f"noise duplicate_rate on {table_name}: {need} duplicate rows were asked of "
+                 f"{len(df)}, but only {len(eligible)} are unique on the copied columns, so "
+                 f"{len(eligible) // 2} are made; lower duplicate_rate to at most half the "
+                 f"rows that can be copied", ConformanceWarning)
+            need = len(eligible) // 2
+        if need == 0:
+            return df
+        rng = self.noise_injector.rng
+        out, recipients = copy_rows(df, subset, eligible, need, rng)
+        if not exact:
+            declared = {c.name: c.distribution_params or {} for c in self.config.get_columns(table_name)}
+            tied = row_rule_columns(self.config, table_name)
+            for col in subset:
+                if col not in tied and pd.api.types.is_float_dtype(out[col]):
+                    out[col] = _nudged(out[col].to_numpy(copy=True), recipients,
+                                       declared.get(col, {}), rng)
+        return out
 
     def _apply_anomalies(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame:
         """Inject statistical outliers into columns that declare ``anomaly_rate``.

@@ -27,6 +27,7 @@ Quickstart::
 __version__ = "0.9.8.1"
 __author__ = "Muhammed Rasin"
 
+import datetime as _datetime
 import importlib
 import importlib.util
 import sys
@@ -40,7 +41,7 @@ from misata._tiers import EXPERIMENTAL, INTERNAL
 # Top-level convenience functions
 # ---------------------------------------------------------------------------
 
-def parse(story: str, rows: int = 10_000) -> "SchemaConfig":
+def parse(story: str, rows: int = 10_000, today: "_datetime.date | str | None" = None) -> "SchemaConfig":
     """Parse a plain-English story into a SchemaConfig.
 
     Uses the rule-based StoryParser — no API key required.
@@ -48,6 +49,10 @@ def parse(story: str, rows: int = 10_000) -> "SchemaConfig":
     Args:
         story: Plain-English description of the dataset.
         rows:  Default row count for the primary table.
+        today: The reference date that relative windows ("over the last 18
+               months", "since 2023") end on and every template date ends
+               by: a date or an ISO ``YYYY-MM-DD`` string, 2024-12-31 when
+               omitted.
 
     Returns:
         SchemaConfig ready for inspection or generation.
@@ -58,7 +63,7 @@ def parse(story: str, rows: int = 10_000) -> "SchemaConfig":
         print(schema.summary())
     """
     from misata.story_parser import StoryParser
-    return StoryParser().parse(story, default_rows=rows)
+    return StoryParser().parse(story, default_rows=rows, today=today)
 
 
 
@@ -85,7 +90,8 @@ def generate_stream(
     roll-up over one foreign-key hop (``customers.order_count``,
     ``orders.total`` from line items) is accumulated per parent while the
     child streams. Tables a whole-table pass needs (multi-hop roll-ups,
-    cascades, group shares, lifecycles, composite keys) are still held, and
+    cascades, group shares, lifecycles, composite keys, a formula reading a
+    roll-up's total) are still held, and
     those parents arrive after the batches of their children.
 
     Args:
@@ -211,6 +217,7 @@ def generate(
     capsule: "Optional[str]" = None,
     verify: bool = False,
     strict: bool = False,
+    today: "_datetime.date | str | None" = None,
 ) -> "interpretation.SentenceResult":
     """One-liner: story → dict of DataFrames, with a report on the story.
 
@@ -242,6 +249,12 @@ def generate(
                            sentence unhonoured: before generating when the
                            parse already shows it, after generating when the
                            rows contradict a claim.
+        today:             The reference date: a relative window ("over the
+                           last 18 months", "since 2023", "this year") ends on
+                           it, and with no window every date ends by it. A
+                           date or an ISO ``YYYY-MM-DD`` string; 2024-12-31
+                           when omitted, so the same seed gives the same rows
+                           on any calendar day.
 
     Returns:
         :class:`misata.interpretation.SentenceResult`, a ``dict`` of table
@@ -268,7 +281,7 @@ def generate(
     from misata.story_parser import StoryParser
 
     parser = StoryParser()
-    schema = parser.parse(story, default_rows=rows)
+    schema = parser.parse(story, default_rows=rows, today=today)
     if seed is not None:
         schema.seed = seed
     parsed = parser.interpretation()
@@ -359,11 +372,13 @@ def generate_from_schema(
     """
     import copy
 
-    # A plain dict is the shape an LLM emits and the shape the MCP tool takes,
-    # so it is the first thing anyone tries here. It used to reach the
-    # validator untouched and die on `'dict' object has no attribute 'tables'`,
-    # which tells the caller nothing about what to do instead. Convert it.
-    if isinstance(schema, dict):
+    # A plain dict is the shape an LLM emits and the shape the MCP tool takes.
+    # A SchemaConfig dump (tables as a list) is read as one; any other mapping
+    # is a dict schema.
+    if isinstance(schema, dict) and isinstance(schema.get("tables"), list):
+        from misata.yaml_schema import schema_from_dump
+        schema = schema_from_dump(schema)
+    elif isinstance(schema, dict):
         from misata.compat import from_dict_schema
         schema = from_dict_schema(schema)
     # Presets, capsules and quality retries all adjust the schema; they work

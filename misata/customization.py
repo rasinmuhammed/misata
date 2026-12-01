@@ -21,7 +21,7 @@ class ColumnOverride:
     Usage:
         override = ColumnOverride(
             name="price",
-            generator=lambda n: np.random.uniform(10, 100, n),
+            generator=price_generator(10, 100, seed=7),
             post_process=lambda x: round(x, 2)
         )
     """
@@ -92,7 +92,7 @@ class Customizer:
         customizer = Customizer()
         customizer.add_override("users", ColumnOverride(
             name="age",
-            generator=lambda n: np.random.normal(35, 10, n).clip(18, 80).astype(int)
+            generator=age_generator(seed=7)
         ))
         customizer.add_conditional("orders", "shipping_cost", {
             "country": {"US": 5.99, "UK": 9.99, "CA": 7.99}
@@ -208,49 +208,60 @@ class Customizer:
 
 # Convenience functions for common patterns
 
-def price_generator(min_val: float = 1.0, max_val: float = 1000.0, decimals: int = 2):
+def price_generator(min_val: float = 1.0, max_val: float = 1000.0, decimals: int = 2,
+                    seed: Optional[int] = None):
     """Create a price generator with realistic distribution."""
+    rng = np.random.default_rng(seed)
+
     def gen(n):
         # Log-normal distribution for prices (more small items than expensive ones)
         log_min = np.log(max(min_val, 0.01))
         log_max = np.log(max_val)
-        log_prices = np.random.uniform(log_min, log_max, n)
+        log_prices = rng.uniform(log_min, log_max, n)
         prices = np.exp(log_prices)
         return np.round(prices, decimals)
     return gen
 
 
-def age_generator(mean: int = 35, std: int = 12, min_age: int = 18, max_age: int = 80):
+def age_generator(mean: int = 35, std: int = 12, min_age: int = 18, max_age: int = 80,
+                  seed: Optional[int] = None):
     """Create an age generator with realistic distribution."""
+    rng = np.random.default_rng(seed)
+
     def gen(n):
-        ages = np.random.normal(mean, std, n)
+        ages = rng.normal(mean, std, n)
         return np.clip(ages, min_age, max_age).astype(int)
     return gen
 
 
-def rating_generator(min_rating: float = 1.0, max_rating: float = 5.0, skew: str = "positive"):
+def rating_generator(min_rating: float = 1.0, max_rating: float = 5.0, skew: str = "positive",
+                     seed: Optional[int] = None):
     """Create a rating generator with configurable skew."""
+    rng = np.random.default_rng(seed)
+
     def gen(n):
         if skew == "positive":
             # Most ratings are 4-5 stars (beta distribution)
-            ratings = np.random.beta(5, 2, n) * (max_rating - min_rating) + min_rating
+            ratings = rng.beta(5, 2, n) * (max_rating - min_rating) + min_rating
         elif skew == "negative":
-            ratings = np.random.beta(2, 5, n) * (max_rating - min_rating) + min_rating
+            ratings = rng.beta(2, 5, n) * (max_rating - min_rating) + min_rating
         else:
-            ratings = np.random.uniform(min_rating, max_rating, n)
+            ratings = rng.uniform(min_rating, max_rating, n)
         return np.round(ratings, 1)
     return gen
 
 
-def percentage_generator(realistic: bool = True):
+def percentage_generator(realistic: bool = True, seed: Optional[int] = None):
     """Create a percentage generator."""
+    rng = np.random.default_rng(seed)
+
     def gen(n):
         if realistic:
             # Most percentages cluster around common values
             common = [0, 5, 10, 15, 20, 25, 30, 50, 75, 100]
-            base = np.random.choice(common, n)
-            noise = np.random.uniform(-2, 2, n)
+            base = rng.choice(common, n)
+            noise = rng.uniform(-2, 2, n)
             return np.clip(base + noise, 0, 100)
         else:
-            return np.random.uniform(0, 100, n)
+            return rng.uniform(0, 100, n)
     return gen

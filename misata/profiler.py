@@ -573,7 +573,7 @@ class DataProfiler:
             has_time = len(ts) and float(
                 ((ts.dt.hour != 0) | (ts.dt.minute != 0) | (ts.dt.second != 0)).mean()) > 0.05
             if len(ts) >= 50:
-                wd = np.bincount(ts.dt.dayofweek, minlength=7) / len(ts)
+                wd = np.bincount(ts.dt.day_of_week, minlength=7) / len(ts)
                 params["weekday_weights"] = [round(float(x), 5) for x in wd]
             if has_time:
                 if len(ts) >= 50:

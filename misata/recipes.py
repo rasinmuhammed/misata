@@ -37,10 +37,17 @@ class RecipeSpec(BaseModel):
         return self
 
     def to_schema_config(self) -> Optional[SchemaConfig]:
-        """Parse the embedded schema config if present."""
+        """The embedded schema, read as its file would be, or ``None``.
+
+        The mapping may take any form :func:`misata.load_schema` reads: a
+        ``misata.yaml`` document, the dict schema form or a ``SchemaConfig``
+        dump.
+        """
         if self.schema_config is None:
             return None
-        return SchemaConfig(**self.schema_config)
+        from misata.yaml_schema import load_schema
+
+        return load_schema(self.schema_config)
 
 
 class RunManifest(BaseModel):

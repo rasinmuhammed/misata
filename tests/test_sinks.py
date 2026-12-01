@@ -15,7 +15,6 @@ duckdb = pytest.importorskip("duckdb")
 
 import misata
 from misata.attestation import attest
-from misata.simulator import DataSimulator
 from misata.sinks import (
     DUCKDB_FILE,
     HIVE_NULL,
@@ -24,6 +23,7 @@ from misata.sinks import (
     _hive_value,
     open_sink,
 )
+from chunking_support import chunked
 
 
 @pytest.fixture(autouse=True)
@@ -48,7 +48,7 @@ def _schema(rows: int = 2_500) -> misata.SchemaConfig:
 
 
 def _write(schema, fmt, root, partition_by=None, batch_size=1_000):
-    sim = DataSimulator(schema, batch_size=batch_size)
+    sim = chunked(schema, batch_size)
     with open_sink(fmt, root, schema, partition_by=partition_by) as sink:
         for table, batch in sim.generate_all():
             sink.write(table, batch)
@@ -57,7 +57,7 @@ def _write(schema, fmt, root, partition_by=None, batch_size=1_000):
 
 def _expected(schema, batch_size=1_000):
     out: dict = {}
-    for table, batch in DataSimulator(schema, batch_size=batch_size).generate_all():
+    for table, batch in chunked(schema, batch_size).generate_all():
         out.setdefault(table, []).append(batch)
     return {t: pd.concat(b, ignore_index=True) for t, b in out.items()}
 

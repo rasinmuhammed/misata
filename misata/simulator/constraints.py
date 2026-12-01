@@ -7,7 +7,7 @@ and formula columns. It also names the columns a declaration owns, which
 noise and other passes must leave alone.
 """
 
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -16,6 +16,21 @@ from misata.exceptions import ConformanceWarning, warn
 from misata.schema import Column
 from misata.simulator._helpers import _null_column
 from misata.simulator._host import SimulatorHost
+
+
+def _as_declared_integer(values: Any) -> Any:
+    """A formula's whole-number result as integers, for a column declared ``int``.
+
+    ``floor(seats * share)`` computes in floating point; a column declared
+    ``int`` holds the integers it stands for. A result with a fractional or
+    non-finite value is left as computed.
+    """
+    array = np.asarray(values)
+    if array.dtype.kind != "f" or not len(array) or not np.isfinite(array).all():
+        return values
+    if not np.array_equal(array, np.floor(array)):
+        return values
+    return array.astype("int64")
 
 
 class ConstraintsMixin(SimulatorHost):
@@ -123,10 +138,7 @@ class ConstraintsMixin(SimulatorHost):
 
         elif constraint.type == "sum_limit":
             # Limit sum per group (e.g., max 8 total hours per employee per day across projects)
-            group_totals = df.groupby(constraint.group_by)[constraint.column].transform("sum")
-            over_limit = group_totals > constraint.value
-            scale = constraint.value / group_totals
-            df.loc[over_limit, constraint.column] = df.loc[over_limit, constraint.column] * scale.loc[over_limit]
+            df = self._apply_sum_limit(df, constraint)
 
         elif constraint.type == "unique_combination":
             # Ensure unique combinations (e.g., one timesheet per employee-project-date)
@@ -158,6 +170,24 @@ class ConstraintsMixin(SimulatorHost):
         # balances whole entries, whose lines can fall in different batches,
         # so it runs in _whole_table_rules.
 
+        return df
+
+    @staticmethod
+    def _apply_sum_limit(df: pd.DataFrame, constraint: Any) -> pd.DataFrame:
+        """Scale each group over ``constraint.value`` down to it, never a rounding error above.
+
+        Scaling by ``value / total`` can leave the scaled sum a last bit over
+        the limit, so a group still over is scaled again by the next float
+        below its ratio until none is.
+        """
+        column, limit = constraint.column, constraint.value
+        for _ in range(8):
+            totals = df.groupby(constraint.group_by)[column].transform("sum")
+            over = totals > limit
+            if not over.any():
+                break
+            scale = np.nextafter((limit / totals[over]).to_numpy(dtype=float), 0.0)
+            df.loc[over, column] = df.loc[over, column] * scale
         return df
 
     def _whole_table_rules(self, table_name: str, df: pd.DataFrame) -> pd.DataFrame:
@@ -448,6 +478,10 @@ class ConstraintsMixin(SimulatorHost):
 
         if constraint.action == "drop":
             return df.loc[~violating].reset_index(drop=True)
+        # A formula owns its column: the rule checks the formula's values
+        # (_check_formula_inequalities) and never rewrites them.
+        if a in self._get_formula_columns(self._table_of(df, constraint)):
+            return df
 
         # cap (default): move column_a to the right side of column_b by a gap
         # drawn from the rows that already satisfy the rule, so the repaired
@@ -456,6 +490,47 @@ class ConstraintsMixin(SimulatorHost):
         # edge: the gap is at least one step (a day, a unit, a cent).
         df.loc[violating, a] = self._repair_inequality(col_a, col_b, satisfied & both_present,
                                                        violating, op)
+        return df
+
+    def _table_of(self, df: pd.DataFrame, constraint: Any) -> str:
+        """The table that declares ``constraint``."""
+        return next((t.name for t in self.config.tables
+                     if any(c is constraint for c in (t.constraints or []))), "")
+
+    def _check_formula_inequalities(self, df: pd.DataFrame, table: Any) -> pd.DataFrame:
+        """Refuse the schema where a formula's values break an inequality on its column.
+
+        A formula column is computed on every row and the inequality never
+        rewrites it, so a row the formula puts on the wrong side means the two
+        declarations cannot both hold.
+        """
+        from misata.errors import InfeasibleSchema
+        from misata.feasibility import Conflict
+
+        formulas = {c.name: c.distribution_params["formula"]
+                    for c in self.config.get_columns(table.name)
+                    if c.distribution_params.get("formula")}
+        conflicts = []
+        for rule in table.constraints or []:
+            a, b, op = rule.column_a, rule.column_b, rule.operator
+            if (rule.type != "inequality" or rule.action == "drop" or op not in self._OPS
+                    or a not in formulas or b not in df.columns):
+                continue
+            pair = df[a].notna() & df[b].notna()
+            broken = int((pair & ~self._OPS[op](df[a], df[b])).sum())
+            if not broken:
+                continue
+            where = f"{table.name}.{a}"
+            conflicts.append(Conflict(
+                kind="inequality_on_formula", where=where,
+                declarations=[f"constraint '{rule.name}' ({a} {op} {b})",
+                              f"{where} formula: {formulas[a]}"],
+                arithmetic=(f"the formula gives {broken} of {int(pair.sum())} rows a {a} "
+                            f"that breaks {a} {op} {b}, and the formula's value is final"),
+                remedy=(f"change the formula so it satisfies {a} {op} {b} (for example with "
+                        f"min(...) or where(...)), or drop the constraint")))
+        if conflicts:
+            raise InfeasibleSchema(conflicts)
         return df
 
     def _repair_inequality(self, col_a: pd.Series, col_b: pd.Series, ok: pd.Series,
@@ -641,15 +716,29 @@ class ConstraintsMixin(SimulatorHost):
             return
         _null_column(df, col.name, df[ref_col].isin(trigger_values))
 
-    def _apply_formula_columns(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame:
-        """Apply formula-based derived columns using context for lookups."""
+    def _apply_formula_columns(self, df: pd.DataFrame, table_name: str,
+                               only: Optional[set[str]] = None,
+                               tables: Optional[Dict[str, pd.DataFrame]] = None,
+                               row_offset: int = 0) -> pd.DataFrame:
+        """Apply formula-based derived columns using context for lookups.
+
+        ``only`` limits the pass to those formula columns, and ``tables``
+        adds whole tables the cross-table lookups read ahead of the context.
+        ``row_offset`` is the table row ``df`` starts at: ``random()`` and
+        ``randint()`` draw each row's value from a stream anchored to the
+        column and the row's chunk (:class:`~misata.anchor.RowDraws`), so
+        every run of a formula over the same rows, chunk by chunk or over the
+        whole table, draws the same values.
+        """
         try:
             from misata.formulas import FormulaEngine
         except ImportError:
             return df
+        from misata.anchor import RowDraws
 
         columns = self.config.get_columns(table_name)
-        formula_cols = [c for c in columns if c.distribution_params.get("formula")]
+        formula_cols = [c for c in columns if c.distribution_params.get("formula")
+                        and (only is None or c.name in only)]
 
         if not formula_cols:
             return df
@@ -658,7 +747,7 @@ class ConstraintsMixin(SimulatorHost):
         # holds only earlier tables' key, relationship and date-anchor columns.
         # Merge context with the live local df so same-table column references
         # in formulas (e.g. profit = revenue - cost) resolve correctly.
-        tables_for_engine = {**self.context, table_name: df}
+        tables_for_engine = {**self.context, **(tables or {}), table_name: df}
         engine = FormulaEngine(tables_for_engine)
 
         # Authoritative FK mapping from the declared relationships: parent table →
@@ -674,9 +763,11 @@ class ConstraintsMixin(SimulatorHost):
 
         for col in formula_cols:
             formula = col.distribution_params["formula"]
+            engine.rng = RowDraws(self.config.seed, ("formula", table_name, col.name),
+                                  row_offset, len(df), self.CHUNK_ROWS)
             try:
                 result = engine.evaluate_with_lookups(df, formula, fk_mappings=fk_mappings)
-                df[col.name] = result
+                df[col.name] = _as_declared_integer(result) if col.type in ("int", "integer") else result
                 # A derived value is still blank where the row says it has none.
                 self._null_where_declared(df, col)
             except (ValueError, ImportError) as e:

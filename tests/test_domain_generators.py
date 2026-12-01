@@ -13,6 +13,7 @@ import misata
 from misata.attestation import attest
 from misata.exceptions import ConformanceWarning
 from misata.feasibility import InfeasibleSchema
+from chunking_support import chunked
 
 INSURANCE_RULES = ["insurance.filed_within_policy", "insurance.paid_le_claimed",
                    "insurance.resolved_after_filed"]
@@ -79,8 +80,7 @@ def test_a_date_after_a_moment_is_its_base_s_day_plus_the_declared_gap(follow, l
     if follow == "after_column":
         schema["t"]["on"].update(after_column="at", max_delta_days=high)
     else:
-        # relative_to excludes its max_delta_days.
-        schema["t"]["on"].update(relative_to="p.at", max_delta_days=high + 1)
+        schema["t"]["on"].update(relative_to="p.at", max_delta_days=high)
     tables = misata.generate_from_schema(misata.compat.from_dict_schema(schema))
     t = tables["t"]
     base = (pd.to_datetime(t["at"]) if follow == "after_column"
@@ -870,7 +870,9 @@ def test_a_time_bounded_by_latest_never_passes_it_and_never_precedes_its_parent(
     # A stay ending within the five-day minimum of the end is billed between its end and the end.
     close = ended > end - pd.Timedelta(days=5)
     assert close.any() and (billed[close] < ended[close] + pd.Timedelta(days=5)).all()
-    assert billed[close].nunique() == close.sum()
+    # Spread over the room left, not piled on the end: at most a chance collision
+    # on the same second, and none on the end itself.
+    assert billed[close].nunique() >= 0.98 * close.sum() and not (billed[close] == end).any()
 
 
 @pytest.mark.parametrize("kind", ["date", "datetime"])
@@ -1026,6 +1028,22 @@ def test_bank_salaries_arrive_monthly_at_the_customers_salary(bank):
         .merge(tables["customers"][["customer_id", "monthly_salary_aed"]], on="customer_id")
     assert np.allclose(paid.amount_aed, paid.monthly_salary_aed)
     assert paid.groupby("customer_id").account_id.nunique().max() == 1
+
+
+def test_bank_customers_carry_valid_emirates_ids_and_matching_names(bank):
+    from misata.people import CULTURE_POOLS, lookup_nationality_culture
+
+    customers = bank[1]["customers"]
+    bank_example = _load_example("bank_in_a_box")
+    ids = customers["emirates_id"]
+    assert ids.str.fullmatch(r"784-\d{4}-\d{7}-\d").all()
+    assert ids.str.replace("-", "").map(bank_example._luhn_valid).all()
+    parts = customers["full_name"].str.split()
+    for first, last, nationality in zip(parts.str[0], parts.str[-1], customers["nationality"],
+                                        strict=True):
+        pool = CULTURE_POOLS[lookup_nationality_culture(nationality)]
+        assert first in pool["male"] + pool["female"] and last in pool["last"], (
+            first, last, nationality)
 
 
 def test_the_bank_follows_its_seed(bank):
@@ -1218,7 +1236,7 @@ def _numbered_lines(directory: Path) -> misata.SchemaConfig:
 def test_formulas_follow_line_numbers_given_over_the_whole_table(tmp_path):
     from misata.simulator import DataSimulator
     frames: dict = {}
-    for name, frame in DataSimulator(_numbered_lines(tmp_path), batch_size=97).generate_all():
+    for name, frame in chunked(_numbered_lines(tmp_path), 97).generate_all():
         frames.setdefault(name, []).append(frame)
     lines = pd.concat(frames["lines"], ignore_index=True)
     assert lines.groupby("entry_id").line_no.apply(sorted).map([1, 2].__eq__).all()
@@ -1267,7 +1285,7 @@ def test_each_parent_s_first_child_holds_the_declared_values_at_the_parent_s_tim
     from misata.simulator import DataSimulator
     config = _opening_deposits(tmp_path, first_child={"kind": "opening_deposit"})
     frames: dict = {}
-    for name, frame in DataSimulator(config, batch_size=batch_size).generate_all():
+    for name, frame in chunked(config, batch_size).generate_all():
         frames.setdefault(name, []).append(frame)
     accounts, postings = (pd.concat(frames[n], ignore_index=True) for n in ("accounts", "postings"))
     opening = postings[postings.kind == "opening_deposit"]

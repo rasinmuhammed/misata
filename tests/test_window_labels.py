@@ -29,6 +29,7 @@ from misata.windowlabels import (
     same_window_label,
     window_delta,
 )
+from chunking_support import chunked
 
 WEAR = Degradation(table="readings", units=40, responses=[
     SensorResponse(column="wear", baseline=0.0, at_failure=1.0, noise=0.2, decimals=3,
@@ -278,7 +279,7 @@ def test_labels_follow_the_rows_at_any_batch_size_and_when_streamed():
     whole = misata.generate_from_schema(misata.compat.from_dict_schema(SESSIONS))
     streamed = _collect(misata.generate_stream(misata.compat.from_dict_schema(SESSIONS)))
     assert misata.fingerprint(streamed)["__all__"] == misata.fingerprint(whole)["__all__"]
-    small = _collect(DataSimulator(misata.compat.from_dict_schema(SESSIONS), batch_size=97)
+    small = _collect(chunked(misata.compat.from_dict_schema(SESSIONS), 97)
                      .generate_all())
     spec = misata.compat.from_dict_schema(SESSIONS).window_labels[0]
     purchases = small["purchases"]

@@ -538,15 +538,15 @@ def test_noise_directive_parsed_into_config():
 
 
 def test_noise_custom_mode_injects_duplicates_and_nulls():
-    """custom mode injects duplicate rows and null cells at the declared rate."""
+    """custom mode duplicates records under fresh keys and nulls cells at the declared rates."""
     schema = from_dict_schema(
         _noise_spec({"mode": "custom", "duplicate_rate": 0.05, "null_rate": 0.03}),
         seed=7,
     )
     df = misata.generate_from_schema(schema)["customers"]
-    # 1000 base rows + ~5% duplicates
-    assert len(df) > 1000, "duplicate_rate did not add rows"
-    assert int(df["id"].duplicated().sum()) > 0, "no duplicate PKs injected"
+    assert len(df) == 1000, "duplicate_rate changed the row count"
+    assert df["id"].is_unique, "duplicate_rate repeated a primary key"
+    assert int(df.duplicated(subset=["name", "spend"]).sum()) >= 45, "too few duplicated records"
     assert int(df["spend"].isna().sum()) > 0, "null_rate injected no nulls"
 
 
@@ -1312,8 +1312,8 @@ def test_malformed_curve_directive_is_refused_by_name():
         "loans": {"__rows__": 500, "id": {"type": "integer", "primary_key": True},
                   "loan_date": {"type": "date", "start": "2024-01-01", "end": "2024-12-31"},
                   "defaulted": {"type": "boolean", "probability": 0.1}},
-        # malformed: missing `table`, wrong keys (the shape an old studio build sent)
-        "__rate_curves__": [{"column": "loans.defaulted", "start_rate": 0.03, "end_rate": 0.11}],
+        # malformed: missing `table` and every period
+        "__rate_curves__": [{"column": "loans.defaulted"}],
         "__outcome_curves__": [{"column": "amount"}],
     }
     from misata.feasibility import InfeasibleSchema
@@ -1334,7 +1334,7 @@ def test_a_malformed_directive_still_generates_when_strict_is_off():
         "loans": {"__rows__": 500, "id": {"type": "integer", "primary_key": True},
                   "loan_date": {"type": "date", "start": "2024-01-01", "end": "2024-12-31"},
                   "defaulted": {"type": "boolean", "probability": 0.1}},
-        "__rate_curves__": [{"column": "loans.defaulted", "start_rate": 0.03, "end_rate": 0.11}],
+        "__rate_curves__": [{"column": "loans.defaulted"}],
         "__outcome_curves__": [{"column": "amount"}],
     }
     with _w.catch_warnings(record=True) as caught:
@@ -1344,6 +1344,23 @@ def test_a_malformed_directive_still_generates_when_strict_is_off():
     assert len(df) == 500
     assert any("Skipping invalid" in str(x.message) for x in caught), \
         "the warning must survive, it is the only signal left in this mode"
+
+
+def test_a_directive_with_keys_it_does_not_define_is_refused_at_parse():
+    """Keys no rate curve has are named, with where they are, before anything
+    is generated."""
+    from misata.errors import SchemaValidationError
+
+    schema = {
+        "loans": {"__rows__": 500, "id": {"type": "integer", "primary_key": True},
+                  "defaulted": {"type": "boolean", "probability": 0.1}},
+        "__rate_curves__": [{"column": "loans.defaulted", "start_rate": 0.03, "end_rate": 0.11}],
+    }
+    with pytest.raises(SchemaValidationError) as excinfo:
+        from_dict_schema(schema, seed=1)
+    message = str(excinfo.value)
+    assert "__rate_curves__[0]: unknown key 'start_rate'" in message, message
+    assert "'end_rate'" in message, message
 
 
 def test_dict_schema_forwards_depends_on_default():

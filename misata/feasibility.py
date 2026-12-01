@@ -386,6 +386,98 @@ def _check_min_children(config: Any) -> List[Conflict]:
     return out
 
 
+def _max_children_scope(rel: Any) -> list[str]:
+    """The declarations on ``rel`` that ``max_children`` cannot be held with."""
+    out = [f"{name} on {rel.parent_table}→{rel.child_table}"
+           for name in ("filters", "partition_by", "min_children_when") if getattr(rel, name)]
+    if rel.parent_table == rel.child_table:
+        out.append(f"a self-reference {rel.child_table}.{rel.child_key}")
+    if rel.parent_time and rel.child_time and rel.child_time_table:
+        out.append(f"temporal eligibility read on {rel.child_time_table}.{rel.child_time}")
+    return out
+
+
+def _max_children_reach(config: Any, rel: Any) -> Conflict | None:
+    """A bounded relationship's parents must all start by the last moment a row can have.
+
+    Under temporal eligibility a row references only parents that started
+    by its moment, and a row the moments leave without a parent is moved
+    into one's span inside its own window. A parent that can start after
+    that window ends can take no row, so it can neither reach a minimum nor
+    lend its room to the bound.
+    """
+    if not (rel.parent_time and rel.child_time) or rel.child_time_table:
+        return None
+    parents = _date_window(config, rel.parent_table, rel.parent_time)
+    children = _date_window(config, rel.child_table, rel.child_time)
+    if parents is None or children is None or parents[1] <= children[1]:
+        return None
+    link = f"{rel.parent_table}→{rel.child_table}"
+    return Conflict(
+        kind="max_children_out_of_reach",
+        where=f"{rel.child_table}.{rel.child_key}",
+        declarations=[f"max_children={rel.max_children} on {link}",
+                      f"temporal eligibility on {link}",
+                      f"{rel.parent_table}.{rel.parent_time} range",
+                      f"{rel.child_table}.{rel.child_time} range"],
+        arithmetic=(f"{rel.parent_table}.{rel.parent_time} runs to {_day(parents[1])} but "
+                    f"{rel.child_table}.{rel.child_time} ends {_day(children[1])}; a "
+                    f"{rel.parent_table} row that starts after it can take no "
+                    f"{rel.child_table} row, so its share of the bound is out of reach"),
+        remedy=(f"end {rel.parent_table}.{rel.parent_time} by {_day(children[1])}, or "
+                f"extend {rel.child_table}.{rel.child_time}"),
+    )
+
+
+def _check_max_children(config: Any) -> List[Conflict]:
+    """Every child row fits under its parent's ``max_children``.
+
+    The bound holds over every parent of the table, so it is refused with
+    ``filters``, ``partition_by`` or ``min_children_when``, which narrow the
+    parents a row may reference or is owed by, on a self-reference, whose
+    keys are drawn from the rows generated so far, and with temporal
+    eligibility read on another table, whose moments the rows cannot move.
+    Under temporal eligibility every parent must start by the child time's
+    last moment (see :func:`_max_children_reach`).
+    """
+    out: List[Conflict] = []
+    for rel in (getattr(config, "relationships", None) or []):
+        cap = getattr(rel, "max_children", None)
+        if cap is None:
+            continue
+        link = f"{rel.parent_table}→{rel.child_table}"
+        scope = _max_children_scope(rel)
+        if scope:
+            out.append(Conflict(
+                kind="max_children_scope",
+                where=f"{rel.child_table}.{rel.child_key}",
+                declarations=[f"max_children={cap} on {link}", *scope],
+                arithmetic=(f"max_children bounds the children of every {rel.parent_table} "
+                            f"row, and {', '.join(scope)} narrows which parents a child "
+                            f"may reference"),
+                remedy="remove max_children, or the declarations that narrow the parents",
+            ))
+            continue
+        reach = _max_children_reach(config, rel)
+        if reach is not None:
+            out.append(reach)
+            continue
+        parents = _row_count(config, rel.parent_table)
+        children = _row_count(config, rel.child_table)
+        if parents and children and children > cap * parents:
+            out.append(Conflict(
+                kind="max_children_exceeds_capacity",
+                where=f"{rel.child_table}.{rel.child_key}",
+                declarations=[f"max_children={cap} on {link}",
+                              f"row_count on {rel.child_table}"],
+                arithmetic=(f"{parents} parents × {cap} children = {cap * parents} rows at "
+                            f"most, but {rel.child_table} has {children}"),
+                remedy=(f"lower {rel.child_table}.row_count to at most {cap * parents}, "
+                        f"raise max_children, or raise {rel.parent_table}.row_count"),
+            ))
+    return out
+
+
 def _condition_text(conditions: dict[str, Any]) -> str:
     return ", ".join(f"{column}={value!r}" for column, value in conditions.items())
 
@@ -945,6 +1037,7 @@ _CHECKS: Tuple[Callable[[Any], List[Conflict]], ...] = (
     _check_column_governance,
     _check_lifecycles,
     _check_min_children,
+    _check_max_children,
     _check_unique_fk_capacity,
     _check_temporal_eligibility,
     _check_containment_windows,
@@ -1247,6 +1340,51 @@ def _check_grid_capacity(config: Any) -> List[Conflict]:
                         f"unique on {spec.column}, or lower the row count to "
                         f"{slots:,}"),
             ))
+    return out
+
+
+def _grid_slot_spacing(spec: Any) -> int | None:
+    """The longest wait, in minutes, from one slot of ``spec``'s grid to the next, or None."""
+    grid = max(1, int(getattr(spec, "minute_grid", 15) or 15))
+    low, high = spec.hours if spec.hours else (0, 24)
+    first = -(-(int(low) * 60) // grid) * grid
+    last = ((int(high) * 60 - 1) // grid) * grid
+    if first > last:
+        return None
+    return max(grid if last > first else 0, first + 24 * 60 - last)
+
+
+def _check_grid_on_follower(config: Any) -> List[Conflict]:
+    """A time grid on an ``after_column`` follower whose gap may hold no slot.
+
+    The grid moves the follower to a slot inside its gap after the base,
+    so every gap must be at least as long as the longest wait between two
+    slots; a shorter one leaves some rows no slot to take.
+    """
+    out: List[Conflict] = []
+    for spec in getattr(config, "time_grids", None) or []:
+        column = _columns_of(config, spec.table).get(spec.column)
+        params = (getattr(column, "distribution_params", None) or {}) if column else {}
+        if column is None or column.type != "datetime" or not params.get("after_column"):
+            continue
+        spacing = _grid_slot_spacing(spec)
+        low = float(params.get("min_delta_days", 1))
+        high = float(params.get("max_delta_days", 30))
+        span = (high - low) * 24 * 60
+        if spacing is None or span >= spacing:
+            continue
+        where = f"{spec.table}.{spec.column}"
+        out.append(Conflict(
+            kind="time_grid_outside_gap", where=where,
+            declarations=[f"time_grids minute_grid = {spec.minute_grid}"
+                          + (f", hours = {tuple(spec.hours)}" if spec.hours else ""),
+                          f"{where} after_column {params['after_column']} "
+                          f"{low:g} to {high:g} days"],
+            arithmetic=(f"the gap spans {span:g} minutes, and slots can be {spacing} minutes "
+                        f"apart, so some rows have no slot inside their gap"),
+            remedy=(f"widen max_delta_days to at least {low + spacing / 1440:.4g}, use a "
+                    f"finer minute_grid or wider hours, or grid {params['after_column']} "
+                    f"instead")))
     return out
 
 
@@ -2539,8 +2677,230 @@ def _check_declared_not_null(config: Any) -> List[Conflict]:
     return out
 
 
+def _gap_conflict(where: str, params: dict[str, Any]) -> Conflict | None:
+    """A derived time whose ``min_delta_days`` exceeds its ``max_delta_days``."""
+    base = "relative_to" if params.get("relative_to") else "after_column"
+    low = params.get("min_delta_days", 0 if base == "relative_to" else 1)
+    high = params.get("max_delta_days", 365 if base == "relative_to" else 30)
+    if not isinstance(low, (int, float)) or not isinstance(high, (int, float)) or low <= high:
+        return None
+    return Conflict(
+        kind="delta_days_inverted", where=where,
+        declarations=[f"{where} {base}: {params[base]}",
+                      f"min_delta_days: {low}", f"max_delta_days: {high}"],
+        arithmetic=(f"the gap runs from min_delta_days to max_delta_days, both "
+                    f"included; {low} > {high} leaves no gap"),
+        remedy=f"swap the bounds, or set both to {high} for a gap of exactly {high} days")
+
+
+def _reach_conflict(config: Any, table: str, where: str, target: str) -> Conflict | None:
+    """A ``relative_to`` that names no parent time reachable from ``table``."""
+    parent, _, column = target.partition(".")
+    linked = any(r.child_table == table and r.parent_table == parent
+                 for r in getattr(config, "relationships", None) or [])
+    if column and linked and column in _columns_of(config, parent):
+        return None
+    if not column:
+        why = f"{target!r} is not written parent_table.column"
+    elif not linked:
+        why = f"no relationship makes {table} a child of {parent}"
+    else:
+        why = f"{parent} declares no column {column}"
+    return Conflict(
+        kind="relative_to_unreachable", where=where,
+        declarations=[f"{where} relative_to: {target}"],
+        arithmetic=f"{why}, so the time has no parent time to follow",
+        remedy=(f"name a column of a parent table that {table} has a relationship to, "
+                f"or use after_column for a time of the same row"))
+
+
+def _check_derived_time_gaps(config: Any) -> List[Conflict]:
+    """Gaps a ``relative_to`` or ``after_column`` time cannot draw, or a parent it cannot reach."""
+    out: List[Conflict] = []
+    for table, columns in (getattr(config, "columns", None) or {}).items():
+        for column in columns or []:
+            params = column.distribution_params or {}
+            if not (params.get("relative_to") or params.get("after_column")):
+                continue
+            where = f"{table}.{column.name}"
+            found = [_gap_conflict(where, params)]
+            base = params.get("after_column")
+            if base and str(base) not in _columns_of(config, table):
+                found.append(Conflict(
+                    kind="after_column_unknown", where=where,
+                    declarations=[f"{where} after_column: {base}"],
+                    arithmetic=f"{table} declares no column {base} for the time to follow",
+                    remedy=f"name a date or datetime column of {table}"))
+            elif not base:
+                found.append(_reach_conflict(config, table, where, str(params["relative_to"])))
+            out.extend(c for c in found if c is not None)
+    return out
+
+
+def _when_text(rule: Any) -> str:
+    """A ``when_then`` condition written as a formula expression."""
+    op = {"in": "in", "not_in": "not in"}.get(rule.when_op, rule.when_op)
+    return f"{rule.when_column} {op} {rule.when_value!r}"
+
+
+def _check_when_then_on_formula(config: Any) -> List[Conflict]:
+    """A ``when_then`` that sets, nulls or fills a column a formula computes.
+
+    Formulas run again after constraints so a derived column follows the
+    constrained inputs; that run rewrites every row of the formula column, so
+    the ``when_then`` could never hold. An inequality on a formula column is
+    a check on its values and stays legal; generation refuses it
+    (``inequality_on_formula``) where the formula's values break it.
+    """
+    out: List[Conflict] = []
+    for table in getattr(config, "tables", None) or []:
+        columns = _columns_of(config, table.name)
+        for rule in getattr(table, "constraints", None) or []:
+            column = columns.get(rule.then_column or "")
+            if rule.type != "when_then" or rule.then is None or column is None:
+                continue
+            formula = (column.distribution_params or {}).get("formula")
+            if not formula:
+                continue
+            where = f"{table.name}.{column.name}"
+            target = {"set": f"{rule.then_value!r}", "null": "NULL"}.get(
+                rule.then, "a value where it is NULL")
+            value = repr(rule.then_value) if rule.then == "set" else "<value>"
+            rewrite = (f"formula: \"where({_when_text(rule)}, {value}, {formula})\"")
+            if rule.then == "null" and rule.when_op in ("==", "in"):
+                values = rule.when_value if isinstance(rule.when_value, list) else [rule.when_value]
+                rewrite = f"null_if: {{column: {rule.when_column}, values: {values!r}}}"
+            out.append(Conflict(
+                kind="when_then_on_formula", where=where,
+                declarations=[f"constraint '{rule.name}' (when_then {rule.then})",
+                              f"{where} formula: {formula}"],
+                arithmetic=(f"'{rule.name}' writes {target} into {where} where "
+                            f"{rule.when_column} matches, and the formula recomputes "
+                            f"every row of {where} after constraints run"),
+                remedy=(f"declare the condition on the formula column, e.g. {rewrite}, and "
+                        f"drop the when_then; or point the when_then at one of the formula's "
+                        f"inputs")))
+    return out
+
+
+#: Relationship declarations held by assigning the child key, as a field and how it reads.
+_KEY_ASSIGNMENT_FIELDS = (
+    ("min_children", lambda v: f"min_children={v}"),
+    ("max_children", lambda v: f"max_children={v}"),
+    ("min_children_when", lambda v: f"min_children_when={v}"),
+    ("partition_by", lambda v: f"partition_by={list(v)}"),
+    ("parent_time", lambda v: f"parent_time={v}"),
+    ("child_time", lambda v: f"child_time={v}"),
+    ("parent_end", lambda v: f"parent_end={v}"),
+    ("filters", lambda v: f"filters={v}"),
+    ("first_child", lambda v: f"first_child={v}"),
+)
+
+
+def _check_relationship_on_formula_key(config: Any) -> List[Conflict]:
+    """A relationship declaration that only assigning the child key could hold, on a formula key.
+
+    A child key with a ``formula`` takes the formula's value on every row
+    (a deal's company read off its contact), so the key is never drawn and
+    no declaration that shapes the draw (children per parent, partitions,
+    temporal eligibility, filters, a first child) can act on it.
+    """
+    out: List[Conflict] = []
+    for rel in getattr(config, "relationships", None) or []:
+        column = _columns_of(config, rel.child_table).get(rel.child_key)
+        formula = (getattr(column, "distribution_params", None) or {}).get("formula")
+        if not formula:
+            continue
+        declared = [show(getattr(rel, name)) for name, show in _KEY_ASSIGNMENT_FIELDS
+                    if getattr(rel, name, None)]
+        if not declared:
+            continue
+        where = f"{rel.child_table}.{rel.child_key}"
+        out.append(Conflict(
+            kind="relationship_on_formula_key", where=where,
+            declarations=[f"{', '.join(declared)} on {rel.parent_table}→{rel.child_table}",
+                          f"{where} formula: {formula}"],
+            arithmetic=(f"{where} is computed by its formula ({formula}) on every row, so "
+                        f"no key is drawn for {', '.join(declared)} to shape"),
+            remedy=(f"declare these on the relationship the formula reads its key through, "
+                    f"or drop the formula from {where} so its key is drawn")))
+    return out
+
+
+def _check_events_reading_rollups(config: Any) -> List[Conflict]:
+    """A scenario event whose condition reads a column a roll-up decides.
+
+    An event applies to its table's rows as they are generated, and its
+    cascade follows before the roll-ups run, so a condition on a roll-up's
+    target (or a formula over one) selects rows by the total drawn before
+    the roll-up replaced it, and the rows written out disagree with it.
+    """
+    import ast
+
+    from misata.rollups import rolled_up_columns
+
+    rolled = rolled_up_columns(config)
+    out: List[Conflict] = []
+    for event in getattr(config, "events", None) or []:
+        try:
+            tree = ast.parse(str(event.condition).strip(), mode="eval")
+        except SyntaxError:
+            continue
+        read = dict.fromkeys(n.id for n in ast.walk(tree) if isinstance(n, ast.Name))
+        for column in read:
+            owner = rolled.get((event.table, column))
+            if owner is None:
+                continue
+            where = f"{event.table}.{column}"
+            out.append(Conflict(
+                kind="event_reads_rollup", where=where,
+                declarations=[f"event '{event.name}' (condition {event.condition!r})", owner],
+                arithmetic=(f"'{event.name}' selects {event.table} rows by {column} as each "
+                            f"row is generated, and the {owner} writes {where} once every "
+                            f"table is generated, so the selected rows follow a total the "
+                            f"output does not hold"),
+                remedy=(f"condition '{event.name}' on a column drawn with the row, or write "
+                        f"{event.table}.{event.column} as a formula reading {column} "
+                        f"(where({event.condition}, ...)), which is computed again from the "
+                        f"final total")))
+    return out
+
+
+def _check_duplicates_on_aggregates(config: Any) -> List[Conflict]:
+    """A ``duplicates`` subset naming a column an exact aggregate totals.
+
+    A copy overwrites the recipient's subset columns with the donor's after
+    curves, rates, shares and roll-ups are fitted, so copying a summed value
+    or the period it is bucketed by moves the declared totals. Without a
+    subset those columns are kept as generated, like keys.
+    """
+    from misata.dynamics import aggregate_columns
+
+    held = aggregate_columns(config)
+    out: List[Conflict] = []
+    for spec in getattr(config, "duplicates", None) or []:
+        for column in spec.subset or []:
+            owner = held.get((spec.table, column))
+            if owner is None:
+                continue
+            where = f"{spec.table}.{column}"
+            out.append(Conflict(
+                kind="duplicates_on_aggregate", where=where,
+                declarations=[f"duplicates on {spec.table} (subset {spec.subset})", owner],
+                arithmetic=(f"each copy writes another row's {column} over the recipient's, "
+                            f"after the {owner} fixed the totals {where} feeds"),
+                remedy=(f"drop {column} from the duplicates subset, or leave subset out so "
+                        f"the copies keep every aggregate column as generated")))
+    return out
+
+
 _CHECKS = _CHECKS + (
     _check_first_child,
+    _check_relationship_on_formula_key,
+    _check_events_reading_rollups,
+    _check_when_then_on_formula,
+    _check_duplicates_on_aggregates,
+    _check_derived_time_gaps,
     _check_intervals,
     _check_process_wiring,
     _check_injected_counts,
@@ -2549,6 +2909,7 @@ _CHECKS = _CHECKS + (
     _check_dropped_declarations,
     _check_dag_capacity,
     _check_grid_capacity,
+    _check_grid_on_follower,
     _check_grid_on_period_column,
     _check_identity_shares,
     _check_stock_flow_sources,

@@ -157,6 +157,12 @@ _REF_LABEL_SUFFIXES = ("_type", "_status", "_name", "_label", "_reason",
                        "_category", "_kind", "_method")
 
 # Table names whose "title" column is a creative work, not a job.
+#: Text types a story domain gives its own tables; see :mod:`misata.story_text`.
+_TABLE_TEXT_TYPES = frozenset({
+    "course_title", "show_title", "lodging_name", "lodging_review", "lodging_review_title",
+    "social_comment", "wallet_address",
+})
+
 _MEDIA_TABLE_HINTS = (
     "movie", "film", "show", "series", "episode", "book", "novel",
     "song", "track", "album", "podcast", "game", "course", "lesson",
@@ -782,7 +788,7 @@ class RealisticTextGenerator:
                     from misata.locales.registry import LocaleRegistry
                     pack = LocaleRegistry.global_instance().get_pack(self.locale)
                     suffix = pack.company_suffixes
-                    return np.array([f"{faker.company().split()[0]} {np.random.choice(suffix)}" for _ in range(size)])
+                    return np.array([f"{faker.company().split()[0]} {self.rng.choice(suffix)}" for _ in range(size)])
                 except Exception:  # noqa: BLE001 - Faker providers vary by locale
                     return np.array([faker.company() for _ in range(size)])
             company_names = self._user_vocab("company_name")
@@ -919,6 +925,8 @@ class RealisticTextGenerator:
             return self._generate_phone_number(size=size)
         if semantic == "national_id":
             return self._generate_national_id(size=size)
+        if semantic == "emirates_id":
+            return self._generate_emirates_id(size=size)
         if semantic in ("url", "domain"):
             slugs = self._slugify(self.generate(column_name, table_name, size, "company_name"))
             return np.array([f"https://www.{slug}.com" for slug in slugs])
@@ -956,6 +964,8 @@ class RealisticTextGenerator:
             return self._textkit("caption", size, table_data)
         if semantic == "comment_body":
             return self._generate_comment_body(size=size)
+        if semantic in _TABLE_TEXT_TYPES:
+            return self._generate_table_text(semantic, size, table_data)
         if semantic == "restaurant_name":
             return self._generate_restaurant_name(size=size)
         if semantic == "menu_item":
@@ -1142,7 +1152,20 @@ class RealisticTextGenerator:
             ))
         return np.array(out)
 
-    def _infer_semantic(self, column_name: str, table_name: str) -> str:
+    def _infer_semantic(self, column_name: str, table_name: str,
+                        domain: Optional[str] = None) -> str:
+        """The semantic type a text column's name and table suggest.
+
+        ``domain`` names the story domain the table was built for. A column
+        that domain gives text of its own (a travel ``hotels.name`` is a
+        lodging name) answers with that type; every other column, and every
+        call without a domain, is inferred from its name and table alone.
+        """
+        if domain is not None:
+            from misata.story_text import story_text_type
+            own = story_text_type(domain, table_name, column_name)
+            if own is not None:
+                return own
         name = column_name.lower()
         table = table_name.lower()
         if name == "first_name":
@@ -1343,6 +1366,8 @@ class RealisticTextGenerator:
             return "phone_number"
         if name in ("domain", "website", "site", "homepage") or name.endswith("_domain") or name.endswith("_url"):
             return "url"
+        if name in ("emirates_id", "emirates_id_number", "eid_number"):
+            return "emirates_id"
         if name in ("national_id", "ssn", "cpf", "aadhaar", "nid", "tax_id") or "national_id" in name:
             return "national_id"
         if name in ("mcc", "mcc_code", "merchant_category_code"):
@@ -1635,6 +1660,34 @@ class RealisticTextGenerator:
             result.append(self.rng.choice(pool))
         return np.array(result)
 
+    def _generate_table_text(self, semantic: str, size: int,
+                             table_data: Optional[pd.DataFrame]) -> np.ndarray:
+        """Text a story domain gives one of its tables, written from the row."""
+        mt = self.microtext
+        rows = self._row_values
+        if semantic == "course_title":
+            return mt.course_titles(size, rows(table_data, ("category",), size),
+                                    rows(table_data, ("level",), size))
+        if semantic == "show_title":
+            return mt.show_titles(size, rows(table_data, ("type", "content_type", "format"), size),
+                                  rows(table_data, ("genre",), size))
+        if semantic == "lodging_name":
+            return mt.lodging_names(size, rows(table_data, ("city",), size))
+        if semantic == "lodging_review":
+            titles = rows(table_data, ("title", "review_title"), size)
+            return mt.lodging_reviews(size, ratings=self._ratings_from(table_data, size),
+                                      context={"title": titles} if titles is not None else None)
+        if semantic == "lodging_review_title":
+            return mt.lodging_review_titles(size, ratings=self._ratings_from(table_data, size))
+        if semantic == "social_comment":
+            return mt.social_comments(size)
+        if semantic == "wallet_address":
+            # An EVM account address: 0x and 40 lowercase hex digits.
+            digits = self.rng.integers(0, 16, size=(size, 40))
+            return np.array(["0x" + "".join("0123456789abcdef"[d] for d in row) for row in digits],
+                            dtype=object)
+        raise ValueError(f"no table text generator for {semantic!r}")
+
     def _generate_comment_body(self, *, size: int) -> np.ndarray:
         from misata.vocab_seeds import COMMENT_BODIES
         pool = self._vocabulary("comment_body", [])
@@ -1706,6 +1759,22 @@ class RealisticTextGenerator:
         except (ImportError, LookupError):
             pattern = r"\d{9}"
         return np.array([self._expand_pattern(pattern) for _ in range(size)])
+
+    def _generate_emirates_id(self, *, size: int) -> np.ndarray:
+        """UAE identity numbers, ``784-YYYY-NNNNNNN-C``.
+
+        784 is the UAE's ISO 3166 numeric code, YYYY the holder's birth year
+        (1945-2006, adult residents), NNNNNNN a serial, and C the Luhn check
+        digit over the first fourteen digits, so the fifteen digits pass a
+        Luhn check as issued numbers do.
+        """
+        years = self.rng.integers(1945, 2007, size)
+        serials = self.rng.integers(0, 10_000_000, size)
+        out = np.empty(size, dtype=object)
+        for i, (year, serial) in enumerate(zip(years, serials, strict=True)):
+            body = f"784{year:04d}{serial:07d}"
+            out[i] = f"784-{year:04d}-{serial:07d}-{luhn_check_digit(body)}"
+        return out
 
     def _expand_pattern(self, pattern: str) -> str:
         """Expand the limited locale-pack regex patterns into deterministic strings."""
@@ -3275,6 +3344,17 @@ def _apply_plan_price_mapping(df: pd.DataFrame, columns: set[str]) -> None:
 
 # ─── IDENTITY RULES ──────────────────────────────────────────────────────────
 
+def luhn_check_digit(digits: str) -> int:
+    """The Luhn check digit that makes ``digits`` followed by it pass a Luhn check."""
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if i % 2 == 0:
+            d = d * 2 - 9 if d > 4 else d * 2
+        total += d
+    return (10 - total % 10) % 10
+
+
 def _fix_name_nationality_coherence(df: pd.DataFrame, columns: set[str], rng: np.random.Generator) -> None:
     """Make person names agree with a schema-declared ``nationality`` column.
 
@@ -3284,18 +3364,15 @@ def _fix_name_nationality_coherence(df: pd.DataFrame, columns: set[str], rng: np
     maps to. "Susan Richardson — Pakistan" is the kind of tell a domain
     reviewer catches in seconds; after this pass it can't ship.
 
-    Rows are left untouched when: the nationality has no culture mapping,
-    the name is unknown to every pool (capsule/locale vocabulary), or name
-    and nationality already agree. Gender agreement is preserved — a
+    A row is redrawn unless its first and last names both belong to the
+    nationality's culture; a name no culture pool knows (a locale or Faker
+    draw) is no evidence of agreement, so it is redrawn too. Rows whose
+    nationality has no culture mapping are left untouched. Gender agreement
+    is preserved — a
     declared gender column wins; otherwise the replacement keeps the
     original name's inferred gender so the table's gender mix is stable.
     """
-    from misata.people import (
-        CULTURE_POOLS,
-        LAST_NAME_CULTURE,
-        NAME_CULTURE,
-        lookup_nationality_culture,
-    )
+    from misata.people import CULTURE_POOLS, lookup_nationality_culture
 
     nat_col = next(
         (c for c in ("nationality", "citizenship", "country_of_citizenship") if c in columns),
@@ -3329,17 +3406,15 @@ def _fix_name_nationality_coherence(df: pd.DataFrame, columns: set[str], rng: np
     else:
         lasts = pd.Series("", index=df.index)
 
-    first_cultures = firsts.map(lambda n: NAME_CULTURE.get(n, ""))
-    last_cultures = lasts.map(lambda n: LAST_NAME_CULTURE.get(n, ""))
-    known = (first_cultures != "") | (last_cultures != "")
-    mismatch = (
-        (targets != "")
-        & known
-        & (
-            ((first_cultures != "") & (first_cultures != targets))
-            | ((last_cultures != "") & (last_cultures != targets))
-        )
-    )
+    members = {culture: (set(pool["male"]) | set(pool["female"]), set(pool["last"]))
+               for culture, pool in CULTURE_POOLS.items()}
+    empty: tuple[set[str], set[str]] = (set(), set())
+    agree = np.array([
+        first in members.get(target, empty)[0]
+        and (not last or last in members.get(target, empty)[1])
+        for first, last, target in zip(firsts, lasts.astype(str).str.strip(), targets,
+                                       strict=True)])
+    mismatch = (targets != "") & ~agree
     if not mismatch.any():
         return
 

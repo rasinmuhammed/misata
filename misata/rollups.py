@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, cast
+from typing import Any, Dict, Iterator, List, Optional, cast
 
 import numpy as np
 import pandas as pd
@@ -167,6 +167,77 @@ def governed_columns(config: Any) -> Dict[tuple, str]:
     return out
 
 
+def formulas_reading(config: Any, table: str, changed: set[tuple[str, str]]) -> list[str]:
+    """Formula columns of ``table`` that read a column in ``changed``, directly or through another formula."""
+    from misata.formulas import formula_references
+
+    refs = {c.name: formula_references(str(c.distribution_params["formula"]))
+            for c in config.get_columns(table)
+            if (c.distribution_params or {}).get("formula")}
+    dirty = {column for name, column in changed if name == table}
+    stale: set[str] = set()
+    grew = bool(refs) and bool(changed)
+    while grew:
+        grew = False
+        for name, (local, cross) in refs.items():
+            if name not in stale and (local & (dirty | stale) or cross & changed):
+                stale.add(name)
+                grew = True
+    return [name for name in refs if name in stale]
+
+
+def stale_formulas(config: Any, changed: set[tuple[str, str]],
+                   tables: list[str]) -> dict[str, list[str]]:
+    """The formula columns of ``tables`` that read a column in ``changed``, at any depth.
+
+    A formula is stale when it reads a changed column of its own table,
+    another stale formula, or either through an ``@table.column`` lookup.
+    The result keeps the order of ``tables`` and, within a table, the
+    declared column order, which is the order to recompute them in.
+    """
+    closure = set(changed)
+    stale: dict[str, list[str]] = {}
+    grew = bool(closure)
+    while grew:
+        grew = False
+        for table in tables:
+            columns = formulas_reading(config, table, closure)
+            if columns and columns != stale.get(table):
+                stale[table] = columns
+                closure.update((table, column) for column in columns)
+                grew = True
+    return {table: stale[table] for table in tables if table in stale}
+
+
+def rolled_up_columns(config: Any) -> dict[tuple[str, str], str]:
+    """Every column whose final value a roll-up decides, each with the roll-up that does.
+
+    A roll-up's target, and every formula that reads one at any depth, is
+    written once the roll-ups have run, after the per-row passes.
+    """
+    out: dict[tuple[str, str], str] = {}
+    tables = [t.name for t in getattr(config, "tables", None) or []]
+    for spec in effective_rollups(config):
+        name = f"roll-up {spec.parent_table}.{spec.target_column}"
+        out.setdefault((spec.parent_table, spec.target_column), name)
+        for table, columns in stale_formulas(
+                config, {(spec.parent_table, spec.target_column)}, tables).items():
+            for column in columns:
+                out.setdefault((table, column), name)
+    return out
+
+
+def effective_rollups(config: Any) -> List[RollupSpec]:
+    """Declared and inferred roll-ups, less those onto a column :func:`governed_columns` names.
+
+    The roll-ups generation applies, without the warnings it gives for the
+    ones it drops.
+    """
+    specs = collect_declared_rollups(config) + infer_rollups(config)
+    governed = governed_columns(config)
+    return [s for s in specs if (s.parent_table, s.target_column) not in governed]
+
+
 def infer_rollups(config: Any, tables_present: Optional[set] = None) -> List[RollupSpec]:
     """Infer roll-ups from column-name conventions against the relationship graph.
 
@@ -191,8 +262,9 @@ def infer_rollups(config: Any, tables_present: Optional[set] = None) -> List[Rol
         for col in cols:
             if col.name in existing_targets:
                 continue   # explicit declaration wins
-            if (col.distribution_params or {}).get("rollup"):
-                continue
+            params = col.distribution_params or {}
+            if params.get("rollup") or params.get("formula"):
+                continue   # a column's own declaration wins
             match = _match_name_rule(col.name)
             if match is None:
                 continue
@@ -229,8 +301,20 @@ def infer_rollups(config: Any, tables_present: Optional[set] = None) -> List[Rol
 # recognised by being an unambiguous line-item table. Kept strict so it never
 # fires on an order that also has a payments child (which would double count).
 _TOTAL_COL_RE = re.compile(r"^(grand_total|sub_?total|total|.+_total|.+_amount|amount)$")
+# Words naming a component of a bill or a payment against it rather than the
+# sum of its lines: a tip_amount or a tax_total is charged on top of the lines,
+# a refund_amount or a balance_amount settles them, a unit_amount prices one.
+_COMPONENT_TOKENS = frozenset({
+    "tip", "tips", "gratuity", "tax", "taxes", "vat", "gst", "hst", "duty", "duties",
+    "fee", "fees", "surcharge", "service", "commission", "discount", "discounts",
+    "coupon", "promo", "rebate", "cashback", "credit", "shipping", "freight",
+    "delivery", "handling", "postage", "insurance", "interest", "penalty", "refund",
+    "refunded", "deposit", "paid", "payment", "payments", "balance", "outstanding",
+    "due", "unit", "change", "donation", "adjustment", "copay", "deductible",
+})
 _LINE_MEASURE_NAMES = ("line_total", "line_amount", "line_subtotal",
                        "extended_price", "extended_amount")
+_QUANTITY_NAMES = frozenset({"quantity", "qty", "units", "unit_count", "quantity_ordered"})
 _LINE_TABLE_TOKENS = ("item", "items", "line", "lines", "detail", "details",
                       "lineitem", "orderline")
 
@@ -248,7 +332,8 @@ def _looks_like_line_item_child(config: Any, child_table: str):
         return None
     if measure is None:
         # A line table with no explicit line measure: sum a single obvious
-        # money column if there is exactly one.
+        # money column if there is exactly one. A price on a line that
+        # carries a quantity is per unit, and its sum is no line total.
         money = [c.name for c in cols
                  if c.type == "float" and not c.unique and not c.name.endswith("_id")
                  and any(k in c.name.lower()
@@ -256,7 +341,23 @@ def _looks_like_line_item_child(config: Any, child_table: str):
         if len(money) != 1:
             return None
         measure = money[0]
+        if "price" in measure.lower() and names.keys() & _QUANTITY_NAMES:
+            return None
     return measure
+
+
+def _is_line_item_total(column: Any) -> bool:
+    """True when ``column`` is named as a bill's total and declares no value of its own.
+
+    A name like ``subtotal`` or ``order_amount`` qualifies; one carrying a
+    component word (``tip_amount``, ``tax_total``) does not, and neither does
+    a column with its own ``formula`` or ``rollup``.
+    """
+    name = column.name.lower()
+    params = column.distribution_params or {}
+    return (bool(_TOTAL_COL_RE.match(name)) and not params.get("formula")
+            and not params.get("rollup")
+            and _COMPONENT_TOKENS.isdisjoint(name.split("_")))
 
 
 def _infer_line_item_totals(config: Any, existing: List[RollupSpec]) -> List[RollupSpec]:
@@ -281,11 +382,7 @@ def _infer_line_item_totals(config: Any, existing: List[RollupSpec]) -> List[Rol
         for col in cols:
             if (parent_table, col.name) in declared:
                 continue
-            if (col.distribution_params or {}).get("rollup"):
-                continue
-            if col.type != "float":
-                continue
-            if not _TOTAL_COL_RE.match(col.name.lower()):
+            if col.type != "float" or not _is_line_item_total(col):
                 continue
             specs.append(RollupSpec(
                 parent_table=parent_table, target_column=col.name,
@@ -372,11 +469,13 @@ def apply_rollups(
             continue
         if spec.agg != "count" and (spec.column is None or spec.column not in child.columns):
             continue
-
+        segment = pd.Series(np.arange(len(child)) // SEGMENT_ROWS, index=child.index)
         child = matching_rows(child, spec.where)
 
         if spec.agg == "count":
             grouped = child.groupby(spec.fk).size()
+        elif spec.agg in ("sum", "mean") and not spec.via:
+            grouped = _segmented_sum(child, spec, segment.loc[child.index])
         else:
             grouped = child.groupby(spec.fk)[spec.column].agg(spec.agg)
 
@@ -477,6 +576,41 @@ def _pick_numeric_child_column(config: Any, child_table: str, noun: Optional[str
 # --------------------------------------------------------------------------- #
 
 STREAMABLE_AGGS = ("count", "sum", "min", "max", "mean")
+
+#: Rows of a child a one-hop roll-up aggregates at a time. Each run of this
+#: many rows, counted from the child's first row, is aggregated on its own
+#: and the partials are combined in row order, so a float total is the same
+#: to the last bit whether the child is held whole or streamed in chunks of
+#: any multiple of it.
+SEGMENT_ROWS = 10_000
+
+
+def _segmented_sum(child: pd.DataFrame, spec: RollupSpec, segment: pd.Series) -> pd.Series:
+    """A sum or mean roll-up per parent, added up exactly as :class:`RollupAccumulator` adds it.
+
+    Each :data:`SEGMENT_ROWS` run of the child is summed per parent on its
+    own, and the partials are added to a running total from zero in
+    segment order, so the result matches the child streamed chunk by chunk
+    to the last bit. A mean divides by the non-null values.
+    """
+    keys, parents = pd.factorize(child[spec.fk])
+    known = keys >= 0
+    cell = segment.to_numpy()[known] * len(parents) + keys[known]
+    partial = child[spec.column][known].groupby(cell).agg(["sum", "count"])
+    segments, codes = np.divmod(partial.index.to_numpy(), len(parents))
+    sums = partial["sum"]
+    exact = isinstance(sums.dtype, np.dtype) and sums.dtype.kind in "iub"
+    values = sums.to_numpy(dtype=np.int64 if exact else float)
+    total = np.zeros(len(parents), dtype=values.dtype)
+    for rows in np.split(np.arange(len(partial)), np.flatnonzero(np.diff(segments)) + 1):
+        total[codes[rows]] += values[rows]
+    if spec.agg == "sum":
+        return pd.Series(total, index=parents)
+    nonnull = np.zeros(len(parents), dtype=np.int64)
+    np.add.at(nonnull, codes, partial["count"].to_numpy(dtype=np.int64))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        mean = np.where(nonnull > 0, total / nonnull, np.nan)
+    return pd.Series(mean, index=parents)
 
 
 def is_streamable(spec: RollupSpec) -> bool:
@@ -605,14 +739,30 @@ class RollupAccumulator:
     def tables(self) -> set:
         return {s.from_table for s in self.specs}
 
-    def update(self, table_name: str, batch: pd.DataFrame) -> None:
+    def update(self, table_name: str, rows: pd.DataFrame) -> None:
+        """Add ``rows`` of ``table_name`` to each roll-up over it.
+
+        ``rows`` start at a multiple of :data:`SEGMENT_ROWS` in the child's
+        row order (a generation chunk, or the whole table) and are
+        aggregated a segment at a time.
+        """
+        for start in range(0, len(rows), SEGMENT_ROWS):
+            self._add_segment(table_name, rows.iloc[start:start + SEGMENT_ROWS])
+
+    def _add_segment(self, table_name: str, segment: pd.DataFrame) -> None:
         for spec, part in zip(self.specs, self.parts, strict=True):
-            if spec.from_table != table_name or spec.fk not in batch.columns:
+            if spec.from_table != table_name or spec.fk not in segment.columns:
                 continue
-            child = matching_rows(batch, spec.where)
+            child = matching_rows(segment, spec.where)
             if spec.agg != "count" and (spec.column is None or spec.column not in child.columns):
                 continue
             part.add(child.groupby(spec.fk), spec.column)
+
+    def feed(self, table_name: str, chunks: Iterator[pd.DataFrame]) -> Iterator[pd.DataFrame]:
+        """Yield ``chunks`` of ``table_name`` unchanged, adding each to the roll-ups first."""
+        for chunk in chunks:
+            self.update(table_name, chunk)
+            yield chunk
 
     def apply(self, tables: Dict[str, pd.DataFrame]) -> Dict[str, pd.DataFrame]:
         """Write each accumulated aggregate into its (buffered) parent."""

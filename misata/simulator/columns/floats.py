@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from misata.clock import window_end
 from misata.schema import Column
 from misata.simulator._helpers import _draw_right_skewed, _is_monetary_name, _lognormal_mu_sigma
 from misata.simulator._host import SimulatorHost
@@ -77,12 +78,16 @@ class FloatColumns(SimulatorHost):
     def _generate_float(self, table_name: str, column: Column, size: int,
                         table_data: Optional[pd.DataFrame], params: Dict[str, Any]) -> Any:
         """Floats: a date difference, a name-based prior or a declared distribution, clamped and rounded."""
-        # Derive float from days between a date column and today (e.g. tenure_years)
+        # Years from a date column to ``as_of`` (e.g. tenure_years). Without
+        # one, to the end of that column's declared window, or the reference
+        # date: never the clock, so a seed gives the same years on any day.
         if "date_diff_to" in params and table_data is not None:
             ref_col = params["date_diff_to"]
             if ref_col in table_data.columns:
                 ref_dates = pd.to_datetime(table_data[ref_col], errors="coerce")
-                today = pd.Timestamp.now().normalize()
+                as_of = params.get("as_of")
+                today = (pd.Timestamp(as_of).normalize() if as_of else window_end(
+                    c for c in self.config.get_columns(table_name) if c.name == ref_col))
                 diff_years = (today - ref_dates).dt.days / 365.25
                 decimals = params.get("decimals", 1)
                 max_val = float(params.get("max", 50.0))

@@ -1,49 +1,57 @@
 ---
 title: "Generate Travel Synthetic Data in Python"
-description: Generate realistic travel synthetic datasets in Python, users, hotels, flights, bookings, and reviews with temporal coherence, conditional cancellation reasons, and loyalty tier distributions. No real booking data required.
+description: Generate realistic travel synthetic datasets in Python, users, hotels, flights, bookings, and reviews with temporal coherence, cancellation reasons on cancelled bookings only, and loyalty tier distributions. No real booking data required.
 ---
 
 # Generate Travel Synthetic Data in Python
 
-Travel platform data has subtle but critical coherence requirements: `check_out` must be after `check_in`, `arrival_at` must be after `departure_at`, and `cancellation_reason` should only be populated for cancelled bookings, never for active or completed ones. Get any of these wrong and your analytics will look broken from the first query. Misata generates a five-table travel dataset where all of these invariants are enforced from the start, across users, hotels, flights, bookings, and reviews.
+Travel platform data has subtle but critical coherence requirements: a trip's `travel_date` must come after it was booked, `cancellation_reason` should only be populated for cancelled bookings, never for active, completed or refunded ones, and a flight cannot sell more seats than it has. Get any of these wrong and your analytics will look broken from the first query. Misata generates a five-table travel dataset where these invariants hold from the start, across users, hotels, flights, bookings, and reviews.
 
 ```python
 import misata
 
 tables = misata.generate(
-    "A travel booking platform with 5k users, hotels, and international flights",
+    "A travel booking platform with 5k users, hotels, and flights",
     rows=5000,
     seed=42,
 )
 print(list(tables.keys()))   # ['users', 'hotels', 'flights', 'bookings', 'reviews']
 
-# Cancellation reason is only set for cancelled bookings
-cancelled = tables["bookings"][tables["bookings"]["status"] == "cancelled"]
-active = tables["bookings"][tables["bookings"]["status"] != "cancelled"]
-assert cancelled["cancellation_reason"].notna().all()
-assert active["cancellation_reason"].isna().all()
+# Every cancelled booking, and only a cancelled booking, has a reason
+bookings = tables["bookings"]
+cancelled = bookings["status"] == "cancelled"
+assert (bookings["cancellation_reason"].notna() == cancelled).all()
+print(bookings.loc[cancelled, "cancellation_reason"].value_counts(normalize=True))
+
+# No flight is overbooked, and none lands where it took off
+flights = tables["flights"]
+assert (flights["seats_booked"] <= flights["seats_total"]).all()
+assert (flights["origin"] != flights["destination"]).all()
 ```
 
 ## What Misata generates
 
-Five tables: `users` → `bookings` (linking users, hotels, and flights) → `reviews`. Hotel star ratings and prices are correlated; flight prices vary by seat class; users are distributed across loyalty tiers.
+Five tables: `users` → `bookings` → `reviews`, and the `hotels` and `flights` catalogues. A booking's `booking_type` says whether it is a hotel stay, a flight or a package; bookings do not reference a hotel or flight row. Users are distributed across loyalty tiers.
 
 ### Tables and columns
 
-| Table | Key columns |
+| Table | Columns |
 |:--|:--|
-| `users` | `user_id`, `name`, `email`, `country`, `loyalty_tier`, `joined_at` |
-| `hotels` | `hotel_id`, `name`, `city`, `country`, `stars`, `price_per_night`, `total_rooms` |
-| `flights` | `flight_id`, `origin`, `destination`, `airline`, `departure_at`, `arrival_at`, `seat_class`, `price` |
-| `bookings` | `booking_id`, `user_id`, `hotel_id`, `flight_id`, `check_in`, `check_out`, `total_price`, `status`, `cancellation_reason` |
-| `reviews` | `review_id`, `booking_id`, `rating`, `title`, `body`, `reviewed_at` |
+| `users` | `user_id`, `first_name`, `last_name`, `email`, `phone`, `country`, `loyalty_tier`, `points_balance`, `signup_at` |
+| `hotels` | `hotel_id`, `name`, `city`, `country`, `star_rating`, `price_per_night`, `review_score`, `total_rooms` |
+| `flights` | `flight_id`, `origin`, `destination`, `airline`, `cabin`, `price`, `duration_minutes`, `departure_at`, `seats_total`, `load_factor`, `seats_booked` |
+| `bookings` | `booking_id`, `user_id`, `booking_type`, `status`, `total_price`, `currency`, `num_travelers`, `booked_at`, `travel_date`, `cancellation_reason` |
+| `reviews` | `review_id`, `booking_id`, `rating`, `title`, `body`, `helpful_votes`, `posted_at` |
 
 ### Realistic distributions
 
-- **`cancellation_reason` is null for non-cancelled bookings**: conditional null enforced consistently
-- **`check_out`** always after `check_in`; **`arrival_at`** always after `departure_at`
-- **Hotel `price_per_night`** is correlated with `stars`, 5-star hotels cost more than 2-star
-- **Loyalty tier** follows a realistic pyramid: most users are base tier, fewer are gold/platinum
+- **`cancellation_reason` is set on every cancelled booking and on no other**: a refunded, pending, confirmed or completed booking has none
+- **`seats_booked`** is the flight's `load_factor` (most flights 70-90% full) of its `seats_total`, never more than the seats it has; the certificate `misata.attest` writes checks it on every flight
+- **`destination`** is always another of the twelve airports than `origin`
+- **Reviews** are of stays that went ahead: only confirmed and completed hotel or package bookings have one
+- **`travel_date`** falls one day to a year after `booked_at`
+- **Hotel `star_rating`** is mostly 3 and 4 stars; `price_per_night` is lognormal (median near $140), drawn independently of the stars
+- **Loyalty tier** follows a realistic pyramid: bronze 55%, silver 28%, gold 12%, platinum 5%
 - **Review ratings** slightly right-skewed with a realistic 1-star tail
 
 ## Quick start
@@ -53,13 +61,13 @@ import misata
 import pandas as pd
 
 tables = misata.generate(
-    "Global travel platform with 3k users, hotels, and flights",
+    "A travel platform with 3k users, hotels, and flights",
     rows=3000,
     seed=42,
 )
 
 # Hotel price by star rating
-print(tables["hotels"].groupby("stars")["price_per_night"].describe())
+print(tables["hotels"].groupby("star_rating")["price_per_night"].describe())
 
 # Booking status distribution
 print(tables["bookings"]["status"].value_counts(normalize=True))
@@ -85,11 +93,11 @@ print(merged.groupby("loyalty_tier")["rating"].mean())
 ## Advanced: locale-aware generation
 
 ```python
-# Southeast Asian travel platform: SEA destinations, regional airlines
-tables = misata.generate("Southeast Asian travel platform with flights to Bangkok and Bali", rows=2000)
+# Japanese travel platform: "Japanese" selects the ja_JP locale
+tables = misata.generate("Japanese travel platform with flights and hotels", rows=2000)
 
-# European OTA: European cities, EU airlines, EUR pricing
-tables = misata.generate("European travel agency with flights and hotels across EU cities", rows=3000)
+# French OTA: "French" selects the fr_FR locale
+tables = misata.generate("French travel agency with flights and hotels", rows=3000)
 ```
 
 ## Advanced: quality-guaranteed generation
@@ -98,7 +106,7 @@ tables = misata.generate("European travel agency with flights and hotels across 
 tables = misata.generate(
     "Travel platform with 5k users",
     min_quality_score=85,
-    smart_correlations=True,  # auto-adds hotel_stars↔total_price, loyalty_tier↔rating
+    smart_correlations=True,  # infers correlations between related numeric columns of a table
     rows=5000,
     seed=42,
 )

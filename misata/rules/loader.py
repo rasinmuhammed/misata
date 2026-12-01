@@ -9,6 +9,9 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import yaml
 from pydantic import ValidationError
 
+from misata import _schemas
+from misata.errors import SchemaValidationError
+from misata.format_keys import check_document
 from misata.rules.model import ParamSpec, RoleSpec, Rule, RuleError, RulePack
 
 PACKS_DIR: Path = Path(__file__).resolve().parent / "packs"
@@ -48,6 +51,10 @@ def load_pack(path: Union[str, Path]) -> RulePack:
         raise RuleError(f"{path}: cannot read rule pack: {exc}") from exc
     if not isinstance(raw, dict):
         raise RuleError(f"{path}: a rule pack is a mapping with 'pack', 'description' and 'rules'")
+    try:
+        raw = check_document(raw, schema=_schemas.load("rule-pack.schema.json"))
+    except SchemaValidationError as exc:
+        raise RuleError(f"{path}: " + "; ".join(exc.issues)) from exc
     try:
         pack: RulePack = RulePack.model_validate(raw)
     except ValidationError as exc:

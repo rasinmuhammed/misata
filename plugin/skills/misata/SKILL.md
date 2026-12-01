@@ -74,9 +74,9 @@ are top-level keys in `misata.yaml`:
   with `misata.experimental.to_xes(events, path, case_column=...)`.
 - `event_logs`, `bitemporal`, `dag_edges`, `closures`: event-sourced,
   as-of-versioned and graph structures.
-- `preset`: `demo` (dates end today, clean), `test` (small, fixed seed), `load`
-  (x10 rows), `ml` (declared dirt, keys protected), `eval` (current dates,
-  modest dirt). Pick the one matching the user's job.
+- `preset`: `demo` (dates up to the reference day, clean), `test` (small,
+  fixed seed), `load` (x10 rows), `ml` (declared dirt, keys protected), `eval`
+  (demo dates, modest dirt). Pick the one matching the user's job.
 - `type: json` with `fields`, `type: array` with `items`: nested payloads
   (profiles, event properties, tags). Fields are generated like columns, so
   emails and cities inside them are real. `misata.experimental.to_jsonl` / `to_polars`

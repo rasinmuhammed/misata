@@ -6,8 +6,10 @@ revision, checked out into a temporary worktree. A spec is "changed" when
 ``misata.fingerprint(tables)["__all__"]`` differs between the two.
 
 The specs are the golden cases (``benchmarks/golden.py``), the conformance
-suites (gauntlet, warren, ledger, borough) and every Misata YAML spec under
-``examples/``. Spec definitions always come from this checkout, in both
+suites (gauntlet, warren, ledger, borough), the sentence templates pinned by
+``tools/snapshot_goldens.py`` at each of its seeds, every Misata YAML spec
+under ``examples/`` and every Python example there that exposes a
+``build()`` returning tables. Spec definitions always come from this checkout, in both
 runs; only the library code under test differs, so a difference is
 attributable to the library and never to an edited spec. A spec this
 checkout defines with features the base library lacks is reported as an
@@ -22,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib.util
 import json
 import os
 import shutil
@@ -62,6 +65,62 @@ def _is_misata_spec(path: Path) -> bool:
     return isinstance(data, dict) and "tables" in data
 
 
+def _template_spec(sentence: str, seed: int) -> Callable[[], dict]:
+    def run() -> dict:
+        snapshot = _load_module("snapshot_goldens", ROOT / "tools" / "snapshot_goldens.py")
+        import misata
+
+        with snapshot.fixed_clock():
+            return misata.generate(sentence, rows=snapshot.ROWS, seed=seed)
+    return run
+
+
+def _load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _tables_of(result: object) -> dict:
+    """The DataFrames a ``build()`` returned, keyed by name or position.
+
+    A build that returns plain data instead (a JSON bundle) is fingerprinted
+    as one table holding its canonical JSON.
+    """
+    import pandas as pd
+
+    def frames(value: object) -> dict | None:
+        if isinstance(value, dict) and value and all(isinstance(v, pd.DataFrame) for v in value.values()):
+            return value
+        return None
+
+    if (found := frames(result)) is not None:
+        return found
+    if isinstance(result, tuple):
+        for item in result:
+            if (found := frames(item)) is not None:
+                return found
+        positional = {f"frame_{i}": item for i, item in enumerate(result) if isinstance(item, pd.DataFrame)}
+        if positional:
+            return positional
+    return {"json": pd.DataFrame({"json": [json.dumps(result, sort_keys=True, default=str)]})}
+
+
+def _python_example(path: Path) -> Callable[[], dict]:
+    def run() -> dict:
+        if str(path.parent) not in sys.path:
+            sys.path.insert(0, str(path.parent))
+        module = _load_module(f"_example_{path.stem}", path)
+        return _tables_of(module.build())
+    return run
+
+
+def _builds_tables(path: Path) -> bool:
+    """True for an example module that defines a top-level ``build()``."""
+    return "\ndef build(" in path.read_text(encoding="utf-8")
+
+
 def _discover() -> tuple[list[Spec], list[str]]:
     """Every spec to fingerprint, and the YAML files skipped as not specs."""
     import misata
@@ -72,6 +131,9 @@ def _discover() -> tuple[list[Spec], list[str]]:
         module = __import__(f"benchmarks.{suite}", fromlist=["build_schema"])
         specs.append((f"suite/{suite}",
                       lambda m=module: misata.generate_from_schema(m.build_schema())))
+    snapshot = _load_module("snapshot_goldens", ROOT / "tools" / "snapshot_goldens.py")
+    specs += [(f"template/{domain}/seed{seed}", _template_spec(sentence, seed))
+              for domain, sentence in snapshot.SENTENCES.items() for seed in snapshot.SEEDS]
     skipped: list[str] = []
     examples = ROOT / "examples"
     for path in sorted([*examples.rglob("*.yaml"), *examples.rglob("*.yml")]):
@@ -80,6 +142,9 @@ def _discover() -> tuple[list[Spec], list[str]]:
             specs.append((f"example/{rel}", _yaml_spec(path)))
         else:
             skipped.append(rel)
+    for path in sorted(examples.glob("*.py")):
+        if _builds_tables(path):
+            specs.append((f"example/{path.relative_to(ROOT).as_posix()}", _python_example(path)))
     return specs, skipped
 
 

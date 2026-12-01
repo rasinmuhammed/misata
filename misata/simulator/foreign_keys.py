@@ -2,8 +2,8 @@
 
 :class:`ForeignKeysMixin` draws child keys from the parents already
 generated: popularity weights, temporal eligibility (a child only points at
-a parent that exists at the child's time), partitions, ``min_children``
-coverage, ``first_child`` pins, unique keys and self-references. It reads
+a parent that exists at the child's time), partitions, ``max_children``
+bounds, ``min_children`` coverage, ``first_child`` pins, unique keys and self-references. It reads
 the key stores that :class:`~misata.simulator.DataSimulator` fills as it
 generates each parent table.
 """
@@ -11,6 +11,7 @@ generates each parent table.
 import re
 import zlib
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, Dict, Iterable, Optional, Tuple
 
 import numpy as np
@@ -38,6 +39,257 @@ from misata.simulator._helpers import (
 from misata.simulator._host import SimulatorHost
 
 
+def _rows_open_to(parent: Any, positions: np.ndarray, eligibility: _Eligibility | None,
+                  partition: tuple[dict[Any, Any], np.ndarray] | None) -> np.ndarray:
+    """The rows of ``positions``, in that order, that ``parent`` may take.
+
+    A row qualifies when ``parent`` is in force at its moment and, under a
+    partition, the row lies in the parent's partition; the partition's child
+    values are an object array, built once by the caller.
+    """
+    keep = np.ones(len(positions), dtype=bool)
+    if eligibility is not None:
+        born, child_ns, ended = eligibility
+        moments = child_ns[positions]
+        start, end = born.get(parent), ended.get(parent)
+        if start is not None:
+            keep &= moments >= start
+        if end is not None:
+            keep &= (moments == _UNDATED) | (moments <= end)
+    if partition is not None:
+        parent_part, child_part = partition
+        want = parent_part.get(parent, _MISSING)
+        if want is not _MISSING:
+            keep &= child_part[positions] == want
+    return positions[keep]
+
+
+def _place_on_donors(values: np.ndarray, owed: list, positions: np.ndarray, batch: Any,
+                     count: Callable[[Any], int], floor: Callable[[Any], int],
+                     eligibility: _Eligibility | None,
+                     partition: tuple[dict[Any, Any], np.ndarray] | None) -> list:
+    """Give each ``owed`` parent the first row in ``positions`` it may take; return the rest.
+
+    A row qualifies when the parent is in force at its moment, shares its
+    partition, and the row's current parent holds more than its
+    ``floor``. Nothing is drawn, so the rows a covered schema generates
+    do not depend on whether this pass ran.
+    """
+    if not owed:
+        return []
+    if partition is not None:
+        partition = (partition[0], np.asarray(partition[1], dtype=object))
+    codes, parents = pd.factorize(values, use_na_sentinel=False)
+    spare = np.array([count(p) > floor(p) for p in parents], dtype=bool)[codes]
+    unplaced: list = []
+    for parent in owed:
+        open_ = _rows_open_to(parent, positions, eligibility, partition)
+        open_ = open_[spare[open_]]
+        if not len(open_):
+            unplaced.append(parent)
+            continue
+        pos = open_[0]
+        donor = values[pos]
+        batch[donor] -= 1
+        values[pos] = parent
+        batch[parent] += 1
+        # The taken row now belongs to a parent still at or under its minimum,
+        # and its donor's other rows stop being spare once it reaches its own.
+        spare[pos] = False
+        if count(donor) <= floor(donor):
+            spare[codes == codes[pos]] = False
+    return unplaced
+
+
+class _Pool:
+    """Open slots over parents in start order, with a weighted draw and a forward search.
+
+    Two Fenwick trees, one over the open parents' weights and one over the
+    count of open parents, give a draw among the open parents of any prefix
+    in proportion to weight and the first open parent at or after any
+    position, each in O(log n). A parent closes once and never reopens.
+    """
+
+    def __init__(self, weights: np.ndarray, open_: np.ndarray):
+        self._size = len(weights)
+        self._weight = np.where(open_, weights, 0.0).astype(float)
+        self._open = open_.astype(bool).copy()
+        self._weights = self._tree(self._weight)
+        self._counts = self._tree(self._open.astype(float))
+        self._top = 1 << max(self._size.bit_length() - 1, 0)
+
+    def _tree(self, leaves: np.ndarray) -> np.ndarray:
+        """The Fenwick tree of ``leaves``: node ``i`` sums the ``i & -i`` leaves ending at ``i``."""
+        running = np.concatenate(([0.0], np.cumsum(leaves, dtype=float)))
+        nodes = np.arange(1, self._size + 1)
+        return np.concatenate(([0.0], running[nodes] - running[nodes - (nodes & -nodes)]))
+
+    @staticmethod
+    def _total(tree: np.ndarray, end: int) -> float:
+        out = 0.0
+        while end > 0:
+            out += tree[end]
+            end -= end & -end
+        return out
+
+    def _first_above(self, tree: np.ndarray, target: float) -> int:
+        """The first position whose running total exceeds ``target``."""
+        pos, step = 0, self._top
+        while step:
+            nxt = pos + step
+            if nxt <= self._size and tree[nxt] <= target:
+                target -= tree[nxt]
+                pos = nxt
+            step >>= 1
+        return pos
+
+    def close(self, pos: int) -> None:
+        if not self._open[pos]:
+            return
+        weight, self._weight[pos], self._open[pos] = self._weight[pos], 0.0, False
+        i = pos + 1
+        while i <= self._size:
+            self._weights[i] -= weight
+            self._counts[i] -= 1.0
+            i += i & -i
+
+    def draw(self, end: int, u: float) -> int | None:
+        """An open parent among the first ``end``, in proportion to weight; None when none is open."""
+        opened = self._total(self._counts, end)
+        if opened < 0.5:
+            return None
+        total = self._total(self._weights, end)
+        pos = self._first_above(self._weights, u * total) if total > 0 else self._size
+        if pos < end and self._open[pos]:
+            return pos
+        return self._first_above(self._counts, opened - 1.5)
+
+    def first_open(self, start: int) -> int | None:
+        """The first open parent at or after ``start``, or None."""
+        before = self._total(self._counts, start)
+        if self._total(self._counts, self._size) - before < 0.5:
+            return None
+        return self._first_above(self._counts, before + 0.5)
+
+
+@dataclass(frozen=True)
+class _Timeline:
+    """A relationship's parents in start order, and how many had started by each row's moment."""
+
+    ids: np.ndarray
+    starts: np.ndarray
+    weights: np.ndarray
+    reach: np.ndarray
+    eligibility: _Eligibility
+
+    @classmethod
+    def of(cls, parent_ids: np.ndarray, eligibility: _Eligibility,
+           popularity: np.ndarray | None) -> "_Timeline":
+        births, child_ns, _ends = eligibility
+        starts = np.array([births.get(pid, _NAT) for pid in parent_ids], dtype=np.int64)
+        order = np.argsort(starts, kind="stable")
+        weights = (np.ones(len(parent_ids)) if popularity is None
+                   else np.asarray(popularity, dtype=float))
+        return cls(ids=np.asarray(parent_ids)[order], starts=starts[order],
+                   weights=weights[order], eligibility=eligibility,
+                   reach=np.searchsorted(starts[order], child_ns, side="right"))
+
+    def positions(self, values: np.ndarray) -> np.ndarray:
+        """Each key's position in start order, -1 for a key that is not a parent."""
+        return pd.Index(self.ids).get_indexer(np.asarray(values))
+
+    def takes(self, pos: int, row: int) -> bool:
+        """Whether the parent at ``pos`` is in force at ``row``'s moment."""
+        return pos < self.reach[row] and _in_force(self.eligibility, self.ids[pos], row)
+
+
+class _Settlement:
+    """One batch of rows settled along the timeline under a maximum and a minimum.
+
+    ``owed`` is each parent's shortfall below its minimum and ``missing`` the
+    part of it that no unsettled row drew, which is what the rows that do
+    not keep their draw have to cover.
+    """
+
+    def __init__(self, timeline: _Timeline, held: np.ndarray, owed: np.ndarray,
+                 drawn: np.ndarray, cap: int, remaining: int):
+        self.timeline, self.cap, self.remaining = timeline, cap, remaining
+        self.count, self.owed = held.copy(), owed.copy()
+        self.future = np.bincount(drawn[drawn >= 0], minlength=len(held))
+        self.missing = np.maximum(self.owed - self.future, 0)
+        self.total_owed, self.total_missing = int(self.owed.sum()), int(self.missing.sum())
+        self.room = _Pool(timeline.weights, held < cap)
+        self.owing = _Pool(timeline.weights, self.owed > 0)
+        self.uncovered = _Pool(timeline.weights, self.missing > 0)
+        self.ends = bool(timeline.eligibility[2])
+        self.unplaced = 0
+
+    def run(self, drawn: np.ndarray, u: np.ndarray) -> np.ndarray:
+        """The parent position of every row, given each row's drawn position and two uniforms."""
+        moments = self.timeline.eligibility[1]
+        picks = np.empty(len(drawn), dtype=np.int64)
+        for row in np.lexsort((np.arange(len(drawn)), moments)):
+            d = int(drawn[row])
+            if d >= 0:
+                self.future[d] -= 1
+            pick = d if d >= 0 and self.owed[d] else self._choose(int(row), d, u[row])
+            picks[row] = pick
+            self._take(pick, kept=pick == d)
+            self.remaining = max(self.remaining - 1, 1)
+        return picks
+
+    def _take(self, pick: int, *, kept: bool) -> None:
+        self.count[pick] += 1
+        if self.count[pick] >= self.cap:
+            self.room.close(pick)
+        if not self.owed[pick]:
+            return
+        self.owed[pick] -= 1
+        self.total_owed -= 1
+        if not self.owed[pick]:
+            self.owing.close(pick)
+        if not kept and self.missing[pick]:
+            self.missing[pick] -= 1
+            self.total_missing -= 1
+            if not self.missing[pick]:
+                self.uncovered.close(pick)
+
+    def _choose(self, row: int, drawn: int, u: np.ndarray) -> int:
+        forced = self.total_owed >= self.remaining
+        if self.total_owed and (forced or u[0] * self.remaining < self.total_missing):
+            pick = self._started(self.uncovered, row, u[1])
+            if pick is None and forced:
+                pick = self._started(self.owing, row, u[1])
+                pick = self._later(self.owing, row) if pick is None else pick
+            if pick is not None:
+                return pick
+        if drawn >= 0 and self.count[drawn] < self.cap:
+            return drawn
+        pick = self._started(self.room, row, u[1])
+        pick = self._later(self.room, row) if pick is None else pick
+        if pick is None:
+            self.unplaced += 1
+            return max(drawn, 0)
+        return pick
+
+    def _started(self, pool: _Pool, row: int, u: float) -> int | None:
+        """An open parent in force at ``row``'s moment, by weight; None when none is."""
+        reach = int(self.timeline.reach[row])
+        pick = pool.draw(reach, u)
+        for attempt in range(1, 4 if self.ends else 1):
+            if pick is None or self.timeline.takes(pick, row):
+                break
+            pick = pool.draw(reach, (u + attempt * 0.6180339887) % 1.0)
+        if pick is not None and self.ends and not self.timeline.takes(pick, row):
+            return None
+        return pick
+
+    def _later(self, pool: _Pool, row: int) -> int | None:
+        """The earliest open parent that starts after ``row``'s moment, else the earliest open one."""
+        pick = pool.first_open(int(self.timeline.reach[row]))
+        return pick if pick is not None else pool.first_open(0)
+
+
 class ForeignKeysMixin(SimulatorHost):
     """Parent selection for :class:`~misata.simulator.DataSimulator`."""
 
@@ -53,8 +305,10 @@ class ForeignKeysMixin(SimulatorHost):
         after that time, or, when the time lives on another table
         (``child_time_table``), after the key that reaches it. A time derived
         from the parent itself (``relative_to``, ``inherits_curve_from``) needs
-        the key first and keeps declared order. A column a ``first_child``
-        sets comes after the key, which chooses the rows it is set on.
+        the key first: a ``relative_to`` time comes after the key that reaches
+        its parent, and an ``after_column`` time after its base. A column a
+        ``first_child`` sets comes after the key, which chooses the rows it is
+        set on.
         """
         params = {c.name: c.distribution_params or {}
                   for c in self.config.columns.get(table_name, [])}
@@ -73,6 +327,14 @@ class ForeignKeysMixin(SimulatorHost):
                 follows[rel.child_key] = rel.child_time
             for column in rel.first_child or {}:
                 follows.setdefault(column, rel.child_key)
+        for name, declared in params.items():
+            parent = str(declared.get("relative_to") or "").partition(".")[0]
+            key = next((r.child_key for r in self.config.relationships
+                        if r.child_table == table_name and r.parent_table == parent), None)
+            if declared.get("after_column"):
+                follows.setdefault(name, str(declared["after_column"]))
+            elif key is not None:
+                follows.setdefault(name, key)
         return follows
 
     def _get_parent_ids(self, relationship: Relationship) -> np.ndarray:
@@ -248,7 +510,10 @@ class ForeignKeysMixin(SimulatorHost):
 
         alive = np.searchsorted(birth_sorted, child_ns, side="right")
         orphaned = alive == 0
-        if orphaned.any():
+        # A bounded relationship's rows are settled along the timeline, and
+        # containment moves a row that precedes its parent into the
+        # parent's span, so none is left in breach.
+        if orphaned.any() and relationship.max_children is None:
             first = pd.Timestamp(birth_sorted[0]).date()
             warn(
                 f"Temporal eligibility {relationship.parent_table}->"
@@ -261,7 +526,7 @@ class ForeignKeysMixin(SimulatorHost):
                 f"earlier, or start {relationship.child_table} later.",
                 ConformanceWarning,
             )
-            alive = np.maximum(alive, 1)
+        alive = np.maximum(alive, 1)
 
         cumulative = None if weights is None else np.cumsum(weights)
         draw = _prefix_draw(self.rng.random(size), alive, cumulative)
@@ -580,6 +845,159 @@ class ForeignKeysMixin(SimulatorHost):
                                **first_child_values(self.config, relationship)})
         return values
 
+    def _settle_children(
+        self,
+        values: np.ndarray,
+        parent_ids: np.ndarray,
+        relationship: Any,
+        popularity: Optional[np.ndarray] = None,
+        eligibility: Optional["_Eligibility"] = None,
+        partition: Optional[Tuple[Dict[Any, Any], np.ndarray]] = None,
+    ) -> np.ndarray:
+        """Hold the relationship's children-per-parent bounds on a batch of child keys.
+
+        Under temporal eligibility a ``max_children`` bound and the minimum
+        are settled together along the rows' timeline (see
+        :meth:`_settle_in_time`). Otherwise ``max_children`` moves surplus
+        rows first and ``min_children`` then covers parents short of their
+        minimum from parents above it, which never lifts a parent past the
+        maximum because the minimum is below it. The final counts are
+        recorded so later batches see them.
+        """
+        cap = getattr(relationship, "max_children", None)
+        if cap is not None and eligibility is not None:
+            values = self._settle_in_time(values, parent_ids, relationship, popularity,
+                                          eligibility)
+        else:
+            values = self._ensure_max_children(values, parent_ids, relationship, popularity)
+            values = self._ensure_min_children(values, parent_ids, relationship,
+                                               eligibility=eligibility, partition=partition)
+        if cap is not None:
+            from collections import Counter
+            state = self.__dict__.setdefault("_max_children_state", {})
+            state.setdefault(self._relationship_key(relationship), Counter()).update(
+                np.asarray(values).tolist())
+        return values
+
+    def _ensure_max_children(
+        self,
+        values: np.ndarray,
+        parent_ids: np.ndarray,
+        relationship: Any,
+        popularity: Optional[np.ndarray] = None,
+    ) -> np.ndarray:
+        """Move every row past a parent's ``max_children`` to a parent with room.
+
+        A parent's count is its rows in earlier batches plus this one. Its
+        rows in batch order are kept up to the bound and the rest are
+        surplus. Each surplus row goes to a parent below the bound, drawn
+        with the relationship's popularity weights from the seeded stream, so
+        the skew of the draw survives under the cap. Without a declared
+        bound the keys are returned untouched and nothing is drawn.
+        """
+        cap = getattr(relationship, "max_children", None)
+        if cap is None or len(values) == 0:
+            return values
+        values = np.asarray(values).copy()
+        seen = self.__dict__.get("_max_children_state", {}).get(
+            self._relationship_key(relationship), {})
+        codes, uniques = pd.factorize(values)
+        prior = np.array([seen.get(pid, 0) for pid in uniques], dtype=np.int64)
+        rank = pd.Series(codes).groupby(codes).cumcount().to_numpy()
+        surplus = np.flatnonzero(prior[codes] + rank >= cap)
+        if not len(surplus):
+            return values
+        ids = np.asarray(parent_ids)
+        kept = pd.Series(np.delete(values, surplus)).value_counts()
+        held = np.array([seen.get(pid, 0) for pid in ids], dtype=np.int64) + \
+            kept.reindex(ids, fill_value=0).to_numpy(dtype=np.int64)
+        room = np.maximum(cap - held, 0)
+        weights = (np.ones(len(ids)) if popularity is None
+                   else np.asarray(popularity, dtype=float))
+        if self._place_surplus(values, surplus, ids, room, weights):
+            raise MisataError(
+                f"max_children={cap} on {relationship.parent_table}->"
+                f"{relationship.child_table}: {relationship.child_table} has more rows than "
+                f"its parents have room for; raise max_children or lower "
+                f"{relationship.child_table}'s row count")
+        return values
+
+    def _place_surplus(self, values: np.ndarray, surplus: np.ndarray, ids: np.ndarray,
+                       room: np.ndarray, weights: np.ndarray) -> int:
+        """Point the ``surplus`` rows of ``values`` at parents with ``room``, in place.
+
+        Each round draws one candidate per pending row, with probability in
+        proportion to its weight among the parents with room, and accepts a
+        candidate's first rows up to its room. Returns how many rows found
+        no parent with room.
+        """
+        pending = surplus
+        while len(pending):
+            open_ = np.flatnonzero(room > 0)
+            if not len(open_):
+                return len(pending)
+            p = weights[open_] / weights[open_].sum()
+            picks = open_[self.rng.choice(len(open_), size=len(pending), p=p)]
+            rank = pd.Series(picks).groupby(picks).cumcount().to_numpy()
+            taken = rank < room[picks]
+            values[pending[taken]] = ids[picks[taken]]
+            np.subtract.at(room, picks[taken], 1)
+            pending = pending[~taken]
+        return 0
+
+    def _settle_in_time(self, values: np.ndarray, parent_ids: np.ndarray, relationship: Any,
+                        popularity: np.ndarray | None,
+                        eligibility: _Eligibility) -> np.ndarray:
+        """Hold ``max_children`` and ``min_children`` together under temporal eligibility.
+
+        A row may reference only the parents that started by its moment, so
+        the parents a row can take grow with time. The rows are settled in
+        ascending moment: a row keeps the parent it drew while that parent
+        has room, and otherwise draws again, by popularity, among the
+        started parents with room. Every earlier row went to a parent that a
+        later row may also take, so which of them it took never narrows what
+        a later row can reach, and the bound fails only when the moments
+        leave too few started parents. Parents short of their minimum take a
+        row with probability equal to their total shortfall over the rows
+        still to come, and every row once the two are equal; a parent that
+        started by the row's moment is preferred. That spreads coverage over
+        the timeline and covers every parent whenever the moments allow it.
+
+        When the moments do not allow it, a row goes to the earliest parent
+        that started after it and still has room (or is still short), and
+        containment then moves the row's time into that parent's span, so
+        both bounds and eligibility hold on the written rows. Nothing is
+        drawn when the draw already holds both bounds.
+        """
+        cap = int(relationship.max_children)
+        low = self._coverage_minimum(relationship, len(parent_ids), len(values))
+        timeline = _Timeline.of(np.asarray(parent_ids), eligibility, popularity)
+        rel_key = self._relationship_key(relationship)
+        seen = self.__dict__.get("_max_children_state", {}).get(rel_key, {})
+        held = np.array([seen.get(pid, 0) for pid in timeline.ids], dtype=np.int64)
+        owed = np.zeros(len(held), dtype=np.int64)
+        if low > 0:
+            covered = self._covered_parents(relationship, np.asarray(parent_ids))
+            owed = np.where(np.isin(timeline.ids, covered), np.maximum(low - held, 0), 0)
+        drawn = timeline.positions(values)
+        taken = np.bincount(drawn[drawn >= 0], minlength=len(held))
+        if (drawn >= 0).all() and (held + taken <= cap).all() \
+                and not np.maximum(owed - taken, 0).any():
+            return values
+        table = self.config.get_table(relationship.child_table)
+        planned = (self._planned_row_count(relationship.child_table, table.row_count)
+                   if table is not None else len(values))
+        remaining = max(planned - int(sum(seen.values())), len(values))
+        settled = _Settlement(timeline, held, owed, drawn, cap, remaining)
+        picks = settled.run(drawn, self.rng.random((len(values), 2)))
+        if settled.unplaced:
+            raise MisataError(
+                f"max_children={cap} on {relationship.parent_table}->"
+                f"{relationship.child_table}: {settled.unplaced} row(s) of "
+                f"{relationship.child_table} have no parent below the bound; raise "
+                f"max_children or lower {relationship.child_table}'s row count")
+        return timeline.ids[picks]
+
     def _ensure_min_children(
         self,
         values: np.ndarray,
@@ -691,9 +1109,10 @@ class ForeignKeysMixin(SimulatorHost):
             def floor(donor: Any) -> int:
                 return min_children if donor in owing else 0
 
-        ni = self._reassign_rows(values, needed, batch, count, floor, eligibility, partition)
+        unplaced = self._reassign_rows(values, needed, batch, count, floor, eligibility, partition)
         seen.update(values.tolist())
-        state[rel_key] = (seen, rows_so_far + len(values), warned, list(dict.fromkeys(owed_all[ni:])))
+        carried = list(dict.fromkeys(unplaced + owed_all[len(needed):]))
+        state[rel_key] = (seen, rows_so_far + len(values), warned, carried)
         if last_batch and not warned:
             remaining = sum(1 for pid in covered if seen.get(pid, 0) < min_children)
             if remaining:
@@ -791,13 +1210,19 @@ class ForeignKeysMixin(SimulatorHost):
     def _reassign_rows(self, values: np.ndarray, needed: list, batch: Any,
                        count: Callable[[Any], int], floor: Callable[[Any], int],
                        eligibility: _Eligibility | None,
-                       partition: tuple[dict[Any, Any], np.ndarray] | None) -> int:
-        """Point rows of ``values`` at the ``needed`` parents, in place; return how many were placed.
+                       partition: tuple[dict[Any, Any], np.ndarray] | None) -> list:
+        """Point rows of ``values`` at the ``needed`` parents, in place; return those left owed.
 
         A row is taken only from a parent holding more than ``floor`` of it,
         so no parent drops under what it is owed, and given only to a parent
-        in force at the row's moment (``eligibility``) and shares its
-        partition (``partition``). Rows are visited in a seeded random order.
+        in force at the row's moment (``eligibility``) and sharing its
+        partition (``partition``). Rows are visited in a seeded random order
+        and offered to the parents in queue order. A parent few rows can take
+        holds the head of the queue until one comes, so the rows visited
+        before it are offered to no one else; each parent still owed after
+        that pass takes the first row, in the same order, that it may take
+        and whose parent can spare it. The returned parents keep their queue
+        order; none of them can take any row of ``values``.
         """
         positions = self.rng.permutation(len(values))
         ni = 0
@@ -818,7 +1243,8 @@ class ForeignKeysMixin(SimulatorHost):
             values[pos] = needed[ni]
             batch[needed[ni]] += 1
             ni += 1
-        return ni
+        return _place_on_donors(values, needed[ni:], positions, batch, count, floor,
+                                eligibility, partition)
 
     def _partitions_downstream(self, relationship: Any) -> bool:
         """True when this relationship's child key is a ``partition_by``
@@ -904,18 +1330,25 @@ class ForeignKeysMixin(SimulatorHost):
         else:
             codes = np.zeros(size, dtype="int64")
 
+        # A hierarchy dated by one moment (a reply and the comment it
+        # answers, both ``commented_at``) orders its rows by that moment, so
+        # a row's parent is never later than the row itself.
+        moments = self._self_reference_moments(relationship, table_data, size)
+        order_of = (np.arange(size) if moments is None
+                    else np.argsort(moments, kind="stable"))
         values = np.empty(size, dtype=own_ids.dtype)
         roots = np.zeros(size, dtype=bool)
         for code in np.unique(codes):
-            rows = np.flatnonzero(codes == code)
-            # Earlier rows of the same partition, in insertion order.
+            in_partition = codes[order_of] == code
+            rows = order_of[in_partition]
+            # Earlier rows of the same partition, in that order.
             rank = np.arange(rows.size)
             first = rank == 0
             roots[rows[first]] = True
             pick = (self.rng.random(rows.size) * np.maximum(rank, 1)).astype("int64")
             pick = np.minimum(pick, np.maximum(rank - 1, 0))
             values[rows] = own_ids[rows][pick]
-        if not cols and len(context_ids):
+        if not cols and len(context_ids) and moments is None:
             # No partition declared: rows from earlier batches are all older, so
             # the first row of this batch may reference them instead of rooting.
             fill = self.rng.choice(context_ids, size=int(roots.sum()))
@@ -927,6 +1360,25 @@ class ForeignKeysMixin(SimulatorHost):
             values = values.astype(object)
             values[roots] = None
         return values
+
+    @staticmethod
+    def _self_reference_moments(relationship: Relationship, table_data: Optional[pd.DataFrame],
+                                size: int) -> Optional[np.ndarray]:
+        """Each row's moment as nanoseconds when a self-reference is dated by one column, else None.
+
+        ``parent_time`` and ``child_time`` naming the same column make a
+        row's parent one dated no later than the row. A row with no moment
+        sorts first, so it can only start a tree.
+        """
+        column = relationship.child_time
+        if (not column or relationship.parent_time != column or table_data is None
+                or column not in table_data.columns):
+            return None
+        stamps = pd.to_datetime(table_data[column], errors="coerce")
+        if len(stamps) != size:
+            return None
+        ns = stamps.to_numpy(dtype="datetime64[ns]").astype("int64")
+        return np.where(stamps.isna().to_numpy(), np.iinfo("int64").min, ns)
 
     def _default_popularity_sigma(self, parent_table: str = "") -> float:
         """How unequal fan-out is when the schema does not say.

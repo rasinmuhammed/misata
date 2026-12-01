@@ -128,7 +128,7 @@ def claim_columns(num_claims: int) -> list[Column]:
             "mapping": {kind: [kind] for kind in ENCOUNTER_TYPES}}),
         Column(name="submitted_at", type="datetime", distribution_params={
             "relative_to": "encounters.discharged_at", "min_delta_days": 1,
-            "max_delta_days": 31, "delta_shape": "skewed", "latest": DATA_END_INSTANT}),
+            "max_delta_days": 30, "delta_shape": "skewed", "latest": DATA_END_INSTANT}),
         Column(name="decided_at", type="datetime", nullable=True, distribution_params={
             "after_column": "submitted_at", "min_delta_days": 3, "max_delta_days": 60,
             "delta_shape": "skewed"}),

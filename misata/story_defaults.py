@@ -87,16 +87,16 @@ def _describe_date(params: dict[str, Any]) -> str | None:
 
     A derived date follows its anchor by the declared gap wherever the anchor
     lands, so a window it also carries does not bound it and is not claimed.
-    A gap from a same-row column (``after_column``) reaches its
-    ``max_delta_days``; one from the parent (``relative_to``) stops a day
-    short of it.
+    The gap runs from ``min_delta_days`` to ``max_delta_days``, both
+    included, whether it follows a same-row column (``after_column``) or the
+    parent (``relative_to``).
     """
     if "after_column" in params:
         anchor, low, high = params["after_column"], params.get("min_delta_days", 1), \
             params.get("max_delta_days", 30)
     elif "relative_to" in params:
         anchor, low, high = params["relative_to"], params.get("min_delta_days", 0), \
-            params.get("max_delta_days", 365) - 1
+            params.get("max_delta_days", 365)
     else:
         if "start" not in params or "end" not in params:
             return None
@@ -272,17 +272,12 @@ def _rollup_text(spec: Any) -> str:
 def _rollups(schema: SchemaConfig, derived: dict[Target, str]) -> None:
     """Roll-ups, declared or inferred from column names, which run after every table.
 
-    The generator drops a roll-up onto a column another declaration governs,
-    and an inference it cannot complete adds nothing.
+    The generator drops a roll-up onto a column another declaration governs.
     """
     from misata.rollups import collect_declared_rollups, governed_columns, infer_rollups
 
     curves = governed_columns(schema)
-    try:
-        inferred = infer_rollups(schema)
-    except Exception:  # noqa: BLE001 - mirrors the generator, which skips a failed inference
-        inferred = []
-    for spec in collect_declared_rollups(schema) + inferred:
+    for spec in collect_declared_rollups(schema) + infer_rollups(schema):
         if (spec.parent_table, spec.target_column) not in curves:
             derived[(spec.parent_table, spec.target_column)] = _rollup_text(spec)
 
@@ -295,7 +290,8 @@ def _declared_derivation(params: dict[str, Any]) -> str | None:
             if blank.get("column") and values else ""
         return f"derived: {params['formula']}{empty}"
     if "date_diff_to" in params:
-        return (f"derived: years from {params['date_diff_to']} to the generation date, "
+        until = params.get("as_of") or f"the end of {params['date_diff_to']}'s window"
+        return (f"derived: years from {params['date_diff_to']} to {until}, "
                 f"at most {_number(params.get('max', 50.0))}")
     return None
 

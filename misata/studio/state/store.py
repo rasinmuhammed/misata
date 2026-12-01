@@ -1,5 +1,5 @@
 import streamlit as st
-from datetime import datetime
+from misata.clock import REFERENCE_DATE
 
 class StudioStore:
     """Centralized state management for Misata Studio."""
@@ -24,7 +24,7 @@ class StudioStore:
             # Constraint Configuration
             "selected_constraint": None, # e.g. "invoices.amount"
             "warehouse_curve": [100000] * 12, # Default annual curve
-            "start_date_input": datetime.now().date(),
+            "start_date_input": REFERENCE_DATE.replace(month=1, day=1),
             
             # Generation Config
             "warehouse_config": {

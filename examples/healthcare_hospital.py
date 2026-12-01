@@ -136,7 +136,7 @@ def schema_dict(n_patients: int = 500, n_doctors: int = 50, seed: int = SEED) ->
             # day of the end is billed before it), and decided three to sixty
             # days later.
             "submitted_at": {"type": "datetime", "relative_to": "admissions.discharge_date",
-                             "min_delta_days": 1, "max_delta_days": 31, "delta_shape": "skewed",
+                             "min_delta_days": 1, "max_delta_days": 30, "delta_shape": "skewed",
                              "latest": DATA_END_INSTANT},
             "decided_at": {"type": "datetime", "after_column": "submitted_at",
                            "min_delta_days": 3, "max_delta_days": 60, "delta_shape": "skewed"},

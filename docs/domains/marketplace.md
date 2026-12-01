@@ -5,7 +5,7 @@ description: Generate realistic marketplace synthetic datasets in Python, seller
 
 # Generate Marketplace Synthetic Data in Python
 
-Online marketplaces have a distinctive data shape: a small number of power sellers drive most of the volume, buyer ratings cluster high, and listing prices follow a long-tailed distribution. If you generate seller, buyer, and listing data independently you lose all of this structure, and your marketplace analytics tool will look wrong from the first dashboard query. Misata generates a fully wired marketplace dataset where seller volume follows a power-law, ratings are beta-distributed toward 4–5 stars, and every order references a real buyer and listing.
+Online marketplaces have a distinctive data shape: a small number of power sellers drive most of the volume, buyer ratings cluster high, and listing prices follow a long-tailed distribution. If you generate seller, buyer, and listing data independently you lose all of this structure, and your marketplace analytics tool will look wrong from the first dashboard query. Misata generates a fully wired marketplace dataset where seller volume is heavy-tailed, ratings are beta-distributed toward 4–5 stars, and every order references a real buyer and listing.
 
 ```python
 import misata
@@ -17,24 +17,24 @@ print(tables["orders"][["amount", "status"]].describe())
 
 ## What Misata generates
 
-Four tables: `sellers`, `buyers`, `listings` (linked to sellers), and `orders` (linked to buyers and listings). Order completion rate is ~85% by default.
+Four tables: `sellers`, `buyers`, `listings` (linked to sellers), and `orders` (linked to buyers and listings). About 65% of orders are completed.
 
 ### Tables and columns
 
-| Table | Key columns |
+| Table | Columns |
 |:--|:--|
-| `sellers` | `seller_id`, `name`, `email`, `rating`, `total_sales`, `joined_at`, `country` |
-| `buyers` | `buyer_id`, `name`, `email`, `total_spent`, `joined_at` |
+| `sellers` | `seller_id`, `name`, `rating`, `total_sales`, `joined_at`, `verified` |
+| `buyers` | `buyer_id`, `name`, `email`, `joined_at`, `country` |
 | `listings` | `listing_id`, `seller_id`, `title`, `category`, `price`, `status`, `created_at` |
-| `orders` | `order_id`, `buyer_id`, `listing_id`, `amount`, `status`, `created_at`, `completed_at` |
+| `orders` | `order_id`, `buyer_id`, `listing_id`, `amount`, `status`, `ordered_at` |
 
 ### Realistic distributions
 
-- **Seller volume** follows a power-law, top 10% of sellers account for ~60% of total_sales
+- **Seller volume** is lognormal: the top 10% of sellers account for about half of `total_sales`
 - **Seller ratings** beta-distributed (skewed toward 4–5 stars), matching real platform rating inflation
-- **Listing prices** lognormal, affordable commodities plus premium service listings
-- **Order completion rate** ~85%, remaining 15% in pending, disputed, or cancelled states
-- **`completed_at`** is always after `created_at` for completed orders
+- **Listing prices** lognormal, median near $90, affordable commodities plus premium listings up to the tens of thousands
+- **Order `status`:** completed 65%, shipped 15%, pending 10%, refunded 6%, cancelled 4%
+- **`verified`** is true on about two sellers in three
 
 ## Quick start
 
@@ -43,8 +43,7 @@ import misata
 
 tables = misata.generate("A freelance marketplace with 500 sellers and 2000 buyers", rows=2000, seed=42)
 
-# Power-law seller distribution
-import numpy as np
+# Heavy-tailed seller distribution
 total_sales = tables["sellers"]["total_sales"].sort_values(ascending=False)
 top10_pct = total_sales.head(len(total_sales) // 10).sum() / total_sales.sum()
 print(f"Top 10% sellers: {top10_pct:.0%} of total sales")
@@ -60,7 +59,7 @@ print(tables["orders"]["status"].value_counts(normalize=True))
 - **Commission and fee calculation testing**: validate fee structures against thousands of orders with varied amounts and statuses
 - **Seller analytics dashboard development**: build GMV, conversion rate, and listing performance reports on realistic power-law distributed seller data
 - **Buyer recommendation systems**: use `orders` history to prototype collaborative filtering before real purchase data exists
-- **Dispute resolution workflow testing**: generate orders in all status states including disputed for testing escalation logic
+- **Refund and cancellation workflow testing**: generate orders in every status, including refunded and cancelled, for testing escalation logic
 
 ## Advanced: GMV narrative curves
 
@@ -75,11 +74,11 @@ tables = misata.generate(
 ## Advanced: locale-aware generation
 
 ```python
-# Latin American marketplace: BRL/MXN pricing, regional product categories
-tables = misata.generate("Brazilian ecommerce marketplace with 500 sellers", rows=2000)
+# Brazilian marketplace: "Brazilian" selects the pt_BR locale
+tables = misata.generate("Brazilian marketplace with 500 sellers", rows=2000)
 
-# Southeast Asian gig marketplace: SGD pricing, regional skills
-tables = misata.generate("Freelance platform in Southeast Asia with 300 sellers", rows=1000)
+# Japanese gig marketplace: "Japan" selects the ja_JP locale
+tables = misata.generate("Freelance platform in Japan with 300 sellers", rows=1000)
 ```
 
 ## Advanced: quality-guaranteed generation

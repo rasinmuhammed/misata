@@ -97,7 +97,7 @@ def apply_scd2(
 
     entities = np.empty(n, dtype=object)
     v_from = np.empty(n, dtype="datetime64[ns]")
-    v_to = np.full(n, np.datetime64("NaT"), dtype="datetime64[ns]")
+    v_to = np.full(n, np.datetime64("NaT", "ns"), dtype="datetime64[ns]")
     current = np.zeros(n, dtype=bool)
 
     pos = 0

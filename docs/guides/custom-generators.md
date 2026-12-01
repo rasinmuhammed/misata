@@ -66,6 +66,29 @@ misata --plugin my_generators generate --config misata.yaml
 Return an array, list or Series of `ctx.size` values. Anything else raises,
 naming the column.
 
+## Declare what it reads
+
+A generator may read any column of any ancestor of its table, so while the
+schema generates every ancestor keeps all of its columns in memory. On a
+wide or deep schema, or a large streamed one, declare what the generator
+reads and the ancestors keep only that, the keys that join them, and what
+generation needs anyway:
+
+```python
+@misata.generator("salary_band", reads=[("accounts", "customer_id"),
+                                        ("customers", "monthly_salary")])
+def salary_band(ctx):
+    accounts = ctx.parent("accounts")
+    customers = ctx.tables["customers"].set_index("customer_id")
+    salary = customers["monthly_salary"].reindex(accounts["customer_id"].to_numpy())
+    return np.where(salary.to_numpy() > 5_000, "high", "standard")
+```
+
+Each entry is a `(table, column)` pair or a `"table.column"` string. The
+rows are the same with or without `reads`; a generator that reads a column it
+did not declare may find it gone. A generator without `reads`, and a
+`custom_generators` callable, keep every ancestor column.
+
 ## Rules that keep it reproducible and safe
 
 - **Use `ctx.rng`, not `np.random` or `random`.** It is what makes the same

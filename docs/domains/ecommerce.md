@@ -14,7 +14,7 @@ import misata
 
 tables = misata.generate("An ecommerce store with 10k customers", rows=10_000, seed=42)
 print(list(tables.keys()))   # ['customers', 'products', 'orders']
-print(tables["orders"][["amount", "status", "ordered_at"]].describe())
+print(tables["orders"][["amount", "status", "order_date"]].describe())
 ```
 
 ## What Misata generates
@@ -23,9 +23,9 @@ The sentence above builds three tables with complete referential integrity: ever
 
 ### Tables and columns
 
-| Table | Key columns |
+| Table | Columns |
 |:--|:--|
-| `customers` | `customer_id`, `name`, `email`, `signup_date`, `country` |
+| `customers` | `customer_id`, `email`, `name`, `signup_date`, `country` |
 | `products` | `product_id`, `name`, `category`, `price`, `stock_count`, `rating` |
 | `orders` | `order_id`, `customer_id`, `product_id`, `quantity`, `order_date`, `amount`, `status`, `payment_method` |
 
@@ -70,14 +70,14 @@ Ecommerce revenue is highly seasonal, Black Friday, Christmas, and post-holiday 
 ```python
 tables = misata.generate(
     "Ecommerce store with 10k customers: "
-    "Black Friday spike, steady growth through the year from $500k to $2M",
+    "Black Friday spike, revenue from $500k to $2M",
     rows=10_000,
     seed=42,
 )
 
 # Monthly revenue follows the narrative
 monthly_revenue = tables["orders"].groupby(
-    tables["orders"]["ordered_at"].str[:7]
+    tables["orders"]["order_date"].dt.to_period("M")
 )["amount"].sum()
 print(monthly_revenue)
 ```
@@ -85,10 +85,10 @@ print(monthly_revenue)
 ## Advanced: locale-aware generation
 
 ```python
-# Brazilian ecommerce: BRL currency, Portuguese names, São Paulo/Rio cities
+# Brazilian ecommerce: Portuguese names, customers in Brazil
 tables = misata.generate("Brazilian ecommerce store with 5k customers", rows=5000)
 
-# UK ecommerce: GBP, British names and addresses
+# UK ecommerce: "UK" selects the en_GB locale
 tables = misata.generate("UK online shop with 3k customers", rows=3000)
 ```
 
@@ -98,7 +98,7 @@ tables = misata.generate("UK online shop with 3k customers", rows=3000)
 tables = misata.generate(
     "Ecommerce store with 10k customers",
     min_quality_score=85,
-    smart_correlations=True,  # auto-correlates price↔quantity sold
+    smart_correlations=True,  # infers correlations between related numeric columns of a table
     rows=10_000,
     seed=42,
 )
@@ -107,12 +107,13 @@ tables = misata.generate(
 ## Export and seed
 
 ```python
-# Seed a test Postgres database from the same story
+# Seed a test database from the same story (any SQLAlchemy URL, such as
+# postgresql://user:pass@localhost/shop_test)
 schema = misata.parse("Ecommerce store with 10k customers", rows=10_000)
 schema.seed = 42
-misata.seed_database(schema, "postgresql://user:pass@localhost/shop_test")
+misata.seed_database(schema, "sqlite:///shop_test.db", create=True)
 
-# Export to CSV for dbt seeds
+# Export to Parquet, one file per table
 misata.experimental.to_parquet(tables, output_dir="./ecommerce_data/")
 ```
 

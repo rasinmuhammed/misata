@@ -43,28 +43,84 @@ What a generator receives (:class:`GenContext`):
 
 It returns an array, list or Series of length ``ctx.size``; anything else
 raises with the column named.
+
+Since a generator may read any ancestor's columns, every ancestor of its
+table keeps all of its columns in memory while the schema generates. A
+generator that declares what it reads lets them keep only that::
+
+    @misata.generator("salary_band", reads=[("accounts", "customer_id"),
+                                            ("customers", "monthly_salary")])
+    def salary_band(ctx): ...
+
+Each entry is a ``(table, column)`` pair or a ``"table.column"`` string.
+``ctx.parent()`` and ``ctx.tables`` then hold at least the declared columns,
+the keys that join the tables, and whatever generation itself needs; read
+nothing else. The rows are the same with or without ``reads``.
 """
 from __future__ import annotations
 
 import importlib
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, FrozenSet, Iterable, Optional, Tuple, Union
 
 import numpy as np
 import pandas as pd
 
 _GENERATORS: Dict[str, Callable[["GenContext"], Any]] = {}
+_READS: Dict[str, FrozenSet[Tuple[str, str]]] = {}
+
+Read = Union[Tuple[str, str], str]
 
 
-def generator(name: str, fn: Optional[Callable] = None):
+def generator(name: str, fn: Optional[Callable] = None, *,
+              reads: Optional[Iterable[Read]] = None):
     """Register a column generator under ``name``. Usable as a decorator
-    (``@misata.generator("tier")``) or a call (``misata.generator("tier", fn)``)."""
+    (``@misata.generator("tier")``) or a call (``misata.generator("tier", fn)``).
+
+    ``reads`` names the ancestor columns the generator reads, as
+    ``(table, column)`` pairs or ``"table.column"`` strings. Without it the
+    generator's ancestors keep every column in memory while the schema
+    generates.
+
+    Raises:
+        TypeError: ``fn`` is not callable.
+        ValueError: an entry of ``reads`` does not name a table and a column.
+    """
+    declared = None if reads is None else _parse_reads(name, reads)
+
     def _register(f: Callable) -> Callable:
         if not callable(f):
             raise TypeError(f"generator {name!r} must be callable")
         _GENERATORS[name] = f
+        if declared is None:
+            _READS.pop(name, None)
+        else:
+            _READS[name] = declared
         return f
     return _register(fn) if fn is not None else _register
+
+
+def _parse_reads(name: str, reads: Iterable[Read]) -> FrozenSet[Tuple[str, str]]:
+    """``reads`` as ``(table, column)`` pairs."""
+    pairs = []
+    for entry in reads:
+        parts = tuple(entry.split(".")) if isinstance(entry, str) else entry
+        if not (isinstance(parts, tuple) and len(parts) == 2
+                and all(isinstance(p, str) and p for p in parts)):
+            raise ValueError(
+                f"generator {name!r}: reads entry {entry!r} must name a table, column "
+                f"pair, as ('customers', 'lifetime_value') or 'customers.lifetime_value'")
+        pairs.append(parts)
+    return frozenset(pairs)
+
+
+def generator_reads(name: str) -> Optional[FrozenSet[Tuple[str, str]]]:
+    """The ``(table, column)`` pairs generator ``name`` declared it reads.
+
+    ``None`` when it declared none, or no generator of that name is
+    registered: it may read any column of any ancestor.
+    """
+    return _READS.get(name)
 
 
 register_generator = generator

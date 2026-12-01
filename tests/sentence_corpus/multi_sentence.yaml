@@ -1,0 +1,172 @@
+# Briefs written as several sentences, lines, semicolons or bullets. Each
+# clause is read on its own and every fact it states holds, as it would in
+# one sentence.
+category: multi_sentence
+entries:
+  - id: multi_sentence-001
+    sentence: "We run a SaaS business. We have 3000 users. Churn is 8%."
+    domain: saas
+    counts: {users: 3000}
+    rates: {users.churned: 0.08}
+
+  - id: multi_sentence-002
+    sentence: "An ecommerce store. It has 1000 customers. Each customer places orders. About 5% of orders are refunded."
+    domain: ecommerce
+    counts: {customers: 1000}
+    refused: ["Each", "5% of orders are refunded"]
+    note: "ecommerce orders have no refunded status to carry the rate; 'each customer places orders' gives no count, so no reader acts on 'each'"
+
+  - id: multi_sentence-003
+    sentence: "A food delivery app.\nThere are 200 restaurants and 5000 orders."
+    domain: fooddelivery
+    counts: {restaurants: 200, orders: 5000}
+
+  - id: multi_sentence-004
+    sentence: "A fintech company. It has 4000 customers. Fraud is 1.5%."
+    domain: fintech
+    counts: {customers: 4000}
+    rates: {transactions.is_fraud: 0.015}
+
+  - id: multi_sentence-005
+    sentence: "A hospital. There are 60 doctors and 3000 patients. 10% of appointments are cancelled."
+    domain: healthcare
+    counts: {doctors: 60, patients: 3000}
+    rates: {appointments.status=cancelled: 0.1}
+
+  - id: multi_sentence-006
+    sentence: "Marketplace data. 800 sellers, 6000 buyers and 20000 orders. A 3% refund rate."
+    domain: marketplace
+    counts: {sellers: 800, buyers: 6000, orders: 20000}
+    rates: {orders.status=refunded: 0.03}
+
+  - id: multi_sentence-007
+    sentence: "A logistics company.\n120 drivers.\n15000 shipments.\n4% of shipments are returned."
+    domain: logistics
+    counts: {drivers: 120, shipments: 15000}
+    rates: {shipments.status=returned: 0.04}
+
+  - id: multi_sentence-008
+    sentence: "We are a streaming service. We have 12,000 subscribers. Our churn rate is 6%."
+    domain: streaming
+    counts: {subscribers: 12000}
+    rates: {subscribers.is_churned: 0.06}
+
+  - id: multi_sentence-009
+    sentence: "An HR system. 900 employees in 15 departments."
+    domain: hr
+    counts: {employees: 900, departments: 15}
+
+  - id: multi_sentence-010
+    sentence: "A gaming platform; 5000 players; 25% premium players"
+    domain: gaming
+    counts: {players: 5000}
+    rates: {players.account_type=premium: 0.25}
+
+  - id: multi_sentence-011
+    sentence: "An edtech platform. It has 3000 students and 120 courses. Each student has 1-3 enrollments."
+    domain: edtech
+    counts: {students: 3000, courses: 120, enrollments: 6000}
+    relationships:
+      - {parent: students, child: enrollments, min: 1, max: 3}
+
+  - id: multi_sentence-012
+    sentence: "A CRM. 400 companies. Each company has 2-4 contacts."
+    domain: crm
+    counts: {companies: 400, contacts: 1200}
+    relationships:
+      - {parent: companies, child: contacts, min: 2, max: 4}
+
+  - id: multi_sentence-013
+    sentence: "An insurance company with 2000 customers. 5% of claims are fraudulent."
+    domain: insurance
+    counts: {customers: 2000}
+    rates: {claims.is_fraudulent: 0.05}
+
+  - id: multi_sentence-014
+    sentence: "A SaaS company. It has 1500 users. No churn."
+    domain: saas
+    counts: {users: 1500}
+    rates: {users.churned: 0.0}
+
+  - id: multi_sentence-015
+    sentence: "An ecommerce store with 2000 orders. None of them are cancelled."
+    domain: ecommerce
+    counts: {orders: 2000}
+    labels: {orders.status: [completed, shipped, pending, returned]}
+
+  - id: multi_sentence-016
+    sentence: "A travel site. 5000 bookings in 2023."
+    domain: travel
+    counts: {bookings: 5000}
+    window: {start: 2023-01-01, end: 2023-12-31}
+
+  - id: multi_sentence-017
+    sentence: "A fintech with 3000 customers. 20000 transactions in 2022."
+    domain: fintech
+    counts: {customers: 3000, transactions: 20000}
+    window: {start: 2022-01-01, end: 2022-12-31}
+
+  - id: multi_sentence-018
+    sentence: "A social media app. 10k users. 50k posts. An average of 6 comments per post."
+    domain: social
+    counts: {users: 10000, posts: 50000, comments: 300000}
+    relationships:
+      - {parent: posts, child: comments, mean: 6}
+
+  - id: multi_sentence-019
+    sentence: "A real estate agency: 40 agents and 900 properties."
+    domain: realestate
+    counts: {agents: 40, properties: 900}
+
+  - id: multi_sentence-020
+    sentence: "Food delivery app. 150 restaurants and 40 couriers. 8000 orders with a 2% refund rate."
+    domain: fooddelivery
+    counts: {restaurants: 150, couriers: 40, orders: 8000}
+    rates: {orders.status=refunded: 0.02}
+
+  - id: multi_sentence-021
+    sentence: "A SaaS company with 2000 users. 30% of subscriptions are annual."
+    domain: saas
+    counts: {users: 2000}
+    rates: {subscriptions.billing_cycle=annual: 0.3}
+
+  - id: multi_sentence-022
+    sentence: "A hospital with 500 patients.\nNo appointments are cancelled."
+    domain: healthcare
+    counts: {patients: 500}
+    labels: {appointments.status: [completed, scheduled, no_show]}
+
+  - id: multi_sentence-023
+    sentence: "We run an online store. We have 4000 customers and 20000 orders. 8% of orders are returned."
+    domain: ecommerce
+    counts: {customers: 4000, orders: 20000}
+    rates: {orders.status=returned: 0.08}
+
+  - id: multi_sentence-024
+    sentence: "A crypto exchange.\n- 3000 wallets\n- 30 tokens"
+    domain: crypto
+    counts: {wallets: 3000, tokens: 30}
+
+  - id: multi_sentence-025
+    sentence: "A CRM with 500 companies. It tracks 3000 deals and 12000 activities."
+    domain: crm
+    counts: {companies: 500, deals: 3000, activities: 12000}
+
+  - id: multi_sentence-026
+    sentence: "A marketplace with 1000 sellers. Every seller has 5 to 10 listings."
+    domain: marketplace
+    counts: {sellers: 1000, listings: 7500}
+    relationships:
+      - {parent: sellers, child: listings, min: 5, max: 10}
+
+  - id: multi_sentence-027
+    sentence: "An insurance company. 3000 policies. Payments over the last 12 months."
+    domain: insurance
+    counts: {policies: 3000}
+    window: {start: 2024-01-01, end: 2024-12-31}
+
+  - id: multi_sentence-028
+    sentence: "A SaaS company with 1000 users.\n\nThe churn rate is 4%."
+    domain: saas
+    counts: {users: 1000}
+    rates: {users.churned: 0.04}

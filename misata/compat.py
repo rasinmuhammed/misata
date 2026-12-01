@@ -37,6 +37,7 @@ Example::
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from misata.schema import (
@@ -53,13 +54,17 @@ from misata.schema import (
     RealismConfig,
     Relationship,
     SchemaConfig,
+    SCD2Config,
+    SUPPORTED_SPEC_VERSIONS,
     Table,
+    check_spec_version,
 )
 from misata.exceptions import ConformanceWarning, warn
+from misata.format_keys import check_document, extended_schema, table_keys
 
 
 # Envelope keys hoisted into their dunder form by ``_normalise_envelope``.
-# Every top-level key published by ``schema/misata.schema.json`` must appear
+# Every top-level key published by ``spec/misata.schema.json`` must appear
 # here, or it would be accepted and then ignored, the worst outcome a
 # declarative tool can produce. `tests/test_schema_contract.py` compares this
 # list against the published schema and fails when they drift apart.
@@ -100,7 +105,7 @@ _ENVELOPE_KEYS: Tuple[Tuple[str, str], ...] = (
 # Read directly rather than hoisted, so the contract test can account for them.
 _DIRECT_TOP_LEVEL_KEYS: Tuple[str, ...] = (
     "tables", "name", "seed", "domain", "generation_mode",
-    "relationships", "constraints", "locale", "rows",
+    "relationships", "constraints", "locale", "rows", "spec_version",
 )
 
 #: Every top-level key ``from_dict_schema`` understands.
@@ -122,6 +127,35 @@ _DROPPED: List[Tuple[str, int, str]] = []
 #: the contract test passes for a stated reason rather than by omission.
 #: ``description`` is prose for the reader and changes no data.
 UNHANDLED_TOP_LEVEL_KEYS = frozenset({"description"})
+
+#: Top-level keys of the dunder dialect read directly, besides the hoisted
+#: declaration lists of ``_ENVELOPE_KEYS``.
+_DIRECT_DUNDER_KEYS: Tuple[str, ...] = (
+    "__name__", "__seed__", "__domain__", "__generation_mode__", "__rows__",
+    "__relationships__", "__spec_version__",
+)
+
+#: Every top-level dunder key ``from_dict_schema`` reads.
+TOP_LEVEL_DUNDER_KEYS = frozenset([d for _, d in _ENVELOPE_KEYS] + list(_DIRECT_DUNDER_KEYS))
+
+#: Table-level keys of the dunder dialect, besides nested declarations.
+_TABLE_DIRECT_DUNDER_KEYS = frozenset({
+    "__rows__", "__row_count__", "__constraints__", "__correlations__", "__vocabulary__",
+    "__state_machine__", "__cluster_effect__", "__inline_data__", "__rows_data__",
+    "__table_description__", "__description__", "__scd2__", "__is_reference__",
+})
+
+#: A table written in the misata.yaml shape (with a ``columns`` mapping) may
+#: carry these keys, each read as the dunder key it names.
+_NESTED_TABLE_KEYS: Dict[str, str] = {
+    "description": "__description__",
+    "correlations": "__correlations__",
+    "constraints": "__constraints__",
+    "scd2": "__scd2__",
+    "is_reference": "__is_reference__",
+    "inline_data": "__inline_data__",
+}
+
 
 
 # ---------------------------------------------------------------------------
@@ -218,6 +252,7 @@ _TEXT_TYPE_HINTS: Dict[str, str] = {
     # Identifiers — must come BEFORE "name" so substring scan stops here first.
     # Without these, columns like "anonymous_id" or "device_token" match "name"
     # or other substrings and get the wrong generator.
+    "emirates_id": "emirates_id",
     "anonymous_id": "uuid",
     "anon_id": "uuid",
     "tracking_id": "uuid",
@@ -297,6 +332,10 @@ _TEXT_TYPE_HINTS: Dict[str, str] = {
 # into person names and "ip_address"/"mac_address" into street addresses, so
 # the matcher below anchors on exact names, identifier suffixes, whole-word
 # compound keys, and head tokens with explicit guards.
+
+# Column keys that declare where a text column's values come from.
+_TEXT_SOURCE_KEYS = ("pattern", "semantic", "template", "templates", "generator",
+                     "formula", "mapping")
 
 # Suffixes that mark an identifier/token rather than free text.
 _ID_SUFFIXES = (
@@ -414,7 +453,7 @@ _CONSUMED_COLUMN_KEYS = frozenset({
     "enum", "choices", "probabilities", "weights",
     "min", "max", "decimals",
     "min_date", "max_date", "start", "end",
-    "probability",
+    "probability", "lam",
 })
 
 
@@ -486,7 +525,10 @@ def _col_from_dict(
         if _stated:
             params["text_type"] = _stated
             params.pop("_text_type_is_default", None)
-        inferred = None if _stated else _infer_text_type(col_name)
+        # A declared generator (a pattern, a semantic, a template, a formula)
+        # says what the column holds, so nothing is guessed from its name.
+        _sourced = _stated or any(col_def.get(k) for k in _TEXT_SOURCE_KEYS)
+        inferred = None if _sourced else _infer_text_type(col_name)
         if inferred:
             params["text_type"] = inferred
             # This is a guess from the column name, not something the caller
@@ -531,9 +573,9 @@ def _col_from_dict(
         if key not in _CONSUMED_COLUMN_KEYS and value is not None:
             params.setdefault(key, value)
 
-    # The poisson generator reads "lambda"; accept the common "lam" alias too.
-    if "lam" in params and "lambda" not in params:
-        params["lambda"] = params["lam"]
+    # The poisson generator reads "lambda"; "lam" is read as that spelling.
+    if col_def.get("lam") is not None and "lambda" not in params:
+        params["lambda"] = col_def["lam"]
 
     nullable = bool(col_def.get("nullable", True))
     unique = bool(col_def.get("unique", False))
@@ -598,13 +640,18 @@ def _column_defs_of(table_def: Any) -> Dict[str, Any]:
 
 
 def _looks_like_table_def(value: Any) -> bool:
-    """A table definition (vs a column definition) has a ``columns`` dict or a
-    row-count key; a column definition has a ``type``/``enum``-shaped body."""
+    """A table definition (vs a column definition) has a ``columns`` dict, a
+    row-count key, or only column definitions and dunder keys; a column
+    definition has a ``type``/``enum``-shaped body."""
     if not isinstance(value, dict):
         return False
     if isinstance(value.get("columns"), dict):
         return True
-    return any(k in value for k in ("rows", "row_count", "__rows__", "__row_count__"))
+    if any(k in value for k in ("rows", "row_count", "__rows__", "__row_count__")):
+        return True
+    return "type" not in value and any(
+        isinstance(v, dict) for k, v in value.items() if not k.startswith("__")) and all(
+        isinstance(v, dict) for k, v in value.items() if not k.startswith("__"))
 
 
 def _parse_relationship_entry(entry: Any) -> Optional[Relationship]:
@@ -621,34 +668,46 @@ def _parse_relationship_entry(entry: Any) -> Optional[Relationship]:
                                         parent_key=p_key, child_key=c_key)
         return None
     if isinstance(entry, dict):
+        # A mapping reads exactly as misata.yaml reads it, short spellings included.
+        from misata.yaml_schema import _parse_relationship
+
         try:
-            return Relationship(**entry)
+            return _parse_relationship(entry)
         except (TypeError, ValueError):
             return None
     return None
 
 
-def _unwrap_envelope(schemas: Dict[str, Any]) -> Dict[str, Any]:
+def _is_envelope(schemas: Dict[str, Any]) -> bool:
+    """Whether ``schemas`` holds its tables under ``tables``, keyed by name.
+
+    A ``tables`` key whose values are column definitions is a table that
+    happens to be called "tables", not an envelope.
+    """
+    raw_tables = schemas.get("tables")
+    return (isinstance(raw_tables, dict) and bool(raw_tables)
+            and all(_looks_like_table_def(v) for v in raw_tables.values()))
+
+
+def _unwrap_envelope(schemas: Dict[str, Any], *, document_seed_wins: bool = True
+                     ) -> Dict[str, Any]:
     """Normalize the YAML-style envelope format into the flat dict format.
 
     ``{"name": ..., "seed": ..., "tables": {...}, "relationships": [...]}``
     is what ``misata.yaml`` and several README examples use; callers frequently
     hand the same shape to :func:`from_dict_schema`. Unwrapping it keeps
-    ``tables`` from being read as a table named "tables".
+    ``tables`` from being read as a table named "tables". The document's
+    ``seed`` overrides the caller's unless ``document_seed_wins`` is false, as
+    it is for a schema written in the flat form. ``tables`` may be empty.
     """
-    raw_tables = schemas.get("tables")
-    if not isinstance(raw_tables, dict) or not raw_tables:
-        return schemas
-    if not all(_looks_like_table_def(v) for v in raw_tables.values()):
-        # ``tables`` is (bizarrely) a real table of column defs — leave it alone.
-        return schemas
+    raw_tables = schemas.get("tables") or {}
 
     flat: Dict[str, Any] = {}
     # Hoist known envelope keys into their dunder forms.
     if schemas.get("name"):
         flat["__name__"] = schemas["name"]
     if schemas.get("seed") is not None:
-        flat["__seed__"] = schemas["seed"]
+        flat["__seed__" if document_seed_wins else "seed"] = schemas["seed"]
     if schemas.get("domain"):
         flat["__domain__"] = schemas["domain"]
     if schemas.get("generation_mode"):
@@ -698,6 +757,10 @@ _TABLE_HOISTABLE_ENVELOPE_KEYS: Tuple[str, ...] = tuple(
     if dunder not in ("__realism__", "__vocabulary__")
 )
 
+#: Every table-level dunder key ``from_dict_schema`` reads: the table's own and
+#: the declarations a table may nest.
+TABLE_DUNDER_KEYS = _TABLE_DIRECT_DUNDER_KEYS | frozenset(_TABLE_HOISTABLE_ENVELOPE_KEYS)
+
 # Hoisted directives whose entries name their tables some other way, so the
 # enclosing table is not written into them: a rule binding names every table it
 # touches through its roles.
@@ -730,6 +793,143 @@ def _hoist_table_scoped_envelope_directives(schemas: Dict[str, Any]) -> Dict[str
     for dunder, entries in hoisted.items():
         patched[dunder] = list(patched.get(dunder) or []) + entries
     return patched
+
+
+def _nested_table_as_dunders(table_def: Dict[str, Any]) -> Dict[str, Any]:
+    """A table in the misata.yaml shape with its table keys in the dunder dialect.
+
+    ``description``, ``correlations``, ``constraints``, ``scd2``,
+    ``is_reference``, ``inline_data`` and every table-scoped declaration read
+    exactly as they do in misata.yaml. A table in the flat shape, whose keys
+    are its columns, is returned unchanged.
+    """
+    if not isinstance(table_def.get("columns"), dict):
+        return table_def
+    scoped = {plain: dunder for plain, dunder in _ENVELOPE_KEYS
+              if dunder in _TABLE_HOISTABLE_ENVELOPE_KEYS and plain in table_keys()}
+    renames = {**_NESTED_TABLE_KEYS, **scoped}
+    if not any(key in table_def for key in renames):
+        return table_def
+    out: Dict[str, Any] = {}
+    for key, value in table_def.items():
+        target = renames.get(key, key)
+        if isinstance(out.get(target), list) and isinstance(value, list):
+            out[target] = [*out[target], *value]
+        else:
+            out[target] = value
+    return out
+
+
+#: Document keys whose value is a mapping, so a flat schema does not read them as tables.
+_DOCUMENT_MAPPINGS = frozenset({"noise", "realism", "vocabularies", "vocabulary",
+                                "__noise__", "__realism__", "__vocabulary__"})
+
+
+def _table_in_shape(table_def: Any) -> Any:
+    """A table definition in the misata.yaml shape: its columns under ``columns``.
+
+    In the flat shape every mapping-valued key that is not a dunder key is a
+    column; the other keys stay on the table.
+    """
+    if not isinstance(table_def, dict) or isinstance(table_def.get("columns"), dict):
+        return table_def
+    columns = {k: v for k, v in table_def.items()
+               if isinstance(v, dict) and not k.startswith("__")}
+    if not columns:
+        return table_def
+    rest = {k: v for k, v in table_def.items() if k not in columns}
+    return {**rest, "columns": columns}
+
+
+def _as_envelope(schemas: Dict[str, Any]) -> Tuple[Dict[str, Any], bool]:
+    """``schemas`` in the envelope shape, and whether it was written flat.
+
+    A flat schema holds its tables at the top level beside dunder directives
+    and document keys; its mapping-valued keys are tables, except the
+    document keys whose value is a mapping.
+    """
+    flat = not _is_envelope(schemas)
+    if flat:
+        tables = {k: v for k, v in schemas.items()
+                  if isinstance(v, dict) and not k.startswith("__")
+                  and k not in _DOCUMENT_MAPPINGS}
+        schemas = {**{k: v for k, v in schemas.items() if k not in tables}, "tables": tables}
+    shaped = {name: _table_in_shape(tdef) for name, tdef in schemas["tables"].items()}
+    if any(shaped[name] is not schemas["tables"][name] for name in shaped):
+        schemas = {**schemas, "tables": shaped}
+    return schemas, flat
+
+
+def _dialect_additions() -> List[Tuple[str, Dict[str, Any]]]:
+    """The keys the dict dialect accepts beyond misata.yaml, each with the schema it
+    shares with its misata.yaml spelling."""
+    def ref(pointer: str) -> Dict[str, Any]:
+        return {"$ref": pointer}
+
+    document = {dunder: ref(f"#/properties/{plain}") for plain, dunder in _ENVELOPE_KEYS
+                if plain != "vocabulary"}
+    document.update({
+        "__vocabulary__": ref("#/properties/vocabularies"),
+        "vocabulary": ref("#/properties/vocabularies"),
+        "__relationships__": ref("#/properties/relationships"),
+        **{f"__{key}__": ref(f"#/properties/{key}")
+           for key in ("name", "seed", "domain", "generation_mode", "rows", "spec_version")},
+    })
+    table = {dunder: ref(f"#/properties/{plain}") for plain, dunder in _ENVELOPE_KEYS
+             if dunder in _TABLE_HOISTABLE_ENVELOPE_KEYS}
+    table.update({dunder: ref(f"#/$defs/table/properties/{plain}")
+                  for plain, dunder in _NESTED_TABLE_KEYS.items()})
+    table.update({
+        "row_count": ref("#/$defs/table/properties/rows"),
+        "__rows__": ref("#/$defs/table/properties/rows"),
+        "__row_count__": ref("#/$defs/table/properties/rows"),
+        "__rows_data__": ref("#/$defs/table/properties/inline_data"),
+        "__table_description__": ref("#/$defs/table/properties/description"),
+        "__vocabulary__": ref("#/properties/vocabularies"),
+        "__state_machine__": {"type": "object"},
+        "__cluster_effect__": {"type": "object"},
+    })
+    column = {
+        "enum": ref("#/$defs/column/properties/choices"),
+        "min_date": {"type": "string"},
+        "max_date": {"type": "string"},
+        "lam": ref("#/$defs/column/properties/lambda"),
+        "foreign_key": {"oneOf": [{"type": "string"}, {
+            "type": "object", "additionalProperties": False,
+            "patternProperties": {"^x-": {}},
+            "properties": {
+                "table": {"type": "string"}, "column": {"type": "string"},
+                **{key: ref(f"#/$defs/relationship/oneOf/1/properties/{key}")
+                   for key in ("min_children", "max_children", "min_children_when")},
+            }}]},
+    }
+    rate_curve = {key: ref("#/$defs/rate_curve/properties/rate_points")
+                  for key in _RATE_POINT_SPELLINGS}
+    return [("#", document), ("#/$defs/table", table), ("#/$defs/column", column),
+            ("#/$defs/rate_curve", rate_curve)]
+
+
+@lru_cache(maxsize=None)
+def _dialect_schema() -> Dict[str, Any]:
+    """The published schema with the dict dialect's spellings added."""
+    return extended_schema(_dialect_additions())
+
+
+def _flat_path(where: str) -> str:
+    """A problem's location as a flat schema writes it: ``orders.amount``."""
+    head, _, rest = where.partition("tables.")
+    if head or not rest:
+        return where
+    return rest.replace(".columns.", ".", 1)
+
+
+def _checked(schemas: Dict[str, Any], source: Optional[str]) -> Dict[str, Any]:
+    """``schemas`` checked against the dialect schema, extension keys removed, and
+    flattened for parsing."""
+    canonical, flat = _as_envelope(schemas)
+    canonical = check_document(canonical, source=source, schema=_dialect_schema(),
+                               display=_flat_path if flat else None)
+    return _unwrap_envelope(canonical, document_seed_wins=not flat)
 
 
 def _dedupe_relationships(rels: List[Relationship]) -> List[Relationship]:
@@ -782,6 +982,10 @@ def _build_entries(key: str, entries: Any, build: Callable[[Any], Any]) -> List[
     return out
 
 
+#: Spellings a rate curve accepts for its ``rate_points``.
+_RATE_POINT_SPELLINGS = frozenset({"curve_points", "points"})
+
+
 def _build_rate_curve(rate_def: Any) -> RateCurve:
     """A rate curve, accepting ``curve_points`` or ``points`` for ``rate_points``.
 
@@ -789,7 +993,7 @@ def _build_rate_curve(rate_def: Any) -> RateCurve:
     it is read as the rate points rather than ignored.
     """
     if isinstance(rate_def, dict) and not rate_def.get("rate_points"):
-        rate_def = {**{k: v for k, v in rate_def.items() if k not in ("curve_points", "points")},
+        rate_def = {**{k: v for k, v in rate_def.items() if k not in _RATE_POINT_SPELLINGS},
                     "rate_points": rate_def.get("curve_points") or rate_def.get("points") or []}
         if not rate_def["rate_points"]:
             raise ValueError("no rate_points: give [{'period': 'YYYY-MM', 'rate': 0.03}, ...]")
@@ -849,6 +1053,15 @@ def _declared_directives(schemas: Dict[str, Any]) -> Dict[str, List[Any]]:
     )
     return {key: _build_entries(key, schemas.get(f"__{key}__"), build)
             for key, build in builders}
+
+
+def _declared_spec_version(schemas: Dict[str, Any]) -> int:
+    """The format version a dict schema declares, as ``__spec_version__`` or
+    ``spec_version``; version 1 when it declares none."""
+    for key in ("__spec_version__", "spec_version"):
+        if key in schemas and not isinstance(schemas[key], dict):
+            return check_spec_version(schemas[key])
+    return SUPPORTED_SPEC_VERSIONS[0]
 
 
 def _default_row_count(schemas: Dict[str, Any], row_count: Optional[int]) -> int:
@@ -963,6 +1176,13 @@ def _column_relationship(schemas: Dict[str, Any], table_name: str, col_name: str
     """
     fk_ref = col_def.get("foreign_key")
     if fk_ref and isinstance(fk_ref, dict):
+        if not fk_ref.get("table"):
+            from misata.errors import SchemaValidationError
+
+            raise SchemaValidationError(
+                f"{table_name}.{col_name}: foreign_key names no parent table; "
+                "write it as {table: <parent>, column: <key>}",
+                field=f"{table_name}.{col_name}.foreign_key")
         # ``{"table": "parent"}`` with no explicit ``column`` points at the
         # parent's actual primary key, resolved the way _detect_pk does, so a
         # parent keyed by something other than "id" still gets a relationship
@@ -977,9 +1197,10 @@ def _column_relationship(schemas: Dict[str, Any], table_name: str, col_name: str
             child_table=table_name,
             parent_key=fk_ref.get("column") or resolved_pk or "id",
             child_key=col_name,
-            # Every parent gets at least this many children (an order with a
-            # line), declared inline as well as in __relationships__.
+            # Every parent gets at least, and at most, this many children (an
+            # order with a line), declared inline as well as in __relationships__.
             **({"min_children": int(fk_ref["min_children"])} if fk_ref.get("min_children") else {}),
+            **({"max_children": int(fk_ref["max_children"])} if fk_ref.get("max_children") else {}),
             **({"min_children_when": fk_ref["min_children_when"]}
                if fk_ref.get("min_children_when") else {}),
         )
@@ -1078,8 +1299,10 @@ def _table_from_def(
         correlations=table_correlations,
         state_machine=table_def.get("__state_machine__") or None,
         cluster_effect=table_def.get("__cluster_effect__") or None,
-        is_reference=bool(inline_rows),
+        is_reference=bool(inline_rows or table_def.get("__is_reference__")),
         inline_data=inline_rows,
+        scd2=(SCD2Config(**table_def["__scd2__"])
+              if isinstance(table_def.get("__scd2__"), dict) else None),
     )
     if not inline_rows and not _declares_row_count(table_def):
         # The count is the schema-wide default, not the table's own, so it is
@@ -1092,6 +1315,8 @@ def from_dict_schema(
     schemas: Dict[str, Any],
     row_count: Optional[int] = None,
     seed: Any = _SEED_UNSET,
+    *,
+    source: Optional[str] = None,
 ) -> SchemaConfig:
     """Convert a plain dict schema definition to a Misata ``SchemaConfig``.
 
@@ -1144,6 +1369,11 @@ def from_dict_schema(
         schemas:   Dict mapping table name → column definitions dict.
         row_count: Default row count for every table.
         seed:      Random seed for reproducibility.
+        source:    Where the schema came from, named in a refusal.
+
+    Raises:
+        SchemaValidationError: a key the dict schema does not define, at any
+            level, listing every one with the closest known key.
 
     Returns:
         :class:`~misata.schema.SchemaConfig` ready for
@@ -1170,7 +1400,11 @@ def from_dict_schema(
         tables = misata.generate_from_schema(schema)
     """
     _DROPPED.clear()
-    schemas = _unwrap_envelope(schemas)
+    spec_version = _declared_spec_version(schemas)
+    schemas = _checked(schemas, source)
+    schemas = {name: (_nested_table_as_dunders(tdef)
+                      if isinstance(tdef, dict) and not name.startswith("__") else tdef)
+               for name, tdef in schemas.items()}
     schemas = _hoist_table_scoped_envelope_directives(schemas)
 
     # `locale` is published at the top level by the JSON Schema and lives on
@@ -1294,6 +1528,7 @@ def from_dict_schema(
                     else 42)),
         domain=domain,
         vocabularies=({**table_vocabularies, **(vocabularies or {})} or None),
+        spec_version=spec_version,
     )
     # Carry what this parse could not build, so feasibility can refuse it by
     # name instead of the schema quietly arriving one declaration short.

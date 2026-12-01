@@ -7,7 +7,7 @@ description: Generate realistic SaaS synthetic datasets in Python: users, subscr
 
 Building a SaaS product means working with data that has complex relationships: users who subscribe to plans, subscriptions that cancel when their user churns. When you need realistic test data for your billing engine, BI dashboard, ML churn model, or load tests, generating it by hand wastes hours. Misata generates a production-realistic SaaS dataset, users and subscriptions with correct FK wiring, from a single line of Python.
 
-The generated data reflects how real SaaS businesses look: MRR follows a lognormal distribution, churn rates are configurable from the story description, `churned_at` is only populated for churned subscriptions (never for active ones), and plan distributions match typical freemium SaaS splits. You get data that passes `GROUP BY plan` queries without bizarre outliers.
+The generated data reflects how real SaaS businesses look: MRR follows a lognormal distribution, churn rates are configurable from the story description, only a churned user's subscriptions are `cancelled`, and plan distributions match typical freemium SaaS splits. You get data that passes `GROUP BY plan` queries without bizarre outliers.
 
 ```python
 import misata
@@ -24,9 +24,9 @@ Two tables with full referential integrity: `users` → `subscriptions`. Every s
 
 ### Tables and columns
 
-| Table | Key columns |
+| Table | Columns |
 |:--|:--|
-| `users` | `user_id`, `name`, `email`, `signup_date`, `country`, `churned` |
+| `users` | `user_id`, `email`, `name`, `signup_date`, `country`, `churned` |
 | `subscriptions` | `subscription_id`, `user_id`, `plan`, `start_date`, `mrr`, `status`, `billing_cycle` |
 
 ### Realistic distributions
@@ -74,7 +74,7 @@ tables = misata.generate(
 )
 # Monthly MRR matches the described narrative
 monthly = tables["subscriptions"].groupby(
-    tables["subscriptions"]["start_date"].str[:7]
+    tables["subscriptions"]["start_date"].dt.to_period("M")
 )["mrr"].sum()
 print(monthly)
 ```
@@ -84,10 +84,11 @@ print(monthly)
 Misata detects locale from the story and applies the right currency, name format, and regional distributions:
 
 ```python
-# German SaaS: EUR pricing, German names, DE locale
-tables = misata.generate("A German SaaS company with 2000 users, EUR pricing", rows=2000)
+# German SaaS: "German" selects the de_DE locale
+tables = misata.generate("A German SaaS company with 2000 users", rows=2000)
 
-# Multi-region: mixed locale names and country distribution
+# No locale covers several regions: "global" is reported as not understood and
+# names follow the default locale
 tables = misata.generate("A global SaaS with 10k users", rows=10_000)
 ```
 
@@ -97,7 +98,7 @@ tables = misata.generate("A global SaaS with 10k users", rows=10_000)
 tables = misata.generate(
     "A SaaS company with 5k users",
     min_quality_score=85,   # retries until FidelityChecker score >= 85
-    smart_correlations=True, # auto-adds tenure↔MRR correlations
+    smart_correlations=True,  # infers correlations between related numeric columns of a table
     rows=5000,
     seed=42,
 )
@@ -108,15 +109,15 @@ tables = misata.generate(
 ```python
 import misata
 
-tables = misata.generate("A SaaS with 10k users", rows=10_000)
+schema = misata.parse("A SaaS with 10k users", rows=10_000)
+schema.seed = 42
 
-# Seed a PostgreSQL database directly
-misata.seed_database(
-    tables,
-    connection_string="postgresql://user:pass@localhost/testdb",
-)
+# Seed a database directly (any SQLAlchemy URL, such as
+# postgresql://user:pass@localhost/testdb)
+misata.seed_database(schema, "sqlite:///saas_test.db", create=True)
 
 # Or export to Parquet
+tables = misata.generate_from_schema(schema)
 misata.experimental.to_parquet(tables, output_dir="./saas_data/")
 ```
 

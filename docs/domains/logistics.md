@@ -5,9 +5,9 @@ description: Generate realistic logistics synthetic datasets in Python, drivers,
 
 # Generate Logistics and Supply Chain Synthetic Data in Python
 
-Logistics data connects physical assets, vehicles, drivers, and routes, with time-sensitive operations like shipments and deliveries. Building a fleet management system, training a route optimization model, or developing a supply chain analytics dashboard requires data where `delivered_at` is always after `shipped_at`, driver ratings are realistic, and route distances follow the right distribution. Misata generates all of it in one call.
+Logistics data connects physical assets, vehicles, drivers, and routes, with time-sensitive operations like shipments and deliveries. Building a fleet management system, training a route optimization model, or developing a supply chain analytics dashboard requires data where `delivered_at` is always after `shipped_at`, only shipped orders carry a ship time, and route distances follow the right distribution. Misata generates all of it in one call.
 
-The logistics domain generates four interconnected tables: drivers assigned to vehicles, shipments assigned to routes and drivers, all with FK integrity and realistic temporal constraints. On-time delivery rate is ~88% by default and configurable from your story.
+The logistics domain generates four interconnected tables: drivers assigned to vehicles, shipments assigned to routes and drivers, all with FK integrity and realistic temporal constraints. About 71% of shipments are delivered.
 
 ```python
 import misata
@@ -23,20 +23,20 @@ Four tables: `drivers` → `vehicles`, `routes`, `shipments` (which reference bo
 
 ### Tables and columns
 
-| Table | Key columns |
+| Table | Columns |
 |:--|:--|
-| `drivers` | `driver_id`, `name`, `license_type`, `rating`, `hire_date`, `vehicle_id` |
-| `vehicles` | `vehicle_id`, `type`, `plate`, `capacity_kg`, `year`, `status` |
-| `routes` | `route_id`, `origin`, `destination`, `distance_km`, `duration_hours`, `cost` |
-| `shipments` | `shipment_id`, `route_id`, `driver_id`, `weight_kg`, `status`, `shipped_at`, `delivered_at` |
+| `drivers` | `driver_id`, `first_name`, `last_name`, `license_class`, `years_experience`, `status` |
+| `routes` | `route_id`, `origin_city`, `destination_city`, `distance_km`, `estimated_hours` |
+| `vehicles` | `vehicle_id`, `driver_id`, `vehicle_type`, `capacity_kg`, `year`, `status` |
+| `shipments` | `shipment_id`, `driver_id`, `route_id`, `weight_kg`, `status`, `shipped_at`, `delivered_at`, `cost` |
 
 ### Realistic distributions
 
-- **On-time rate** is ~88%, configurable via story (`"95% on-time rate"`, `"frequent delays"`)
-- **`delivered_at`** is always after `shipped_at`, enforced, not probabilistic
-- **Route distances** lognormal, right mix of short urban hauls and long-distance routes
-- **Driver ratings** beta-distributed in the 4.0–5.0 range, reflecting how platform ratings cluster high
-- **Vehicle capacity** matches vehicle type, light vans have lower capacity than heavy trucks
+- **Shipment `status`:** delivered 71%, in_transit 15%, pending 7%, failed 3%, returned 3%; pending and failed shipments have no `shipped_at`, and only delivered ones have a `delivered_at`
+- **`delivered_at`** is one to 21 days after `shipped_at`, enforced, not probabilistic
+- **Route `distance_km`** lognormal, from about 300 to 5,000 km, with `estimated_hours` to match the distance
+- **Driver `years_experience`** lognormal, median 9 years; `license_class` is C 40%, B 35%, A 25%
+- **`vehicle_type`:** van, motorcycle, cargo_bike, truck and semi; `capacity_kg` follows the type: about 60 kg for a motorcycle, 150 kg for a cargo bike, a tonne for a van, eight tonnes for a truck and over twenty for a semi
 
 ## Quick start
 
@@ -45,7 +45,7 @@ import misata
 import pandas as pd
 
 tables = misata.generate(
-    "A logistics company with 300 drivers, mixed fleet, 10k shipments",
+    "A logistics company with 300 drivers, a vehicle fleet and 10k shipments",
     rows=1000,
     seed=42,
 )
@@ -57,26 +57,25 @@ delivered = pd.to_datetime(shipments["delivered_at"])
 completed = shipments["status"] == "delivered"
 assert (delivered[completed] >= shipped[completed]).all()
 
-# On-time performance
-on_time = shipments[shipments["status"] == "delivered"].shape[0]
-total = shipments.shape[0]
-print(f"On-time rate: {on_time/total:.1%}")
+# Delivery rate
+delivered_count = shipments[shipments["status"] == "delivered"].shape[0]
+print(f"Delivered: {delivered_count/len(shipments):.1%}")
 ```
 
 ## Common use cases
 
-- **Route optimization model training**: generate training data with distance, duration, cost, and driver ratings for last-mile delivery optimization
+- **Route optimization model training**: generate training data with distance, duration, cost, and driver experience for delivery optimization
 - **Fleet management dashboard development**: build vehicle utilization, driver performance, and route efficiency dashboards before your telematics data is connected
 - **Supply chain simulation**: test warehouse management logic against thousands of inbound and outbound shipments with realistic weight and timing distributions
-- **Delivery SLA monitoring**: validate your alerting and escalation logic against shipments in all status states (in transit, delayed, delivered, failed)
-- **Driver scoring algorithm testing**: generate driver histories with varied ratings and delivery completion rates
+- **Delivery SLA monitoring**: validate your alerting and escalation logic against shipments in all status states (pending, in transit, delivered, failed, returned)
+- **Driver scoring algorithm testing**: generate driver histories with varied experience and delivery completion rates
 - **Logistics ERP integration testing**: seed test databases with full driver-vehicle-route-shipment hierarchies for API validation
 
 ## Advanced: locale-aware generation
 
 ```python
-# German logistics: German city names, EU routes, EUR costs
-tables = misata.generate("German parcel delivery company with 200 drivers, EU routes", rows=1000)
+# German logistics: "German" selects the de_DE locale
+tables = misata.generate("German parcel delivery company with 200 drivers and routes", rows=1000)
 
 # Indian logistics: Indian cities, INR pricing, mixed vehicle types
 tables = misata.generate("Indian last-mile delivery company with 300 drivers", rows=1500)
@@ -88,7 +87,7 @@ tables = misata.generate("Indian last-mile delivery company with 300 drivers", r
 tables = misata.generate(
     "Logistics company with 500 drivers",
     min_quality_score=85,
-    smart_correlations=True,  # auto-correlates distance↔duration, weight↔cost
+    smart_correlations=True,  # infers correlations between related numeric columns of a table
     rows=2000,
     seed=42,
 )

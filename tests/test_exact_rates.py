@@ -1,4 +1,4 @@
-"""Flat rates are exact over the whole table, whatever the batch size."""
+"""Flat rates are exact over the whole table, whatever the chunk size."""
 from __future__ import annotations
 
 import warnings
@@ -12,7 +12,7 @@ import misata
 
 from misata import generate_from_schema
 from misata.compat import from_dict_schema
-from misata.simulator import DataSimulator
+from chunking_support import chunked
 
 
 def round_half_up(x):
@@ -47,7 +47,7 @@ def _generate(schema, batch_size=10_000, seed=3):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = from_dict_schema(schema, seed=seed)
-        sim = DataSimulator(cfg, batch_size=batch_size)
+        sim = chunked(cfg, batch_size)
         frames = [df for name, df in sim.generate_all() if name == "users"]
     return pd.concat(frames, ignore_index=True)
 
@@ -91,7 +91,7 @@ def test_grouped_exact_incidence_is_exact_per_group_over_the_table():
 
 def test_state_does_not_leak_between_runs_on_one_simulator():
     cfg = from_dict_schema(_flag_schema(2_000, exact_incidence=0.1), seed=3)
-    sim = DataSimulator(cfg, batch_size=500)
+    sim = chunked(cfg, 500)
     for _ in range(2):
         users = pd.concat([df for n, df in sim.generate_all() if n == "users"])
         assert int(users["flag"].sum()) == 200
@@ -99,7 +99,7 @@ def test_state_does_not_leak_between_runs_on_one_simulator():
 
 def _batches(schema, batch_size):
     cfg = from_dict_schema(schema, seed=3)
-    sim = DataSimulator(cfg, batch_size=batch_size)
+    sim = chunked(cfg, batch_size)
     return [df for name, df in sim.generate_all() if name == "users"]
 
 
@@ -137,7 +137,7 @@ def test_whole_table_pass_is_exact_on_its_own_not_the_first_batch_share():
     # 2,500 planned rows in batches of 1,000: batch 0 owes 13 of the 31 total,
     # but a pass over a whole 1,000-row table owes round_half_up(1000 * rate).
     cfg = from_dict_schema(_flag_schema(2_500, exact_incidence=0.0123), seed=3)
-    sim = DataSimulator(cfg, batch_size=1_000)
+    sim = chunked(cfg, 1_000)
     key = ("users", "exact_incidence", "flag")
     assert sim._batch_quota(key, "users", 0.0123, 1_000, 0) == 13
     assert sim._batch_quota(key, "users", 0.0123, 1_000, None) == round_half_up(1_000 * 0.0123)

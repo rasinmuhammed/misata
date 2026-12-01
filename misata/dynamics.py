@@ -29,7 +29,7 @@ and a guarantee, and the guarantee is the product.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -38,6 +38,8 @@ from misata.exceptions import ConformanceWarning, warn
 
 NS_PER_DAY = 86_400_000_000_000
 NS_PER_MINUTE = 60_000_000_000
+#: How a missing datetime reads as int64 nanoseconds.
+NAT_NS = np.iinfo(np.int64).min
 
 
 # --------------------------------------------------------------------------- #
@@ -372,6 +374,7 @@ def apply_time_grid(
     tables: Dict[str, pd.DataFrame],
     spec: Any,
     rng: np.random.Generator,
+    config: Any = None,
 ) -> Dict[str, pd.DataFrame]:
     """Move each timestamp to the next slot on its declared grid.
 
@@ -387,6 +390,14 @@ def apply_time_grid(
     same-day upper bound, and ``coherence_audit`` reports that rather than
     hiding it. A value whose next slot is past the last slot of the day moves
     to the first slot of the next day, so the date can advance by one.
+
+    With ``config``, the columns declared ``after_column`` this one move with
+    it and keep their declared gaps: a ``date`` follower moves by the
+    calendar days its base's day moved. The column's own base stays put.
+    A column that itself follows a base keeps its own gap: a value the next
+    slot would carry past ``max_delta_days`` takes the latest slot inside
+    the gap instead, which feasibility guarantees exists
+    (``time_grid_outside_gap``).
     """
     df = tables.get(spec.table)
     if df is None or df.empty or spec.column not in df.columns:
@@ -428,46 +439,86 @@ def apply_time_grid(
         sub = rng.integers(0, 60, size=len(slot)) * (NS_PER_MINUTE // 60)
 
     out = df.copy()
-    stamped = _from_ns(day * NS_PER_DAY + slot * NS_PER_MINUTE + sub)
+    new_ns = np.where(known, day * NS_PER_DAY + slot * NS_PER_MINUTE + sub, 0)
+    gap = _gap_window(out, config, spec.table, spec.column) if config is not None else None
+    if gap is not None:
+        new_ns = _held_in_gap(new_ns, known, gap, grid, first, last)
+    stamped = _from_ns(new_ns)
     stamped[~known] = pd.NaT
     new_ns = _to_ns(stamped)
 
     # Carry the row's later timestamps along. A ticket created at 16:52 and
     # resolved at 16:58 must not come out created at 17:00 and resolved at
     # 16:58: moving one column of a row forward past another one silently
-    # inverts the row. Columns that already sat at or after this one keep the
-    # exact gap they had, so the row's internal shape survives the grid. A
-    # column the move lands exactly on is carried too: 09:09 -> 09:15 beside a
-    # departure at 09:15 would otherwise turn "left after arriving" into a
-    # zero-length stay.
-    moved = known & (new_ns > ns)
-    if moved.any():
-        for other in df.columns:
-            if other == spec.column:
-                continue
-            if not pd.api.types.is_datetime64_any_dtype(df[other]):
-                continue
-            o = _to_ns(df[other])
-            o_known = df[other].notna().to_numpy()
-            follows = moved & o_known & (o >= ns) & (o <= new_ns)
-            if not follows.any():
-                continue
-            shifted = df[other].copy()
-            gap = o[follows] - ns[follows]
-            shifted.iloc[np.flatnonzero(follows)] = _from_ns(
-                new_ns[follows] + gap).values
-            out[other] = shifted
+    # inverts the row. The column's declared followers keep their gaps, and
+    # any other column that sat at or after this one, up to where it lands,
+    # keeps the exact gap it had. A column the move lands exactly on is
+    # carried too: 09:09 -> 09:15 beside a departure at 09:15 would otherwise
+    # turn "left after arriving" into a zero-length stay.
+    rows = np.flatnonzero(known & (new_ns != ns))
+    if rows.size:
+        from misata.intervals import _carry_followers, _carry_later
+
+        followers = (_carry_followers(out, config, spec.table, spec.column, rows,
+                                      new_ns[rows] - ns[rows], upstream=False)
+                     if config is not None else set())
+        _carry_later(out, spec.column, rows, ns[rows], new_ns[rows], followers)
 
     out[spec.column] = stamped.values
     tables[spec.table] = out
     return tables
 
 
+def _gap_window(df: pd.DataFrame, config: Any, table: str,
+                column: str) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """The earliest and latest instant, in ns, each row's ``after_column`` gap allows ``column``.
+
+    None when ``column`` follows no base in ``df`` as a datetime.
+    """
+    declared = {c.name: c for c in (getattr(config, "columns", None) or {}).get(table, [])}
+    spec = declared.get(column)
+    params = (spec.distribution_params or {}) if spec is not None else {}
+    base = params.get("after_column")
+    if spec is None or spec.type != "datetime" or base not in df.columns:
+        return None
+    base_ns = _to_ns(pd.to_datetime(df[base], errors="coerce"))
+    missing = base_ns == NAT_NS
+    low = int(float(params.get("min_delta_days", 1)) * NS_PER_DAY)
+    high = int(float(params.get("max_delta_days", 30)) * NS_PER_DAY)
+    return (np.where(missing, NAT_NS, base_ns + np.where(missing, 0, low)),
+            np.where(missing, NAT_NS, base_ns + np.where(missing, 0, high)))
+
+
+def _held_in_gap(stamped: np.ndarray, known: np.ndarray, gap: Tuple[np.ndarray, np.ndarray],
+                 grid: int, first: int, last: int) -> np.ndarray:
+    """``stamped`` with each slot past its gap's end moved to the latest slot inside it.
+
+    ``first`` and ``last`` are the day's first and last slot in minutes. A
+    value whose base is missing keeps its slot.
+    """
+    lower, upper = gap
+    over = known & (lower != NAT_NS) & (stamped > upper)
+    if not over.any():
+        return stamped
+    limit = upper[over]
+    day = limit // NS_PER_DAY
+    minute = ((limit - day * NS_PER_DAY) // NS_PER_MINUTE) // grid * grid
+    minute = np.minimum(minute, last)
+    early = minute < first
+    day = day - early.astype("int64")
+    minute = np.where(early, last, minute)
+    slot = day * NS_PER_DAY + minute * NS_PER_MINUTE
+    sub = np.minimum(stamped[over] % NS_PER_MINUTE, limit - slot)
+    out = stamped.copy()
+    out[over] = slot + sub
+    return out
+
+
 # --------------------------------------------------------------------------- #
 # duplicates
 # --------------------------------------------------------------------------- #
 
-def _identity_columns(config: Any, table: str, df: pd.DataFrame) -> List[str]:
+def identity_columns(config: Any, table: str, df: pd.DataFrame) -> List[str]:
     """Columns that must survive a duplication: the primary key, and anything
     another table points at.
 
@@ -491,6 +542,212 @@ def _identity_columns(config: Any, table: str, df: pd.DataFrame) -> List[str]:
     return [c for c in dict.fromkeys(protected) if c in df.columns]
 
 
+def _rollup_columns(config: Any) -> Iterator[Tuple[str, str, str]]:
+    """``(table, column, declaration)`` for each column a roll-up writes, sums, joins or filters on."""
+    from misata.rollups import effective_rollups
+
+    relationships = getattr(config, "relationships", None) or []
+    for spec in effective_rollups(config):
+        name = f"roll-up {spec.parent_table}.{spec.target_column}"
+        yield spec.parent_table, spec.target_column, name
+        leaf = [spec.column, *(spec.where or {})]
+        yield from ((spec.from_table, column, name) for column in leaf if column)
+        hops = [spec.from_table, *(spec.via or [])]
+        for child, parent in zip(hops, hops[1:], strict=False):
+            rel = next((r for r in relationships
+                        if r.parent_table == parent and r.child_table == child), None)
+            if rel is not None:
+                yield child, rel.child_key, name
+        yield hops[-1], spec.fk, name
+
+
+def _curve_columns(config: Any) -> Iterator[Tuple[str, str, str]]:
+    """Columns an outcome curve, rate curve or exact incidence counts per period or group."""
+    for curve in getattr(config, "outcome_curves", None) or []:
+        name = f"outcome curve on {curve.table}.{curve.column}"
+        if curve.value_mode != "count":
+            yield curve.table, curve.column, name
+        yield curve.table, curve.time_column, name
+    for rate in getattr(config, "rate_curves", None) or []:
+        for column in (rate.column, rate.time_column):
+            yield rate.table, column, f"rate curve on {rate.table}.{rate.column}"
+    for table, columns in (getattr(config, "columns", None) or {}).items():
+        for column in columns or []:
+            spec = (column.distribution_params or {}).get("exact_incidence")
+            if isinstance(spec, dict) and spec.get("mode") == "exact":
+                name = f"exact_incidence on {table}.{column.name}"
+                yield table, column.name, name
+                if spec.get("group_by"):
+                    yield table, spec["group_by"], name
+
+
+def _ledger_columns(config: Any) -> Iterator[Tuple[str, str, str]]:
+    """Columns group shares, waterfalls, stock flows and child-count bounds total."""
+    from misata.stockflow import read_columns, written_columns
+
+    for share in getattr(config, "group_shares", None) or []:
+        for column in (share.measure, share.group_column):
+            yield share.table, column, f"group shares on {share.table}.{share.measure}"
+    for fall in getattr(config, "waterfalls", None) or []:
+        for column in (fall.period_column, fall.type_column, fall.amount_column,
+                       fall.segment_column):
+            if column:
+                yield fall.table, column, f"waterfall on {fall.table}"
+    for flow in getattr(config, "stock_flows", None) or []:
+        for table, column, _ in read_columns(flow) + written_columns(flow):
+            yield table, column, f"stock flow {flow.table}"
+    for rel in getattr(config, "relationships", None) or []:
+        if rel.min_children or rel.max_children is not None:
+            yield (rel.child_table, rel.child_key,
+                   f"children per parent {rel.parent_table}->{rel.child_table}")
+
+
+def aggregate_columns(config: Any) -> Dict[Tuple[str, str], str]:
+    """Columns an exact aggregate declaration totals, each with the first declaration that does.
+
+    Curves and rates sum or count a column per period, group shares a
+    measure per group, roll-ups a child column per parent, ledgers and
+    waterfalls their postings, and child-count bounds the rows per parent.
+    A duplicated record keeps these as generated, as it keeps its keys:
+    copying one row's value or period over another's would move every total
+    they feed.
+    """
+    out: Dict[Tuple[str, str], str] = {}
+    for source in (_curve_columns, _rollup_columns, _ledger_columns):
+        for table, column, declaration in source(config):
+            out.setdefault((table, column), declaration)
+    return out
+
+
+def _row_couplings(config: Any, table: str) -> List[set]:
+    """Groups of ``table``'s columns a row-level declaration ties together.
+
+    A constraint's columns, a time and the base it follows, a formula and
+    the columns it reads, a ``null_if`` and its trigger, and a foreign key
+    with what its parent constrains: the child time, the partition columns,
+    the times ``relative_to`` that parent and the parent attributes the row
+    carries (named for the parent, or one it owns, as the generator copies
+    them across the key).
+    """
+    from misata.formulas import formula_references
+    from misata.simulator._helpers import _PARENT_OWNED_ATTRS
+
+    columns = (getattr(config, "columns", None) or {}).get(table, [])
+    names = {c.name for c in columns}
+    groups: List[set] = []
+    for spec in getattr(config, "tables", None) or []:
+        if spec.name == table:
+            groups += [{getattr(rule, k, None) for k in ("column", "column_a", "column_b",
+                                                         "low_column", "high_column",
+                                                         "when_column", "then_column")}
+                       for rule in getattr(spec, "constraints", None) or []]
+    for column in columns:
+        params = column.distribution_params or {}
+        reads = formula_references(str(params["formula"]))[0] if params.get("formula") else set()
+        trigger = (params.get("null_if") or {}).get("column") if isinstance(
+            params.get("null_if"), dict) else None
+        groups.append({column.name, params.get("after_column"), params.get("depends_on"),
+                       trigger, *reads})
+    for rel in getattr(config, "relationships", None) or []:
+        if rel.child_table != table:
+            continue
+        parent = {c.name for c in (getattr(config, "columns", None) or {}).get(rel.parent_table, [])}
+        head = rel.parent_table.lower().rstrip("s") + "_"
+        carried = {name for name in names & parent if not name.lower().endswith("_id")
+                   and (name.lower().startswith(head) or name.lower() in _PARENT_OWNED_ATTRS)}
+        linked = {c.name for c in columns
+                  if str((c.distribution_params or {}).get("relative_to", "")).startswith(
+                      rel.parent_table + ".")}
+        groups.append({rel.child_key, *rel.partition_by, *linked, *carried,
+                       rel.child_time if not rel.child_time_table else None})
+    return [group & names for group in groups]
+
+
+def _read_by_other_rows(config: Any, table: str) -> set:
+    """Columns of ``table`` that rows of other tables were generated against.
+
+    As a parent: the start and end temporal eligibility holds a child
+    inside, the ``partition_by`` columns a child shares, the attributes a
+    child carries across the key, and the columns a child's time is
+    ``relative_to`` or a formula reads as ``@table.column``. As the owner of
+    a relationship's ``child_time``: that time. A duplicated row that took
+    another row's value here would move what those rows already depend on.
+    """
+    from misata.formulas import formula_references
+    from misata.simulator._helpers import _PARENT_OWNED_ATTRS
+
+    all_columns = getattr(config, "columns", None) or {}
+    own = {c.name for c in all_columns.get(table, [])}
+    read: set = set()
+    head = table.lower().rstrip("s") + "_"
+    for rel in getattr(config, "relationships", None) or []:
+        if rel.child_time and rel.child_time_table == table:
+            read.add(rel.child_time)
+        if rel.parent_table != table:
+            continue
+        read |= {rel.parent_time, rel.parent_end, *(rel.partition_by or [])}
+        read |= {c.name for c in all_columns.get(rel.child_table, [])
+                 if c.name in own and not c.name.lower().endswith("_id")
+                 and (c.name.lower().startswith(head) or c.name.lower() in _PARENT_OWNED_ATTRS)}
+    for name, columns in all_columns.items():
+        for column in columns:
+            params = column.distribution_params or {}
+            target = str(params.get("relative_to") or "")
+            if target.startswith(table + "."):
+                read.add(target.split(".", 1)[1])
+            if name != table and params.get("formula"):
+                read |= {col for ref, col in formula_references(str(params["formula"]))[1]
+                         if ref == table}
+    return read & own
+
+
+def row_rule_columns(config: Any, table: str) -> set:
+    """Columns of ``table`` whose value a row-level declaration relates to another value.
+
+    A formula column and every column a formula reads, the columns of each
+    constraint and of each time that follows another, and a column a
+    cross-table constraint on another table compares against. Moving one of
+    these on its own could break the rule that ties it.
+    """
+    out: set = set()
+    for group in _row_couplings(config, table):
+        if len(group) > 1:
+            out |= group
+    for column in (getattr(config, "columns", None) or {}).get(table, []):
+        if (column.distribution_params or {}).get("formula"):
+            out.add(column.name)
+    for spec in getattr(config, "tables", None) or []:
+        for rule in getattr(spec, "constraints", None) or []:
+            if spec.name == table:
+                out |= {getattr(rule, k, None) for k in ("column", "column_a", "column_b")}
+            elif getattr(rule, "parent_table", None) == table:
+                out.add(getattr(rule, "parent_column", None))
+    out.discard(None)
+    return out
+
+
+def held_columns(config: Any, table: str) -> set:
+    """Columns of ``table`` a duplicated record keeps as generated, besides its keys.
+
+    Every column an exact aggregate totals (:func:`aggregate_columns`), every
+    column rows of other tables were generated against
+    (:func:`_read_by_other_rows`), and every column a row-level declaration
+    ties to one of those, so a copy never splits a row rule between a kept
+    value and a copied one.
+    """
+    held = {column for (name, column) in aggregate_columns(config) if name == table}
+    held |= _read_by_other_rows(config, table)
+    groups = _row_couplings(config, table)
+    grew = bool(held)
+    while grew:
+        grew = False
+        for group in groups:
+            if group & held and not group <= held:
+                held |= group
+                grew = True
+    return held
+
+
 def apply_duplicates(
     tables: Dict[str, pd.DataFrame],
     spec: Any,
@@ -505,10 +762,13 @@ def apply_duplicates(
     the final excess exact rather than approximate: each copy raises
     ``len(df) - len(df[subset].drop_duplicates())`` by exactly one.
 
-    Identity columns are preserved unless the caller names ``subset`` itself.
-    ``keys`` always could protect a column; nothing was putting the table's own
-    primary key in it, so the default copied the key too and broke referential
-    integrity, which is the one guarantee this engine makes unconditionally.
+    Without an explicit ``subset``, identity columns, the columns an exact
+    aggregate totals and the columns other tables' rows were generated
+    against, with those a row rule ties to them (:func:`held_columns`), are
+    kept as generated and left out of the comparison, like ``keys``: a copy
+    is the same record under a fresh key, and every declared total, row rule
+    and child placement still holds. A ``subset`` naming
+    an aggregate column is refused by feasibility.
     """
     df = tables.get(spec.table)
     if df is None or df.empty:
@@ -518,7 +778,8 @@ def apply_duplicates(
     if config is not None and not spec.subset:
         # An explicit subset is the caller saying exactly which columns to copy,
         # and that is their call to make. Only the default is changed.
-        keys = list(dict.fromkeys(keys + _identity_columns(config, spec.table, df)))
+        held = sorted(held_columns(config, spec.table))
+        keys = list(dict.fromkeys(keys + identity_columns(config, spec.table, df) + held))
     subset = [c for c in (spec.subset or [c for c in df.columns if c not in keys])
               if c in df.columns]
     if not subset:
@@ -563,7 +824,18 @@ def apply_duplicates(
         if need == 0:
             return tables
 
-    picked = rng.permutation(unique_pos)[: 2 * need]
+    tables[spec.table] = copy_rows(df, subset, unique_pos, need, rng)[0]
+    return tables
+
+
+def copy_rows(df: pd.DataFrame, subset: List[str], eligible: np.ndarray, need: int,
+              rng: np.random.Generator) -> Tuple[pd.DataFrame, np.ndarray]:
+    """``df`` with ``need`` rows overwritten on ``subset`` by copies of others.
+
+    Donors and recipients are drawn, without overlap, from the positions in
+    ``eligible``. Returns the new frame and the recipients' positions.
+    """
+    picked = rng.permutation(eligible)[: 2 * need]
     donors, recipients = picked[:need], picked[need:]
     out = df.copy()
     # Column by column, in each column's own dtype. Lifting the block into a
@@ -573,8 +845,7 @@ def apply_duplicates(
         vals = out[col].to_numpy(copy=True)
         vals[recipients] = vals[donors]
         out[col] = vals
-    tables[spec.table] = out
-    return tables
+    return out, recipients
 
 
 # --------------------------------------------------------------------------- #
@@ -831,7 +1102,7 @@ def apply_dynamics(
             ConformanceWarning,)
     for spec in (getattr(config, "time_grids", None) or []):
         try:
-            apply_time_grid(tables, spec, rng)
+            apply_time_grid(tables, spec, rng, config)
         except Exception as e:  # noqa: BLE001 - a failed pass warns and leaves the column as generated
             warn(f"TimeGrid on '{spec.table}.{spec.column}' failed "
                           f"({e}); column left as generated.",

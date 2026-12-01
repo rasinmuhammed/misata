@@ -10,7 +10,7 @@ supporting expressions like:
 
 import re
 import weakref
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Protocol, Tuple
 
 import numpy as np
 import pandas as pd
@@ -24,6 +24,12 @@ except ImportError:
 
     class NameNotDefined(NameError):  # type: ignore[no-redef]
         """Fallback used when simpleeval is not installed."""
+
+def _duration(values: Any, unit: str) -> np.ndarray:
+    """``values`` as durations in ``unit``, NaT where a value is missing."""
+    amounts = np.asarray(values, dtype="float64")
+    return pd.to_timedelta(amounts.ravel(), unit=unit).to_numpy().reshape(amounts.shape)
+
 
 # Whitelist of safe functions
 SAFE_FUNCTIONS = {
@@ -40,9 +46,18 @@ SAFE_FUNCTIONS = {
     'log': np.log,
     'exp': np.exp,
     'sqrt': np.sqrt,
-    'random': np.random.random,
-    'randint': np.random.randint,
+    # Whether each value is missing, for a column that is NULL on some rows.
+    'isnull': lambda values: np.asarray(pd.isna(values)),
+    'notnull': lambda values: ~np.asarray(pd.isna(values)),
+    # Durations to add to a time: placed_at + minutes(delivery_minutes).
+    'minutes': lambda values: _duration(values, "m"),
+    'hours': lambda values: _duration(values, "h"),
+    'days': lambda values: _duration(values, "D"),
 }
+
+#: Functions that draw: bound per evaluation to the engine's seeded generator,
+#: one draw per row, so a formula never reads NumPy's global random state.
+RANDOM_FUNCTIONS = ("random", "randint")
 
 # Standard operators to bypass simpleeval's string length checks which fail on numpy arrays
 SAFE_OPERATORS = {
@@ -70,10 +85,46 @@ SAFE_OPERATORS = {
 
 class SafeNumpy:
     """Proxy for numpy to allow safe access to whitelisted functions."""
+
+    def __init__(self, functions: Optional[Dict[str, Any]] = None):
+        self._functions = SAFE_FUNCTIONS if functions is None else functions
+
     def __getattr__(self, name):
-        if name in SAFE_FUNCTIONS:
-            return SAFE_FUNCTIONS[name]
+        if name in self._functions:
+            return self._functions[name]
         raise NameNotDefined(name, f"Function 'np.{name}' is not allowed in formulas.")
+
+
+class Draws(Protocol):
+    """What ``random()`` and ``randint()`` draw from: a NumPy generator or anything shaped like one."""
+
+    def random(self, size: int) -> Any: ...
+
+    def integers(self, low: int, high: int, size: int) -> Any: ...
+
+
+def _drawing_functions(rng: Optional[Draws], rows: int) -> Dict[str, Any]:
+    """``random()`` and ``randint(low, high)`` drawing one value per row from ``rng``.
+
+    ``randint`` follows NumPy's: ``high`` is exclusive, and ``randint(n)``
+    draws from 0 to ``n - 1``. Without a generator both refuse, naming the
+    remedy.
+    """
+    def _generator() -> Draws:
+        if rng is None:
+            raise ValueError("random() and randint() need a seeded generator: "
+                             "pass rng= to FormulaEngine")
+        return rng
+
+    def random() -> np.ndarray:
+        return _generator().random(rows)
+
+    def randint(low: int, high: Optional[int] = None) -> np.ndarray:
+        if high is None:
+            low, high = 0, low
+        return _generator().integers(low, high, size=rows)
+
+    return {"random": random, "randint": randint}
 
 
 def _require_simpleeval() -> None:
@@ -157,14 +208,18 @@ class FormulaEngine:
     - Conditional expressions: np.where(status == 'active', 1, 0)
     """
 
-    def __init__(self, tables: Dict[str, pd.DataFrame]):
+    def __init__(self, tables: Dict[str, pd.DataFrame],
+                 rng: Optional[Draws] = None):
         """
         Initialize with generated tables for cross-table lookups.
 
         Args:
             tables: Dict mapping table names to DataFrames
+            rng: The generator ``random()`` and ``randint()`` draw from. A
+                formula that calls either without one is refused.
         """
         self.tables = tables
+        self.rng = rng
 
     def evaluate(
         self,
@@ -313,8 +368,9 @@ class FormulaEngine:
 
         # Pattern to match @table.column
         result, lookup_names = self._prepare_formula_context(df, formula, fk_mappings)
+        functions = {**SAFE_FUNCTIONS, **_drawing_functions(self.rng, len(df))}
         names = {
-            'np': SafeNumpy(),
+            'np': SafeNumpy(functions),
             'pd': pd,
         }
 
@@ -328,11 +384,26 @@ class FormulaEngine:
             return np.array(simple_eval(
                 result,
                 names=names,
-                functions=SAFE_FUNCTIONS,
+                functions=functions,
                 operators=SAFE_OPERATORS
             ))
         except Exception as e:
             raise ValueError(f"Failed to evaluate formula '{formula}': {e}") from e
+
+
+_CROSS_REF = re.compile(r"@(\w+)\.(\w+)")
+_NAME = re.compile(r"[A-Za-z_]\w*")
+
+
+def formula_references(formula: str) -> Tuple[set[str], set[Tuple[str, str]]]:
+    """The names a formula reads: bare names, and ``(table, column)`` for each ``@table.column``.
+
+    Bare names include function names and keywords; callers intersect them
+    with the table's columns.
+    """
+    cross = set(_CROSS_REF.findall(formula))
+    local = set(_NAME.findall(_CROSS_REF.sub(" ", formula)))
+    return local, cross
 
 
 class FormulaColumn:

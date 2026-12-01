@@ -225,17 +225,19 @@ the DuckDB certificate.
 | `group_shares` | each group's share of a measure inside every period | ✓ |
 | `balanced_ledger` | debits equal credits per entry, and the trial balance is zero | ✓ |
 | `waterfalls` | opening plus movements equals closing, per component | ✓ |
-| relationships, `min_children`, `min_children_when`, `partition_by`, `first_child` | no orphans, no childless parent (or none among those a condition names), no key crossing a tenant, each parent's first child holding its declared values | ✓ |
+| relationships, `min_children`, `max_children`, `min_children_when`, `partition_by`, `first_child` | no orphans, no childless parent (or none among those a condition names), no parent above its maximum, no key crossing a tenant, each parent's first child holding its declared values | ✓ |
 | `unique`, `inequality`, `col_range`, choices, NOT NULL, DDL `CHECK` | no row breaks the rule | ✓ |
 | `lifecycles` | a status implies its whole history: the right timestamps set, in order, and the rest null; with `overrun: stop`, no state entered after `end` | ✓ |
 | `dag_edges`, `graph_motifs` | no cycle outside a planted case; each ring, fan and chain at its exact count | ✓ |
 | `stock_flows` | inventory balances, chains period to period, and opens where declared; a ledger posted from source tables matches its postings, balances and fees | ✓ |
 | `lte_parent`, `sum_lte_parent` | a child, or a parent's children together, stay under the parent's bound, without moving a declared total | ✓ |
 | `time_grids`, `parent_time`, `parent_end` | a declared clock; a child after its parent existed, and inside its span | ✓ |
+| `after_column` | a time lies its declared gap after its base: whole days for a `date`, elapsed time for a `datetime` | ✓ |
 | `no_overlap`, `capacity` | an entity in one place at a time; no resource holding more than it can at any instant | ✓ |
 | `degradations` | each unit's cycles run 1 to n, the failure label on the last cycle only, remaining life 0 there and falling by one a cycle, the failure mode named on the last cycle only, monotonic responses never reversing; a claim on a column another declaration rewrites is skipped and named | ✓ |
 | `degradations` with `floor`, `ceiling` | no sensor reading below its floor or above its ceiling | ✓ |
 | `window_labels` | a label is 1 exactly when the entity's event falls within the window | ✓ |
+| `events` with `propagate_to` | every child of a parent the condition selects carries the cascaded value, and, when that value is outside the column's declared choices or range, no other child does | ✓ |
 | `rules` | each bound [domain rule](https://github.com/rasinmuhammed/misata/blob/main/docs/rules/index.md) holds, certified by name (`accounting.journal_balanced@1`) | ✓ |
 | roll-ups, `scd2`, `bitemporal`, `when_then` | parents equal their children, versions tile a timeline | |
 | `outliers`, `typos`, `duplicates`, `missingness`, `late_arrivals` | dirt at exact counts, with an answer key | |

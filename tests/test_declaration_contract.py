@@ -65,7 +65,8 @@ class TestTheRegistryIsTrue:
         joint_distributions was, in 0.9.6.48. This is what catches the next one."""
         # Structural keys are not declarations: they say what the schema IS.
         structural = {"tables", "name", "seed", "domain", "generation_mode",
-                      "relationships", "locale", "rows", "realism", "preset"}
+                      "relationships", "locale", "rows", "realism", "preset",
+                      "spec_version"}
         accepted = set(HANDLED_TOP_LEVEL_KEYS) - structural
         listed = set(registry.ACCEPTED_KEYS)
         assert not (accepted - listed), (

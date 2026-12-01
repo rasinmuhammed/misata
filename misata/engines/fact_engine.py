@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from misata.clock import reference_day
 from misata.exceptions import ConformanceWarning, warn
 
 
@@ -435,9 +436,9 @@ class FactEngine:
 
         weights = np.ones(days_in_bucket, dtype=float)
         if pattern == "weekday_heavy":
-            weights = np.where(dates.dt.dayofweek < 5, 5.0, 1.0)
+            weights = np.where(dates.dt.day_of_week < 5, 5.0, 1.0)
         elif pattern == "weekend_heavy":
-            weights = np.where(dates.dt.dayofweek >= 5, 5.0, 1.0)
+            weights = np.where(dates.dt.day_of_week >= 5, 5.0, 1.0)
         elif pattern == "start_heavy":
             weights = np.exp(-days_arr / (days_in_bucket / 3.0))
         elif pattern == "end_heavy":
@@ -496,9 +497,9 @@ class FactEngine:
         if intra_period_pattern != "uniform" and len(timestamps) == row_count:
             ts = pd.to_datetime(timestamps)
             if intra_period_pattern == "weekday_heavy":
-                alpha_array *= np.where(ts.dt.dayofweek < 5, 2.0, 0.5)
+                alpha_array *= np.where(ts.dt.day_of_week < 5, 2.0, 0.5)
             elif intra_period_pattern == "weekend_heavy":
-                alpha_array *= np.where(ts.dt.dayofweek >= 5, 2.0, 0.5)
+                alpha_array *= np.where(ts.dt.day_of_week >= 5, 2.0, 0.5)
             elif intra_period_pattern in ("start_heavy", "end_heavy"):
                 min_t, max_t = timestamps.min(), timestamps.max()
                 if max_t > min_t:
@@ -623,7 +624,8 @@ class FactEngine:
             if "start" in params:
                 return pd.to_datetime(params["start"])
 
-        return pd.Timestamp.now().normalize().replace(month=1, day=1)
+        # No declared start: the first day of the reference year.
+        return reference_day().replace(month=1, day=1)
 
     def _with_months_between(self, points: List[Dict[str, Any]], time_unit: str, start_date: pd.Timestamp) -> List[Dict[str, Any]]:
         """A monthly curve's months between its declared points, each target read on the line between its neighbours.

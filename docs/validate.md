@@ -190,7 +190,7 @@ report = misata.experimental.validate_csv(df, table_name="customers")
 
 ## validate_schema(): YAML schema validation
 
-Misata ships a JSON Schema (`misata/_schemas/misata_schema.json`) that describes the full `misata.yaml` format. Running `validate_schema()` runs two layers of validation:
+Misata ships a JSON Schema (`misata.schema.json`, maintained in the repository as `spec/misata.schema.json` and described in the [specification](reference/spec.md)) that describes the full `misata.yaml` format. Running `validate_schema()` runs two layers of validation:
 
 1. **Structural**: JSON Schema checks (required fields, types, allowed values)
 2. **Semantic**: domain-aware checks (FK targets exist, distribution params are in range, formula columns reference existing columns)
@@ -248,7 +248,7 @@ VS Code will highlight unknown keys, warn on invalid distribution names, and aut
 
 | Check | Example error |
 |:--|:--|
-| Required fields present | `tables[0]: 'name' is required` |
+| Required fields present | `'tables' is a required property` |
 | Column types valid | `type must be one of: int, float, text, email, …` |
 | Distribution names valid | `distribution must be one of: uniform, normal, lognormal, …` |
 | FK targets exist | `foreign_key 'orders.customer_id' references unknown table 'users'` |

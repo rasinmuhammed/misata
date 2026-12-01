@@ -31,12 +31,12 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Type, TypeVar, Union
+from typing import Any, Dict, List, Optional, Tuple, Type, TypeVar, Union, get_args
 
 
 import yaml
 
-from misata.compat import resolve_column_type
+from misata.compat import _table_correlations, resolve_column_type
 from misata.schema import (
     Column,
     Constraint,
@@ -50,14 +50,25 @@ from misata.schema import (
     RateCurve,
     RealismConfig,
     Relationship,
+    SUPPORTED_SPEC_VERSIONS,
     RuleBinding,
     ScenarioEvent,
     SchemaConfig,
     Table,
     WaterfallIdentity,
     authored_rule_binding,
+    check_spec_version,
 )
+from misata.errors import SchemaValidationError
 from misata.exceptions import ConformanceWarning, warn
+from misata.format_keys import (
+    check_document,
+    column_keys,
+    model_problems,
+    refuse,
+    relationship_keys,
+    unknown_key_message,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -238,10 +249,9 @@ def _parse_relationship(raw: Union[str, Dict[str, Any]]) -> Relationship:
             "parent_key: order_id, child_key: order_id}; got: "
             f"{sorted(raw)}"
         )
-    aliases = {"parent", "child", "parent_col", "child_col", "temporal"}
     fields = {k: v for k, v in raw.items()
               if k in Relationship.model_fields and v is not None}
-    unknown = sorted(set(raw) - set(Relationship.model_fields) - aliases)
+    unknown = sorted(set(raw) - relationship_keys())
     if unknown:
         raise ValueError(f"relationship {parent} -> {child} has unknown field(s) {unknown}")
     # `parent: orders.order_id` names the key the way the arrow shorthand does.
@@ -311,32 +321,16 @@ def _parse_column(col_name: str, col_def: Dict[str, Any],
         params["start"] = col_def.get("start", "2020-01-01")
         params["end"] = col_def.get("end", "2024-12-31")
 
-    # Generation features that may appear on any column type: pass them through
-    # so they survive load. These are validated at generation time, not here.
-    #
-    # The engine reads more than fifty parameters from `distribution_params`
-    # (`null_rate`, `pattern`, `templates`, `null_when`, `quantiles` and the
-    # rest), so this names the keys consumed above and passes everything else
-    # through rather than enumerating what to keep.
-    #
-    # Passing through is also the safer direction. An unknown key carried into
-    # distribution_params is ignored by the engine; a known key dropped here is
-    # a declaration that does nothing while the file still looks authoritative.
+    # Every other column key is a parameter the engine reads from
+    # `distribution_params` (`null_rate`, `pattern`, `templates`, `quantiles`
+    # and the rest). The document check has already refused any key the
+    # published schema does not list, so each one is carried through as written.
     for k, v in col_def.items():
         if k not in _STRUCTURAL_COLUMN_KEYS and v is not None:
             params.setdefault(k, v)
 
-    # A primary key is unique, and it is drawn from a range wide enough to stay
-    # that way. This was doing neither: `primary_key` was not a structural key,
-    # so it fell through into distribution_params, the column kept the default
-    # normal distribution, and a declared key produced 142 distinct values
-    # across 2,000 rows. The dict path had always honoured it, so the same
-    # document behaved differently depending on which door it came through,
-    # which is the failure this project keeps finding.
-    #
-    # Nothing catches it downstream either: an orphan check asks whether a
-    # child's value exists in the parent, never whether the parent's key is
-    # unique, so integrity still reported clean.
+    # A primary key is unique, never null, and drawn from a range wide enough
+    # to stay unique; the dict loader reads `primary_key` the same way.
     is_pk = bool(col_def.get("primary_key", False))
     if is_pk:
         params.pop("primary_key", None)
@@ -427,6 +421,70 @@ def _parse_rule_binding(raw: Any) -> RuleBinding:
         _model_from(RuleBinding, raw, f"rule binding {raw.get('rule', '<unnamed>')!r}"))
 
 
+def _parse_table(table_name: str, tdef: Dict[str, Any],
+                 default_rows: int) -> Tuple[Table, List[Column]]:
+    """A table block as its :class:`Table` and columns.
+
+    Rows given under ``inline_data`` are the table's rows as written, so they
+    set its row count unless ``rows`` states one, and mark it a reference table.
+    """
+    inline = tdef.get("inline_data") or None
+    t_rows = int(tdef.get("rows", len(inline) if inline else default_rows))
+    scd2 = SCD2Config(**tdef["scd2"]) if isinstance(tdef.get("scd2"), dict) else None
+    table = Table(name=table_name, row_count=t_rows, description=tdef.get("description"),
+                  scd2=scd2, is_reference=bool(tdef.get("is_reference") or inline),
+                  inline_data=inline,
+                  correlations=_table_correlations({"__correlations__": tdef.get("correlations")}))
+    if "rows" not in tdef and not inline:
+        # The schema-wide default, not a count this table declares.
+        table.model_fields_set.discard("row_count")
+    col_defs: Dict[str, Any] = tdef.get("columns", {})
+    columns = [_parse_column(col_name, (cdef or {}), row_count=t_rows)
+               for col_name, cdef in col_defs.items()]
+    return table, columns
+
+
+def _table_scoped_declarations() -> Tuple[str, ...]:
+    """The declaration keys a table block may carry: those whose entries name a table."""
+    scoped = []
+    for key in _DECLARATION_KEYS:
+        (model,) = get_args(SchemaConfig.model_fields[key].annotation)
+        if "table" in model.model_fields:
+            scoped.append(key)
+    return tuple(scoped)
+
+
+def _hoist_table_declarations(raw: Dict[str, Any]) -> Dict[str, Any]:
+    """``raw`` with every declaration written inside a table block moved to the top level.
+
+    A nested entry that does not name its table takes the enclosing one, so a
+    declaration reads the same wherever it is written. ``raw`` is returned
+    unchanged when no table nests a declaration.
+    """
+    tables = raw.get("tables")
+    if not isinstance(tables, dict):
+        return raw
+    nested: Dict[str, List[Any]] = {}
+    blocks: Dict[str, Any] = {}
+    for table_name, tdef in tables.items():
+        keys = [k for k in _TABLE_SCOPED_DECLARATIONS
+                if isinstance(tdef, dict) and k in tdef]
+        if not keys:
+            blocks[table_name] = tdef
+            continue
+        blocks[table_name] = {k: v for k, v in tdef.items() if k not in keys}
+        for key in keys:
+            nested.setdefault(key, []).extend(
+                {"table": table_name, **entry} if isinstance(entry, dict) else entry
+                for entry in tdef[key] or [])
+    if not nested:
+        return raw
+    hoisted = {**raw, "tables": blocks}
+    for key, entries in nested.items():
+        hoisted[key] = [*(raw.get(key) or []), *entries]
+    return hoisted
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -470,6 +528,8 @@ def _schema_from_yaml(
     ``name`` is used when the mapping has none; ``source`` names where the
     mapping came from in warnings about declarations that were skipped.
     """
+    spec_version = check_spec_version(raw.get("spec_version", SUPPORTED_SPEC_VERSIONS[0]))
+    raw = check_document(raw, source=source)
     name = raw.get("name", name)
     generation_mode = raw.get("generation_mode", "anchored")
     domain = raw.get("domain")
@@ -477,6 +537,7 @@ def _schema_from_yaml(
     default_rows = int(raw.get("rows", rows))
 
     # Tables + columns
+    raw = _hoist_table_declarations(raw)
     tables_raw: Dict[str, Any] = raw.get("tables", {})
     tables: List[Table] = []
     columns_map: Dict[str, List[Column]] = {}
@@ -486,20 +547,8 @@ def _schema_from_yaml(
 
     for table_name, tdef in tables_raw.items():
         tdef = tdef or {}
-        t_rows = int(tdef.get("rows", default_rows))
-        t_desc = tdef.get("description")
-        t_scd2 = SCD2Config(**tdef["scd2"]) if isinstance(tdef.get("scd2"), dict) else None
-        table = Table(name=table_name, row_count=t_rows, description=t_desc, scd2=t_scd2)
-        if "rows" not in tdef:
-            # The schema-wide default, not a count this table declares.
-            table.model_fields_set.discard("row_count")
+        table, columns_map[table_name] = _parse_table(table_name, tdef, default_rows)
         tables.append(table)
-
-        col_defs: Dict[str, Any] = tdef.get("columns", {})
-        columns_map[table_name] = [
-            _parse_column(col_name, (cdef or {}), row_count=t_rows)
-            for col_name, cdef in col_defs.items()
-        ]
 
         # Per-table constraints declared inside the table block
         for c_raw in (tdef.get("constraints") or []):
@@ -661,6 +710,7 @@ def _schema_from_yaml(
         vocabularies=vocabularies,
         realism=realism,
         seed=file_seed,
+        spec_version=spec_version,
     )
 
 
@@ -703,6 +753,28 @@ def load_schema_file(
     return _schema_from_mapping(raw, name=path.stem, source=path.name, seed=seed, rows=rows)
 
 
+def schema_from_dump(raw: Dict[str, Any], *, source: Optional[str] = None) -> SchemaConfig:
+    """A :class:`SchemaConfig` from its own JSON form, such as ``schema.solved.json``.
+
+    Raises:
+        SchemaValidationError: a key no model of the schema defines, at any level.
+    """
+    refuse(model_problems(raw, SchemaConfig), source)
+    return SchemaConfig(**raw)
+
+
+def _seed_spelled_plainly(raw: Dict[str, Any], source: str) -> Dict[str, Any]:
+    """``raw`` with a ``__seed__`` key read as ``seed``; both, disagreeing, are refused."""
+    if "__seed__" not in raw:
+        return raw
+    plain = {k: v for k, v in raw.items() if k != "__seed__"}
+    if "seed" in raw and raw["seed"] != raw["__seed__"]:
+        raise SchemaValidationError([f"{source}: seed {raw['seed']!r} and __seed__ "
+                                     f"{raw['__seed__']!r} disagree; keep one"])
+    plain["seed"] = raw["__seed__"]
+    return plain
+
+
 def _schema_from_mapping(
     raw: Dict[str, Any],
     *,
@@ -711,17 +783,21 @@ def _schema_from_mapping(
     seed: Optional[int],
     rows: Optional[int],
 ) -> SchemaConfig:
-    """A schema from any mapping form: ``misata.yaml``, a ``SchemaConfig`` dump or a dict schema."""
+    """A schema from any mapping form: ``misata.yaml``, a ``SchemaConfig`` dump or a dict schema.
+
+    ``seed``, when given, overrides the document's. A ``misata.yaml`` mapping
+    may spell its seed ``__seed__``, as a dict schema does.
+    """
     tables = raw.get("tables")
     if isinstance(tables, dict):
-        return _schema_from_yaml(raw, name=name, source=source, seed=seed,
-                                 rows=1000 if rows is None else rows)
-    if isinstance(tables, list):
-        schema = SchemaConfig(**raw)
+        schema = _schema_from_yaml(_seed_spelled_plainly(raw, source), name=name, source=source,
+                                   seed=None, rows=1000 if rows is None else rows)
+    elif isinstance(tables, list):
+        schema = schema_from_dump(raw, source=source)
     else:
         from misata.compat import from_dict_schema
 
-        schema = from_dict_schema(raw, row_count=rows)
+        schema = from_dict_schema(raw, row_count=rows, source=source)
     if seed is not None:
         schema.seed = seed
     return schema
@@ -787,6 +863,10 @@ def save_yaml_schema(
     Returns:
         ``Path`` of the written file.
 
+    Raises:
+        SchemaValidationError: a column carries a parameter misata.yaml does
+            not define, so the file would not load back. Nothing is written.
+
     Example::
 
         schema = misata.parse("A SaaS company with 5k users")
@@ -794,25 +874,18 @@ def save_yaml_schema(
     """
     path = Path(path).expanduser()
 
-    doc: Dict[str, Any] = {"name": schema.name}
-    if getattr(schema, "description", None):
-        doc["description"] = schema.description
-    if schema.domain:
-        doc["domain"] = schema.domain
-    if schema.seed is not None:
-        doc["seed"] = schema.seed
-    # Serialize the mode only when it deviates from the default ("anchored"),
-    # so a legacy schema records generation_mode: legacy explicitly.
-    if getattr(schema, "generation_mode", "anchored") != "anchored":
-        doc["generation_mode"] = schema.generation_mode
+    doc = _document_header(schema)
 
     # Tables
     tables_doc: Dict[str, Any] = {}
+    problems: List[str] = []
     for table in schema.tables:
         cols = schema.get_columns(table.name)
         col_doc: Dict[str, Any] = {}
         for col in cols:
             col_doc[col.name] = _column_to_dict(col)
+            problems.extend(_unwritable_keys(f"tables.{table.name}.columns.{col.name}",
+                                             col_doc[col.name]))
         entry: Dict[str, Any] = {"rows": table.row_count, "columns": col_doc}
         if table.description:
             entry["description"] = table.description
@@ -822,6 +895,9 @@ def save_yaml_schema(
             entry["constraints"] = [_dump(c) for c in table.constraints]
         tables_doc[table.name] = entry
     doc["tables"] = tables_doc
+    # A parameter misata.yaml does not define would make a file that does not
+    # load back, so the schema is refused before anything is written.
+    refuse(problems, path.name)
 
     if schema.relationships:
         doc["relationships"] = [_relationship_to_yaml(r) for r in schema.relationships]
@@ -865,6 +941,25 @@ def save_yaml_schema(
     return path
 
 
+def _document_header(schema: SchemaConfig) -> Dict[str, Any]:
+    """The top-level scalars a ``misata.yaml`` opens with.
+
+    ``spec_version`` and ``generation_mode`` are written only when they differ
+    from their defaults, so a legacy-mode schema records its mode explicitly
+    and a version 1 schema reads as it always has.
+    """
+    header: Dict[str, Any] = {}
+    if schema.spec_version != SUPPORTED_SPEC_VERSIONS[0]:
+        header["spec_version"] = schema.spec_version
+    header["name"] = schema.name
+    optional = {"description": schema.description, "domain": schema.domain, "seed": schema.seed}
+    header.update({key: value for key, value in optional.items()
+                   if value is not None and value != ""})
+    if schema.generation_mode != "anchored":
+        header["generation_mode"] = schema.generation_mode
+    return header
+
+
 #: Schema-level declarations, each a list of models under its own YAML key.
 _DECLARATION_KEYS = (
     "events", "outcome_curves", "rate_curves", "group_shares", "waterfalls",
@@ -873,6 +968,9 @@ _DECLARATION_KEYS = (
     "bitemporal", "dag_edges", "closures", "processes", "graph_motifs",
     "joint_distributions", "window_labels", "rules",
 )
+
+#: Declarations a table block may nest, each entry taking that table by default.
+_TABLE_SCOPED_DECLARATIONS = _table_scoped_declarations()
 
 #: The four fields the ``parent.key -> child.key`` shorthand carries.
 _SHORTHAND_FIELDS = {"parent_table", "parent_key", "child_table", "child_key"}
@@ -892,11 +990,29 @@ def _relationship_to_yaml(r: Relationship) -> Union[str, Dict[str, Any]]:
             "child_table": r.child_table, "child_key": r.child_key, **fields}
 
 
-def _column_to_dict(col: Column) -> Dict[str, Any]:
-    """A column as ``misata.yaml`` writes it: its type, flags and every parameter.
+#: Markers the engine sets on parameters it chose itself, with the parameters
+#: each one marks.
+_DEFAULT_MARKERS: Dict[str, Tuple[str, ...]] = {
+    "_distribution_is_default": ("distribution",),
+    "_text_type_is_default": ("text_type",),
+    "_semantic_default_bounds": ("min", "max"),
+}
 
-    A distribution the column never declared is left out, so the loader
-    defaults it again instead of recording the default as a choice.
+
+def _unwritable_keys(where: str, column: Dict[str, Any]) -> List[str]:
+    """One problem per key of a written column that misata.yaml does not define."""
+    known = column_keys()
+    return [unknown_key_message(where, key, sorted(known)) for key in column if key not in known]
+
+
+def _column_to_dict(col: Column) -> Dict[str, Any]:
+    """A column as ``misata.yaml`` writes it: its type, flags and every declared parameter.
+
+    A parameter the engine chose itself (a default distribution, a text type
+    guessed from the name, bounds inferred from the meaning) is left out with
+    its marker, so the loader treats it as undeclared again. Other internal
+    parameters, whose names start with an underscore, are not part of the
+    format and are not written.
     """
     d: Dict[str, Any] = {"type": col.type}
     if col.unique:
@@ -906,9 +1022,11 @@ def _column_to_dict(col: Column) -> Dict[str, Any]:
     if col.description:
         d["description"] = col.description
     params = dict(col.distribution_params or {})
-    if params.pop("_distribution_is_default", False):
-        params.pop("distribution", None)
-    d.update(params)
+    for marker, chosen in _DEFAULT_MARKERS.items():
+        if params.get(marker):
+            for key in chosen:
+                params.pop(key, None)
+    d.update({key: value for key, value in params.items() if not key.startswith("_")})
     return d
 
 
@@ -934,25 +1052,6 @@ def json_schema() -> Dict[str, Any]:
         import json, misata
         print(json.dumps(misata.experimental.json_schema(), indent=2))
     """
-    import json as _json
+    from misata import _schemas
 
-    # Prefer the packaged copy (works from a wheel install)
-    try:
-        from importlib import resources
-
-        with resources.files("misata._schemas").joinpath(
-            "misata.schema.json"
-        ).open("r", encoding="utf-8") as fh:
-            return dict(_json.load(fh))
-    except Exception:
-        pass
-
-    # Fall back to the repo copy for editable installs
-    repo_path = Path(__file__).parent.parent / "schema" / "misata.schema.json"
-    if repo_path.exists():
-        return dict(_json.loads(repo_path.read_text(encoding="utf-8")))
-
-    raise FileNotFoundError(
-        "misata.schema.json not found. Reinstall misata or fetch it from "
-        f"{JSON_SCHEMA_URL}"
-    )
+    return _schemas.load("misata.schema.json")

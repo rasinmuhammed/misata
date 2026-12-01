@@ -68,7 +68,7 @@ tables:
     rows: 5000
     columns:
       order_date: {type: date}
-      category: {type: string, enum: [Electronics, Home, Apparel]}
+      category: {type: categorical, choices: [Electronics, Home, Apparel]}
       revenue: {type: float, min: 10, max: 900}
 
 outcome_curves:
@@ -173,13 +173,14 @@ or on columns that are not times (`containment_wiring`). Attestation
 certifies each relationship as a `temporal_eligibility` invariant, or
 `temporal_containment` with `parent_end`.
 
-Three fields on a relationship shape which parents the children land on, and
+Four fields on a relationship shape which parents the children land on, and
 they answer different questions:
 
 | Field | Question | Parents it leaves out |
 |---|---|---|
 | `filters` | Which parents may a child point at? | Never receive a child. |
 | `min_children` | How many children is each parent owed? | None: every candidate parent is owed them. |
+| `max_children` | How many children may each parent hold at most? | None: every parent is bounded. |
 | `min_children_when` | Which parents is `min_children` owed to? | May receive children, or none. |
 
 `min_children_when` takes column values in the form of `filters`, a list
@@ -226,6 +227,37 @@ which counts only the matching parents, each condition compared as the
 column's declared type. When a dirt declaration or noise disturbs a
 condition column, the claim is listed under `skipped` with the reason
 instead.
+
+`max_children` bounds every parent's children from above, and with
+`min_children` to a range. Each customer has 3 to 5 orders:
+
+```yaml
+relationships:
+  - parent: customers.customer_id
+    child: orders.customer_id
+    min_children: 3
+    max_children: 5
+```
+
+Keys are drawn with the usual popularity weighting; the rows a parent holds
+past the maximum then move to parents below it, drawn with the same weights,
+and `min_children` coverage runs after, so the skew survives under the cap.
+The bound holds across the batches of a streamed child table. Under
+temporal eligibility (`parent_time` and `child_time`) the rows are settled in
+time order: a row keeps its drawn parent while it has room, and otherwise
+draws among the parents that had started by its moment, so the bound and
+the minimum hold whenever the rows' moments allow it. When they do not (an
+order placed before any customer with room had signed up), the row goes to
+the earliest parent that can take it and containment moves its time into
+that parent's span. Refused before any row exists: a child table with more
+rows than `max_children` × parents (`max_children_exceeds_capacity`), a
+`max_children` below `min_children`, a `max_children` combined with
+`filters`, `partition_by`, `min_children_when`, a self-reference or temporal
+eligibility read on another table (`max_children_scope`), and parents whose
+time can run past the end of the child time's window, which no row could
+reference (`max_children_out_of_reach`). Attestation
+certifies it as the relationship's `max_children` invariant: no child key
+appears more than `max_children` times.
 
 `first_child` names the values each parent's first child holds. It needs
 temporal eligibility, `parent_time` and `child_time` on the child itself:
@@ -657,11 +689,14 @@ submitted_at:
   latest: "2024-12-31T23:59:59"
 ```
 
-- The gap is whole days: from `min_delta_days` to `max_delta_days`
-  inclusive for `after_column` (defaults 1 and 30), and up to but not
-  including `max_delta_days` for `relative_to` (defaults 0 and 365). It is
-  uniform, or with `delta_shape: skewed` mostly short with a few long, as
-  the wait for a decision or a delivery is.
+- The gap is whole days from `min_delta_days` to `max_delta_days`, both
+  included, for either form (defaults 1 and 30 for `after_column`, 0 and 365
+  for `relative_to`), so equal bounds give exactly that gap. It is uniform,
+  or with `delta_shape: skewed` mostly short with a few long, as the wait
+  for a decision or a delivery is. A minimum above the maximum is refused
+  (`delta_days_inverted`), as are a `relative_to` that names no column of a
+  parent the table has a relationship to (`relative_to_unreachable`) and an
+  `after_column` the table does not declare (`after_column_unknown`).
 - A `date` holds a calendar day, and its gap is counted in calendar days
   from its base's day: it is the base's date plus the gap, whatever time of
   day the base carries, so `min_delta_days: 1, max_delta_days: 1` is the
@@ -864,7 +899,11 @@ instead of `count` for a proportion.
 ```
 
 Pass `subset` or `keys` to duplicate on a partial match, which is the harder
-and more realistic case for a matching algorithm.
+and more realistic case for a matching algorithm. Without a `subset`, copies
+keep the keys and every column an exact aggregate totals (a curve's value and
+time, a group share's measure, a roll-up's summed and join columns, a ledger's
+postings) as generated, so every declared total still holds; a `subset` that
+names one of them is refused as `duplicates_on_aggregate`.
 
 ### `noise`, `outliers`
 
@@ -952,6 +991,16 @@ timestamp of a state some route skips (any but the initial state's under
 nonzero `rate` or `else_rate`, or a time declared `relative_to` or
 `after_column` such a column. The certificate holds a
 declared NOT NULL, so such a schema could not pass it.
+
+A `when_then` that sets, nulls or fills a column with a `formula` is refused
+(`when_then_on_formula`): formulas run again after constraints and recompute
+every row, so the rule could never hold. Write the condition into the formula
+(`formula: "where(outcome == 'denied', 0, round(billed * ratio, 2))"`), or
+declare `null_if` on the formula column to blank it. A `when_then` on one of
+the formula's inputs, and an `inequality` on the formula column, stay legal.
+The inequality checks the formula's values and never rewrites them; a
+formula that breaks it on any row is refused at generation
+(`inequality_on_formula`).
 
 See [When Misata refuses](../failure-modes.md) and
 [Known limitations](https://misata.studio/limitations).

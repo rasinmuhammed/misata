@@ -14,7 +14,7 @@ import pytest
 from pydantic import ValidationError
 
 import misata
-from misata import degradation
+from misata import _schemas, degradation
 from misata.attestation import attest, derive_invariants
 from misata.feasibility import InfeasibleSchema, find_conflicts
 from misata.rules.binding import implied_bindings, implied_rules
@@ -240,11 +240,8 @@ degradations:
 
 def test_the_json_schema_accepts_bounds():
     jsonschema = pytest.importorskip("jsonschema")
-    import json
-    from pathlib import Path
 
-    schema = json.loads((Path(misata.__file__).parent / "_schemas" /
-                         "misata.schema.json").read_text())
+    schema = _schemas.load("misata.schema.json")
     document = _schema_with(WEAR)
     document["degradations"][0] = {"table": "readings", "responses": [
         {"column": "wear", "baseline": 0, "at_failure": 1, "floor": 0, "ceiling": 2}]}

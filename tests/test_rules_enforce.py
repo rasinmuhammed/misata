@@ -27,6 +27,7 @@ from misata.rules.enforce import (
 from misata.rules.loader import get_rule
 from misata.rules.model import RuleError
 from misata.schema import Constraint, JoinBinding, RuleBinding
+from chunking_support import chunked
 
 ROLES = {"claims": "claims", "paid": "amount_paid", "claimed": "amount_claimed"}
 SPEC = {"name": "r", "seed": 3, "tables": {"claims": {"rows": 50, "columns": {
@@ -627,7 +628,7 @@ def test_rules_hold_in_small_batches_and_stream_like_a_whole_run():
 
     tight = misata.compat.from_dict_schema(_with_paid_range(SPEC, 0, 5000))
     whole = misata.generate_from_schema(tight)
-    batches = [frame for name, frame in DataSimulator(tight, batch_size=7).generate_all()
+    batches = [frame for name, frame in chunked(tight, 7).generate_all()
                if name == "claims"]
     small = pd.concat(batches, ignore_index=True)
     assert (small["amount_paid"] > small["amount_claimed"]).sum() == 0

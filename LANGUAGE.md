@@ -292,6 +292,13 @@ Constraint(type="when_then", when_column="status", when_op="in",
 `then` is `null`, `not_null` (filled from `then_value`, else by sampling the
 column's own non-null values), or `set`.
 
+A formula column is computed again after constraints, so a `when_then` whose
+`then_column` has a `formula` is refused (`when_then_on_formula`): write the
+condition into the formula with `where(...)`, or declare `null_if` on it to
+blank it. An `inequality` on a formula column stays legal and checks the
+formula's values: it never rewrites them, and a formula that breaks it on
+any row is refused at generation (`inequality_on_formula`).
+
 ### `lte_parent` / `sum_lte_parent`: child money bounded by its parent
 
 Row-level clamp, and per-parent proportional rescale. The FK is resolved from the
@@ -348,6 +355,10 @@ say so, otherwise once the owed parents are counted.
 `min_children_when_invalid`: a condition with `min_children` 0, on a
 self-referencing or unique key, on a column the parent lacks or a later
 pass rewrites, or with a value the column cannot hold.
+`relationship_on_formula_key`: `min_children`, `max_children`,
+`min_children_when`, `partition_by`, temporal eligibility, `filters` or
+`first_child` on a relationship whose child key has a `formula`, which
+computes the key on every row so none is drawn for them to shape.
 
 **Certified as.** `min_children`, counting only the owed parents; a claim
 whose condition column noise or dirt disturbs is listed under `skipped`.
@@ -557,8 +568,15 @@ by construction: causality is enforced before this pass runs and every causal
 guarantee in Misata is a lower bound, so lowering a timestamp here could
 silently undo one.
 
+A column that itself follows another (`after_column`) stays inside its gap: a
+value the next slot would carry past `max_delta_days` takes the latest slot
+inside the gap instead, which may be earlier than it was but never before
+`min_delta_days`.
+
 **Refuses.** A grid with no slot inside its hour window (a 24-hour grid inside
-09:00–10:00).
+09:00–10:00). `time_grid_outside_gap`: a grid on an `after_column` follower
+whose gap is shorter than the longest wait between two slots, so some rows
+would have no slot inside it.
 
 **Note.** Misata has snapped timestamps onto grids since early on, guessed from
 the column name. That guess is still the default and is still unverified. This
@@ -632,15 +650,22 @@ declared count. `keys` stay distinct. The row count does not move.
 
 **Owns.** The `subset` columns of the rows it selects. Rows are overwritten, not
 appended, which is what a real re-ingest looks like: the same record arriving
-twice under two surrogate keys.
+twice under two surrogate keys. Without a `subset`, the copy and the comparison
+leave out the keys and every column an exact aggregate totals: an outcome or
+rate curve's value and time column, an `exact_incidence` column and its group,
+a group share's measure and group, a roll-up's target, summed, filter and join
+columns, a waterfall's or ledger's columns, and the key of a relationship with
+`min_children` or `max_children`, with every column a row rule ties to one of
+those, so no copy splits a constraint, an `after_column` gap, a formula or a
+foreign key from the times and attributes it governs. Every declared total and
+row rule holds over the copies. `noise_config.duplicate_rate` copies on the same
+terms.
 
-**Costs.** Duplicates are real rows, so any aggregate over the table counts them.
-Declare this on a table no roll-up or curve reconciles against, or expect those
-totals to include the copies, because they genuinely do.
-
-**Refuses.** Nothing statically. At generation time it warns and changes nothing
-if the table already holds more duplicates on `subset` than were declared, which
-means `subset` is not distinct enough to control.
+**Refuses.** `duplicates_on_aggregate`: a `subset` naming a column an exact
+aggregate totals, since the copy would move the totals it feeds. At generation
+time it warns and changes nothing if the table already holds more duplicates on
+`subset` than were declared, which means `subset` is not distinct enough to
+control.
 
 ---
 
@@ -775,11 +800,11 @@ Column(name="submitted_at", type="datetime", distribution_params={
     "latest": "2024-12-31T23:59:59"})
 ```
 
-**Guarantees.** The column follows its base by a whole number of days:
-`after_column` names a column of the same row (gap from `min_delta_days` to
-`max_delta_days` inclusive, defaults 1 and 30), `relative_to` a parent's
-column reached through the relationship (up to but not including
-`max_delta_days`, defaults 0 and 365). The gap is uniform, or mostly short
+**Guarantees.** The column follows its base by a whole number of days, from
+`min_delta_days` to `max_delta_days` with both included, so equal bounds give
+exactly that gap: `after_column` names a column of the same row (defaults 1
+and 30), `relative_to` a parent's column reached through the relationship
+(defaults 0 and 365). The gap is uniform, or mostly short
 with a few long under `delta_shape="skewed"`. A `date` is its base's
 calendar day plus the gap in days, whatever time of day the base carries;
 a `datetime` keeps a time of day of its own. With `latest` (on either form), a time the gap would carry past it
@@ -795,6 +820,15 @@ moves with it and keeps its gap.
 
 **Refuses.** When the schema loads, a `latest` that is not a date or
 timestamp, or on a column with neither `relative_to` nor `after_column`.
+Before generating, a `min_delta_days` above `max_delta_days`
+(`delta_days_inverted`), a `relative_to` that names no column of a parent
+the table has a relationship to (`relative_to_unreachable`), and an
+`after_column` the table does not declare (`after_column_unknown`).
+
+**Certified as.** `after_column_gap`, one per `after_column` time. A gap the
+written rows cannot show is listed under `skipped` with the reason: a
+`max_date` clamp, a dirt declaration on either time, or a later pass that
+rewrites the follower or moves the base without carrying it.
 
 ### `window_labels`: a label exact from the next event
 

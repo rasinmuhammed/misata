@@ -29,19 +29,24 @@ from typing import Any, Dict, Iterator, List, Tuple
 # than remembered: a composition checker that is wrong about the order reports
 # confident false positives, which is worse than not having one.
 #
-#   per batch      (DataSimulator.generate_batches); an outcome curve is fitted
-#                  as its table is generated, before null rates
+#   per batch      (DataSimulator.generate_batches); formulas run before the
+#                  constraints, so a constraint can read a derived value, and
+#                  again after them, so a derived value follows its constrained
+#                  inputs; the second run writes last and is the rank here. An
+#                  outcome curve is fitted as its table is generated, before
+#                  null rates
 #   identity phase (DataSimulator._apply_table_identities); containment of a
-#                  moment a posted ledger reads runs here, just before the ledger
+#                  moment a posted ledger reads runs here, just before the ledger;
+#                  a formula reading a roll-up runs again after the roll-ups
 #   dynamics       (misata.dynamics.apply_dynamics)
 #   window labels  (DataSimulator._apply_window_labels, after every structure
 #                  and dynamics pass)
 PASS_ORDER = [
     # per batch, in pipeline order
-    "columns", "formula", "causality", "constraints", "curve", "null_rate",
+    "columns", "causality", "constraints", "formula", "curve", "null_rate",
     # identity phase, in pipeline order
     "lifecycle", "cascade", "group_shares", "waterfall", "posted_containment", "stock_flow",
-    "scd2", "rollup",
+    "scd2", "rollup", "rollup_formula",
     "graphs", "joint", "bitemporal", "event_log", "process",
     # dynamics, last, in apply_dynamics order
     "retention", "late_arrival", "time_grid", "no_overlap", "capacity",
@@ -124,15 +129,45 @@ def _field_claims(config: Any) -> Iterator[_Raw]:
 
 
 def _column_claims(config: Any) -> Iterator[_Raw]:
-    """Formulas, roll-ups and null rates declared on a column itself."""
+    """Formulas, roll-ups and null rates declared on a column itself.
+
+    A formula reading a roll-up, directly or through another formula, is
+    computed again once the roll-ups have run, so it writes last in
+    ``rollup_formula``.
+    """
+    late = _formulas_after_rollups(config)
     for table, columns in (getattr(config, "columns", None) or {}).items():
         for column in columns or []:
             params = column.distribution_params or {}
-            for key, pass_name in (("formula", "formula"), ("rollup", "rollup")):
-                if key in params:
-                    yield table, column.name, key, pass_name, True
+            if "formula" in params:
+                pass_name = "rollup_formula" if (table, column.name) in late else "formula"
+                yield table, column.name, "formula", pass_name, True
+            if "rollup" in params:
+                yield table, column.name, "rollup", "rollup", True
             if params.get("null_rate"):
                 yield table, column.name, "null_rate", "null_rate", True
+
+
+def _formulas_after_rollups(config: Any) -> set[tuple[str, str]]:
+    """``(table, column)`` of each formula that reads a roll-up's target, directly or through another formula."""
+    from misata.formulas import formula_references
+    from misata.rollups import effective_rollups
+
+    reached = {(s.parent_table, s.target_column) for s in effective_rollups(config)}
+    if not reached:
+        return set()
+    refs = {(table, c.name): formula_references(str(c.distribution_params["formula"]))
+            for table, columns in (getattr(config, "columns", None) or {}).items()
+            for c in columns or [] if (c.distribution_params or {}).get("formula")}
+    late: set[tuple[str, str]] = set()
+    grew = True
+    while grew:
+        grew = False
+        for key, (local, cross) in refs.items():
+            if key not in late and ({(key[0], n) for n in local} | cross) & (reached | late):
+                late.add(key)
+                grew = True
+    return late
 
 
 def _table_claims(config: Any) -> Iterator[_Raw]:
@@ -298,14 +333,21 @@ _DESTRUCTIVE: Dict[Tuple[str, str], str] = {
         "containment moves a child's moment into its parent's span after the "
         "grid ran and picks a grid slot, so the grid holds unless the span "
         "has no slot",
+    ("constraints", "formula"):
+        "the formula runs again after constraints and recomputes every row of "
+        "this column: a when_then that writes it is refused as "
+        "when_then_on_formula, and an inequality on it never rewrites it but "
+        "checks the formula's values, refusing generation as "
+        "inequality_on_formula where the formula breaks it",
     ("formula", "missingness"):
         "if this column is an input to a formula, nulling it afterwards leaves "
         "the derived column computed from a value no longer present",
     ("rollup", "duplicates"):
-        "duplicated rows are real rows, so any roll-up over this table counts "
-        "them; check the parent total is still the one you declared",
+        "a duplicates subset naming a column a roll-up totals is refused as "
+        "duplicates_on_aggregate; without a subset the copies keep it as generated",
     ("curve", "duplicates"):
-        "duplicated rows are counted in the curve's period totals",
+        "a duplicates subset naming a curve's value or time column is refused as "
+        "duplicates_on_aggregate; without a subset the copies keep both as generated",
     ("rollup", "outliers"):
         "outliers are placed after the roll-up, so the parent total will not "
         "match unless the roll-up is recomputed",

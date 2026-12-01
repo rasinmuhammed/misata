@@ -9,12 +9,13 @@ Returns a BCP-47 locale code string (e.g. "de_DE") or None if uncertain.
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+import re
+from typing import Dict, List, Optional, Pattern, Tuple
 
 
 # ── Keyword → locale mapping ──────────────────────────────────────────────────
 # Each entry: (locale_code, weight, [keywords])
-# Higher weight = stronger signal.  Exact matches beat substring matches.
+# Higher weight = stronger signal. Keywords match whole tokens.
 
 _LOCALE_SIGNALS: List[Tuple[str, int, List[str]]] = [
     # ── United States ─────────────────────────────────────────────────────────
@@ -37,7 +38,7 @@ _LOCALE_SIGNALS: List[Tuple[str, int, List[str]]] = [
         "national insurance", "ni number", "postcode",
     ]),
     ("en_GB", 2, [
-        "british", "england", "scotland", "wales", "london",
+        "uk", "u.k.", "british", "england", "scotland", "wales", "london",
         "manchester", "birmingham", "glasgow", "liverpool",
         "edinburgh", "leeds", "bristol", "sheffield",
         "gbp", "£", "vat registered",
@@ -238,7 +239,7 @@ _LOCALE_SIGNALS: List[Tuple[str, int, List[str]]] = [
     # ── Turkey ────────────────────────────────────────────────────────────────
     ("tr_TR", 3, [
         "turkey", "turkish company", "turkish startup",
-        "tc kimlik", "türk lirası", "try",
+        "tc kimlik", "türk lirası",
     ]),
     ("tr_TR", 2, [
         "turkish", "istanbul", "ankara", "izmir", "bursa",
@@ -255,6 +256,27 @@ for _locale, _weight, _keywords in _LOCALE_SIGNALS:
         existing = LOCALE_ALIASES.get(_kw)
         if existing is None:
             LOCALE_ALIASES[_kw] = _locale
+
+
+def _keyword_pattern(keyword: str) -> str:
+    """A keyword as a whole token: a word edge wherever the keyword has a letter or digit.
+
+    A keyword that starts or ends in a symbol ("₹", "r$", "u.s.") matches that
+    edge as written.
+    """
+    left = r"(?<!\w)" if keyword[0].isalnum() else ""
+    right = r"(?!\w)" if keyword[-1].isalnum() else ""
+    return f"{left}{re.escape(keyword)}{right}"
+
+
+_SIGNAL_PATTERNS: List[Tuple[str, int, Pattern[str]]] = [
+    (locale, weight, re.compile(_keyword_pattern(kw)))
+    for locale, weight, keywords in _LOCALE_SIGNALS
+    for kw in keywords
+]
+
+#: Regions that span several locales; their words name no single country.
+_REGION_PHRASES = re.compile(r"(?<!\w)(?:latin|south|central)\s+americ(?:a|an|ans)(?!\w)")
 
 
 def detect_locale_from_story(story: str) -> Optional[str]:
@@ -284,13 +306,12 @@ def detect_locale_from_story(story: str) -> Optional[str]:
     if not story:
         return None
 
-    story_lower = story.lower()
+    story_lower = _REGION_PHRASES.sub(" ", story.lower())
     scores: Dict[str, int] = {}
 
-    for locale, weight, keywords in _LOCALE_SIGNALS:
-        for kw in keywords:
-            if kw in story_lower:
-                scores[locale] = scores.get(locale, 0) + weight
+    for locale, weight, pattern in _SIGNAL_PATTERNS:
+        if pattern.search(story_lower):
+            scores[locale] = scores.get(locale, 0) + weight
 
     if not scores:
         return None

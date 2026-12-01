@@ -23,7 +23,8 @@ import pandas as pd
 if TYPE_CHECKING:
     from misata.schema import OutcomeCurve, RateCurve, SchemaConfig
 
-ClaimKind = Literal["count", "rate", "target", "attribute", "qualitative", "period", "unrecognized"]
+ClaimKind = Literal["count", "rate", "target", "attribute", "qualitative", "period", "relationship",
+                    "window", "unrecognized"]
 ClaimStatus = Literal["honored", "interpreted", "not_honored"]
 
 
@@ -116,7 +117,10 @@ class Claim:
     ``end_month``, ``start_month`` and ``ratio``
         an end-to-start multiplier on an outcome curve;
     ``months`` and ``factor``
-        a qualitative reading: the factor applied to those curve months.
+        a qualitative reading: the factor applied to those curve months;
+    ``parent``, ``parent_key`` and ``child_key``
+        a children-per-parent statement's parent table and the keys that join it to ``table``,
+        with ``min`` and ``max`` for the bounds on every parent or ``mean`` for an average.
     """
 
     text: str
@@ -290,6 +294,8 @@ def measure(interpretation: Interpretation, tables: Tables,
 
 def _measured(claim: Claim, tables: Tables, schema: SchemaConfig | None,
               shaped: Mapping[tuple[str, str], frozenset[int]]) -> Claim:
+    if claim.kind == "window":
+        return _measure_window(claim, tables)
     measurer = _MEASURERS.get(claim.kind)
     if measurer is None or claim.table is None:
         return claim
@@ -300,6 +306,8 @@ def _measured(claim: Claim, tables: Tables, schema: SchemaConfig | None,
         return _refuted(claim, None, f"no {claim.table} table was generated")
     if measurer is _measure_qualitative:
         return _measure_qualitative(claim, df, schema, shaped.get((claim.table, claim.column or ""), frozenset()))
+    if measurer is _measure_relationship:
+        return _measure_relationship(claim, df, tables)
     return measurer(claim, df, schema)
 
 
@@ -684,12 +692,68 @@ def _measure_qualitative(claim: Claim, df: pd.DataFrame, schema: SchemaConfig | 
                     f"which no other phrase shapes")
 
 
+def _measure_relationship(claim: Claim, children: pd.DataFrame, tables: Tables) -> Claim:
+    """Children per parent, counted on the rows, a parent with no children counting 0.
+
+    Bounds hold when every parent's count lies within them. A mean holds
+    when the child rows divided by the parent rows equal it; an interpreted
+    mean gains the measured figure and keeps its status.
+    """
+    params = claim.params
+    parent, key, fk = params["parent"], params["parent_key"], params["child_key"]
+    parents = tables.get(parent)
+    if parents is None or key not in parents.columns or fk not in children.columns:
+        return _refuted(claim, None, f"no {parent}.{key} and {claim.table}.{fk} to count children by")
+    if "mean" in params:
+        share = round(len(children) / len(parents), 4) if len(parents) else 0.0
+        if claim.status == "honored" and share != float(params["mean"]):
+            return _refuted(claim, share, f"{len(children)} {claim.table} rows give {share:g} "
+                                          f"per {parent} row, not {float(params['mean']):g}")
+        return _confirmed(claim, share)
+    counts = children[fk].value_counts().reindex(parents[key], fill_value=0)
+    low, high = (int(counts.min()), int(counts.max())) if len(counts) else (0, 0)
+    observed = f"{low} to {high}"
+    if low < int(params["min"]) or high > int(params["max"]):
+        return _refuted(claim, observed, f"{parent} rows hold {low} to {high} {claim.table} rows "
+                                         f"each, outside {params['min']} to {params['max']}")
+    return _confirmed(claim, observed)
+
+
+def _measure_window(claim: Claim, tables: Tables) -> Claim:
+    """Every date a window bounds lies within it; ``actual`` is the earliest and latest found."""
+    if claim.status == "not_honored" or "columns" not in claim.params:
+        return claim
+    start = pd.Timestamp(claim.params["start"])
+    end = pd.Timestamp(claim.params["end"]) + pd.Timedelta(days=1) - pd.Timedelta(seconds=1)
+    low: pd.Timestamp | None = None
+    high: pd.Timestamp | None = None
+    outside = []
+    for name in claim.params["columns"]:
+        table, _, column = str(name).partition(".")
+        df = tables.get(table)
+        if df is None or column not in df.columns:
+            continue
+        values = pd.to_datetime(df[column], errors="coerce").dropna()
+        if values.empty:
+            continue
+        first, last = values.min(), values.max()
+        low, high = min(first, low or first), max(last, high or last)
+        if first < start or last > end:
+            outside.append(f"{name} runs {first} to {last}")
+    actual = f"{low}..{high}" if low is not None else None
+    if outside:
+        return _refuted(claim, actual, f"dates outside {claim.params['start']}..{claim.params['end']}: "
+                                       + "; ".join(outside))
+    return _confirmed(claim, actual)
+
+
 # A qualitative reading also needs the months the sentence's other readings
-# shape, so ``_measured`` passes them to it.
+# shape, and a relationship its parent table, so ``_measured`` passes them.
 _MEASURERS: dict[str, Callable[..., Claim]] = {
     "count": _measure_count,
     "rate": _measure_rate,
     "attribute": _measure_attribute,
     "target": _measure_target,
     "qualitative": _measure_qualitative,
+    "relationship": _measure_relationship,
 }

@@ -17,6 +17,7 @@ from misata.schema import (
     Column, Relationship, RateCurve, SchemaConfig, Table, OutcomeCurve,
 )
 from misata.simulator import DataSimulator
+from chunking_support import chunked
 
 
 # ---------------------------------------------------------------------------
@@ -648,8 +649,8 @@ class TestRelativeCurveAccumulation:
             outcome_curves=[curve],
             seed=77,
         )
-        sim1 = DataSimulator(schema, batch_size=600)  # single batch
-        sim2 = DataSimulator(schema, batch_size=100)  # multi-batch
+        sim1 = chunked(schema, 600)  # single batch
+        sim2 = chunked(schema, 100)  # multi-batch
         df1 = pd.concat([b for _, b in sim1.generate_all()], ignore_index=True)
         df2 = pd.concat([b for _, b in sim2.generate_all()], ignore_index=True)
 
@@ -815,7 +816,7 @@ class TestRelativeCurveConvergence:
         )
 
     def _ratios(self, batch_size):
-        sim = DataSimulator(self._schema(), batch_size=batch_size)
+        sim = chunked(self._schema(), batch_size)
         df = pd.concat([b for _, b in sim.generate_all()], ignore_index=True)
         df["m"] = pd.to_datetime(df["sale_date"]).dt.month
         mean_by = df.groupby("m")["amount"].mean()

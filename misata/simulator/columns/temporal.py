@@ -7,7 +7,7 @@ import pandas as pd
 
 from misata.curve_inheritance import resolve_inherits_curve_from
 from misata.schema import Column
-from misata.simulator._helpers import _datetime_range_ns
+from misata.simulator._helpers import _NS_PER_DAY, _datetime_range_ns, _day_range
 from misata.simulator._host import SimulatorHost
 
 
@@ -46,9 +46,9 @@ class TemporalColumns(SimulatorHost):
         start = pd.to_datetime(params.get("start", "2020-01-01"))
         end = pd.to_datetime(params.get("end", "2024-12-31"))
 
-        start_int, end_int = _datetime_range_ns(start, end)
-        random_ints = self.rng.integers(start_int, end_int, size=size)
-        values = pd.to_datetime(random_ints)
+        first_day, after_last = _day_range(start, end)
+        days = self.rng.integers(first_day, after_last, size=size)
+        values = pd.to_datetime(days * _NS_PER_DAY)
 
         # This is the "date" branch, not "datetime": time-of-day shaping
         # (appointments on 15-minute grids, signups in waking hours) is for

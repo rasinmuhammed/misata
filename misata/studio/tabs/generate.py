@@ -1,5 +1,6 @@
 import streamlit as st
 from datetime import datetime, timedelta
+from misata.clock import REFERENCE_DATE
 from misata.studio.state.store import StudioStore
 from misata.studio.outcome_curve import OutcomeCurve, CurvePoint
 from misata.studio.constraint_generator import (
@@ -31,7 +32,7 @@ def render_generate_tab():
         with st.spinner("Generating complete data warehouse..."):
             # Build revenue curve
             start_date = datetime.combine(
-                StudioStore.get('start_date_input', datetime.now().date()),
+                StudioStore.get('start_date_input', REFERENCE_DATE.replace(month=1, day=1)),
                 datetime.min.time()
             )
             time_unit_val = "month"  # Simplify for now

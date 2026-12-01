@@ -9,6 +9,26 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Added
 
+- The certificate checks every `after_column` gap
+  (`<table>.<column>.after_column`, kind `after_column_gap`): a `date`
+  follower lies `min_delta_days` to `max_delta_days` calendar days after its
+  base's day, a `datetime` follower that many days of elapsed time after its
+  base. A declared `latest` may shorten a gap to zero, so there only the
+  order and the maximum are certified. A gap a later pass could change (a
+  follower a dirt declaration or another pass rewrites, a base moved by a
+  pass that does not carry its followers, a `max_date` clamp) is not
+  certified and is listed under `skipped` with the reason (#20).
+- A time grid on an `after_column` follower keeps the follower inside its
+  gap: a value the next slot would carry past `max_delta_days` takes the
+  latest slot inside the gap instead (981 of 3,000 gaps of up to a day ran
+  over at seed 42 on a nine-to-five hourly grid), and the gap is certified. A gap shorter than the longest wait
+  between two slots is refused as `time_grid_outside_gap` (exit 3).
+- `text_type: emirates_id` generates UAE identity numbers,
+  `784-YYYY-NNNNNNN-C`: the UAE's numeric country code, a birth year from 1945
+  to 2006, a seven-digit serial and the Luhn check digit, so each fifteen-digit
+  number passes a Luhn check. A text column named `emirates_id` gets it by
+  default. `examples/bank_in_a_box.py` declares it and checks the check digit
+  as well as the format (#17).
 - `misata.generate()` returns a `SentenceResult`: still a `dict` of table name
   to DataFrame, with `SentenceResult.report` holding how the sentence was
   read. `print(result)` shows the report. Every count, rate and attribute
@@ -20,7 +40,7 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - The report (`misata.interpretation.Interpretation`) has three parts. Its
   `claims` are each phrase the sentence made, with its character span, a
   `kind` (`count`, `rate`, `target`, `attribute`, `qualitative`, `period`,
-  `unrecognized`) and a status: `honored` (measured against the rows),
+  `relationship`, `window`, `unrecognized`) and a status: `honored` (measured against the rows),
   `interpreted` (a qualitative phrase, with the direction checked) or
   `not_honored` (with the reason). Any figure in the sentence that no
   extractor consumed is an `unrecognized` claim that was not honoured. Its
@@ -306,9 +326,254 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - `misata.load_schema(source, *, seed=None, rows=None)` reads a schema file,
   a mapping or a `SchemaConfig` into a `SchemaConfig`, the same way the CLI
   does.
+- `Relationship.max_children` bounds how many children each parent holds,
+  and with `min_children` bounds them to a range ("each customer has 3 to 5
+  orders"). Rows past the bound move to parents below it, drawn with the
+  relationship's popularity weights, across every batch of a streamed child
+  table. Under temporal eligibility the rows are settled in time order, so
+  the bound and the minimum hold whenever the rows' moments allow any
+  assignment; a row whose moment precedes every parent with room (or every
+  parent still owed a child) goes to the earliest such parent and its time
+  moves into that parent's span. A child table larger than
+  `max_children` × parents is refused as `max_children_exceeds_capacity`, a
+  bound below `min_children` fails validation, a bound combined with
+  `filters`, `partition_by`, `min_children_when`, a self-reference or
+  temporal eligibility read on another table (`child_time_table`) is
+  refused as `max_children_scope`, and one whose parents can start after
+  the child time's window ends is refused as `max_children_out_of_reach`.
+  `misata attest` re-checks it as the `max_children` invariant. A schema
+  that does not declare it generates the same rows and digests to the same
+  spec hash.
+- Sentences state children per parent: "each customer has 3-5 orders",
+  "every player has 5 achievements", "300 companies, each with 2 to 6
+  contacts", "an average of 4 orders per customer" and "roughly 2 accounts
+  per customer". Each is a `relationship` claim. A range or an exact figure
+  declares `min_children` and `max_children` on the relationship and is
+  measured on every parent's children; a mean sizes the child table and is
+  measured as child rows over parent rows, interpreted when hedged or when
+  no whole number of rows gives it exactly. A statement is refused with its
+  reason when no direct relationship joins the two tables ("every doctor
+  sees about 20 patients", where doctors reach patients only through
+  appointments) and when a child total the sentence states contradicts it.
+- Sentences state a time window: "in 2022", "during Q3 2024", "in March
+  2024", "from Jan 2023 to June 2024", "between March and September 2023",
+  "since 2023", "over the last 18 months", "in the past two years", "last
+  year" and "this year". The window bounds every event date of every table
+  (birth, expiry, maturity and due dates and a term's end keep their
+  ranges) and is a `window` claim, measured on the rows. A relative window
+  ends on the reference date, 2024-12-31, and is interpreted, saying so;
+  `misata.generate(..., today=...)` and `misata.parse(..., today=...)` set
+  the reference date as a `date` or an ISO string, and the window is then
+  honoured. Two windows in one sentence are both refused, as is a window
+  that would leave a curve's or a dated rate's months outside it. A month
+  or quarter a curve or a rate reads ("$120k in December 2024", "20% churn
+  in Q3 2023") is not a window. The claim's declaration names the dates it
+  holds (`payroll.period_start in 2022-01-01..2022-12-31`), and a window that
+  holds none is not honoured. A date that follows a date which is not an
+  event (an HR `hire_date`, an age at hire after `date_of_birth`) is held
+  only by a window on its own event: `bound_dates(..., event="hired")`
+  draws it in the window and derives the birth date back from it by the
+  same ages, while "payroll in 2022" leaves staff hired before 2022 as they
+  are. A window whose event's own date it leaves to its base is
+  interpreted, naming that date. `Window.event` is the verb that dates the
+  window's rows ("hired", "signed up").
+- Sentences state a rate as its own clause: "Churn is 8%.", "Our churn rate
+  is 6%.", "Fraud was 1.5%." and "Churn stands at 5%." read like "8% churn":
+  a flat rate on a boolean column is exact on the rows. "Growth is 20%" is not
+  a rate and is reported as not honoured.
+- A count before a hyphenated label sizes its table: "3000 follow-up
+  appointments" sets `appointments` to 3000 rows and binds the label.
+- A float column declared `date_diff_to` takes an optional `as_of` ISO date
+  to measure to; without it, it measures to the generation date, as before.
+- `spec_version` declares which version of the misata.yaml format a document
+  is written in. It is optional and defaults to `1`; a dict schema takes it as
+  `spec_version` or `__spec_version__`. A version this release does not
+  support is refused with `SchemaValidationError`, naming the supported
+  versions. Version 1 adds nothing to the spec digest, and
+  `save_yaml_schema` writes the key only for another version.
+- `name` is optional in the JSON Schema, as it always was for the loader: a
+  file without it takes its file name without the extension. Editors no longer
+  flag the README's and the guides' examples that leave it out.
+- `spec/` holds the canonical JSON Schemas (`misata.schema.json`,
+  `rule-pack.schema.json`, `cli-envelope.schema.json`) and `spec/README.md`, a
+  standalone specification of the format: structure, every declaration's
+  guarantee, seeds, versioning and conformance. `schema/` is generated from
+  it by `tools/sync_spec.py`, so the published URL and its `$id` are
+  unchanged, and version 1 is also published at `spec/v1/misata.schema.json`.
+  Wheels carry the schemas as package data; `misata._schemas.load(name)`
+  reads them.
+- `tools/validate_specs.py` validates every misata.yaml file in the
+  repository and every documentation YAML block with `tables` against the
+  JSON Schema, printing the file, block and JSON pointer of each problem.
+  The test suite runs it with `--check`.
+- A table block in misata.yaml honours every key the JSON Schema publishes
+  for it: `correlations`, `inline_data` (the table's rows as written) and
+  `is_reference`, and any declaration whose entries name a table, which then
+  takes the enclosing table by default; `correlations` may be a full
+  matrix. A dict schema reads its tables the same way, in either shape,
+  including their `description`, `constraints` and `scd2`, and reads
+  relationship mappings in the misata.yaml spellings
+  (`parent: customers.customer_id`). A flat dict schema reads top-level
+  `noise`, `realism` and `vocabularies` as document keys rather than tables,
+  an envelope may hold tables written in the flat form, `lam` is read as
+  `lambda`, and `generate_from_schema` takes a `SchemaConfig` dump.
+- Keys starting with `x-` are extensions: every level of a misata.yaml or
+  dict schema, and the JSON Schema, accepts them and ignores them, so a file
+  can carry its author's own metadata.
+- `misata.generator(name, fn, reads=[...])` declares the ancestor columns a
+  custom generator reads, as `(table, column)` pairs or `"table.column"`
+  strings. Every ancestor of a table with a custom generator kept all of its
+  columns in memory, since the generator might read any of them; with
+  `reads` declared by every generator below it, an ancestor keeps only the
+  declared columns and what generation needs anyway. The rows are the same.
+  `misata.plugins.generator_reads(name)` returns what a generator declared
+  (#26).
+- Formulas take `isnull(x)` and `notnull(x)`, true where a value is, or is
+  not, missing, and `minutes(x)`, `hours(x)` and `days(x)`, which turn a
+  number into a duration to add to a time: `placed_at +
+  minutes(delivery_minutes)` is the moment a delivery arrived, missing where
+  the minutes are.
+- A self-reference whose `parent_time` and `child_time` name the same column
+  (a reply and the comment it answers, both `commented_at`) orders the
+  hierarchy by that moment: a row's parent is an earlier row of its partition
+  by that column, and the earliest row of each partition starts a tree.
+  Without the declaration a row's parent is an earlier row in the table's own
+  order, as before.
 
 ### Changed
 
+- The sentence templates and the composer declare every `*_at` column as
+  the `datetime` they generate; 49 were declared `date` and retyped by the
+  parser. Rows and interpretation reports are unchanged at every template's
+  seeds; the parsed schema no longer carries the default date window on an
+  `after_column` timestamp, which never bounded it (#27).
+- **The `demo` and `eval` presets end dates on the reference day.** They
+  shifted every declared date range so the latest ended on the day of the
+  run, so a seed gave different rows each day. The latest range now ends on
+  2024-12-31, the day the sentence parser already measures relative windows
+  to; `misata.experimental.apply_preset(schema, "demo", today=...)` ends
+  them on another day, the clock's included when asked for (#19).
+- **A parent total is inferred from its line items only when it is one.**
+  The inference that writes an order's `subtotal`, `total`, `*_total` or
+  `*_amount` as the sum of its line items no longer fires on a bill
+  component or a payment: a name carrying `tip`, `tax`, `fee`, `discount`,
+  `shipping`, `delivery`, `refund`, `deposit`, `balance`, `credit`, `unit`
+  and similar words keeps its declared distribution. Nor does it fire on a
+  column with its own `formula` or `rollup`, or sum a per-unit price on a
+  line that carries a quantity. Declare a `rollup` for any total the names
+  do not cover (#19).
+- **The food-delivery template prices its bills from their lines.** Each
+  order line has `line_total = round(quantity * unit_price, 2)`, an order's
+  `subtotal` is the declared roll-up of its lines, every order has at least
+  one line (`min_children: 1`), and the tip is a share of the subtotal:
+  `tip_rate` (beta over 0-25%, most tips near 12%) and
+  `tip_amount = round(subtotal * tip_rate, 2)`. The tip equalled the
+  subtotal on every order, and the subtotal summed unit prices without their
+  quantities; orders without lines had a subtotal of 0 below its declared
+  minimum of 5. Lines cluster on orders as the ecommerce template's do
+  (`popularity_sigma: 0.4`), and a stated line-item count sizes the table
+  (#19).
+- **A sentence that resizes a table grows the children it owes rows.** When
+  "N <things>" or "an average of N <children> per <parent>" grows a table
+  whose relationship to a child declares `min_children`, and the child would
+  be too small to give every row its children, the child grows with it at
+  its rows per parent, unless the sentence states the child's count. Such
+  sentences were refused as infeasible ("A food delivery app with 200
+  restaurants and an average of 30 orders per restaurant"). The
+  interpretation's defaults give each grown child's row count as the reason
+  it grew ("15000 rows, grown with orders to 6000 rows: at least 1 per
+  order, kept at 2.5 per order") in place of a bare `rows = N`.
+- **A `relative_to` gap includes `max_delta_days`**, as `after_column`'s
+  always has: one rule for both, from `min_delta_days` to `max_delta_days`
+  with both bounds included, stated in `spec/README.md`, the language
+  reference and the JSON Schema. `min_delta_days == max_delta_days` gives
+  exactly that gap; it was an empty range that fell back to the column's own
+  window, placing children before their parent with only a warning. A
+  minimum above the maximum is refused (`delta_days_inverted`), and so are a
+  `relative_to` that names no column of a parent reached through a
+  relationship (`relative_to_unreachable`) and an `after_column` the table
+  does not declare (`after_column_unknown`); generation no longer falls back
+  to the column's range for any of them. A time declared before the key or
+  base it follows is drawn after it. The healthcare template and
+  `examples/healthcare_hospital.py` declare their claim window as 1 to 30
+  days, which is the window they generated before (#15).
+- **`noise_config.duplicate_rate` makes near-duplicate records under fresh
+  keys**, on the `duplicates` declaration's terms: copies overwrite other
+  rows, so the declared row count holds, and the primary key, unique
+  columns, `unique_combination` columns, `protected_columns` and every key a
+  child references keep their generated values. Appended whole-row copies
+  repeated primary keys (1,050 rows with 50 duplicate keys for 1,000
+  declared) and failed the certificate's unique invariants; the `ml` preset
+  emitted duplicate keys the same way. With `exact_duplicates: false` a
+  copy's float columns move by about one percent, inside the column's
+  declared range and decimals, except a float a row rule ties to another
+  column (a formula column, a formula's inputs, a constraint's columns),
+  which is copied exactly so the rule holds on the copy. The number of
+  copies is the rate of the table's rows, rounded half up once and spread
+  over the 10,000-row chunks, where each chunk rounded its own share (a rate
+  of 0.005% made one copy per chunk); a rate asking for more copies than
+  half the rows unique on the copied columns makes that many and warns
+  (`ConformanceWarning`) instead of cutting the count silently (#18).
+- **Breaking: a `when_then` on a formula column is refused.** A `when_then`
+  that sets, nulls or fills a column with a `formula` was overwritten without
+  a word, because formulas run again after constraints. It is now the
+  conflict `when_then_on_formula`, shown by `explain` and raised as
+  `InfeasibleSchema` (exit 3) at generation, with the remedy of writing the
+  condition into the formula with `where(...)` or declaring `null_if` on it.
+  A `when_then` on a formula's input and an `inequality` on a formula column
+  stay legal. The inequality checks the formula's values and never rewrites
+  them: a repair used to overwrite the formula (every
+  `amount_allowed = amount_billed * 1.2` under `amount_allowed <=
+  amount_billed` came out equal to `amount_billed`), and now a formula that
+  breaks the inequality on any row is refused at generation as
+  `inequality_on_formula` (exit 3). The composition report ranks formulas
+  after constraints, which is when their last run writes (#14).
+- **Breaking: an unknown key is refused.** `misata.yaml`, `load_schema`,
+  `from_dict_schema` and `generate_from_schema` given a dict raise
+  `SchemaValidationError` for a key the format does not define, at every
+  depth the published JSON Schema describes: the document, a table, a
+  column and its structured parameters (`rollup`, `null_if`, `missing_if`,
+  `time_series`, `exact_incidence`), a relationship, a declaration entry and
+  the mappings inside it (lifecycle states, waterfall points, stock flow
+  `entity`, `sources` and `fee`, curve points), a constraint, `noise`,
+  `realism`, `scd2` and correlations. A `SchemaConfig` dump
+  (`schema.solved.json`) is checked against its models the same way. A
+  misspelt key such as `nullabel: true` or `uniqe: true` was dropped without
+  a word; now the error names the file, where the key is
+  (`tables.orders.columns.amount`), the key and the closest key that exists
+  ("did you mean 'nullable'?"), and lists every unknown key at once. Put your
+  own metadata under keys starting with `x-`, which every closed mapping
+  accepts and ignores; a table or column whose name starts with `x-` is
+  still a table or column. A table-level `noise` is refused with a pointer to
+  the top-level `noise:`, and the CLI, `misata dbt-*` included, reports each
+  refusal as a usage error (exit 2). Generated output for valid files is
+  unchanged.
+- The JSON Schema's field descriptions say what each field does, in one or
+  two sentences. The published schema lists every column parameter and
+  `text_type` the generator reads, every column type spelling the loaders
+  accept (a column without `type` is text), every field of `degradations`
+  and its failure modes, the correlation matrix form, and every distribution
+  name. Like the loaders it refuses any other key in a closed object, and
+  every closed object in `misata.schema.json`, `rule-pack.schema.json` and
+  `cli-envelope.schema.json` accepts `x-` keys; rule packs accept them too.
+- `save_yaml_schema` leaves out parameters the engine chose itself (a text
+  type guessed from the column name, bounds inferred from its meaning) with
+  their markers, writes no internal parameter, and refuses, before writing
+  anything, a column parameter misata.yaml does not define, naming
+  `table.column` and the parameter, so every file it writes loads back.
+  `schema.solved.json` omits `spec_version` at version 1.
+- `misata.generate` reports every word no reader understood as not honoured;
+  `strict=True` refuses on it. Each run of such words is an `unrecognized`
+  claim with its span ("purple elephants" in "A SaaS company with 500 users
+  and purple elephants"). Function words, words that only frame the request,
+  the phrase naming the business a sentence opens with, and words naming a
+  table, a column, a label, a measure or a period are accounted for. A domain
+  or locale keyword counts only for the template and locale the detectors
+  chose, a rate noun only when a column can carry it, a cadence ("weekly",
+  "annual") only when a column's choices carry it, and a region no locale
+  covers ("Australian", "global") is reported wherever it stands. The domain
+  pages' regional examples now name a locale Misata detects, and their
+  comments say only what that locale changes.
 - `MisataInterpretationWarning` subclasses `MisataWarning`, as
   `ConformanceWarning` does, and is its sibling: a filter on
   `ConformanceWarning` does not catch it.
@@ -377,6 +642,27 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - `misata.simulator` and `misata.cli` are packages of smaller modules. Import
   paths are unchanged: `from misata.simulator import DataSimulator`, the
   `misata` console script and `python -m misata.cli` work as before.
+- **`misata validate-data` and `misata quality` exit by their findings.**
+  They exit 1 when the report holds an error and 2 when no `--data-dir` or
+  `--db-url` is given, the folder holds no CSV file or the schema file
+  cannot be read; they exited 0 in every case. Warnings alone still exit 0
+  (#29).
+- **The rows no longer depend on the batch size.** Generation runs in fixed
+  chunks of 10,000 rows (`DataSimulator.CHUNK_ROWS`) and hands the rows out
+  in batches of the requested `batch_size`, so `DataSimulator(batch_size=)`,
+  `seed_database(batch_size=)`, `misata.spark.write_delta_stream(batch_size=)`
+  and `--db-batch-size` change how rows arrive, never which rows they are:
+  the same schema, seed and version write the same CSV and Parquet bytes at
+  any batch size, in memory or streamed (`generate_stream`,
+  `generate_all(bounded_memory=True)`, `misata generate -o`). A one-hop
+  roll-up sums its child 10,000 rows at a time and adds the partials in row
+  order, both while the child streams and when it is held whole, so a float
+  total no longer differs in its last bit between the two. Memory per chunk
+  is fixed rather than following a smaller `batch_size` (#16).
+- `misata generate --db-batch-size` and `misata recipe run --db-batch-size`
+  set only the rows per database insert. Files are written in the
+  simulator's own batches, so the option no longer changes a CSV file's
+  rows or formatting.
 
 ### Deprecated
 
@@ -455,6 +741,100 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- A time declared `after_column` keeps its gap when a `time_grids` slot or a
+  `no_overlap` timeline moves its base. The grid carried only the row's
+  times that sat between the old and new slot, so a `date` follower one day
+  after a datetime the grid moved past midnight came out on the same day
+  (506 of 3,000 gaps off by one), and `no_overlap` moved a later start
+  without its followers. Both now move the base's declared followers, a
+  `date` follower by the calendar days its base's day moved, through the
+  helper containment already used; the base's own base stays put (#20).
+- Generation reads no clock: the same schema and seed give the same rows on
+  any day. A `date_diff_to` without `as_of` measures to the end of the
+  measured column's declared window (2024-12-31 when it declares none); a
+  `max_date: today` clamp holds a time to the end of its table's declared
+  window; an outcome curve whose time column declares no start begins on
+  the first day of the reference year; the `demo` and `eval` presets end
+  every date range on the reference day, 2024-12-31, unless
+  `apply_preset(..., today=)` names another; the Studio's generators
+  date their defaults from the reference day; and a date or datetime
+  column's `start`, `end`, `min_date` or `max_date`, or a `date_diff_to`'s
+  `as_of`, declared as `today` or `now` is the end of its table's declared
+  window (2024-12-31 when it declares none), resolved once when the schema
+  is built, where pandas read the day of the run. `misata.clock` holds the
+  reference date the sentence parser already used (#19).
+- A declared `pattern`, `semantic`, `template` or `formula` on a text column
+  named like a key (`emirates_id`, `ticket_id`) generates it. The name alone
+  made the column a uuid, and the declaration was ignored on every row. A
+  uuid is still the default for an `*_id` column that declares nothing (#17).
+- Person names agree with a declared `nationality` (or `citizenship`) on
+  every row whose nationality maps to a culture: a name is kept only when
+  its first and last names are both in that culture's pool. A name no pool
+  knew, such as a locale draw, was kept whatever the nationality
+  ("Gavin Nash, India") (#17).
+- A formula reading a roll-up holds on the rolled-up value. Roll-ups run
+  once every table is generated, after the per-batch formula passes, so
+  `tip: round(subtotal * 0.12, 2)` over a rolled-up `subtotal` was computed
+  from the subtotal drawn before the roll-up replaced it. A formula reading a
+  roll-up's target, directly, through another formula or through an
+  `@table.column` lookup at any depth, is now computed again from the final
+  totals, and a roll-up summing or filtering on such a formula is applied
+  again from the result; rows the null pass blanked for a declared
+  `null_rate`, `null_when` or `missing_if` stay blank. This holds in memory
+  and streamed alike: `generate_stream`, `generate_all(bounded_memory=True)`
+  and `misata generate -o` hold every table with such a formula until the
+  roll-ups are final, where they streamed it with the drawn totals. The
+  composition report ranks these formulas after roll-ups.
+- Duplicated records keep every exact aggregate declaration holding. A
+  `duplicates` declaration without a `subset` and `noise_config.duplicate_rate`
+  copied every non-key column, so a copy moved an outcome curve's period
+  totals, a rate curve's anchor, a group share, a roll-up's parent total and
+  the rows a parent was owed, after each was fitted. The copy now keeps as
+  generated, like a key, every column an exact aggregate totals: a curve's or
+  rate curve's value and time column, an `exact_incidence` column and its
+  group, a group share's measure and group, a roll-up's target, summed, filter
+  and join columns, a waterfall's and a ledger's columns, and the key of a
+  relationship with `min_children` or `max_children`; and with them every
+  column a row rule ties to one of those (a constraint's other columns, a
+  time's `after_column` base or follower, a formula's inputs, a held foreign
+  key's child time, partition and `relative_to` columns), so no copy splits a
+  row rule. A `duplicates` `subset` naming an aggregate column is refused as
+  `duplicates_on_aggregate` (exit 3), with the remedy of dropping the column
+  from the subset.
+- A `sum_limit` constraint holds to the last bit: scaling a group by
+  `value / total` could leave its sum a rounding error above the limit
+  (`8.000000000000002` hours against a daily cap of 8), and a group still
+  over is now scaled again by the next float below its ratio.
+- `misata.load_schema` accepts `__seed__` on a mapping with `tables`, as
+  `generate_from_schema` does and AGENTS.md documents, and refuses `seed`
+  and `__seed__` that disagree. A `seed` passed to `load_schema` now
+  overrides a `misata.yaml` mapping's own, as its signature states; the
+  mapping's seed won before.
+- A domain rule whose `when_then` writes a column a formula computes (the
+  fintech template's and `bank_in_a_box.py`'s `transactions.direction`)
+  compiles to the formula: the constraint is not added, `explain` lists it
+  as written by the formula, and the rule's own check certifies it.
+- Every sentence template attests PASSED at seeds 42 and 7. The SaaS
+  template failed its own certificate because the churn cascade writes
+  `cancelled` into `subscriptions.status`, a value outside the column's
+  choices, and the domain check did not know the cascade wrote it. The
+  certificate now reads a `propagate_to` value as part of the column's domain
+  and certifies each cascade by name: every child of a parent the event's
+  condition selects carries the value (`<child>.<column>.cascade.<event>`)
+  and, when the value lies outside the column's declared `choices` or its
+  `min` to `max` and no other cascade writes the column, no other child does
+  (`...cascade_only.<event>`); a value the column may draw itself certifies
+  only the first. A cascade whose condition has no SQL reading or whose
+  columns noise disturbs is listed among the skipped claims with the reason.
+  The declared choices are unchanged. An event whose condition reads a
+  roll-up's target, or a formula over one, is refused as
+  `event_reads_rollup` (exit 3): the event and its cascade select rows by
+  the total drawn before the roll-up replaced it (#13).
+- Generation no longer triggers pandas or NumPy deprecation warnings, so a
+  run under `-W error::DeprecationWarning` returns rows on pandas 3.1: the
+  datetime accessors read `day_of_week` and `day_of_year`, and empty
+  timestamps are `NaT` in nanoseconds rather than NumPy's deprecated generic
+  unit. Output is unchanged (#31).
 - A formula reading a column a composite key numbers within its group (a
   journal line's side from its `line_no`) follows the numbers given over the
   whole table, also when a group's rows fall in different batches.
@@ -485,9 +865,310 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   was a different class from `misata.SchemaValidationError`, so
   `except misata.SchemaValidationError` missed schema errors raised as the
   former. Every import path now names the class in `misata.errors`.
+- `misata validate-data`, `misata quality` and `misata recipe init
+  --schema-config` read a schema file as `generate --config` does, so the
+  `misata.yaml` `misata init` writes is accepted; they read only the
+  layout `misata parse` writes and failed on a `misata.yaml` with a pydantic
+  error. A recipe's embedded schema is read the same way when it runs (#29).
+- Every command `misata examples` prints runs: the template example uses
+  `--scale` instead of an option `misata template` does not have, and each
+  command is printed on one line, ready to copy, with what it needs beyond
+  Misata (an LLM key) noted beside it (#30).
+- The eighteen template pages under `docs/domains/` list the columns their
+  templates build, table by table, and describe the distributions the
+  templates declare. Fifteen named columns no template builds (crypto's
+  `balance_usd`, `tx_hash` and `contract_address`, fintech's `iban` and
+  `kyc_status`, among others), and several stated a mix the template does
+  not draw: crypto's transaction types are transfer 35%, swap 28%, stake 12%,
+  not transfer 60%. Every Python block on every domain page now runs as
+  written, and a test runs them and checks each listed column against the
+  generated tables (#34).
+- `min_children` coverage gives every parent still owed after its first
+  pass a row it may take. The first pass offers each row only to the parent
+  at the head of the queue, so a parent few rows could reach (in force only
+  briefly, or in a small partition) let the rows visited before its own go
+  by unoffered to the parents behind it, and left one uncovered although a
+  row was free for it (14 of 200 seeds of a three-parent case). Each parent
+  still owed now takes the first row, in the same seeded order, that is in
+  force for it, in its partition, and held by a parent above its own
+  minimum. Output is unchanged wherever the first pass already covered
+  every parent (#23).
+- A formula calling `random()` or `randint()` (or `np.random()`) draws from
+  the schema's seeded stream, one value per row, so the same seed gives the
+  same rows. A row's value depends on the column and the row's place in its
+  table, so the formula computed again after constraints or after roll-ups
+  draws the same values it drew the first time. Both called NumPy's global generator: the values changed from
+  run to run, depended on and advanced the caller's `np.random` state, and
+  `random()` gave every row of a batch the same value. `randint(low, high)`
+  keeps NumPy's exclusive `high`. A `FormulaEngine` built without `rng=`
+  refuses either function rather than reading the global state. A
+  locale's company-name suffix no longer reads the global state either, nor
+  do the helpers outside the generation path: `SmartValueGenerator`'s
+  composed pools, `smart_generate`, the `misata.generators.base` generators
+  and their patterns, `RatioConstraint` and the `misata.customization`
+  value generators each draw from their own stream and take a `seed`, and
+  an evalpack built from a schema without a seed picks one from the
+  operating system rather than from Python's global `random`.
+- A duplicated parent record keeps the columns its children were generated
+  against. A `duplicates` declaration without a `subset`, or
+  `noise_config.duplicate_rate`, copied a parent's start and end times over
+  another parent after the children were placed, so a child's time
+  `relative_to` the parent, or inside the span temporal eligibility held it
+  in, could fall outside its parent's new times. Duplication now keeps, like
+  a key, every column another table's rows read off the row: temporal
+  eligibility's `parent_time` and `parent_end`, a relationship's
+  `child_time` and `partition_by` columns, the attributes a child carries
+  across the key, a `relative_to` target and a formula's `@table.column`,
+  with the columns a row rule ties to them.
+- Travel reviews read as varied text at any scale. At 2,000 rows the review
+  bodies compressed 4.1 to 4.2 times with 35% distinct trigrams and the titles
+  4.6 times, past the `text_diversity` limits of 4 and 40%; the lodging
+  grammar now draws from ten settings, more ways to describe each aspect of a
+  stay, more anecdotes, openings, closings and titles, and rewords a review
+  the way guests word a stay. Bodies compress about 3.6 times with 42%
+  distinct trigrams, titles about 3.8 times, at 2,000 and 10,000 rows and
+  seeds 1, 2, 3, 7 and 42, and a review's tone still follows its rating (#33).
+- A `text_diversity` finding states its figures on the side of the limit they
+  crossed: a gzip ratio of 4.15 reads "4.2x", not "4x", and a trigram share, a
+  length spread or a Zipf slope gets the decimals it needs.
+- HR payroll starts at the hire. Payroll declares `parent_time: hire_date` and
+  `min_children: 1` on its employee, so no record's `period_start` is before
+  its employee's `hire_date` (1,319 were at 2,000 rows and seed 42) and every
+  employee is paid (107 were not); both are certified. `tax_withheld` is the
+  amount withheld, `gross_pay * tax_rate` to the cent, where it held the rate;
+  the new `tax_rate` holds the rate, and `net_pay` is `gross_pay -
+  tax_withheld`. A derived parent time that a relationship's `parent_time`
+  reads ends by the day before its children's last day, so a parent hired on
+  the data's last day still has a child (#35).
+- A column declared `int` whose formula computes whole numbers holds integers;
+  `floor(seats_total * load_factor)` came out as floats.
+- Travel flights sell at most their seats: `seats_booked` is
+  `floor(seats_total * load_factor)`, with the certified rule `seats_booked <=
+  seats_total` (19% of flights were overbooked at 2,000 rows and seed 42). A
+  flight's `destination` is never its `origin` (8% were), a booking has a
+  `cancellation_reason` exactly when it is cancelled (refunded bookings
+  carried one, and 10% of cancelled ones had none), and only confirmed and
+  completed hotel and package bookings are reviewed (15% of reviews were of
+  cancelled bookings).
+- Social replies thread under earlier comments on their own post:
+  `parent_comment_id` is a self-reference partitioned by `post_id` and dated
+  by `commented_at`, null on a post's first comment, and `is_reply` is true
+  exactly when it is set (every comment named a parent, any comment at all,
+  and 65% of them were not replies). A comment comes within a month of its
+  post. `followee_id`, and `user_id` on reactions and comments, are keys of
+  `users`; about 0.1% named no user.
+- A delivered food order arrives `delivery_minutes` after it was placed:
+  `delivered_at` is `placed_at + minutes(delivery_minutes)`, certified after
+  `placed_at` (28% equalled `placed_at`, the rest were a whole day later).
+  Orders preparing, in transit, cancelled or refunded have no `delivered_at`,
+  `delivery_minutes` or `customer_rating`.
+- Edtech progress and certificates follow the enrollment: a completed
+  enrollment has `progress_pct` 100 and a certificate 85% of the time, any
+  other is short of 100% (a dropped one usually well short) and has no
+  certificate. Both were drawn regardless of `status`.
+- A logistics vehicle's `capacity_kg` follows its `vehicle_type`, from a
+  motorcycle's tens of kilograms to a semi's twenty-odd tonnes; a cargo bike
+  carried more than a semi before, at the median.
+- A crypto token's `name` and `category` are the ones its `symbol` stands for;
+  names and categories were shuffled across symbols (at seed 42 ETH was named
+  BNB).
+- A CRM deal is with its contact's company: `deals.company_id` is
+  `@contacts.company_id`, and stays a key of `companies` (98% of deals named
+  a contact at another company). A relationship's child column that declares
+  a `formula` keeps it; the schema turned it into a plain foreign key and
+  dropped the formula without a word. Since the formula computes the key on
+  every row, a relationship on that key declaring `min_children`,
+  `max_children`, `min_children_when`, `partition_by`, `parent_time`,
+  `child_time`, `parent_end`, `filters` or `first_child` is refused as
+  `relationship_on_formula_key` (exit 3), with the remedy of declaring it on
+  the relationship the formula reads its key through.
+- An order that would be delivered after the data ends is still in
+  transit: the food-delivery template pends it with a `when_then` rule on
+  `delivered_at`, which a window phrase ("between January and June 2024")
+  moves to the window's end, so no delivery falls past it.
 
 ### Output changes
 
+- **A date range includes its end day.** A `date` column declared from
+  `start` to `end` (or `min_date` to `max_date`) draws whole days from the
+  first to the last, both included; it never produced its declared end day
+  before. A `datetime` column whose `end` is a midnight draws through the end
+  of that day, as the activity rhythms and the causality pass already read
+  it; one whose `end` carries a time draws up to that instant. A child dated
+  by days alone may now share its parent's day when the parent was born at
+  midnight, so a parent born on the last day keeps its child inside the
+  window instead of pushing it a day past `end`. The draws change, so the
+  rows of every schema with a declared date or datetime range move: every
+  template's fingerprints at seeds 42 and 7, every golden case, the
+  Gauntlet, the Warren and the Ledger, ten of the twelve YAML examples and
+  twelve of the fifteen Python examples that build tables. The Borough,
+  `examples/dbt/misata.yaml`, the take-home course,
+  `contact_center_queueing.py`, `manufacturing_spc.py` and
+  `predictive_maintenance_full.py` are unchanged. All four conformance
+  suites hold every assertion, and every template still attests PASSED.
+
+- `examples/usecases/demo-tenant/misata.yaml` (`preset: demo`) ends its dates
+  on 2024-12-31 instead of on the day it runs, so its output no longer
+  changes from day to day. A schema with a `date_diff_to` and no `as_of`, a
+  `max_date: today`, an outcome curve over a time column without a start, or
+  the `demo` or `eval` preset gives the rows of its reference day; no
+  template, golden case or conformance suite reads the clock.
+- `examples/bank_in_a_box.py` and `examples/build_demo_bundle.py`, which
+  builds it: customers' Emirates IDs come from the `emirates_id` generator,
+  and every customer's name is drawn from the culture of their nationality;
+  names, and the values derived from them, change. A schema with a text
+  column named like a key that declares a `pattern` or `template` now holds
+  those values instead of uuids; a table with a `nationality` column redraws
+  names no culture pool knew.
+- The food-delivery template's fingerprints at seeds 42 and 7 change: orders
+  gain `tip_rate`, order lines gain `line_total`, the subtotal is the sum of
+  the lines' totals, tips are a share of it, and every order has a line, so
+  the lines' order keys are drawn again.
+- The pharma template (`timesheets.date`, `relative_to` its project's start
+  with `max_delta_days: 540`) can now land on day 540, since a `relative_to`
+  gap includes its maximum; its fingerprints at seeds 42 and 7 change, and
+  with the dates the hours a per-employee daily cap trims, the billed
+  amounts and the project totals rolled up from them.
+  Every other template, golden case, conformance suite and example is
+  unchanged.
+- A schema whose `duplicates` (without a `subset`) or
+  `noise_config.duplicate_rate` falls on a table with an exact aggregate
+  declaration copies fewer columns: the aggregate's columns keep their
+  generated values, and a `duplicates` count is measured on the remaining
+  columns. No template, golden case, conformance suite or example changes.
+- A schema with `noise_config.duplicate_rate` keeps its declared row count
+  and unique keys: duplicated records overwrite rows instead of being
+  appended. No template, golden case or example declares the rate.
+- A misata.yaml table block that carries `correlations`, `inline_data`,
+  `is_reference` or a nested declaration now generates with it; these keys
+  were accepted by the JSON Schema and left out of the generated data. A dict
+  schema whose tables are in the misata.yaml shape gains the same keys, and
+  its relationship mappings written as `parent:`/`child:` now hold where they
+  were skipped with a warning. A flat dict schema now honours the top-level
+  `domain`, `preset`, `noise`, `realism`, `vocabularies`, `constraints` and
+  declaration lists written under their plain names, and the table keys
+  `description`, `correlations`, `constraints` and table-scoped declarations,
+  all of which it skipped before. Files without them generate the same rows.
+- A sentence stating a rate as its own clause ("A SaaS company with 1000
+  users. Churn is 8%.") declares the rate exactly; the column kept its
+  template distribution before. Sentences without such a clause generate the
+  same rows.
+- Sentence-built tables no longer read the clock: every event date ends by
+  the reference date, 2024-12-31 (or `today=`), so a seed gives the same rows
+  on any day. HR `hire_date` ran up to the day of generation and `tenure_years`
+  was measured to it; both now stop at the reference date. CRM and
+  real-estate `close_date` and travel `departure_at` ran into 2025 and later
+  and now end by it, as do insurance `resolved_at`, logistics `delivered_at`
+  and pharma timesheets, which followed their base date past the end. A CRM
+  contact's `last_activity_at` now follows its `created_at`, and a deal's
+  `close_date` falls one week to six months after the deal was created;
+  before, both were drawn on their own and the row's causal shift carried
+  them as far as 2029. A parent's dates end a day before its children's, and
+  a base date ends early enough for the date that follows it to keep its
+  minimum gap, so no row is pushed past the end; this moves the last day of
+  many template ranges by a day or a week and so changes the rows of every
+  sentence-built schema. "in 2022", "during Q3 2024", "over the last 18
+  months" and the other window phrases now bound every event date, where
+  before the template's ranges stood and the year was refused. "from 2021 to
+  2023" is a window; before, a sentence with a revenue curve read it as a
+  curve from 2,021 to 2,023.
+- A `date` column shifted to follow its parent no longer rounds forward past
+  its declared end; it keeps its day instead, unless following the parent
+  already carries it past that end. Before, a row shifted onto the last day
+  of its range landed on the day after.
+
+- A sentence stating children per parent sizes the child table from its
+  parents and, for a range or an exact figure, bounds every parent's
+  children. "each customer has 3-5 orders" with 1,000 customers builds
+  4,000 orders, 3 to 5 per customer, where before the figure was read as a
+  total of 5 orders; "an average of 4 orders per customer" with 200
+  customers builds 800 orders, where before it built 4; "each driver has a
+  single vehicle" builds one vehicle per driver, where before the vehicles
+  table kept its default. A figure inside such a statement no longer sizes
+  any table.
+- Sentences read figures in every common written form. A count written with
+  a decimal and a suffix ("2.5k customers", "1.2k students") builds 2,500
+  and 1,200 rows; before, the digits after the point were read alone, as
+  5,000 and 2,000. A count written in words ("two thousand users", "one
+  hundred and fifty rooms", "a dozen drivers") or with a scale word
+  ("1.5 million users", "12 thousand users") builds that many rows, where
+  before the table kept its default. A vague quantity ("a few hundred
+  users", "thousands of customers") builds its conventional reading (300,
+  3,000) and is reported as interpreted. A fraction ("one in ten users
+  churned", "a third of orders are returned") declares the same rate as
+  its percentage, where before it was ignored.
+- A sentence stating absence declares it. "without churn", "zero fraud",
+  "nobody churns" and "none of them churned" declare the flag at an exact
+  rate of 0, where before the template's rate stood. "no refunds" on a
+  marketplace, "no orders are cancelled", "no failed transactions" and "no
+  life policies" remove the label from its column, where before "no failed
+  transactions" restricted the column to `failed` alone and the other
+  phrasings had no effect. A negation nothing in the schema carries, a
+  label a lifecycle or a parent's flag sets, and a negated table are
+  refused with the whole phrase.
+- Locale and domain keywords match whole words. "two thousand" no longer
+  selects en_US through "usa", "turbines" and "Arbitrum" no longer select
+  hi_IN through "rbi", "Indiana" no longer selects hi_IN, and "Latin
+  American" selects no locale; "UK" alone now selects en_GB. A generic word
+  alone ("sessions", "stores", "shop", "fleet", "drivers") no longer chooses
+  a template: "A yoga studio with 200 members and 1500 sessions" and "A
+  parking garage with 500 spots and 20000 parking sessions" built the gaming
+  template and now compose members and sessions, spots and parking
+  sessions; "A coffee shop chain with 12 stores and 50000 sales" built the
+  ecommerce template and now composes stores and sales; "A drone fleet with
+  30 drones making deliveries" and "A ride-hailing app with 300 drivers and
+  20000 rides" built the logistics template and now compose drones and
+  deliveries, drivers and rides. A template that builds what the sentence
+  names is kept however few keywords it matched: "A food delivery app with
+  120 restaurants, 40 couriers and 15,000 orders" and "A hospital with 300
+  patients, 40 physicians and 2000 visits" composed three bare tables and
+  now build the food delivery and healthcare templates, with physicians
+  read as doctors and visits as appointments; "A university with 5000
+  students, 300 professors and 800 courses" builds the edtech template,
+  with professors read as instructors. "webshop", "online shop" and
+  "online store" choose ecommerce ("A webshop with 1000 clients" built one
+  generic table), "parcel", "last-mile" and "freight" choose logistics, and
+  "staff", "accounts" and "physicians" size the employees, users and doctors
+  tables. Composed schemas link the entities the sentence relates: "pets
+  and their owners" gives each pet an `owner_id`, "members assigned to 20
+  trainers" each member a `trainer_id`, and the cases of "50 lawyers, 400
+  clients and 900 cases", now composed as events, reference the lawyers and
+  clients. Lawyers, professors, pupils, congregants and other people words
+  compose person tables with names and emails rather than reference codes.
+- Refund rates ("a 4% refund rate" on a marketplace, "2% refunds" on
+  insurance payments), "11% cancellations", and single-label shares written
+  as "40% on the pro plan", "35% paid with PayPal", "20% pay via bank
+  transfer" or "40% of matches are ranked" each declare one flat rate, where
+  before they were ignored. Shares of several labels listed together ("60%
+  monthly and 40% annual subscriptions") are all refused; before, the last
+  share was declared and the others ignored.
+- Sentence-built text follows its table. Edtech `courses.title` holds
+  course titles that teach the row's category at its level ("Swift in
+  Practice: Build a CLI Tool", "Your First Steps in Music Theory") and
+  streaming `content.title` holds film and series titles that follow the
+  row's genre and type ("Winter in Darwin", "The Bakery: A Year in the
+  Life"); both held product names ("Rechargeable Wireless Charger"). Travel
+  `hotels.name` holds hotel names, in the row's city where it has one
+  ("Canal Inn & Suites", "Excelsior San Jose"), where it held company names;
+  travel `reviews.title` and `reviews.body` review a stay (room, staff,
+  location, breakfast and more) with a tone that follows the rating and a
+  body that opens on the title's subject, where they reviewed a product.
+  A review names no hotel, city or price, since no row links it to one (it
+  judges value in words: "great value", "overpriced for what you get"), and
+  reviews belong to hotel and package bookings only; before, about two in
+  five reviewed a flight booking.
+  Social `comments.body` has a comment grammar of its own: 6,400 comments
+  hold 5,623 distinct texts, where they held 147. Crypto `wallets.address`
+  is an EVM address, `0x` and 40 lowercase hex digits, where it held a
+  username. Composed vehicles (cars, vans, trucks) carry a `make` and a
+  `model` of that make ("Honda", "Accord") where they carried "Car B-300";
+  other composed assets take models from two product lines ("Quanta 200")
+  rather than their own noun ("Sensor X2"); and a composed reading with no
+  named quantity is in `celsius`, `percent` or `kpa`, each value within
+  its unit's range, where its unit was the word "unit". The text types are
+  new (`course_title`, `show_title`, `lodging_name`, `lodging_review`,
+  `lodging_review_title`, `social_comment`, `wallet_address`), so a dict or
+  YAML schema generates the same rows unless it declares one.
 - A relationship `filters` or `min_children_when` value whose type differs
   from the parent column's now matches the parents holding it: `"1"` on an
   integer column, and `1` on a categorical column with `choices: [0, 1]`,
@@ -805,6 +1486,43 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `interpreted` attribute claim, "describes the business, not a column",
   instead of an unbound one, so strict mode accepts it. The report changes;
   the rows do not.
+- A schema whose `min_children` coverage left a parent uncovered while a
+  row was free for it (temporal eligibility or `partition_by` narrowing the
+  rows some parents may take) now covers it, so those rows' keys change. No
+  template, golden case, conformance suite or example changes.
+- A run with a `batch_size` other than 10,000 (`DataSimulator`,
+  `seed_database`, `generate --db-batch-size`, `recipe run --db-batch-size`,
+  and `misata.spark.write_delta_stream`, whose default is 100,000) gives the
+  rows the default batch size gives; it gave other rows before. At the
+  default batch size every template, golden case, conformance suite and
+  example is unchanged.
+- A schema whose formula calls `random()` or `randint()` gives other values
+  in that column: drawn per row from the seed, where they came from NumPy's
+  global state. No template, golden case, conformance suite or example
+  declares one.
+- A schema whose `duplicates` (without a `subset`) or
+  `noise_config.duplicate_rate` falls on a parent table that children read
+  times, partitions, carried attributes or formula values from copies fewer
+  columns, and a `duplicates` count is measured on the rest. No template,
+  golden case, conformance suite or example changes.
+- The travel, HR, social, food-delivery, edtech, logistics, crypto and CRM
+  templates' fingerprints at seeds 42 and 7 change, as the Fixed entries above
+  describe. Travel: review titles and bodies are worded anew, flights gain
+  `load_factor`, `seats_booked` and `destination` are drawn again,
+  cancellation reasons and the reviewed bookings change. HR: payroll gains
+  `tax_rate`, `tax_withheld` is an amount, `period_start` runs to the end of
+  2024, payroll keys are drawn again to start at hire and cover every
+  employee, and hire dates end a day earlier. Social: `follows.followee_id`
+  and the `user_id` of reactions and comments are drawn as keys, comments are
+  dated after their post, `commented_at` moves before `body`, and
+  `parent_comment_id` and `is_reply` change. Food delivery: `delivery_minutes`
+  moves before `delivered_at`, both and `customer_rating` are empty on
+  undelivered orders, and `delivered_at` is the placement time plus the
+  minutes. Edtech: `progress_pct` and `certificate_issued`. Logistics:
+  `capacity_kg`. Crypto: token `name` and `category`. CRM: `deals.company_id`
+  is read off the deal's contact. Food delivery orders that would arrive after
+  the data ends are in transit. Every other template, golden case, conformance
+  suite and example is unchanged.
 
 ## [0.9.8.1] - 2026-11-01
 
@@ -1418,7 +2136,6 @@ and integrity hold as before. Pin `misata==0.9.6.60` to keep old bytes.
 - `misata validate --data-dir/--db-url` moved to `misata validate-data` (it
   was unreachable under the old name).
 - `poisson` and `binomial` on a float column raise (they were uniform).
-
 
 ### Gulf names, and shares that respect declared bounds
 
@@ -2578,7 +3295,6 @@ that list against the published JSON Schema. A key added to the schema and not
 wired up now fails a test instead of silently doing nothing. That check found
 `events`, which is still accepted and dropped, and is recorded as a known gap
 rather than left to be rediscovered.
-
 
 ### `from_ddl` could not read the most ordinary schema in SQL
 

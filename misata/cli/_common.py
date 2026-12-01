@@ -70,12 +70,27 @@ def _load_schema(path: str, seed: Optional[int] = None,
 
     A file that does not describe a valid schema exits 2 with the reason.
     """
+    from misata.errors import SchemaValidationError
     from misata.yaml_schema import load_schema_file
 
     try:
         return load_schema_file(path, seed=seed, rows=rows)
+    except SchemaValidationError as exc:
+        # The loader names the file in every problem it reports.
+        fail(str(exc), EXIT_USAGE)
     except ValueError as exc:
         fail(f"{path}: {exc}", EXIT_USAGE)
+
+
+def _load_yaml_config(path: str, rows: int, seed: Optional[int]) -> SchemaConfig:
+    """A misata.yaml file; one the format refuses exits 2 with the reason."""
+    from misata.errors import SchemaValidationError
+    from misata.yaml_schema import load_yaml_schema
+
+    try:
+        return load_yaml_schema(path, rows=rows, seed=seed)
+    except SchemaValidationError as exc:
+        fail(str(exc), EXIT_USAGE)
 
 
 def _write_json(path: Path, payload: Dict[str, Any]) -> None:
@@ -148,14 +163,14 @@ def _generate_tables(
     *,
     smart: bool,
     smart_no_llm: bool,
-    batch_size: int,
     fmt: str = "csv",
     partition_by: Optional[str] = None,
     check: SentenceCheck | None = None,
 ) -> "Sink":
     """Generate every table into ``output_dir``, batch by batch; return the closed sink.
 
-    With a strict ``check`` the batches are held and measured first, and the
+    Files are written in the simulator's own batches, so how a file is
+    formatted never depends on a database batch size. With a strict ``check`` the batches are held and measured first, and the
     output directory is only created once the sentence's claims have held.
     """
     from misata.sinks import SinkError
@@ -165,7 +180,6 @@ def _generate_tables(
     console.print("\n⚙️  Initializing simulator...")
     simulator = DataSimulator(
         schema_config,
-        batch_size=batch_size,
         smart_mode=smart,
         use_llm=not smart_no_llm,
     )

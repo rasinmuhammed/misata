@@ -16,11 +16,11 @@ import misata
 tables = misata.generate("German SaaS company in Berlin with 2k customers")
 # → de_DE names, salary ~ lognormal median €45k, 5-digit postcodes, GmbH/AG suffixes
 
-tables = misata.generate("Brazilian fintech with R$ transactions and CPF verification")
-# → pt_BR names, salary median ~R$33.6k, national IDs in CPF format ###.###.###-##
+tables = misata.generate("Brazilian fintech with R$ transactions and CPF IDs")
+# → pt_BR names, national IDs in CPF format ###.###.###-##
 
-tables = misata.generate("Indian startup in Bangalore with ₹ salary bands and Aadhaar KYC")
-# → hi_IN names, salary median ~₹350k/yr, Aadhaar 12-digit national IDs
+tables = misata.generate("Indian company in Bangalore with 500 employees and their salaries")
+# → hi_IN names
 ```
 
 ## Explicit locale

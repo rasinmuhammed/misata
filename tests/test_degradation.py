@@ -10,6 +10,7 @@ difference.
 import numpy as np
 import pytest
 
+from misata import _schemas
 from misata.degradation import defect_frequencies, generate, verify
 from misata.schema import Degradation, SensorResponse
 
@@ -223,15 +224,10 @@ degradations:
 
 def test_every_response_shape_validates_against_the_json_schema():
     """The published JSON Schema accepts every shape the model does."""
-    import json
-    from pathlib import Path
     from typing import get_args
 
-    import misata
-
     jsonschema = pytest.importorskip("jsonschema")
-    schema = json.loads((Path(misata.__file__).parent / "_schemas" /
-                         "misata.schema.json").read_text())
+    schema = _schemas.load("misata.schema.json")
     shapes = get_args(SensorResponse.model_fields["shape"].annotation)
     assert "kurtosis" in shapes
     for shape in shapes:

@@ -73,14 +73,14 @@ ALL CHECKS PASSED
 
 Six tables, referentially intact.
 
-| Table | Key columns |
+| Example table | Columns |
 |:--|:--|
-| `doctors` | `doctor_id`, `specialty`, `years_experience`, `total_admissions` |
-| `patients` | `patient_id`, `date_of_birth`, `blood_type`, `insurance_provider` |
+| `doctors` | `doctor_id`, `first_name`, `last_name`, `specialty`, `years_experience`, `total_admissions` |
+| `patients` | `patient_id`, `first_name`, `last_name`, `date_of_birth`, `gender`, `blood_type`, `insurance_provider` |
 | `admissions` | `admission_id`, `patient_id`, `doctor_id`, `admission_type`, `admit_date`, `status`, `discharge_date`, `length_of_stay_days` |
 | `claims` | `claim_id`, `admission_id`, `submitted_at`, `decided_at`, `outcome`, `amount_billed`, `allowed_ratio`, `amount_allowed` |
-| `diagnoses` | `diagnosis_row_id`, `admission_id`, `diagnosis_name`, `icd_code`, `is_primary` |
-| `lab_tests` | `lab_test_id`, `admission_id`, `test_name`, `unit`, `result_value`, `result_flag` |
+| `diagnoses` | `diagnosis_row_id`, `admission_id`, `is_primary`, `diagnosis_name`, `icd_code` |
+| `lab_tests` | `lab_test_id`, `admission_id`, `test_name`, `result_value`, `unit`, `result_flag` |
 
 ### Guarantees
 
@@ -94,7 +94,7 @@ Six tables, referentially intact.
 
 ## Comorbidity clusters and severity-driven length of stay
 
-The five-table example above draws each admission's diagnoses independently of the others. Real EHR data does not work that way: a patient with chronic kidney disease is far more likely to also carry hypertension and type 2 diabetes than an unrelated diagnosis, because these conditions cluster in real physiology, not by chance. And length of stay is not independent of how sick the admission actually was.
+The six-table example above draws each admission's diagnoses independently of the others. Real EHR data does not work that way: a patient with chronic kidney disease is far more likely to also carry hypertension and type 2 diabetes than an unrelated diagnosis, because these conditions cluster in real physiology, not by chance. And length of stay is not independent of how sick the admission actually was.
 
 [`examples/healthcare_comorbidity.py`](https://github.com/rasinmuhammed/misata/blob/main/examples/healthcare_comorbidity.py) extends the hospital schema with both, and grounds each number rather than inventing it:
 
@@ -124,6 +124,7 @@ The connection this produces: a patient's own cluster measurably predicts what s
 
 Most synthetic patient-record generators build bottom-up: draw a plausible patient, walk them through plausible events, and whatever aggregate falls out, falls out. That works until a hospital-analytics demo needs to show something specific, bed-days trending up through a defined quarter for a capacity-planning story. Misata declares the aggregate first and solves the rows to satisfy it exactly, then measures the real result to prove it held:
 
+<!-- stranger: skip (a fragment of the schema in examples/healthcare_declared_kpi.py) -->
 ```python
 "__outcome_curves__": [{
     "table": "admissions", "column": "length_of_stay_days", "time_column": "admit_date",
@@ -147,5 +148,13 @@ import misata
 tables = misata.generate("A hospital with 500 patients and 50 doctors", rows=500, seed=42)
 print(list(tables.keys()))   # ['doctors', 'patients', 'appointments', 'encounters', 'claims']
 ```
+
+| Table | Columns |
+|:--|:--|
+| `doctors` | `doctor_id`, `first_name`, `last_name`, `specialty`, `years_experience` |
+| `patients` | `patient_id`, `first_name`, `last_name`, `age`, `gender`, `blood_type`, `registered_at` |
+| `appointments` | `appointment_id`, `patient_id`, `doctor_id`, `appointment_date`, `status`, `duration_minutes`, `type` |
+| `encounters` | `encounter_id`, `patient_id`, `doctor_id`, `encounter_type`, `admitted_at`, `status`, `discharged_at` |
+| `claims` | `claim_id`, `encounter_id`, `encounter_type`, `submitted_at`, `decided_at`, `outcome`, `amount_billed`, `allowed_ratio`, `amount_allowed` |
 
 This one-line, story-based form is the fastest way to get a plausible hospital dataset for prototyping. Encounters are outpatient, emergency or inpatient and last as long as that kind of encounter does; the patients still in the hospital when the data ends are `admitted`, with no discharge time. Claims bill every discharged encounter (about one in six twice) by the end of the data, are decided by the payer days to weeks after submission, and are priced by encounter type. The template binds the three `healthcare` rules, so `misata attest` certifies them by name. It has no diagnoses or lab tests. For the complete hospital schema with reconciled length of stay, real ICD-10 codes, and lab reference ranges, use `generate_from_schema` with an explicit schema as shown above, or run `examples/healthcare_hospital.py` directly.

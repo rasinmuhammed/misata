@@ -12,6 +12,7 @@ from rules_support import packs_dir  # noqa: F401
 
 import misata
 from misata.coherence import coherence_audit
+from misata.errors import SchemaValidationError
 from misata.feasibility import InfeasibleSchema, find_conflicts
 from misata.schema import JoinBinding, RuleBinding
 from misata.yaml_schema import load_yaml_schema, save_yaml_schema
@@ -116,17 +117,16 @@ def test_the_published_schema_refuses_a_malformed_binding(binding):
 
 
 def test_a_malformed_binding_is_refused_not_skipped():
-    with pytest.warns(Warning):
-        config = misata.compat.from_dict_schema(_with_rules(SPEC, {"rule": "insurance.paid_le_claimed",
-                                                            "role": ROLES}))
-    assert [c.kind for c in find_conflicts(config)] == ["declaration_rejected"]
+    with pytest.raises(SchemaValidationError, match="'role'; did you mean 'roles'"):
+        misata.compat.from_dict_schema(_with_rules(SPEC, {"rule": "insurance.paid_le_claimed",
+                                                          "role": ROLES}))
 
 
 def test_a_malformed_binding_in_yaml_is_refused(tmp_path):
     path = tmp_path / "m.yaml"
     path.write_text(yaml.safe_dump(_with_rules(SPEC, {"rule": "insurance.paid_le_claimed",
                                                       "role": ROLES})))
-    with pytest.raises(ValueError, match="role"):
+    with pytest.raises(SchemaValidationError, match="m.yaml: rules\\[0\\]: unknown key 'role'"):
         load_yaml_schema(path)
 
 

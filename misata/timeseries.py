@@ -202,7 +202,7 @@ class TimeSeriesGenerator:
             amp = s.amplitude
             if s.type == "weekly":
                 period = 7
-                phase = (dates.dayofweek - s.peak_offset) * (2 * np.pi / period)
+                phase = (dates.day_of_week - s.peak_offset) * (2 * np.pi / period)
             elif s.type == "daily":
                 period = 24
                 phase = (dates.hour - s.peak_offset) * (2 * np.pi / period)
@@ -211,7 +211,7 @@ class TimeSeriesGenerator:
                 phase = (dates.day - s.peak_offset) * (2 * np.pi / period)
             elif s.type == "yearly":
                 period = 365
-                phase = (dates.dayofyear - 1 - s.peak_offset) * (2 * np.pi / period)
+                phase = (dates.day_of_year - 1 - s.peak_offset) * (2 * np.pi / period)
             else:
                 continue
             # cos, not sin: the documented contract is that the wave peaks AT

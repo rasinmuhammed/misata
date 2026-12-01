@@ -21,7 +21,7 @@ Four tables: `clients` (the sponsors who commission work), `employees` (staff wi
 
 ### Tables and columns
 
-| Table | Key columns |
+| Table | Columns |
 |:--|:--|
 | `clients` | `client_id`, `company`, `country` |
 | `employees` | `employee_id`, `name`, `role`, `hire_date`, `hourly_rate` |
@@ -42,7 +42,7 @@ Four tables: `clients` (the sponsors who commission work), `employees` (staff wi
 import misata
 
 tables = misata.generate(
-    "A pharma company with 200 employees, oncology and rare disease projects",
+    "A pharma company with 200 employees and research projects",
     rows=200,
     seed=42,
 )
@@ -68,10 +68,10 @@ print(by_role.groupby("role")["hours"].sum())
 
 ```python
 # The same four tables, sized by the sentence
-tables = misata.generate("European pharma research company with 150 employees", rows=150)
+tables = misata.generate("A pharma research company with 150 employees", rows=150)
 
 # A sentence that states no count uses the row count you pass
-tables = misata.generate("US oncology research company with clinical trials", rows=200)
+tables = misata.generate("An oncology research company with clinical trials", rows=200)
 ```
 
 ## Advanced: quality-guaranteed generation

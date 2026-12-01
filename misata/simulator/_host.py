@@ -35,6 +35,7 @@ class SimulatorHost:
 
     # Class-level settings
     TEXT_POOL_SIZE: int
+    CHUNK_ROWS: int
 
     # Instance state, set by DataSimulator.__init__
     config: SchemaConfig
@@ -92,7 +93,10 @@ class SimulatorHost:
         ) -> Optional[np.ndarray]: ...
         def _anchor(self, *parts): ...
         def _apply_correlations(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame: ...
-        def _apply_formula_columns(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame: ...
+        def _apply_formula_columns(self, df: pd.DataFrame, table_name: str,
+                                   only: Optional[set[str]] = None,
+                                   tables: Optional[Dict[str, pd.DataFrame]] = None,
+                                   row_offset: int = 0) -> pd.DataFrame: ...
         def _apply_null_rates(
             self, df: pd.DataFrame, table_name: str, extra_protected: set[str] | None = None
         ) -> pd.DataFrame: ...
@@ -112,6 +116,15 @@ class SimulatorHost:
         def _eligibility_follows(self, table_name: str) -> dict[str, str]: ...
         def _enforce_unique_text(
             self, table_name: str, column: Column, values: np.ndarray
+        ) -> np.ndarray: ...
+        def _settle_children(
+            self,
+            values: np.ndarray,
+            parent_ids: np.ndarray,
+            relationship: Any,
+            popularity: Optional[np.ndarray] = None,
+            eligibility: Optional["_Eligibility"] = None,
+            partition: Optional[Tuple[Dict[Any, Any], np.ndarray]] = None,
         ) -> np.ndarray: ...
         def _ensure_min_children(
             self,

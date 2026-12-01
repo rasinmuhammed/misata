@@ -278,40 +278,46 @@ class TestStockFlow:
 
 
 class TestProvenanceCLI:
+    """Run in process, against the code this session imported.
+
+    A fresh interpreter would load whatever ``misata`` resolves to on disk at
+    that moment: another checkout through an editable install, or a source
+    tree being edited while the suite runs.
+    """
+
+    @staticmethod
+    def _provenance(*args):
+        from click.testing import CliRunner
+        from misata.cli import main
+        return CliRunner().invoke(main, ["provenance", *args])
+
     def test_provenance_prints_statement_and_manifest(self, tmp_path):
-        import subprocess, sys
         (tmp_path / "t.csv").write_text("a,b\n1,2\n3,4\n")
-        r = subprocess.run(
-            [sys.executable, "-m", "misata.cli", "provenance", str(tmp_path)],
-            capture_output=True, text=True)
-        assert r.returncode == 0
-        flat = " ".join(r.stdout.split())
+        r = self._provenance(str(tmp_path))
+        assert r.exit_code == 0, r.output
+        flat = " ".join(r.output.split())
         assert "reads no rows" in flat and "t.csv" in flat and "2" in flat
         assert "fitted to real rows" not in flat
 
     def test_a_folder_mimic_wrote_is_reported_as_fitted(self, tmp_path):
-        import json, subprocess, sys
+        import json
         (tmp_path / "t.csv").write_text("a,b\n1,2\n")
         (tmp_path / "fitted.json").write_text("{}")
-        r = subprocess.run(
-            [sys.executable, "-m", "misata.cli", "provenance", "--json", str(tmp_path)],
-            capture_output=True, text=True)
-        assert r.returncode == 0, r.stderr
+        r = self._provenance("--json", str(tmp_path))
+        assert r.exit_code == 0, r.output
         record = json.loads(r.stdout)["data"]["provenance"]
         assert record["fitted"] is True
         assert record["files"] == [{"path": "t.csv", "sha256": record["files"][0]["sha256"],
                                     "rows": 1}]
 
     def test_the_attested_inputs_are_reported(self, tmp_path):
-        import json, subprocess, sys
+        import json
         import misata
         schema = misata.compat.from_dict_schema(
             {"t": {"__rows__": 20, "id": {"type": "integer", "unique": True}}}, seed=11)
         misata.generate_from_schema(schema)["t"].to_csv(tmp_path / "t.csv", index=False)
         misata.attest(tmp_path, schema)
-        r = subprocess.run(
-            [sys.executable, "-m", "misata.cli", "provenance", "--json", str(tmp_path)],
-            capture_output=True, text=True)
+        r = self._provenance("--json", str(tmp_path))
         attested = json.loads(r.stdout)["data"]["provenance"]["attestation"]
         assert attested["seed"] == 11 and attested["result"] == "PASSED"
         assert attested["producer"] == f"pkg:pypi/misata@{misata.__version__}"

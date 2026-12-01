@@ -255,6 +255,12 @@ class Relationship(BaseModel):
     # min_children=1 on orders→order_items guarantees coverage. Only honoured
     # when the child row_count can actually cover the parents; the shortfall
     # warns rather than silently inventing extra rows.
+    max_children: Optional[int] = Field(default=None, ge=1)
+    # No parent holds more than this many child rows. With `min_children` it
+    # bounds every parent's children to a range: "each customer has 3-5
+    # orders" is min_children=3, max_children=5. Surplus rows of a parent over
+    # the bound move to parents with room, weighted by popularity, so the
+    # child table keeps its row count and its skew below the cap.
     min_children_when: dict[str, Any] | None = None
     # Narrows `min_children` to the parents whose columns match these values,
     # in the same form as `filters` (a list means membership): with
@@ -271,6 +277,13 @@ class Relationship(BaseModel):
     # columns drawn after the key read its values, so an amount drawn by kind
     # is an opening deposit's amount. Give the values no weight in the
     # columns' own draw so the first child alone holds them.
+
+    @model_validator(mode="after")
+    def _check_children_range(self) -> "Relationship":
+        if self.max_children is not None and self.max_children < self.min_children:
+            raise ValueError(f"max_children={self.max_children} on {self.parent_table} -> "
+                             f"{self.child_table} is below min_children={self.min_children}")
+        return self
 
     @model_validator(mode="after")
     def _check_first_child(self) -> "Relationship":
@@ -2292,6 +2305,29 @@ def _unset_lifecycle_fields(lifecycle: Lifecycle) -> dict[str, Any]:
     return unset
 
 
+#: Versions of the ``misata.yaml`` format this release reads. A document
+#: states its version with ``spec_version``; one that states none is version 1.
+SUPPORTED_SPEC_VERSIONS: Tuple[int, ...] = (1,)
+
+
+def check_spec_version(value: Any) -> int:
+    """``value`` as a supported format version.
+
+    Raises:
+        SchemaValidationError: ``value`` is not the integer of a supported version.
+    """
+    from misata.errors import SchemaValidationError
+
+    if isinstance(value, int) and not isinstance(value, bool) and value in SUPPORTED_SPEC_VERSIONS:
+        return value
+    supported = ", ".join(str(v) for v in SUPPORTED_SPEC_VERSIONS)
+    raise SchemaValidationError(
+        f"spec_version {value!r} is not supported; this release of Misata reads "
+        f"spec_version {supported}.",
+        field="spec_version", value=value,
+        suggestion="upgrade Misata, or write the file in a supported version")
+
+
 class SchemaConfig(BaseModel):
     """
     Complete configuration for synthetic data generation.
@@ -2310,6 +2346,7 @@ class SchemaConfig(BaseModel):
         noise_config: Optional noise injection rules
         realism: Optional advanced realism planning and reporting rules
         seed: Random seed for reproducibility
+        spec_version: Version of the misata.yaml format the schema is written in
     """
 
     name: str
@@ -2367,6 +2404,10 @@ class SchemaConfig(BaseModel):
     preset: Optional[str] = None
     realism: Optional[RealismConfig] = None
     seed: Optional[int] = None
+    spec_version: int = Field(
+        default=1,
+        description="The version of the misata.yaml format the schema is written in.",
+    )
     vocabularies: Optional[Dict[str, List[str]]] = Field(
         default=None,
         description=(
@@ -2376,6 +2417,11 @@ class SchemaConfig(BaseModel):
             "from real vocabulary instead of structural filler."
         ),
     )
+
+    @field_validator("spec_version", mode="before")
+    @classmethod
+    def _supported_spec_version(cls, v: Any) -> int:
+        return check_spec_version(v)
 
     @field_validator("columns")
     @classmethod
@@ -2448,32 +2494,52 @@ class SchemaConfig(BaseModel):
 
         Declared as a plain ``int`` or ``text`` column, it would otherwise be
         generated from that type's own distribution and point at no parent,
-        so the relationship would be ignored without a word.
+        so the relationship would be ignored without a word. A column that
+        computes its keys with a ``formula`` (a deal's company read off its
+        contact, ``@contacts.company_id``) keeps it.
         """
         for rel in self.relationships:
             columns = self.columns.get(rel.child_table) or []
             for i, col in enumerate(columns):
-                if col.name == rel.child_key and col.type in ("int", "text"):
+                if (col.name == rel.child_key and col.type in ("int", "text")
+                        and "formula" not in (col.distribution_params or {})):
                     columns[i] = Column(name=col.name, type="foreign_key",
                                         nullable=col.nullable, unique=col.unique,
                                         semantic=col.semantic, description=col.description)
         return self
 
+    @model_validator(mode="after")
+    def _clock_words_name_a_day(self) -> "SchemaConfig":
+        """A window declared to end "today" or "now" ends on the table's declared day.
+
+        pandas reads those words from the wall clock, which would give the
+        same schema and seed different rows on different days; they are
+        resolved once here, so generation, feasibility and the certificate
+        read the same day (:func:`misata.clock.resolve_clock_words`).
+        """
+        from misata.clock import resolve_clock_words
+
+        resolve_clock_words(self.columns)
+        return self
+
     def spec_json(self) -> str:
         """The schema as JSON, the text its spec digests are computed over.
 
-        ``rules`` and ``window_labels`` are left out while empty, a
-        relationship's ``min_children_when`` and ``first_child`` and a
-        lifecycle's ``end``, ``overrun`` and state ``duration`` while unset,
-        a stock flow's sourced-ledger fields while they hold their defaults,
-        and a sensor response's ``floor`` and ``ceiling`` while unset, so a
-        schema that declares none of them digests exactly as it did before
-        they existed.
+        ``spec_version`` is left out at version 1; ``rules`` and
+        ``window_labels`` while empty; a relationship's ``max_children``,
+        ``min_children_when`` and ``first_child``, a lifecycle's ``end``,
+        ``overrun`` and state ``duration``, and a sensor response's ``floor``
+        and ``ceiling`` while unset; and a stock flow's sourced-ledger fields
+        while they hold their defaults. A schema that declares none of them
+        digests exactly as it did before they existed.
         """
         exclude: dict[str, Any] = {name: True for name in ("rules", "window_labels")
                                    if not getattr(self, name)}
+        if self.spec_version == SUPPORTED_SPEC_VERSIONS[0]:
+            exclude["spec_version"] = True
         unconditional = {index: unset_fields for index, rel in enumerate(self.relationships)
-                         if (unset_fields := {name for name in ("min_children_when",
+                         if (unset_fields := {name for name in ("max_children",
+                                                                "min_children_when",
                                                                 "first_child")
                                               if getattr(rel, name) is None})}
         if unconditional:

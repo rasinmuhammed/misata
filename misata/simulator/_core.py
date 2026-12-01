@@ -33,6 +33,7 @@ from misata.simulator._helpers import (
     GenerationResult,
     _ParentSpans,
     _Pins,
+    _rebatch,
     _with_rules_compiled,
     largest_remainder_split,
     round_half_up,
@@ -68,6 +69,9 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
 
     # Performance constants
     MAX_CONTEXT_ROWS = 50000  # Cap context storage for memory efficiency
+    # Rows generated together. Fixed, so the rows depend on the schema, the
+    # seed and the version but never on the batch size a caller asks for.
+    CHUNK_ROWS = 10_000
     TEXT_POOL_SIZE = 10000    # Size of text value pools for vectorized sampling
 
     def __init__(self, config: SchemaConfig,
@@ -82,7 +86,9 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         Args:
             config: Schema configuration defining tables, columns, and relationships
             apply_semantic_fixes: Auto-fix column types based on semantic patterns
-            batch_size: Number of rows to generate per batch
+            batch_size: Rows per yielded batch. Rows are generated in chunks
+                of :attr:`CHUNK_ROWS` and handed out in batches of this size,
+                so it changes how the rows arrive, never which rows they are.
             smart_mode: Enable LLM-powered context-aware value generation
             use_llm: If smart_mode is True, whether to use LLM (vs curated fallbacks)
             custom_generators: Optional dict of ``{table: {column: callable}}`` where
@@ -417,6 +423,30 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         and any ancestor's rows through ``ctx.tables``, following its keys up
         (a credit's account's customer's salary).
         """
+        return any(True for _ in self._descendant_generators(table_name))
+
+    def _custom_generator_reads(self, table_name: str) -> Optional[set]:
+        """The ``(table, column)`` pairs the generators below this table read.
+
+        ``None`` when one of them declares no ``reads``, so it may read any
+        column of any ancestor.
+        """
+        reads: set = set()
+        for declared in self._descendant_generators(table_name):
+            if declared is None:
+                return None
+            reads |= declared
+        return reads
+
+    def _descendant_generators(self, table_name: str) -> Any:
+        """What each custom generator on a descendant of this table declares it reads.
+
+        Yields a set of ``(table, column)`` pairs per generator, or ``None``
+        for one that declares nothing: a ``custom_generators`` callable, or a
+        registered generator without ``reads``.
+        """
+        from misata.plugins import generator_reads
+
         seen = {table_name}
         frontier = [table_name]
         while frontier:
@@ -425,13 +455,14 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
                 child = rel.child_table
                 if rel.parent_table != parent or child in seen:
                     continue
-                if self.custom_generators.get(child) or any(
-                        (c.distribution_params or {}).get("generator")
-                        for c in self.config.columns.get(child, [])):
-                    return True
                 seen.add(child)
                 frontier.append(child)
-        return False
+                for _ in self.custom_generators.get(child) or {}:
+                    yield None
+                for column in self.config.columns.get(child, []):
+                    name = (column.distribution_params or {}).get("generator")
+                    if name:
+                        yield generator_reads(name)
 
     def _collect_context_columns(self, table_name: str, df: pd.DataFrame) -> List[str]:
         """Return the columns that must be retained for future FK/date/depends_on lookups.
@@ -448,9 +479,12 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
 
         # A descendant with a custom generator may read any ancestor
         # attribute through ctx.parent() and ctx.tables, so its ancestors
-        # keep every column.
+        # keep every column, or the columns its generators declare they read.
         if self._feeds_custom_generator(table_name):
-            return list(df.columns)
+            reads = self._custom_generator_reads(table_name)
+            if reads is None:
+                return list(df.columns)
+            needed_cols.update(column for table, column in reads if table == table_name)
 
         _head = table_name.lower().rstrip("s")
         for rel in self.config.relationships:
@@ -516,7 +550,7 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         for child_table in self.config.tables:
             child_cols = self.config.get_columns(child_table.name)
             for col in child_cols:
-                if col.type == "date" and "relative_to" in col.distribution_params:
+                if "relative_to" in col.distribution_params:
                     try:
                         parent_table, parent_col = col.distribution_params["relative_to"].split(".")
                     except ValueError:
@@ -626,7 +660,13 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
 
     def generate_batches(self, table_name: str) -> Any:
         """
-        Yield batches of generated data for a table.
+        Yield batches of generated data for a table, ``batch_size`` rows each.
+
+        The rows are generated in chunks of :attr:`CHUNK_ROWS` and sliced or
+        joined into batches of the requested size; the last batch holds the
+        remainder. A table generated whole (a fact table, a reference table)
+        is sliced the same way, except at the default size, where it arrives
+        as one batch.
 
         Args:
             table_name: Name of the table to generate
@@ -634,6 +674,16 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         Yields:
             DataFrame batch
         """
+        yield from self._batched(self._generate_chunks(table_name))
+
+    def _batched(self, chunks: Any) -> Any:
+        """``chunks`` handed out in batches of ``batch_size`` rows."""
+        if self.batch_size == self.CHUNK_ROWS:
+            return chunks
+        return _rebatch(chunks, self.batch_size)
+
+    def _generate_chunks(self, table_name: str) -> Any:
+        """Yield a table's rows in chunks of :attr:`CHUNK_ROWS`, the unit every pass runs on."""
         table = self.config.get_table(table_name)
         if table is None:
             raise ValueError(f"Table '{table_name}' not found in schema")
@@ -641,6 +691,9 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         self._reset_exact_rate_state(table_name)
         for key in [k for k in self._first_child_parents if k[2] == table_name]:
             del self._first_child_parents[key]
+        bounded = self.__dict__.get("_max_children_state", {})
+        for key in [k for k in bounded if k[2] == table_name]:
+            del bounded[key]
 
         # Reference table with inline data - yield as single batch
         if table.is_reference and table.inline_data:
@@ -689,7 +742,7 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         rows_generated = 0
 
         while rows_generated < total_rows:
-            batch_size = min(self.batch_size, total_rows - rows_generated)
+            batch_size = min(self.CHUNK_ROWS, total_rows - rows_generated)
 
             # Generate batch
             data = {}
@@ -712,7 +765,8 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
 
             # Apply formulas
             df_batch = self._run_pass("formulas", table_name, rows_generated,
-                                      self._apply_formula_columns, df_batch, table_name)
+                                      self._apply_formula_columns, df_batch, table_name,
+                                      None, None, rows_generated)
 
             # Apply conditional / MAR missingness (null_when, missing_if)
             df_batch = self._run_pass("missingness", table_name, rows_generated,
@@ -780,7 +834,9 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
             # must reflect the constrained value, not the pre-constraint one. Formulas are
             # idempotent, so re-running is safe when nothing changed.
             df_batch = self._run_pass("formulas", table_name, rows_generated,
-                                      self._apply_formula_columns, df_batch, table_name)
+                                      self._apply_formula_columns, df_batch, table_name,
+                                      None, None, rows_generated)
+            df_batch = self._check_formula_inequalities(df_batch, table)
 
             # Apply per-column anomaly injection
             df_batch = self._run_pass("anomalies", table_name, rows_generated,
@@ -812,7 +868,7 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
             self._update_context(table_name, df_batch)
             output_df = self._run_pass("noise", table_name, rows_generated,
                                        self._apply_configured_noise,
-                                       df_batch.copy(), table_name, table)
+                                       df_batch.copy(), table_name, table, rows_generated)
             yield output_df
 
             rows_generated += batch_size
@@ -828,16 +884,16 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
     def _batch_plan(self, key: tuple, table_name: str, rate: float) -> Dict[int, int]:
         """Return the table-wide split of ``round_half_up(rate * rows)`` over its batches.
 
-        Batch sizes follow from the planned row count and ``batch_size``, so the
-        split is known before the first batch is generated. The result maps each
-        batch's starting row offset to the positives that batch owes.
+        Chunk sizes follow from the planned row count and :attr:`CHUNK_ROWS`,
+        so the split is known before the first chunk is generated. The result
+        maps each chunk's starting row offset to the positives that chunk owes.
         """
         plan = self._exact_rate_state.get(key)
         if plan is None:
             table = self.config.get_table(table_name)
             total = self._planned_row_count(table_name, table.row_count if table else 0)
-            offsets = list(range(0, total, self.batch_size))
-            sizes = [min(self.batch_size, total - start) for start in offsets]
+            offsets = list(range(0, total, self.CHUNK_ROWS))
+            sizes = [min(self.CHUNK_ROWS, total - start) for start in offsets]
             shares = largest_remainder_split(
                 [rate * size for size in sizes], round_half_up(rate * total))
             plan = self._exact_rate_state[key] = dict(zip(offsets, shares, strict=True))
@@ -946,9 +1002,10 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
                 if df is not None:
                     buffered[table_name] = df
             else:
-                for batch in self.generate_batches(table_name):
-                    if rollup_acc is not None:
-                        rollup_acc.update(table_name, batch)
+                chunks = self._generate_chunks(table_name)
+                if rollup_acc is not None and table_name in rollup_acc.tables():
+                    chunks = rollup_acc.feed(table_name, chunks)
+                for batch in self._batched(chunks):
                     yield table_name, self._normalise_float_zeros(batch)
 
         # Phase 2: cascades, then identities, then roll-ups, over the buffered

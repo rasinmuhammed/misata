@@ -2378,7 +2378,7 @@
         "count": false,
         "default": null,
         "envvar": null,
-        "help": "Batch size for DB seeding (defaults to generator batch size)",
+        "help": "Rows per insert when seeding --db-url (default 10,000). The rows generated are the same at any batch size.",
         "hidden": false,
         "is_flag": false,
         "kind": "option",
@@ -2615,7 +2615,7 @@
         "count": false,
         "default": null,
         "envvar": null,
-        "help": "Use-case defaults: demo (current dates, clean), test (small, fixed seed), load (x10 rows), ml (declared dirt), eval (current dates, modest dirt).",
+        "help": "Use-case defaults: demo (dates up to the reference day, clean), test (small, fixed seed), load (x10 rows), ml (declared dirt), eval (demo dates, modest dirt).",
         "hidden": false,
         "is_flag": false,
         "kind": "option",
@@ -3855,7 +3855,7 @@
   "misata quality": {
     "deprecated": false,
     "epilog": null,
-    "help": "Run data quality checks on CSV files or a database.",
+    "help": "Run data quality checks on CSV files or a database.\n\nExits 1 when a check finds an error, 2 when no data source is given.",
     "hidden": false,
     "params": [
       {
@@ -3913,7 +3913,7 @@
         "count": false,
         "default": null,
         "envvar": null,
-        "help": "Optional schema config for relationship checks",
+        "help": "Schema the data was generated from (misata.yaml, a SchemaConfig dump or DDL), for relationship checks",
         "hidden": false,
         "is_flag": false,
         "kind": "option",
@@ -4508,7 +4508,7 @@
         "count": false,
         "default": 10000,
         "envvar": null,
-        "help": "Batch size for generation and DB seeding",
+        "help": "Rows per insert when the recipe seeds a database. The rows generated are the same at any batch size.",
         "hidden": false,
         "is_flag": false,
         "kind": "option",
@@ -6101,7 +6101,7 @@
   "misata validate-data": {
     "deprecated": false,
     "epilog": null,
-    "help": "Validate a folder of CSVs or a live database against a schema.\n\n(This was unreachable: it shared the name `validate` with the CSV\nprofiler below, and the later registration replaced it.)\n\nExample:\n\n    misata validate-data --data-dir ./generated_data\n    misata validate-data --db-url sqlite:///./misata.db --config schema.yaml",
+    "help": "Validate a folder of CSVs or a live database against a schema.\n\nChecks value ranges, dates, empty strings, foreign keys and declared\noutcome curves. Exits 1 when a check finds an error, 2 when no data\nsource is given.\n\nExample:\n\n    misata validate-data --data-dir ./generated_data --config misata.yaml\n    misata validate-data --db-url sqlite:///./misata.db --config misata.yaml",
     "hidden": false,
     "params": [
       {
@@ -6159,7 +6159,7 @@
         "count": false,
         "default": null,
         "envvar": null,
-        "help": "Optional schema config for relationship validation",
+        "help": "Schema the data was generated from (misata.yaml, a SchemaConfig dump or DDL), for relationship checks",
         "hidden": false,
         "is_flag": false,
         "kind": "option",

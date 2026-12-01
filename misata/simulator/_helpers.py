@@ -7,7 +7,7 @@ import them from here.
 import math
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -122,6 +122,8 @@ _UNDATED = np.iinfo(np.int64).max
 
 _NAT = np.iinfo(np.int64).min
 
+_NS_PER_DAY = 86_400_000_000_000
+
 
 def _first_ns(keys: Any, times: pd.Series) -> Tuple[pd.Index, np.ndarray]:
     """Each distinct key with its time in ns at the key's first row (``_NAT`` when missing)."""
@@ -232,11 +234,13 @@ def _causal_start(df: pd.DataFrame, rel: Relationship, birth: pd.Series) -> pd.S
 
 
 def _datetime_range_ns(start: "pd.Timestamp", end: "pd.Timestamp") -> "tuple[int, int]":
-    """Sampling bounds for a declared date range, tolerating degenerate input.
+    """Sampling bounds ``[low, high)`` in nanoseconds for a declared range that includes its end.
 
-    A single-date range (start == end, the natural way to say "everything on
-    launch day") means "within that day". A reversed range is swapped with a
-    warning instead of crashing with ``low >= high``.
+    An ``end`` at midnight names a day and covers all of it, so a
+    single-date range (the natural way to say "everything on launch day")
+    is that day; an ``end`` with a time of day is the last instant drawn. A
+    reversed range is swapped with a warning instead of crashing with
+    ``low >= high``.
     """
     if end < start:
         warn(
@@ -244,9 +248,15 @@ def _datetime_range_ns(start: "pd.Timestamp", end: "pd.Timestamp") -> "tuple[int
             ConformanceWarning,
         )
         start, end = end, start
-    if end == start:
-        end = start + pd.Timedelta(days=1)
-    return start.value, end.value
+    if end.normalize() == end:
+        return start.value, (end + pd.Timedelta(days=1)).value
+    return start.value, end.value + 1
+
+
+def _day_range(start: "pd.Timestamp", end: "pd.Timestamp") -> "tuple[int, int]":
+    """Whole days ``[first, last + 1)``, counted from the epoch, of a declared range including its end day."""
+    low, high = _datetime_range_ns(start, end)
+    return low // _NS_PER_DAY, (high - 1) // _NS_PER_DAY + 1
 
 
 def _lognormal_mu_sigma(mean: float, std: float, minimum=None) -> "tuple[float, float]":
@@ -443,3 +453,39 @@ def _has_negative_zero(column: pd.Series) -> bool:
     """Whether a float column holds ``-0.0``; NaN and missing values are not zero."""
     values = column.to_numpy(dtype=float, na_value=np.nan)
     return bool((np.signbit(values) & (values == 0)).any())
+
+
+def _rebatch(frames: Iterator[pd.DataFrame], size: int) -> Iterator[pd.DataFrame]:
+    """The rows of ``frames``, in order, as frames of ``size`` rows; the last holds the rest.
+
+    A source that yields only empty frames yields one empty frame, so a
+    table with no rows still arrives with its columns.
+    """
+    pending: List[pd.DataFrame] = []
+    held = 0
+    empty: Optional[pd.DataFrame] = None
+    emitted = False
+    for frame in frames:
+        if frame.empty:
+            empty = frame
+            continue
+        start = 0
+        while start < len(frame):
+            take = min(size - held, len(frame) - start)
+            pending.append(frame.iloc[start:start + take])
+            held += take
+            start += take
+            if held == size:
+                yield _joined(pending)
+                pending, held, emitted = [], 0, True
+    if pending:
+        yield _joined(pending)
+    elif not emitted and empty is not None:
+        yield empty
+
+
+def _joined(pieces: List[pd.DataFrame]) -> pd.DataFrame:
+    """``pieces`` as one frame with a fresh row index."""
+    if len(pieces) == 1:
+        return pieces[0].reset_index(drop=True)
+    return pd.concat(pieces, ignore_index=True)

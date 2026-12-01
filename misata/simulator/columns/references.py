@@ -208,8 +208,8 @@ class ReferenceColumns(SimulatorHost):
 
         Checks run strongest first: self-references, unique keys (one child
         per parent), partitions, temporal eligibility, then popularity or
-        temporal-density weighting; ``min_children`` and ``first_child`` are
-        settled on the result.
+        temporal-density weighting; ``max_children``, ``min_children`` and
+        ``first_child`` are settled on the result.
         """
         relationship = None
         for rel in self.config.relationships:
@@ -283,7 +283,7 @@ class ReferenceColumns(SimulatorHost):
             relationship, table_data, parent_ids, size)
         if partitioned is not None:
             values, elig, part = partitioned
-            values = self._ensure_min_children(
+            values = self._settle_children(
                 values, parent_ids, relationship,
                 eligibility=elig, partition=part)
             return self._place_first_children(table_name, relationship, values, elig)
@@ -303,8 +303,8 @@ class ReferenceColumns(SimulatorHost):
             relationship, table_data, parent_ids, size, popularity)
         if eligible is not None:
             values, elig = eligible
-            values = self._ensure_min_children(
-                values, parent_ids, relationship, eligibility=elig)
+            values = self._settle_children(
+                values, parent_ids, relationship, popularity, eligibility=elig)
             return self._place_first_children(table_name, relationship, values, elig)
         if relationship.first_child:
             raise self._first_child_unplaced(relationship, table_name)
@@ -321,7 +321,7 @@ class ReferenceColumns(SimulatorHost):
                                          p=popularity / popularity.sum())
             else:
                 values = self.rng.choice(parent_ids, size=size)
-        return self._ensure_min_children(values, parent_ids, relationship)
+        return self._settle_children(values, parent_ids, relationship, popularity)
 
     def _density_weighted_fk(self, relationship: Relationship, parent_ids: np.ndarray,
                              size: int, popularity: Optional[np.ndarray]) -> Optional[Any]:
@@ -350,8 +350,8 @@ class ReferenceColumns(SimulatorHost):
                                 row_weights = row_weights * popularity
                             probabilities = row_weights / row_weights.sum()
                             values = self.rng.choice(parent_ids, size=size, p=probabilities)
-                            return self._ensure_min_children(
-                                values, parent_ids, relationship)
+                            return self._settle_children(
+                                values, parent_ids, relationship, popularity)
                     except Exception:  # noqa: BLE001 - falls through to popularity sampling
                         pass
         return None

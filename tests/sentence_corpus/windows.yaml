@@ -1,0 +1,302 @@
+# Time windows. One stated window bounds every event date in every table
+# (birth, expiry, maturity and due dates, and a term's end date, excepted). Relative windows ("over
+# the last 18 months", "this year", "since 2023") end at the reference date:
+# 2024-12-31 unless the entry passes `today`. "The last N months" is the N
+# calendar months ending with today's month; "the past N years" is the N
+# calendar years ending with today's year; "last year" is the calendar year
+# before today's. A month or year that anchors a curve is not a window, and
+# two windows in one sentence are each refused.
+category: windows
+entries:
+  - id: windows-001
+    sentence: "An ecommerce store with 1000 orders over the last 18 months"
+    domain: ecommerce
+    counts: {orders: 1000}
+    window: {start: 2023-07-01, end: 2024-12-31}
+
+  - id: windows-002
+    sentence: "A SaaS company with 500 users from Jan 2023 to June 2024"
+    domain: saas
+    counts: {users: 500}
+    window: {start: 2023-01-01, end: 2024-06-30}
+
+  - id: windows-003
+    sentence: "A fintech with 2000 transactions in 2022"
+    domain: fintech
+    counts: {transactions: 2000}
+    window: {start: 2022-01-01, end: 2022-12-31}
+
+  - id: windows-004
+    sentence: "An ecommerce store with 1000 orders during Q3 2024"
+    domain: ecommerce
+    counts: {orders: 1000}
+    window: {start: 2024-07-01, end: 2024-09-30}
+
+  - id: windows-005
+    sentence: "A SaaS company with 800 users who signed up in the past two years"
+    domain: saas
+    counts: {users: 800}
+    window: {start: 2023-01-01, end: 2024-12-31}
+    note: "signing up is the users table's signup date"
+
+  - id: windows-006
+    sentence: "Ecommerce revenue grows from $50k in January to $120k in December 2024"
+    domain: ecommerce
+    note: "December 2024 anchors the curve; there is no window"
+
+  - id: windows-007
+    sentence: "A logistics company with 3000 shipments between March and September 2023"
+    domain: logistics
+    counts: {shipments: 3000}
+    window: {start: 2023-03-01, end: 2023-09-30}
+
+  - id: windows-008
+    sentence: "A SaaS company with 1200 users in 2023"
+    domain: saas
+    counts: {users: 1200}
+    window: {start: 2023-01-01, end: 2023-12-31}
+
+  - id: windows-009
+    sentence: "A hospital with 4000 appointments in 2021"
+    domain: healthcare
+    counts: {appointments: 4000}
+    window: {start: 2021-01-01, end: 2021-12-31}
+
+  - id: windows-010
+    sentence: "A marketplace with 6000 orders during Q1 2024"
+    domain: marketplace
+    counts: {orders: 6000}
+    window: {start: 2024-01-01, end: 2024-03-31}
+
+  - id: windows-011
+    sentence: "An edtech platform with 900 students over the last 6 months"
+    domain: edtech
+    counts: {students: 900}
+    window: {start: 2024-07-01, end: 2024-12-31}
+
+  - id: windows-012
+    sentence: "A gaming platform with 2000 players over the last year"
+    domain: gaming
+    counts: {players: 2000}
+    window: {start: 2024-01-01, end: 2024-12-31}
+
+  - id: windows-013
+    sentence: "A CRM with 800 deals from last year"
+    domain: crm
+    counts: {deals: 800}
+    window: {start: 2023-01-01, end: 2023-12-31}
+
+  - id: windows-014
+    sentence: "A social media app with 5000 users this year"
+    domain: social
+    counts: {users: 5000}
+    window: {start: 2024-01-01, end: 2024-12-31}
+
+  - id: windows-015
+    sentence: "A streaming service with 3000 subscribers since 2023"
+    domain: streaming
+    counts: {subscribers: 3000}
+    window: {start: 2023-01-01, end: 2024-12-31}
+
+  - id: windows-016
+    sentence: "A travel site with 4000 bookings from March 2023 to February 2024"
+    domain: travel
+    counts: {bookings: 4000}
+    window: {start: 2023-03-01, end: 2024-02-29}
+
+  - id: windows-017
+    sentence: "A food delivery app with 8000 orders between January and June 2024"
+    domain: fooddelivery
+    counts: {orders: 8000}
+    window: {start: 2024-01-01, end: 2024-06-30}
+
+  - id: windows-018
+    sentence: "An insurance company with 1500 claims in the past three years"
+    domain: insurance
+    counts: {claims: 1500}
+    window: {start: 2022-01-01, end: 2024-12-31}
+
+  - id: windows-019
+    sentence: "A crypto exchange with 10000 transactions during Q4 2023"
+    domain: crypto
+    counts: {transactions: 10000}
+    window: {start: 2023-10-01, end: 2023-12-31}
+
+  - id: windows-020
+    sentence: "A real estate agency with 800 properties in 2020"
+    domain: realestate
+    counts: {properties: 800}
+    window: {start: 2020-01-01, end: 2020-12-31}
+
+  - id: windows-021
+    sentence: "An HR system with 400 employees and payroll in 2022"
+    domain: hr
+    counts: {employees: 400}
+    window: {start: 2022-01-01, end: 2022-12-31}
+
+  - id: windows-022
+    sentence: "A pharma research company with 50 employees and 3000 timesheets in 2023"
+    domain: pharma
+    counts: {employees: 50, timesheets: 3000}
+    window: {start: 2023-01-01, end: 2023-12-31}
+
+  - id: windows-023
+    sentence: "A fintech with 5000 transactions from 2021 to 2023"
+    domain: fintech
+    counts: {transactions: 5000}
+    window: {start: 2021-01-01, end: 2023-12-31}
+
+  - id: windows-024
+    sentence: "An ecommerce store with 2000 orders between 2020 and 2022"
+    domain: ecommerce
+    counts: {orders: 2000}
+    window: {start: 2020-01-01, end: 2022-12-31}
+
+  - id: windows-025
+    sentence: "A SaaS company with 600 users over the last 12 months"
+    today: 2026-06-30
+    domain: saas
+    counts: {users: 600}
+    window: {start: 2025-07-01, end: 2026-06-30}
+
+  - id: windows-026
+    sentence: "A marketplace with 3000 orders over the last 18 months"
+    today: 2026-06-30
+    domain: marketplace
+    counts: {orders: 3000}
+    window: {start: 2025-01-01, end: 2026-06-30}
+
+  - id: windows-027
+    sentence: "A social media app with 2000 users since 2025"
+    today: 2026-03-15
+    domain: social
+    counts: {users: 2000}
+    window: {start: 2025-01-01, end: 2026-03-15}
+
+  - id: windows-028
+    sentence: "A gaming platform with 1500 players this year"
+    today: 2025-08-20
+    domain: gaming
+    counts: {players: 1500}
+    window: {start: 2025-01-01, end: 2025-08-20}
+
+  - id: windows-029
+    sentence: "A CRM with 500 deals in the past two years"
+    today: "2025-12-31"
+    domain: crm
+    counts: {deals: 500}
+    window: {start: 2024-01-01, end: 2025-12-31}
+    note: "today given as an ISO string"
+
+  - id: windows-030
+    sentence: "A hospital with 2500 appointments during Q2 2023"
+    domain: healthcare
+    counts: {appointments: 2500}
+    window: {start: 2023-04-01, end: 2023-06-30}
+
+  - id: windows-031
+    sentence: "A logistics company with 5000 shipments in March 2024"
+    domain: logistics
+    counts: {shipments: 5000}
+    window: {start: 2024-03-01, end: 2024-03-31}
+
+  - id: windows-032
+    sentence: "An edtech platform with 3000 enrollments throughout 2023"
+    domain: edtech
+    counts: {enrollments: 3000}
+    window: {start: 2023-01-01, end: 2023-12-31}
+
+  - id: windows-033
+    sentence: "A travel site with 6000 bookings during 2022"
+    domain: travel
+    counts: {bookings: 6000}
+    window: {start: 2022-01-01, end: 2022-12-31}
+
+  - id: windows-034
+    sentence: "A streaming service with 4000 subscribers from January 2022 to December 2023"
+    domain: streaming
+    counts: {subscribers: 4000}
+    window: {start: 2022-01-01, end: 2023-12-31}
+
+  - id: windows-035
+    sentence: "A food delivery app with 3000 orders over the past 18 months"
+    domain: fooddelivery
+    counts: {orders: 3000}
+    window: {start: 2023-07-01, end: 2024-12-31}
+
+  - id: windows-036
+    sentence: "A fintech with 1000 customers over the last two years"
+    domain: fintech
+    counts: {customers: 1000}
+    window: {start: 2023-01-01, end: 2024-12-31}
+
+  - id: windows-037
+    sentence: "An insurance company with 800 policies since March 2024"
+    domain: insurance
+    counts: {policies: 800}
+    window: {start: 2024-03-01, end: 2024-12-31}
+
+  - id: windows-038
+    sentence: "A SaaS company with 900 users between April and June 2024"
+    domain: saas
+    counts: {users: 900}
+    window: {start: 2024-04-01, end: 2024-06-30}
+
+  - id: windows-039
+    sentence: "An ecommerce store with 1000 orders in 2022 and during Q3 2024"
+    domain: ecommerce
+    counts: {orders: 1000}
+    refused: ["in 2022", "during Q3 2024"]
+
+  - id: windows-040
+    sentence: "A SaaS company with 500 users in 2021 and in 2023"
+    domain: saas
+    counts: {users: 500}
+    refused: ["in 2021", "in 2023"]
+
+  - id: windows-041
+    sentence: "SaaS MRR grows from $30k in January to $80k in December 2023"
+    domain: saas
+    note: "December 2023 anchors the curve; there is no window"
+
+  - id: windows-042
+    sentence: "A marketplace with 2000 orders in Q4 2022"
+    domain: marketplace
+    counts: {orders: 2000}
+    window: {start: 2022-10-01, end: 2022-12-31}
+
+  - id: windows-043
+    sentence: "A gaming platform with 5000 matches between June and August 2024"
+    domain: gaming
+    counts: {matches: 5000}
+    window: {start: 2024-06-01, end: 2024-08-31}
+
+  - id: windows-044
+    sentence: "A crypto exchange with 2000 wallets over the last 3 months"
+    domain: crypto
+    counts: {wallets: 2000}
+    window: {start: 2024-10-01, end: 2024-12-31}
+
+  - id: windows-045
+    sentence: "An ecommerce store with 4000 orders in the past year"
+    domain: ecommerce
+    counts: {orders: 4000}
+    window: {start: 2024-01-01, end: 2024-12-31}
+
+  - id: windows-046
+    sentence: "A hospital with 1000 patients from 2019 to 2024"
+    domain: healthcare
+    counts: {patients: 1000}
+    window: {start: 2019-01-01, end: 2024-12-31}
+
+  - id: windows-047
+    sentence: "A real estate agency with 600 properties during Q1 2023"
+    domain: realestate
+    counts: {properties: 600}
+    window: {start: 2023-01-01, end: 2023-03-31}
+
+  - id: windows-048
+    sentence: "A CRM with 1200 contacts in 2024"
+    domain: crm
+    counts: {contacts: 1200}
+    window: {start: 2024-01-01, end: 2024-12-31}

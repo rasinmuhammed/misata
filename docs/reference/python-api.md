@@ -25,7 +25,7 @@ explains the behaviour in full.
 | `misata.load_schema(source, *, seed=None, rows=None)` | `SchemaConfig` | The one loader for every schema form, and the one the CLI uses: a path to `misata.yaml`, a JSON or YAML dict schema, a `SchemaConfig` dump such as `schema.solved.json` or SQL DDL in a `.sql` file; a mapping in any of those forms; or a `SchemaConfig`. `seed` overrides the schema's own. [YAML](../generation/yaml.md), [dict](../generation/dict.md) |
 | `misata.from_ddl(ddl, *, infer_fks=True, default_rows=1000)` | `SchemaConfig` | Parses `CREATE TABLE` statements: keys, NOT NULL, UNIQUE, composite keys, CHECK ranges, enums and column-to-column rules, self-references. [Guide](../guides/from-ddl.md) |
 | `misata.schema_from_db(db_url, *, default_rows=1000, include_tables=None)` | `SchemaConfig` | Introspects a live database, foreign keys included. [Guide](../generation/database.md) |
-| `misata.parse(story, rows=10000)` | `SchemaConfig` | Turns a sentence into a schema without generating. [Guide](../generation/story.md) |
+| `misata.parse(story, rows=10000, today=None)` | `SchemaConfig` | Turns a sentence into a schema without generating. `today` is the reference date relative windows end on (2024-12-31 when omitted). [Guide](../generation/story.md) |
 | `misata.SchemaConfig` | | The schema model every loader returns and every generator takes. |
 
 A `SchemaConfig` carries its seed as `schema.seed`; set it before generating
@@ -41,7 +41,7 @@ when the source did not declare one, or pass `seed=` to `load_schema`.
 
 | Call | Returns | What it does |
 |---|---|---|
-| `misata.generate(story, rows=10000, seed=None, ..., strict=False)` | `SentenceResult` | One sentence to a set of related tables. The result is a `dict` of table name to DataFrame; `result.report` says how each phrase was read, and `strict=True` raises when a phrase is not honoured. |
+| `misata.generate(story, rows=10000, seed=None, ..., strict=False, today=None)` | `SentenceResult` | One sentence to a set of related tables. The result is a `dict` of table name to DataFrame; `result.report` says how each phrase was read, and `strict=True` raises when a phrase is not honoured. `today` (a date or ISO string, 2024-12-31 when omitted) is the day relative windows such as "over the last 18 months" end on, so rows never depend on the clock. |
 | `misata.generate_from_schema(schema, ..., strict=True, preset=None, seed=None)` | `dict[str, DataFrame]` | Generates from a `SchemaConfig`. Contradictory declarations raise `InfeasibleSchema` before any row is generated; `strict=False` keeps the old behaviour. |
 | `misata.generate_stream(story, rows=10000, seed=None)` | iterator of `(table, DataFrame)` | Bounded-memory generation from a story, a dict schema, a `SchemaConfig`, a schema file or DDL. One-hop roll-ups reconcile while streaming. [Guide](../guides/streaming.md) |
 

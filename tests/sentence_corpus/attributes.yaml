@@ -1,0 +1,227 @@
+# Labels written before a table's noun restrict the column that carries
+# them to exactly those labels: "annual subscriptions", "cardiology and
+# neurology doctors", "Ethereum, Arbitrum and Optimism wallets".
+category: attributes
+entries:
+  - id: attributes-001
+    sentence: "A SaaS company with 2000 users and annual subscriptions"
+    domain: saas
+    counts: {users: 2000}
+    labels: {subscriptions.billing_cycle: [annual]}
+
+  - id: attributes-002
+    sentence: "An ecommerce store with 3000 customers and electronics products"
+    domain: ecommerce
+    counts: {customers: 3000}
+    labels: {products.category: [electronics]}
+
+  - id: attributes-003
+    sentence: "An ecommerce store with books and clothing products"
+    domain: ecommerce
+    labels: {products.category: [books, clothing]}
+
+  - id: attributes-004
+    sentence: "A fintech with 1000 customers and savings accounts"
+    domain: fintech
+    counts: {customers: 1000}
+    labels: {accounts.account_type: [savings]}
+
+  - id: attributes-005
+    sentence: "A fintech with checking and savings accounts"
+    domain: fintech
+    labels: {accounts.account_type: [checking, savings]}
+
+  - id: attributes-006
+    sentence: "A hospital with 40 cardiology and neurology doctors"
+    domain: healthcare
+    counts: {doctors: 40}
+    labels: {doctors.specialty: [Cardiology, Neurology]}
+
+  - id: attributes-007
+    sentence: "A hospital with 5000 telehealth appointments"
+    domain: healthcare
+    counts: {appointments: 5000}
+    labels: {appointments.type: [telehealth]}
+
+  - id: attributes-008
+    sentence: "An HR system with 500 employees in engineering and sales departments"
+    domain: hr
+    counts: {employees: 500}
+    labels: {departments.name: [Engineering, Sales]}
+
+  - id: attributes-009
+    sentence: "An HR system with marketing, design and product departments"
+    domain: hr
+    labels: {departments.name: [Marketing, Design, Product]}
+
+  - id: attributes-010
+    sentence: "A social media app with 3000 users and video posts"
+    domain: social
+    counts: {users: 3000}
+    labels: {posts.content_type: [video]}
+
+  - id: attributes-011
+    sentence: "A social media app with 4000 creator and brand users"
+    domain: social
+    counts: {users: 4000}
+    labels: {users.account_type: [creator, brand]}
+
+  - id: attributes-012
+    sentence: "A real estate agency with 700 condo properties"
+    domain: realestate
+    counts: {properties: 700}
+    labels: {properties.property_type: [condo]}
+
+  - id: attributes-013
+    sentence: "A real estate agency with townhouse and condo properties"
+    domain: realestate
+    labels: {properties.property_type: [townhouse, condo]}
+
+  - id: attributes-014
+    sentence: "A food delivery app with 80 italian and pizza restaurants"
+    domain: fooddelivery
+    counts: {restaurants: 80}
+    labels: {restaurants.cuisine_type: [italian, pizza]}
+
+  - id: attributes-015
+    sentence: "A food delivery app with 150 mexican restaurants"
+    domain: fooddelivery
+    counts: {restaurants: 150}
+    labels: {restaurants.cuisine_type: [mexican]}
+
+  - id: attributes-016
+    sentence: "A food delivery app with 60 scooter and bicycle couriers"
+    domain: fooddelivery
+    counts: {couriers: 60}
+    labels: {couriers.vehicle_type: [scooter, bicycle]}
+
+  - id: attributes-017
+    sentence: "An edtech platform with design and marketing courses"
+    domain: edtech
+    labels: {courses.category: [design, marketing]}
+
+  - id: attributes-018
+    sentence: "An edtech platform with 2000 students and beginner courses"
+    domain: edtech
+    counts: {students: 2000}
+    labels: {courses.level: [beginner]}
+
+  - id: attributes-019
+    sentence: "A gaming platform with 6000 players and tournament matches"
+    domain: gaming
+    counts: {players: 6000}
+    labels: {matches.game_mode: [tournament]}
+
+  - id: attributes-020
+    sentence: "A gaming platform with casual and ranked matches"
+    domain: gaming
+    labels: {matches.game_mode: [casual, ranked]}
+
+  - id: attributes-021
+    sentence: "A gaming platform with 1000 players and mobile sessions"
+    domain: gaming
+    counts: {players: 1000}
+    labels: {sessions.device: [mobile]}
+
+  - id: attributes-022
+    sentence: "A crypto exchange with 2000 Solana wallets"
+    domain: crypto
+    counts: {wallets: 2000}
+    labels: {wallets.chain: [solana]}
+
+  - id: attributes-023
+    sentence: "A crypto exchange with Ethereum, Arbitrum and Optimism wallets"
+    domain: crypto
+    labels: {wallets.chain: [ethereum, arbitrum, optimism]}
+
+  - id: attributes-024
+    sentence: "An insurance company with 900 renters policies"
+    domain: insurance
+    counts: {policies: 900}
+    labels: {policies.policy_type: [renters]}
+
+  - id: attributes-025
+    sentence: "An insurance company with health and life policies"
+    domain: insurance
+    labels: {policies.policy_type: [health, life]}
+
+  - id: attributes-026
+    sentence: "A travel site with 300 economy flights"
+    domain: travel
+    counts: {flights: 300}
+    labels: {flights.cabin: [economy]}
+
+  - id: attributes-027
+    sentence: "A travel platform with 2000 gold and platinum users"
+    domain: travel
+    counts: {users: 2000}
+    labels: {users.loyalty_tier: [gold, platinum]}
+
+  - id: attributes-028
+    sentence: "A streaming service with comedy and horror content"
+    domain: streaming
+    labels: {content.genre: [comedy, horror]}
+
+  - id: attributes-029
+    sentence: "A streaming service with 1000 subscribers and thriller and crime content"
+    domain: streaming
+    counts: {subscribers: 1000}
+    labels: {content.genre: [thriller, crime]}
+
+  - id: attributes-030
+    sentence: "A streaming service with 3000 premium subscribers"
+    domain: streaming
+    counts: {subscribers: 3000}
+    labels: {subscribers.plan: [premium]}
+
+  - id: attributes-031
+    sentence: "A SaaS company with 1000 users and enterprise subscriptions"
+    domain: saas
+    counts: {users: 1000}
+    labels: {subscriptions.plan: [enterprise]}
+
+  - id: attributes-032
+    sentence: "A SaaS company with pro and enterprise subscriptions"
+    domain: saas
+    labels: {subscriptions.plan: [pro, enterprise]}
+
+  - id: attributes-033
+    sentence: "An ecommerce store with 4000 PayPal orders"
+    domain: ecommerce
+    counts: {orders: 4000}
+    labels: {orders.payment_method: [paypal]}
+
+  - id: attributes-034
+    sentence: "A marketplace with sports and books listings"
+    domain: marketplace
+    labels: {listings.category: [sports, books]}
+
+  - id: attributes-035
+    sentence: "A CRM with 900 referral and partner contacts"
+    domain: crm
+    counts: {contacts: 900}
+    labels: {contacts.lead_source: [referral, partner]}
+
+  - id: attributes-036
+    sentence: "A gaming platform with 800 console sessions"
+    domain: gaming
+    counts: {sessions: 800}
+    labels: {sessions.device: [console]}
+
+  - id: attributes-037
+    sentence: "A hospital with 3000 follow-up appointments"
+    domain: healthcare
+    counts: {appointments: 3000}
+    labels: {appointments.type: [follow-up]}
+
+  - id: attributes-038
+    sentence: "A SaaS company with 1500 users and monthly starter subscriptions"
+    domain: saas
+    counts: {users: 1500}
+    labels: {subscriptions.billing_cycle: [monthly], subscriptions.plan: [starter]}
+
+  - id: attributes-039
+    sentence: "An insurance company with 2000 customers and umbrella policies"
+    domain: insurance
+    counts: {customers: 2000}
+    labels: {policies.policy_type: [umbrella]}

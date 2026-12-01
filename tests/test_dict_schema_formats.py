@@ -1021,7 +1021,13 @@ class TestADeclarationIsNeverSubstituted:
     def test_a_near_miss_type_is_refused_with_the_right_suggestion(self):
         import pytest
         with pytest.raises(ValueError, match="categorical"):
-            self._gen({"type": "category", "categories": ["US", "UK", "DE"]})
+            self._gen({"type": "category", "choices": ["US", "UK", "DE"]})
+
+    def test_a_near_miss_key_is_refused_by_name(self):
+        import pytest
+        from misata.errors import SchemaValidationError
+        with pytest.raises(SchemaValidationError, match="t.country: unknown key 'categories'"):
+            self._gen({"type": "categorical", "categories": ["US", "UK", "DE"]})
 
     def test_an_invented_type_is_refused(self):
         import pytest
@@ -1097,12 +1103,10 @@ class TestTopLevelMetadataOnTheDictPath:
             self._cfg({"name": "x", "seed": 1, "domain": "saas", "t": self.TABLE})
         assert not [w for w in caught if "Skipping" in str(w.message)]
 
-    def test_a_genuinely_malformed_table_still_warns(self):
-        import warnings
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
+    def test_a_genuinely_malformed_table_is_refused(self):
+        from misata.errors import SchemaValidationError
+        with pytest.raises(SchemaValidationError, match="unknown key 't' at the top level"):
             self._cfg({"t": "not a table"})
-        assert any("must be a mapping" in str(w.message) for w in caught)
 
 
 class TestForeignKeyDefaultColumnResolvesTheRealParentKey:

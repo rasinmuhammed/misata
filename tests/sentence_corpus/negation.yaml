@@ -1,0 +1,305 @@
+# Absence stated with no, zero, without, none, nobody or never. On a
+# boolean column it is an exact rate of 0; on a label it removes the label
+# from its column. A negated fact nothing in the schema carries, or a
+# negated table, is refused with the whole negated phrase. Words such as
+# "no-code" are not negations.
+category: negation
+entries:
+  - id: negation-001
+    sentence: "An ecommerce store with 1000 orders and no refunds"
+    domain: ecommerce
+    counts: {orders: 1000}
+    refused: ["no refunds"]
+    note: "ecommerce orders have no refunded status, so nothing carries the absence"
+
+  - id: negation-002
+    sentence: "A SaaS company with 500 users without churn"
+    domain: saas
+    counts: {users: 500}
+    rates: {users.churned: 0.0}
+
+  - id: negation-003
+    sentence: "A fintech with 2000 customers and zero fraud"
+    domain: fintech
+    counts: {customers: 2000}
+    rates: {transactions.is_fraud: 0.0}
+
+  - id: negation-004
+    sentence: "An ecommerce store where no orders are cancelled"
+    domain: ecommerce
+    labels: {orders.status: [completed, shipped, pending, returned]}
+
+  - id: negation-005
+    sentence: "A SaaS company with 500 users, none of them churned"
+    domain: saas
+    counts: {users: 500}
+    rates: {users.churned: 0.0}
+
+  - id: negation-006
+    sentence: "A marketplace with no sellers from outside the US"
+    domain: marketplace
+    refused: ["no sellers from outside the US"]
+    note: "a negated table noun; a sentence cannot filter or empty a table"
+
+  - id: negation-007
+    sentence: "A streaming service with 3000 subscribers and no churn"
+    domain: streaming
+    counts: {subscribers: 3000}
+    rates: {subscribers.is_churned: 0.0}
+
+  - id: negation-008
+    sentence: "An insurance company with 1200 claims and no fraud"
+    domain: insurance
+    counts: {claims: 1200}
+    rates: {claims.is_fraudulent: 0.0}
+
+  - id: negation-009
+    sentence: "A fintech with 800 customers and no fraudulent transactions"
+    domain: fintech
+    counts: {customers: 800}
+    rates: {transactions.is_fraud: 0.0}
+
+  - id: negation-010
+    sentence: "A SaaS company with 2000 users and zero churn"
+    domain: saas
+    counts: {users: 2000}
+    rates: {users.churned: 0.0}
+
+  - id: negation-011
+    sentence: "A hospital with 3000 appointments and no cancellations"
+    domain: healthcare
+    counts: {appointments: 3000}
+    labels: {appointments.status: [completed, scheduled, no_show]}
+
+  - id: negation-012
+    sentence: "A marketplace with 4000 orders and no refunds"
+    domain: marketplace
+    counts: {orders: 4000}
+    labels: {orders.status: [completed, shipped, pending, cancelled]}
+
+  - id: negation-013
+    sentence: "A food delivery app with 5000 orders and no refunds"
+    domain: fooddelivery
+    counts: {orders: 5000}
+    labels: {orders.status: [delivered, in_transit, preparing, cancelled]}
+
+  - id: negation-014
+    sentence: "A travel site with 2000 bookings and no cancellations"
+    domain: travel
+    counts: {bookings: 2000}
+    labels: {bookings.status: [confirmed, pending, completed, refunded]}
+
+  - id: negation-015
+    sentence: "A logistics company with 3000 shipments and no returns"
+    domain: logistics
+    counts: {shipments: 3000}
+    labels: {shipments.status: [delivered, in_transit, pending, failed]}
+
+  - id: negation-016
+    sentence: "An ecommerce store with 2000 orders and no returns"
+    domain: ecommerce
+    counts: {orders: 2000}
+    labels: {orders.status: [completed, shipped, pending, cancelled]}
+
+  - id: negation-017
+    sentence: "An insurance company with 2500 policies where no policies are cancelled"
+    domain: insurance
+    counts: {policies: 2500}
+    labels: {policies.status: [active, expired, pending, suspended]}
+
+  - id: negation-018
+    sentence: "A food delivery app where no orders are refunded"
+    domain: fooddelivery
+    labels: {orders.status: [delivered, in_transit, preparing, cancelled]}
+
+  - id: negation-019
+    sentence: "A travel booking site where no bookings were refunded"
+    domain: travel
+    labels: {bookings.status: [confirmed, pending, cancelled, completed]}
+
+  - id: negation-020
+    sentence: "A SaaS company where nobody churns"
+    domain: saas
+    rates: {users.churned: 0.0}
+
+  - id: negation-021
+    sentence: "A streaming platform with 1000 subscribers where nobody churned"
+    domain: streaming
+    counts: {subscribers: 1000}
+    rates: {subscribers.is_churned: 0.0}
+
+  - id: negation-022
+    sentence: "An ecommerce store with 1500 orders that are never returned"
+    domain: ecommerce
+    counts: {orders: 1500}
+    labels: {orders.status: [completed, shipped, pending, cancelled]}
+
+  - id: negation-023
+    sentence: "A fintech whose transactions are never fraudulent"
+    domain: fintech
+    rates: {transactions.is_fraud: 0.0}
+
+  - id: negation-024
+    sentence: "A hospital where no appointments are cancelled"
+    domain: healthcare
+    labels: {appointments.status: [completed, scheduled, no_show]}
+
+  - id: negation-025
+    sentence: "A marketplace where none of the orders were cancelled"
+    domain: marketplace
+    labels: {orders.status: [completed, shipped, pending, refunded]}
+
+  - id: negation-026
+    sentence: "A logistics company where none of the shipments are returned"
+    domain: logistics
+    labels: {shipments.status: [delivered, in_transit, pending, failed]}
+
+  - id: negation-027
+    sentence: "An insurance company with 600 claims, none of them fraudulent"
+    domain: insurance
+    counts: {claims: 600}
+    rates: {claims.is_fraudulent: 0.0}
+
+  - id: negation-028
+    sentence: "A SaaS company with 800 users and no cancelled subscriptions"
+    domain: saas
+    counts: {users: 800}
+    refused: ["no cancelled subscriptions"]
+    note: "SaaS subscriptions are active, paused or trialing; no cancelled label carries the absence"
+
+  - id: negation-029
+    sentence: "A crypto exchange with 5000 transactions and no failed transactions"
+    domain: crypto
+    counts: {transactions: 5000}
+    labels: {transactions.status: [confirmed, pending]}
+
+  - id: negation-030
+    sentence: "A fintech with 3000 transactions and no failed transactions"
+    domain: fintech
+    counts: {transactions: 3000}
+    labels: {transactions.status: [completed, pending, reversed]}
+
+  - id: negation-031
+    sentence: "A gaming platform with 1000 players and no abandoned matches"
+    domain: gaming
+    counts: {players: 1000}
+    labels: {matches.result: [win, loss, draw]}
+
+  - id: negation-032
+    sentence: "A hospital with 2000 patients and no emergency appointments"
+    domain: healthcare
+    counts: {patients: 2000}
+    labels: {appointments.type: [in-person, telehealth, follow-up]}
+
+  - id: negation-033
+    sentence: "An edtech platform with 500 courses and no advanced courses"
+    domain: edtech
+    counts: {courses: 500}
+    labels: {courses.level: [beginner, intermediate, all_levels]}
+
+  - id: negation-034
+    sentence: "An insurance company with 3000 policies and no life policies"
+    domain: insurance
+    counts: {policies: 3000}
+    labels: {policies.policy_type: [auto, home, health, renters, umbrella, business]}
+
+  - id: negation-035
+    sentence: "A CRM with 1000 deals and no closed lost deals"
+    domain: crm
+    counts: {deals: 1000}
+    labels: {deals.stage: [prospecting, qualification, proposal, negotiation, closed_won]}
+
+  - id: negation-036
+    sentence: "A streaming service with 2000 subscribers and no family plans"
+    domain: streaming
+    counts: {subscribers: 2000}
+    labels: {subscribers.plan: [basic, standard, premium]}
+
+  - id: negation-037
+    sentence: "An ecommerce store with 500 customers and no products"
+    domain: ecommerce
+    counts: {customers: 500}
+    refused: ["no products"]
+
+  - id: negation-038
+    sentence: "A hospital with 200 patients and no doctors"
+    domain: healthcare
+    counts: {patients: 200}
+    refused: ["no doctors"]
+
+  - id: negation-039
+    sentence: "An HR system with 300 employees and no overtime"
+    domain: hr
+    counts: {employees: 300}
+    labels: {payroll.pay_type: [regular, bonus, commission]}
+
+  - id: negation-040
+    sentence: "A logistics company with 2000 shipments and no delays"
+    domain: logistics
+    counts: {shipments: 2000}
+    refused: ["no delays"]
+    note: "no logistics column records lateness"
+
+  - id: negation-041
+    sentence: "A fintech with 1500 customers and no defaults"
+    domain: fintech
+    counts: {customers: 1500}
+    refused: ["no defaults"]
+    note: "no fintech column records a default"
+
+  - id: negation-042
+    sentence: "A no-code SaaS platform with 300 users"
+    domain: saas
+    counts: {users: 300}
+    note: "no-code describes the product and negates nothing"
+
+  - id: negation-043
+    sentence: "An ecommerce store with 1000 orders and zero cancellations"
+    domain: ecommerce
+    counts: {orders: 1000}
+    labels: {orders.status: [completed, shipped, pending, returned]}
+
+  - id: negation-044
+    sentence: "A food delivery app with 4000 orders and zero cancelled orders"
+    domain: fooddelivery
+    counts: {orders: 4000}
+    labels: {orders.status: [delivered, in_transit, preparing, refunded]}
+
+  - id: negation-045
+    sentence: "A fintech with 1000 customers and no failed or reversed transactions."
+    domain: fintech
+    counts: {customers: 1000}
+    labels: {transactions.status: [completed, pending]}
+    note: "the negation distributes over the list; neither label is bound positively"
+
+  - id: negation-046
+    sentence: "An online store with 300 customers and no cancelled or returned orders."
+    domain: ecommerce
+    counts: {customers: 300}
+    labels: {orders.status: [completed, shipped, pending]}
+
+  - id: negation-047
+    sentence: "An online store with 300 customers and no cancelled and returned orders."
+    domain: ecommerce
+    counts: {customers: 300}
+    labels: {orders.status: [completed, shipped, pending]}
+    note: "two labels of one column sharing a noun: 'and' continues the negated list"
+
+  - id: negation-048
+    sentence: "An online store with 300 customers and without cancelled, returned orders."
+    domain: ecommerce
+    counts: {customers: 300}
+    labels: {orders.status: [completed, shipped, pending]}
+
+  - id: negation-049
+    sentence: "An online store with 300 customers and neither cancelled nor returned orders."
+    domain: ecommerce
+    counts: {customers: 300}
+    labels: {orders.status: [completed, shipped, pending]}
+
+  - id: negation-050
+    sentence: "A fintech with 1000 customers and no completed transactions"
+    domain: fintech
+    counts: {customers: 1000}
+    refused: ["no completed transactions"]
+    note: "only completed transactions post to the ledgers, which would be left empty"

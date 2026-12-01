@@ -8,9 +8,10 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, NamedTuple, Optional, Tuple
 
 import click
+from rich.markup import escape
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table as RichTable
 
@@ -181,7 +182,8 @@ def init(db: Optional[str], story: Optional[str], output: str,
     "--db-batch-size",
     type=int,
     default=None,
-    help="Batch size for DB seeding (defaults to generator batch size)",
+    help="Rows per insert when seeding --db-url (default 10,000). The rows "
+         "generated are the same at any batch size.",
 )
 @click.option(
     "--smart/--no-smart",
@@ -251,8 +253,8 @@ def init(db: Optional[str], story: Optional[str], output: str,
     "--preset",
     type=click.Choice(["demo", "test", "load", "ml", "eval"]),
     default=None,
-    help="Use-case defaults: demo (current dates, clean), test (small, fixed seed), "
-         "load (x10 rows), ml (declared dirt), eval (current dates, modest dirt).",
+    help="Use-case defaults: demo (dates up to the reference day, clean), test (small, "
+         "fixed seed), load (x10 rows), ml (declared dirt), eval (demo dates, modest dirt).",
 )
 def generate(
     story: Optional[str],
@@ -457,7 +459,6 @@ def generate(
         return
 
     # Generate data
-    batch_size = db_batch_size if db_batch_size is not None else 10_000
     start_time = time.time()
     check = SentenceCheck(story_report, schema_config, strict) if story_report is not None else None
     sink = _generate_tables(
@@ -465,7 +466,6 @@ def generate(
         output_dir,
         smart=smart,
         smart_no_llm=smart_no_llm,
-        batch_size=batch_size,
         fmt=output_format,
         partition_by=partition_by,
         check=check,
@@ -805,6 +805,37 @@ def mimic(source: str, rows: Optional[int], output: str, seed: Optional[int]) ->
     console.print(f"\n[green]Done.[/green] Synthetic data written to [cyan]{output}[/cyan]")
 
 
+class Example(NamedTuple):
+    """A command ``misata examples`` prints.
+
+    ``caveat`` says what running it takes beyond Misata itself, such as an
+    LLM API key, or how it behaves unlike the others; ``None`` when it runs
+    as printed and exits.
+    """
+
+    scenario: str
+    command: str
+    caveat: Optional[str] = None
+
+
+_LLM_KEY = "needs GROQ_API_KEY"
+
+EXAMPLE_COMMANDS: Tuple[Example, ...] = (
+    Example("SaaS with churn (rule-based)",
+            'misata generate -s "SaaS with 50K users, 20% churn in Q3"'),
+    Example("SaaS with LLM",
+            'misata generate -s "SaaS with churn patterns" --use-llm', _LLM_KEY),
+    Example("E-commerce (LLM)",
+            'misata generate -s "E-commerce with 100K orders" --use-llm', _LLM_KEY),
+    Example("Pharma services",
+            'misata generate -s "Pharma with 500 projects, 50K timesheets"'),
+    Example("Graph reverse engineering",
+            'misata graph "Revenue from $100K to $1M over 2 years"', _LLM_KEY),
+    Example("Quick template", "misata template saas --scale 0.1"),
+    Example("Start web UI", "misata serve --port 8000", "runs until stopped"),
+)
+
+
 @main.command()
 def examples() -> None:
     """
@@ -812,40 +843,10 @@ def examples() -> None:
     """
     print_banner()
 
-    examples_table = RichTable(show_header=True, header_style="bold purple")
-    examples_table.add_column("Scenario", style="cyan", width=30)
-    examples_table.add_column("Command", style="green", width=50)
-
-    examples_table.add_row(
-        "SaaS with churn (rule-based)",
-        'misata generate -s "SaaS with 50K users, 20% churn in Q3"',
-    )
-    examples_table.add_row(
-        "SaaS with LLM",
-        'misata generate -s "SaaS with churn patterns" --use-llm',
-    )
-    examples_table.add_row(
-        "E-commerce (LLM)",
-        'misata generate -s "E-commerce with 100K orders" --use-llm',
-    )
-    examples_table.add_row(
-        "Pharma services",
-        'misata generate -s "Pharma with 500 projects, 50K timesheets"',
-    )
-    examples_table.add_row(
-        "Graph reverse engineering",
-        'misata graph "Revenue from $100K to $1M over 2 years"',
-    )
-    examples_table.add_row(
-        "Quick template",
-        'misata template saas --users 10000',
-    )
-    examples_table.add_row(
-        "Start web UI",
-        'misata serve --port 8000',
-    )
-
-    console.print(examples_table)
+    for example in EXAMPLE_COMMANDS:
+        note = f" [dim]({example.caveat})[/dim]" if example.caveat else ""
+        console.print(f"[cyan]{example.scenario}[/cyan]{note}")
+        console.print(f"  [green]{escape(example.command)}[/green]", soft_wrap=True)
 
     console.print("\n[bold]Story Syntax Tips:[/bold]")
     console.print("  • Mention numbers: '50K users', '1M transactions'")
@@ -1001,7 +1002,7 @@ def templates_list() -> None:
 
     from misata.templates import TEMPLATES
 
-    console.print("[bold]Available Industry Templates:[/bold]\\n")
+    console.print("[bold]Available Industry Templates:[/bold]\n")
 
     template_table = RichTable(show_header=True, header_style="bold purple")
     template_table.add_column("Template", style="cyan")
@@ -1013,4 +1014,4 @@ def templates_list() -> None:
         template_table.add_row(name, template["description"], str(table_count))
 
     console.print(template_table)
-    console.print("\\nUsage: [cyan]misata template <name> [OPTIONS][/cyan]")
+    console.print("\nUsage: [cyan]misata template <name> [OPTIONS][/cyan]")

@@ -16,6 +16,7 @@ import pytest
 import misata
 from misata.feasibility import InfeasibleSchema
 from misata.simulator import DataSimulator
+from chunking_support import chunked
 
 
 @pytest.fixture(autouse=True)
@@ -127,7 +128,7 @@ def test_unique_foreign_key_is_one_to_one():
 
 
 def test_unique_foreign_key_holds_across_batches():
-    simulator = DataSimulator(_profiles(300), batch_size=70)
+    simulator = chunked(_profiles(300), 70)
     batches = [batch for name, batch in simulator.generate_all() if name == "profiles"]
     assert len(batches) > 1
     assert pd.concat(batches)["user_id"].is_unique

@@ -137,13 +137,15 @@ class TestLogisticsDomain:
         assert vehicle_cols["vehicle_type"].distribution_params.get("sampling") == "zipf"
 
     def test_delivered_at_has_valid_date_params(self):
-        """delivered_at must not reference a non-date column — was 'drivers.status'."""
+        """delivered_at follows its shipment's shipped_at, never a non-date column such as 'drivers.status'."""
         parser = StoryParser()
         schema = parser.parse("A logistics company with drivers and shipments.", default_rows=100)
         shipment_cols = {c.name: c for c in schema.columns["shipments"]}
-        params = shipment_cols["delivered_at"].distribution_params
-        assert "start" in params, "delivered_at must have 'start' date param, not 'relative_to'"
-        assert "end" in params, "delivered_at must have 'end' date param"
+        delivered = shipment_cols["delivered_at"]
+        params = delivered.distribution_params
+        assert delivered.type == "datetime"
+        assert params["after_column"] == "shipped_at"
+        assert shipment_cols["shipped_at"].type == "datetime"
         assert "relative_to" not in params, "delivered_at must not reference 'relative_to'"
 
     def test_logistics_schema_generates_without_error(self):
