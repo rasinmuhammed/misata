@@ -17,7 +17,7 @@ print(tables["users"][["follower_count", "following_count", "post_count"]].descr
 
 ## What Misata generates
 
-Five tables: `users` → `posts` → `reactions`/`comments`, plus a `follows` graph of who follows whom. Every post references a real user, every reaction and comment a real post, and every follow a real follower.
+Five tables: `users` → `posts` → `reactions`/`comments`, plus a `follows` graph of who follows whom. Every post references a real user, every reaction and comment a real post and a real user, and every follow a real follower and a real followee. A reply answers an earlier comment on the same post.
 
 ### Tables and columns
 
@@ -27,7 +27,7 @@ Five tables: `users` → `posts` → `reactions`/`comments`, plus a `follows` gr
 | `reactions` | `reaction_id`, `post_id`, `user_id`, `reaction_type`, `reacted_at` |
 | `users` | `user_id`, `username`, `display_name`, `email`, `bio`, `account_type`, `follower_count`, `following_count`, `post_count`, `verified`, `joined_date`, `is_active` |
 | `posts` | `post_id`, `user_id`, `content_type`, `caption`, `like_count`, `comment_count`, `share_count`, `view_count`, `engagement_rate`, `hashtag_count`, `posted_at`, `is_sponsored` |
-| `comments` | `comment_id`, `post_id`, `user_id`, `body`, `like_count`, `is_reply`, `parent_comment_id`, `commented_at` |
+| `comments` | `comment_id`, `post_id`, `user_id`, `commented_at`, `body`, `like_count`, `parent_comment_id`, `is_reply` |
 
 ### Realistic distributions
 
@@ -35,7 +35,7 @@ Five tables: `users` → `posts` → `reactions`/`comments`, plus a `follows` gr
 - **`engagement_rate`** is beta-distributed with a median near 1.8%, matching real influencer benchmarks
 - **`verified`** is rare (~3% of accounts), consistent with real platform verification sparsity
 - **`content_type`:** photo 34%, video 25%, reel 20%, story 12%, text 6%, carousel 4%
-- **Comments:** `is_reply` marks about a third of comments as replies, not all comments are top-level
+- **Comments:** a comment comes within a month of its post, most within a day or two. The first comment on a post answers the post; later ones mostly reply to an earlier comment on the same post, which `parent_comment_id` names, and `is_reply` is true exactly when it is set. The certificate `misata.attest` writes checks that each parent is on the same post and no later than its reply
 - **`reaction_type`:** like 65%, love 18%, haha 7%, wow 5%, sad 3%, angry 2%
 
 ## Quick start

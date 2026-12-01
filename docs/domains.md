@@ -205,7 +205,9 @@ print(tables["employees"][["role", "salary", "tenure_years"]].describe())
 | `posts` | `post_id`, `user_id`, `caption`, `media_type`, `like_count`, `comment_count`, `share_count`, `posted_at` |
 | `follows` | `follow_id`, `follower_id`, `followee_id`, `followed_at` |
 | `reactions` | `reaction_id`, `post_id`, `user_id`, `type`, `reacted_at` |
-| `comments` | `comment_id`, `post_id`, `user_id`, `text`, `parent_comment_id`, `posted_at` |
+| `comments` | `comment_id`, `post_id`, `user_id`, `commented_at`, `body`, `parent_comment_id`, `is_reply` |
+
+**Coherence rules:** every follower, followee, reacting user and commenter is a real user. A reply's `parent_comment_id` is an earlier comment on the same post, `is_reply` is true exactly when it is set, and a comment comes after its post.
 
 **Distributions:** Follower counts follow a Pareto (power-law), a small fraction of accounts captures most reach. Engagement rates beta-distributed (~1–5%). Captions are realistic social media text with hashtags and emoji, not lorem ipsum.
 

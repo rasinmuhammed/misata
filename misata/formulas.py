@@ -40,6 +40,9 @@ SAFE_FUNCTIONS = {
     'log': np.log,
     'exp': np.exp,
     'sqrt': np.sqrt,
+    # Whether each value is missing, for a column that is NULL on some rows.
+    'isnull': lambda values: np.asarray(pd.isna(values)),
+    'notnull': lambda values: ~np.asarray(pd.isna(values)),
 }
 
 #: Functions that draw: bound per evaluation to the engine's seeded generator,

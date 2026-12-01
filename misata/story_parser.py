@@ -3735,14 +3735,14 @@ class StoryParser:
             "follows": [
                 Column(name="follow_id",   type="int", unique=True, distribution_params={"min": 1, "max": num_follows + 1}),
                 Column(name="follower_id", type="foreign_key"),
-                Column(name="followee_id", type="int", distribution_params={"distribution": "uniform", "min": 1, "max": num_users + 1}),
+                Column(name="followee_id", type="foreign_key"),
                 Column(name="followed_at", type="datetime", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
                 Column(name="is_mutual",   type="boolean", distribution_params={"probability": 0.42}),
             ],
             "reactions": [
                 Column(name="reaction_id", type="int", unique=True, distribution_params={"min": 1, "max": num_reactions + 1}),
                 Column(name="post_id",     type="foreign_key"),
-                Column(name="user_id",     type="int", distribution_params={"distribution": "uniform", "min": 1, "max": num_users + 1}),
+                Column(name="user_id",     type="foreign_key"),
                 Column(name="reaction_type", type="categorical", distribution_params={
                     "choices": ["like", "love", "haha", "wow", "sad", "angry"],
                     "probabilities": [0.65, 0.18, 0.07, 0.05, 0.03, 0.02],
@@ -3752,14 +3752,19 @@ class StoryParser:
             "comments": [
                 Column(name="comment_id", type="int", unique=True, distribution_params={"min": 1, "max": num_comments + 1}),
                 Column(name="post_id",    type="foreign_key"),
-                Column(name="user_id",    type="int", distribution_params={"distribution": "uniform", "min": 1, "max": num_users + 1}),
+                Column(name="user_id",    type="foreign_key"),
+                # A comment comes within a month of its post, most within a day or two.
+                Column(name="commented_at", type="datetime", distribution_params={
+                    "relative_to": "posts.posted_at", "min_delta_days": 0, "max_delta_days": 30,
+                    "delta_shape": "skewed"}),
                 Column(name="body",       type="text", distribution_params={"text_type": "comment_body"}),
                 Column(name="like_count", type="int", distribution_params={
                     "distribution": "lognormal", "mu": 1.0, "sigma": 1.5, "min": 0, "decimals": 0,
                 }),
-                Column(name="is_reply",   type="boolean", distribution_params={"probability": 0.35}),
-                Column(name="parent_comment_id", type="int", distribution_params={"min": 1, "max": num_comments + 1}),
-                Column(name="commented_at", type="datetime", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
+                # A reply answers an earlier comment on the same post; the
+                # first comment on a post answers the post itself.
+                Column(name="parent_comment_id", type="foreign_key", nullable=True),
+                Column(name="is_reply",   type="boolean", distribution_params={"formula": "notnull(parent_comment_id)"}),
             ],
         }
         relationships = [
@@ -3767,10 +3772,19 @@ class StoryParser:
                          parent_key="user_id", child_key="user_id"),
             Relationship(parent_table="users", child_table="follows",
                          parent_key="user_id", child_key="follower_id"),
+            Relationship(parent_table="users", child_table="follows",
+                         parent_key="user_id", child_key="followee_id"),
+            Relationship(parent_table="users", child_table="reactions",
+                         parent_key="user_id", child_key="user_id"),
+            Relationship(parent_table="users", child_table="comments",
+                         parent_key="user_id", child_key="user_id"),
             Relationship(parent_table="posts", child_table="reactions",
                          parent_key="post_id", child_key="post_id"),
             Relationship(parent_table="posts", child_table="comments",
                          parent_key="post_id", child_key="post_id"),
+            Relationship(parent_table="comments", child_table="comments",
+                         parent_key="comment_id", child_key="parent_comment_id",
+                         partition_by=["post_id"], parent_time="commented_at", child_time="commented_at"),
         ]
         return SchemaConfig(
             name="Social Media Dataset", description=f"Generated from story: {story}",

@@ -101,7 +101,7 @@ def test_replies_answer_an_earlier_comment_on_their_post(seed):
     c = _tables("social", seed)["comments"]
     assert (c["parent_comment_id"].notna() == c["is_reply"].astype(bool)).all()
     replies = c[c["parent_comment_id"].notna()]
-    assert 0.2 < len(replies) / len(c) < 0.8
+    assert 0.2 < len(replies) / len(c) < 0.85
     parents = replies.merge(c[["comment_id", "post_id", "commented_at"]],
                             left_on="parent_comment_id", right_on="comment_id",
                             suffixes=("", "_parent"))

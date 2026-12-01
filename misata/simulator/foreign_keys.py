@@ -1327,18 +1327,25 @@ class ForeignKeysMixin(SimulatorHost):
         else:
             codes = np.zeros(size, dtype="int64")
 
+        # A hierarchy dated by one moment (a reply and the comment it
+        # answers, both ``commented_at``) orders its rows by that moment, so
+        # a row's parent is never later than the row itself.
+        moments = self._self_reference_moments(relationship, table_data, size)
+        order_of = (np.arange(size) if moments is None
+                    else np.argsort(moments, kind="stable"))
         values = np.empty(size, dtype=own_ids.dtype)
         roots = np.zeros(size, dtype=bool)
         for code in np.unique(codes):
-            rows = np.flatnonzero(codes == code)
-            # Earlier rows of the same partition, in insertion order.
+            in_partition = codes[order_of] == code
+            rows = order_of[in_partition]
+            # Earlier rows of the same partition, in that order.
             rank = np.arange(rows.size)
             first = rank == 0
             roots[rows[first]] = True
             pick = (self.rng.random(rows.size) * np.maximum(rank, 1)).astype("int64")
             pick = np.minimum(pick, np.maximum(rank - 1, 0))
             values[rows] = own_ids[rows][pick]
-        if not cols and len(context_ids):
+        if not cols and len(context_ids) and moments is None:
             # No partition declared: rows from earlier batches are all older, so
             # the first row of this batch may reference them instead of rooting.
             fill = self.rng.choice(context_ids, size=int(roots.sum()))
@@ -1350,6 +1357,25 @@ class ForeignKeysMixin(SimulatorHost):
             values = values.astype(object)
             values[roots] = None
         return values
+
+    @staticmethod
+    def _self_reference_moments(relationship: Relationship, table_data: Optional[pd.DataFrame],
+                                size: int) -> Optional[np.ndarray]:
+        """Each row's moment as nanoseconds when a self-reference is dated by one column, else None.
+
+        ``parent_time`` and ``child_time`` naming the same column make a
+        row's parent one dated no later than the row. A row with no moment
+        sorts first, so it can only start a tree.
+        """
+        column = relationship.child_time
+        if (not column or relationship.parent_time != column or table_data is None
+                or column not in table_data.columns):
+            return None
+        stamps = pd.to_datetime(table_data[column], errors="coerce")
+        if len(stamps) != size:
+            return None
+        ns = stamps.to_numpy(dtype="datetime64[ns]").astype("int64")
+        return np.where(stamps.isna().to_numpy(), np.iinfo("int64").min, ns)
 
     def _default_popularity_sigma(self, parent_table: str = "") -> float:
         """How unequal fan-out is when the schema does not say.
