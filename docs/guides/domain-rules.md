@@ -226,6 +226,7 @@ it to one pack and `--json` gives the same list as data. In Python it is
 
 ## Proposing bindings: `misata rules suggest`
 
+<!-- stranger: skip (needs a directory of generated files) -->
 ```bash
 misata rules suggest out
 ```
