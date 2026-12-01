@@ -1321,6 +1321,61 @@ def _time_grid_invariants(schema: "SchemaConfig") -> List[Invariant]:
     return out
 
 
+#: Passes that move a time and carry its ``after_column`` followers with it.
+_GAP_CARRIERS = ("time_grids", "no_overlap", "parent_time ", "parent_end ")
+
+
+def _gap_holds_through(schema: "SchemaConfig", table: str, follower: str, base: str) -> bool:
+    """Whether no later pass rewrites ``follower``, or moves ``base`` without it."""
+    from misata.composition import column_writers, row_rewriters
+
+    writers = column_writers(schema, table)
+    if writers.get(follower) or "retention" in row_rewriters(schema, table):
+        return False
+    return all(w.startswith(_GAP_CARRIERS) for w in writers.get(base, []))
+
+
+def _after_column_invariants(schema: "SchemaConfig") -> List[Invariant]:
+    """Each ``after_column`` gap, from ``min_delta_days`` to ``max_delta_days``.
+
+    A ``date`` counts whole calendar days from its base's day; a
+    ``datetime`` counts the elapsed time. A declared ``latest`` may shorten
+    a gap down to zero, so only the order and the maximum are certified
+    there. A gap a later pass could change is not certified: a follower a
+    dirt declaration or another pass rewrites, a base moved by a pass that
+    does not carry its followers, or a ``max_date`` clamp.
+    """
+    disturbed = disturbed_columns(schema)
+    if disturbed is None:
+        return []
+    out = []
+    for table in schema.tables:
+        columns = {c.name: c for c in schema.get_columns(table.name)}
+        for column in columns.values():
+            params = column.distribution_params or {}
+            base = columns.get(str(params.get("after_column") or ""))
+            if (base is None or column.type not in ("date", "datetime")
+                    or base.type not in ("date", "datetime") or "max_date" in params
+                    or {(table.name, column.name), (table.name, base.name)} & disturbed
+                    or not _gap_holds_through(schema, table.name, column.name, base.name)):
+                continue
+            low = 0 if params.get("latest") is not None else int(params.get("min_delta_days", 1))
+            high = int(params.get("max_delta_days", 30))
+            later, earlier = _time_sql(quote_ident(column.name)), _time_sql(quote_ident(base.name))
+            if column.type == "date":
+                gap = f"date_diff('day', CAST({earlier} AS DATE), CAST({later} AS DATE))"
+                low_bound, high_bound = str(low), str(high)
+            else:
+                gap = f"(epoch_us({later}) - epoch_us({earlier}))"
+                low_bound, high_bound = (str(low * 86_400_000_000), str(high * 86_400_000_000))
+            out.append(Invariant(
+                id=f"{table.name}.{column.name}.after_column", kind="after_column_gap",
+                sql=(f"SELECT COUNT(*) FROM {quote_ident(table.name)} WHERE {later} IS NOT NULL "
+                     f"AND {earlier} IS NOT NULL AND ({gap} < {low_bound} OR {gap} > {high_bound})"),
+                expected="0", value_type="integer", table=table.name))
+    return out
+
+
 def _temporal_invariants(schema: "SchemaConfig") -> List[Invariant]:
     """Temporal relationships: no child before its parent existed, and none
     after the parent's declared end, a date end covering its whole day."""
@@ -1645,6 +1700,7 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     invariants += _cross_table_bound_invariants(schema)
     invariants += _stock_flow_invariants(schema)
     invariants += _time_grid_invariants(schema)
+    invariants += _after_column_invariants(schema)
     invariants += _temporal_invariants(schema)
     invariants += _interval_invariants(schema)
     invariants += _degradation_claims(schema)[0]

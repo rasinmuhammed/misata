@@ -9,6 +9,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Added
 
+- The certificate checks every `after_column` gap
+  (`<table>.<column>.after_column`, kind `after_column_gap`): a `date`
+  follower lies `min_delta_days` to `max_delta_days` calendar days after its
+  base's day, a `datetime` follower that many days of elapsed time after its
+  base. A declared `latest` may shorten a gap to zero, so there only the
+  order and the maximum are certified. A gap a later pass could change (a
+  follower a dirt declaration or another pass rewrites, a base moved by a
+  pass that does not carry its followers, a `max_date` clamp) is not
+  certified (#20).
 - `text_type: emirates_id` generates UAE identity numbers,
   `784-YYYY-NNNNNNN-C`: the UAE's numeric country code, a birth year from 1945
   to 2006, a seven-digit serial and the Luhn check digit, so each fifteen-digit
@@ -661,6 +670,14 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- A time declared `after_column` keeps its gap when a `time_grids` slot or a
+  `no_overlap` timeline moves its base. The grid carried only the row's
+  times that sat between the old and new slot, so a `date` follower one day
+  after a datetime the grid moved past midnight came out on the same day
+  (506 of 3,000 gaps off by one), and `no_overlap` moved a later start
+  without its followers. Both now move the base's declared followers, a
+  `date` follower by the calendar days its base's day moved, through the
+  helper containment already used; the base's own base stays put (#20).
 - A declared `pattern`, `semantic`, `template` or `formula` on a text column
   named like a key (`emirates_id`, `ticket_id`) generates it. The name alone
   made the column a uuid, and the declaration was ignored on every row. A

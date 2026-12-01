@@ -372,6 +372,7 @@ def apply_time_grid(
     tables: Dict[str, pd.DataFrame],
     spec: Any,
     rng: np.random.Generator,
+    config: Any = None,
 ) -> Dict[str, pd.DataFrame]:
     """Move each timestamp to the next slot on its declared grid.
 
@@ -387,6 +388,10 @@ def apply_time_grid(
     same-day upper bound, and ``coherence_audit`` reports that rather than
     hiding it. A value whose next slot is past the last slot of the day moves
     to the first slot of the next day, so the date can advance by one.
+
+    With ``config``, the columns declared ``after_column`` this one move with
+    it and keep their declared gaps: a ``date`` follower moves by the
+    calendar days its base's day moved. The column's own base stays put.
     """
     df = tables.get(spec.table)
     if df is None or df.empty or spec.column not in df.columns:
@@ -435,28 +440,19 @@ def apply_time_grid(
     # Carry the row's later timestamps along. A ticket created at 16:52 and
     # resolved at 16:58 must not come out created at 17:00 and resolved at
     # 16:58: moving one column of a row forward past another one silently
-    # inverts the row. Columns that already sat at or after this one keep the
-    # exact gap they had, so the row's internal shape survives the grid. A
-    # column the move lands exactly on is carried too: 09:09 -> 09:15 beside a
-    # departure at 09:15 would otherwise turn "left after arriving" into a
-    # zero-length stay.
-    moved = known & (new_ns > ns)
-    if moved.any():
-        for other in df.columns:
-            if other == spec.column:
-                continue
-            if not pd.api.types.is_datetime64_any_dtype(df[other]):
-                continue
-            o = _to_ns(df[other])
-            o_known = df[other].notna().to_numpy()
-            follows = moved & o_known & (o >= ns) & (o <= new_ns)
-            if not follows.any():
-                continue
-            shifted = df[other].copy()
-            gap = o[follows] - ns[follows]
-            shifted.iloc[np.flatnonzero(follows)] = _from_ns(
-                new_ns[follows] + gap).values
-            out[other] = shifted
+    # inverts the row. The column's declared followers keep their gaps, and
+    # any other column that sat at or after this one, up to where it lands,
+    # keeps the exact gap it had. A column the move lands exactly on is
+    # carried too: 09:09 -> 09:15 beside a departure at 09:15 would otherwise
+    # turn "left after arriving" into a zero-length stay.
+    rows = np.flatnonzero(known & (new_ns > ns))
+    if rows.size:
+        from misata.intervals import _carry_followers, _carry_later
+
+        followers = (_carry_followers(out, config, spec.table, spec.column, rows,
+                                      new_ns[rows] - ns[rows], upstream=False)
+                     if config is not None else set())
+        _carry_later(out, spec.column, rows, ns[rows], new_ns[rows], followers)
 
     out[spec.column] = stamped.values
     tables[spec.table] = out
@@ -984,7 +980,7 @@ def apply_dynamics(
             ConformanceWarning,)
     for spec in (getattr(config, "time_grids", None) or []):
         try:
-            apply_time_grid(tables, spec, rng)
+            apply_time_grid(tables, spec, rng, config)
         except Exception as e:  # noqa: BLE001 - a failed pass warns and leaves the column as generated
             warn(f"TimeGrid on '{spec.table}.{spec.column}' failed "
                           f"({e}); column left as generated.",
