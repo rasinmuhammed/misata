@@ -93,7 +93,7 @@ def damp_weekends(
     """
     if weekend_factor >= 1.0 or len(days) == 0:
         return days
-    dow = days.dayofweek.values
+    dow = days.day_of_week.values
     moved = (dow >= 5) & ~(rng.random(len(days)) < weekend_factor)
     if not moved.any():
         return days

@@ -315,7 +315,7 @@ class TemporalMixin(SimulatorHost):
             w = np.asarray(weekday_w, dtype=float)
             if w.sum() > 0:
                 target = self.rng.choice(7, size=len(shaped), p=w / w.sum())
-                shift = target - np.asarray(shaped.dayofweek)
+                shift = target - np.asarray(shaped.day_of_week)
                 shaped = shaped + pd.to_timedelta(shift, unit="D")
         lo = pd.Timestamp(start).normalize()
         hi = pd.Timestamp(end)

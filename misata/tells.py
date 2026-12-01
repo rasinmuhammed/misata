@@ -288,11 +288,11 @@ def _check_time_rhythm(table: str, col: str, raw: pd.Series) -> List[TellCheck]:
     out: List[TellCheck] = []
     span_days = (t.max() - t.min()).days
     if span_days >= 28:
-        dow = t.dt.dayofweek.to_numpy()
+        dow = t.dt.day_of_week.to_numpy()
         counts = np.bincount(dow, minlength=7)
         # expected: how many of each weekday the span actually contains
         days = pd.date_range(t.min().normalize(), t.max().normalize(), freq="D")
-        expected = np.bincount(days.dayofweek, minlength=7)
+        expected = np.bincount(days.day_of_week, minlength=7)
         p = _chi2_uniform_p(counts, expected)
         ev = {"n": int(len(t)), "span_days": int(span_days), "chi2_p_vs_flat": round(p, 4),
               "weekday_counts_mon_to_sun": counts.tolist()}

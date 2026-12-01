@@ -152,7 +152,7 @@ class SharedColumns(SimulatorHost):
             # The lifecycle writes these over the finished table. Until then
             # they are empty, so no pass reacts to placeholder dates; the draw
             # above still runs, keeping every other column's values unchanged.
-            return np.full(size, np.datetime64("NaT"), dtype="datetime64[ns]")
+            return np.full(size, np.datetime64("NaT", "ns"), dtype="datetime64[ns]")
         max_len = (column.distribution_params or {}).get("max_length")
         if max_len and column.type in ("text", "categorical") and len(values):
             values = _truncate_text(values, int(max_len))

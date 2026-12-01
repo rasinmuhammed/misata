@@ -595,6 +595,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- Generation no longer triggers pandas or NumPy deprecation warnings, so a
+  run under `-W error::DeprecationWarning` returns rows on pandas 3.1: the
+  datetime accessors read `day_of_week` and `day_of_year`, and empty
+  timestamps are `NaT` in nanoseconds rather than NumPy's deprecated generic
+  unit. Output is unchanged (#31).
 - A formula reading a column a composite key numbers within its group (a
   journal line's side from its `line_no`) follows the numbers given over the
   whole table, also when a group's rows fall in different batches.

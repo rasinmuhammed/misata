@@ -298,7 +298,7 @@ def _stamp_route(
         col = spec.timestamp_of(pstate)
         if col and col in df.columns:
             stamps = entered[:, i].view("datetime64[ns]")
-            df.loc[mask, col] = pd.to_datetime(np.where(reached > i, stamps, np.datetime64("NaT")))
+            df.loc[mask, col] = pd.to_datetime(np.where(reached > i, stamps, np.datetime64("NaT", "ns")))
 
 
 def _stop_at_end(df: pd.DataFrame, spec: Any, path: list[str], mask: np.ndarray,
