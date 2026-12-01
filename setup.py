@@ -23,13 +23,21 @@ class BuildWithSpec(build_py):
             raise FileNotFoundError(f"no *.schema.json under {SPEC_DIR}")
         target = Path(self.build_lib) / "misata" / "_schemas"
         self.mkpath(str(target))
-        for schema in schemas:
-            self.copy_file(str(schema), str(target / schema.name))
+        for built, source in self._copies().items():
+            self.copy_file(source, built)
+
+    def _copies(self) -> dict[str, str]:
+        """Each packaged schema in the build, mapped to its source under ``spec/``."""
+        target = Path(self.build_lib) / "misata" / "_schemas"
+        return {str(target / schema.name): str(schema)
+                for schema in sorted(SPEC_DIR.glob("*.schema.json"))}
 
     def get_outputs(self, include_bytecode: bool = True) -> list[str]:
-        target = Path(self.build_lib) / "misata" / "_schemas"
-        copied = [str(target / s.name) for s in sorted(SPEC_DIR.glob("*.schema.json"))]
-        return [*super().get_outputs(include_bytecode), *copied]
+        return [*super().get_outputs(include_bytecode), *self._copies()]
+
+    def get_output_mapping(self) -> dict[str, str]:
+        """Built files mapped to their sources, which a strict editable install links."""
+        return {**super().get_output_mapping(), **self._copies()}
 
 
 setup(cmdclass={"build_py": BuildWithSpec})

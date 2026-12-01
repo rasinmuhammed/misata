@@ -128,3 +128,13 @@ def test_every_description_says_what_the_field_does_now(name):
     found = [(where, text[:80]) for where, text in _descriptions(_schemas.load(name))
              if NARRATION.search(text) or "\n" in text]
     assert found == []
+
+
+def test_a_stray_copy_in_the_package_never_shadows_spec(tmp_path):
+    stray = Path(_schemas.__file__).parent / "misata.schema.json"
+    assert not stray.exists()
+    stray.write_text('{"$id": "stale"}', encoding="utf-8")
+    try:
+        assert _schemas.load("misata.schema.json")["$id"] == JSON_SCHEMA_URL
+    finally:
+        stray.unlink()
