@@ -925,6 +925,8 @@ class RealisticTextGenerator:
             return self._generate_phone_number(size=size)
         if semantic == "national_id":
             return self._generate_national_id(size=size)
+        if semantic == "emirates_id":
+            return self._generate_emirates_id(size=size)
         if semantic in ("url", "domain"):
             slugs = self._slugify(self.generate(column_name, table_name, size, "company_name"))
             return np.array([f"https://www.{slug}.com" for slug in slugs])
@@ -1364,6 +1366,8 @@ class RealisticTextGenerator:
             return "phone_number"
         if name in ("domain", "website", "site", "homepage") or name.endswith("_domain") or name.endswith("_url"):
             return "url"
+        if name in ("emirates_id", "emirates_id_number", "eid_number"):
+            return "emirates_id"
         if name in ("national_id", "ssn", "cpf", "aadhaar", "nid", "tax_id") or "national_id" in name:
             return "national_id"
         if name in ("mcc", "mcc_code", "merchant_category_code"):
@@ -1755,6 +1759,22 @@ class RealisticTextGenerator:
         except (ImportError, LookupError):
             pattern = r"\d{9}"
         return np.array([self._expand_pattern(pattern) for _ in range(size)])
+
+    def _generate_emirates_id(self, *, size: int) -> np.ndarray:
+        """UAE identity numbers, ``784-YYYY-NNNNNNN-C``.
+
+        784 is the UAE's ISO 3166 numeric code, YYYY the holder's birth year
+        (1945-2006, adult residents), NNNNNNN a serial, and C the Luhn check
+        digit over the first fourteen digits, so the fifteen digits pass a
+        Luhn check as issued numbers do.
+        """
+        years = self.rng.integers(1945, 2007, size)
+        serials = self.rng.integers(0, 10_000_000, size)
+        out = np.empty(size, dtype=object)
+        for i, (year, serial) in enumerate(zip(years, serials, strict=True)):
+            body = f"784{year:04d}{serial:07d}"
+            out[i] = f"784-{year:04d}-{serial:07d}-{luhn_check_digit(body)}"
+        return out
 
     def _expand_pattern(self, pattern: str) -> str:
         """Expand the limited locale-pack regex patterns into deterministic strings."""
@@ -3324,6 +3344,17 @@ def _apply_plan_price_mapping(df: pd.DataFrame, columns: set[str]) -> None:
 
 # ─── IDENTITY RULES ──────────────────────────────────────────────────────────
 
+def luhn_check_digit(digits: str) -> int:
+    """The Luhn check digit that makes ``digits`` followed by it pass a Luhn check."""
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if i % 2 == 0:
+            d = d * 2 - 9 if d > 4 else d * 2
+        total += d
+    return (10 - total % 10) % 10
+
+
 def _fix_name_nationality_coherence(df: pd.DataFrame, columns: set[str], rng: np.random.Generator) -> None:
     """Make person names agree with a schema-declared ``nationality`` column.
 
@@ -3333,18 +3364,15 @@ def _fix_name_nationality_coherence(df: pd.DataFrame, columns: set[str], rng: np
     maps to. "Susan Richardson — Pakistan" is the kind of tell a domain
     reviewer catches in seconds; after this pass it can't ship.
 
-    Rows are left untouched when: the nationality has no culture mapping,
-    the name is unknown to every pool (capsule/locale vocabulary), or name
-    and nationality already agree. Gender agreement is preserved — a
+    A row is redrawn unless its first and last names both belong to the
+    nationality's culture; a name no culture pool knows (a locale or Faker
+    draw) is no evidence of agreement, so it is redrawn too. Rows whose
+    nationality has no culture mapping are left untouched. Gender agreement
+    is preserved — a
     declared gender column wins; otherwise the replacement keeps the
     original name's inferred gender so the table's gender mix is stable.
     """
-    from misata.people import (
-        CULTURE_POOLS,
-        LAST_NAME_CULTURE,
-        NAME_CULTURE,
-        lookup_nationality_culture,
-    )
+    from misata.people import CULTURE_POOLS, lookup_nationality_culture
 
     nat_col = next(
         (c for c in ("nationality", "citizenship", "country_of_citizenship") if c in columns),
@@ -3378,17 +3406,15 @@ def _fix_name_nationality_coherence(df: pd.DataFrame, columns: set[str], rng: np
     else:
         lasts = pd.Series("", index=df.index)
 
-    first_cultures = firsts.map(lambda n: NAME_CULTURE.get(n, ""))
-    last_cultures = lasts.map(lambda n: LAST_NAME_CULTURE.get(n, ""))
-    known = (first_cultures != "") | (last_cultures != "")
-    mismatch = (
-        (targets != "")
-        & known
-        & (
-            ((first_cultures != "") & (first_cultures != targets))
-            | ((last_cultures != "") & (last_cultures != targets))
-        )
-    )
+    members = {culture: (set(pool["male"]) | set(pool["female"]), set(pool["last"]))
+               for culture, pool in CULTURE_POOLS.items()}
+    empty: tuple[set[str], set[str]] = (set(), set())
+    agree = np.array([
+        first in members.get(target, empty)[0]
+        and (not last or last in members.get(target, empty)[1])
+        for first, last, target in zip(firsts, lasts.astype(str).str.strip(), targets,
+                                       strict=True)])
+    mismatch = (targets != "") & ~agree
     if not mismatch.any():
         return
 

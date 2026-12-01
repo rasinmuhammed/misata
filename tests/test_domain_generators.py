@@ -1027,6 +1027,22 @@ def test_bank_salaries_arrive_monthly_at_the_customers_salary(bank):
     assert paid.groupby("customer_id").account_id.nunique().max() == 1
 
 
+def test_bank_customers_carry_valid_emirates_ids_and_matching_names(bank):
+    from misata.people import CULTURE_POOLS, lookup_nationality_culture
+
+    customers = bank[1]["customers"]
+    bank_example = _load_example("bank_in_a_box")
+    ids = customers["emirates_id"]
+    assert ids.str.fullmatch(r"784-\d{4}-\d{7}-\d").all()
+    assert ids.str.replace("-", "").map(bank_example._luhn_valid).all()
+    parts = customers["full_name"].str.split()
+    for first, last, nationality in zip(parts.str[0], parts.str[-1], customers["nationality"],
+                                        strict=True):
+        pool = CULTURE_POOLS[lookup_nationality_culture(nationality)]
+        assert first in pool["male"] + pool["female"] and last in pool["last"], (
+            first, last, nationality)
+
+
 def test_the_bank_follows_its_seed(bank):
     _, tables = bank
     _, other = _load_example("bank_in_a_box").build(7)

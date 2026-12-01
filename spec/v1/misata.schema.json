@@ -2559,6 +2559,7 @@
             "menu_item",
             "research_project_name",
             "national_id",
+            "emirates_id",
             "latitude",
             "longitude",
             "postal_code",

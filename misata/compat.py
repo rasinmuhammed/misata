@@ -252,6 +252,7 @@ _TEXT_TYPE_HINTS: Dict[str, str] = {
     # Identifiers — must come BEFORE "name" so substring scan stops here first.
     # Without these, columns like "anonymous_id" or "device_token" match "name"
     # or other substrings and get the wrong generator.
+    "emirates_id": "emirates_id",
     "anonymous_id": "uuid",
     "anon_id": "uuid",
     "tracking_id": "uuid",
@@ -331,6 +332,10 @@ _TEXT_TYPE_HINTS: Dict[str, str] = {
 # into person names and "ip_address"/"mac_address" into street addresses, so
 # the matcher below anchors on exact names, identifier suffixes, whole-word
 # compound keys, and head tokens with explicit guards.
+
+# Column keys that declare where a text column's values come from.
+_TEXT_SOURCE_KEYS = ("pattern", "semantic", "template", "templates", "generator",
+                     "formula", "mapping")
 
 # Suffixes that mark an identifier/token rather than free text.
 _ID_SUFFIXES = (
@@ -520,7 +525,10 @@ def _col_from_dict(
         if _stated:
             params["text_type"] = _stated
             params.pop("_text_type_is_default", None)
-        inferred = None if _stated else _infer_text_type(col_name)
+        # A declared generator (a pattern, a semantic, a template, a formula)
+        # says what the column holds, so nothing is guessed from its name.
+        _sourced = _stated or any(col_def.get(k) for k in _TEXT_SOURCE_KEYS)
+        inferred = None if _sourced else _infer_text_type(col_name)
         if inferred:
             params["text_type"] = inferred
             # This is a guess from the column name, not something the caller

@@ -9,6 +9,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Added
 
+- `text_type: emirates_id` generates UAE identity numbers,
+  `784-YYYY-NNNNNNN-C`: the UAE's numeric country code, a birth year from 1945
+  to 2006, a seven-digit serial and the Luhn check digit, so each fifteen-digit
+  number passes a Luhn check. A text column named `emirates_id` gets it by
+  default. `examples/bank_in_a_box.py` declares it and checks the check digit
+  as well as the format (#17).
 - `misata.generate()` returns a `SentenceResult`: still a `dict` of table name
   to DataFrame, with `SentenceResult.report` holding how the sentence was
   read. `print(result)` shows the report. Every count, rate and attribute
@@ -655,6 +661,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- A declared `pattern`, `semantic`, `template` or `formula` on a text column
+  named like a key (`emirates_id`, `ticket_id`) generates it. The name alone
+  made the column a uuid, and the declaration was ignored on every row. A
+  uuid is still the default for an `*_id` column that declares nothing (#17).
+- Person names agree with a declared `nationality` (or `citizenship`) on
+  every row whose nationality maps to a culture: a name is kept only when
+  its first and last names are both in that culture's pool. A name no pool
+  knew, such as a locale draw, was kept whatever the nationality
+  ("Gavin Nash, India") (#17).
 - A formula reading a roll-up holds on the rolled-up value. Roll-ups run
   once every table is generated, after the per-batch formula passes, so
   `tip: round(subtotal * 0.12, 2)` over a rolled-up `subtotal` was computed
@@ -736,6 +751,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- `examples/bank_in_a_box.py` and `examples/build_demo_bundle.py`, which
+  builds it: customers' Emirates IDs come from the `emirates_id` generator,
+  and every customer's name is drawn from the culture of their nationality;
+  names, and the values derived from them, change. A schema with a text
+  column named like a key that declares a `pattern` or `template` now holds
+  those values instead of uuids; a table with a `nationality` column redraws
+  names no culture pool knew.
 - The food-delivery template's fingerprints at seeds 42 and 7 change: orders
   gain `tip_rate`, order lines gain `line_total`, the subtotal is the sum of
   the lines' totals, tips are a share of it, and every order has a line, so

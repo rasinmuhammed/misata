@@ -99,6 +99,15 @@ _CHANNEL_MIX = {
 PAYROLL_SHARE = {"salary": 0.97, "current": 0.8}
 
 
+def _luhn_valid(digits: str) -> bool:
+    """Whether ``digits`` pass the Luhn check an Emirates ID's last digit carries."""
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch) * (2 if i % 2 else 1)
+        total += d - 9 if d > 9 else d
+    return total % 10 == 0
+
+
 def _aed(mu: float, sigma: float, high: float) -> dict:
     return {"distribution": "lognormal", "mu": mu, "sigma": sigma, "min": 0.0, "max": high}
 
@@ -161,7 +170,7 @@ schema_dict = {
         "__rows__": 8000,
         "customer_id": {"type": "integer", "primary_key": True},
         "full_name": {"type": "string", "text_type": "person_name"},
-        "emirates_id": {"type": "string", "pattern": "784-\\d{4}-\\d{7}-\\d"},
+        "emirates_id": {"type": "string", "text_type": "emirates_id"},
         "nationality": {"type": "string", "enum": NATIONALITIES, "probabilities": NATIONALITY_W},
         "emirate": {"type": "string", "enum": EMIRATES, "probabilities": EMIRATE_W},
         "segment": {"type": "string", "enum": ["mass", "premium", "private"], "probabilities": [0.80, 0.17, 0.03]},
@@ -883,10 +892,11 @@ def main() -> None:
 
     # ── Format & demographic spot checks ─────────────────────────────────
     iban_ok = accounts["iban"].str.fullmatch(r"AE\d{21}").all()
-    eid_ok = customers["emirates_id"].str.fullmatch(r"784-\d{4}-\d{7}-\d").all()
+    eid_ok = (customers["emirates_id"].str.fullmatch(r"784-\d{4}-\d{7}-\d").all()
+              and customers["emirates_id"].str.replace("-", "").map(_luhn_valid).all())
     print("  Format checks")
     print(f"    IBAN matches AE + 21 digits:       {'✓ all' if iban_ok else '✗'}")
-    print(f"    Emirates ID matches 784-…:         {'✓ all' if eid_ok else '✗'}")
+    print(f"    Emirates ID 784-YYYY-NNNNNNN-C, Luhn: {'✓ all' if eid_ok else '✗'}")
     print()
     print("  Nationality mix (declared UAE demographics)")
     for nat, share in customers["nationality"].value_counts(normalize=True).head(5).items():
