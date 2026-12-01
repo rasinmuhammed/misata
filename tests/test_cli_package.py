@@ -47,7 +47,8 @@ PINNED_NAMES = (
 )
 
 HELP_ORDER = (
-    "attest", "audit", "capsule", "check", "dbt-fixture", "dbt-mutate", "dbt-seed",
+    "attest", "audit", "capsule", "check", "dbt-fixture", "dbt-known-answer", "dbt-mutate",
+    "dbt-seed",
     "dbt-unit-test", "evalpack", "examples", "explain", "generate", "graph", "init", "lint",
     "mcp", "mimic", "parse", "prisma-seed", "provenance", "publish", "quality", "realism",
     "recipe", "rules", "sandbox", "schema", "seed", "serve", "solve", "studio",

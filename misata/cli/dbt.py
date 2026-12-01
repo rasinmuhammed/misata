@@ -801,3 +801,77 @@ def dbt_mutate_cmd(
     if fail_under is not None and report.score < fail_under:
         fail(f"Score {report.score:.0f}% is below --fail-under {fail_under:.0f}%.",
              EXIT_FAILED)
+
+
+@main.command("dbt-known-answer")
+@click.option("--config", "-c", "config", type=click.Path(exists=True, dir_okay=False),
+              required=True, help="The schema the data is generated from (misata.yaml).")
+@click.option("--declaration", required=True,
+              help="The outcome curve, rate curve or group share, named by the column it "
+                   "writes: table.column, or kind:table.column.")
+@click.option("--model", required=True, help="The dbt model whose output is checked.")
+@click.option("--column", required=True,
+              help="The model column holding the measure: a total, or a rate.")
+@click.option("--grain", type=click.Choice(["day", "week", "month", "quarter", "year"]),
+              default=None, help="Period of the answer key (default: the declaration's own). "
+                                 "Totals sum into a coarser grain of whole periods.")
+@click.option("--period-column", default=None,
+              help="The model column holding the period (default: the grain, e.g. month).")
+@click.option("--group-column", default=None,
+              help="For group shares, the model column holding the group (default: the "
+                   "declaration's group column).")
+@click.option("--name", default=None,
+              help="Seed name (default: known_<model>_<column>). The test is assert_<name>.")
+@click.option("--tolerance", type=float, default=None,
+              help="Largest difference allowed per row (default: half a unit of the "
+                   "measure's decimals; one row for a rate).")
+@click.option("--project-dir", type=click.Path(exists=True, file_okay=False), default=None,
+              help="dbt project directory (default: search upward from here).")
+@click.option("--force", is_flag=True, default=False,
+              help="Replace a seed or test at the same path that Misata did not write.")
+def dbt_known_answer_cmd(config: str, declaration: str, model: str, column: str,
+                         grain: Optional[str], period_column: Optional[str],
+                         group_column: Optional[str], name: Optional[str],
+                         tolerance: Optional[float], project_dir: Optional[str],
+                         force: bool) -> None:
+    """Write a known-answer seed and test for a dbt model from a declaration.
+
+    \b
+    The seed holds what the declaration says the model must produce, per
+    period: an outcome curve's totals, a group share's split of them, or a
+    rate curve's rates. The singular test returns every period where the
+    model disagrees. Regenerate both after changing the declaration; files
+    this command wrote are rewritten.
+
+    \b
+    Examples:
+        misata dbt-known-answer -c misata.yaml --declaration orders.amount \\
+            --model fct_monthly_revenue --column revenue
+        misata dbt-known-answer -c misata.yaml --declaration orders.amount \\
+            --model fct_revenue --column revenue --grain quarter --period-column quarter
+    """
+    from misata.dbt import detect_dbt_project
+    from misata.dbt.known_answer import KnownAnswerError, answer_key, write_answer_key
+    from misata.yaml_schema import load_schema_file
+
+    project = detect_dbt_project(Path(project_dir) if project_dir else None)
+    if project is None:
+        fail("No dbt_project.yml at or above this directory; pass --project-dir.", EXIT_USAGE)
+    try:
+        key = answer_key(load_schema_file(config), declaration, model=model, column=column,
+                         grain=grain, period_column=period_column,
+                         group_column=group_column, tolerance=tolerance)
+    except (KnownAnswerError, ValueError) as exc:
+        fail(str(exc), EXIT_USAGE)
+    seed_name = name or f"known_{model}_{column}"
+    try:
+        seed_path, test_path = write_answer_key(key, project, name=seed_name,
+                                                schema_file=Path(config).name, force=force)
+    except FileExistsError as exc:
+        fail(str(exc), EXIT_FAILED)
+    console.print(f"  [green]✓[/green] {seed_path} — {len(key.rows)} row(s), "
+                  f"{key.declaration.qualified} per {key.grain}")
+    console.print(f"  [green]✓[/green] {test_path}")
+    console.print("\n[dim]Next:[/dim] [cyan]dbt build[/cyan]")
+    emit(seed=str(seed_path), test=str(test_path), rows=len(key.rows),
+         declaration=key.declaration.qualified, grain=key.grain)

@@ -102,7 +102,7 @@ generated_data/
 test_data/
 *.csv
 
-# dbt example: ignore generated seeds, keep only the hand-declared answer key
+# dbt example: ignore generated seeds, keep the answer key misata dbt-known-answer writes
 examples/dbt/seeds/*
 !examples/dbt/seeds/expected_mrr.csv
 # dbt build artifacts

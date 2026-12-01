@@ -1053,6 +1053,300 @@
     ],
     "short_help": null
   },
+  "misata dbt-known-answer": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Write a known-answer seed and test for a dbt model from a declaration.\n\n\b\nThe seed holds what the declaration says the model must produce, per\nperiod: an outcome curve's totals, a group share's split of them, or a\nrate curve's rates. The singular test returns every period where the\nmodel disagrees. Regenerate both after changing the declaration; files\nthis command wrote are rewritten.\n\n\b\nExamples:\n    misata dbt-known-answer -c misata.yaml --declaration orders.amount \\\n        --model fct_monthly_revenue --column revenue\n    misata dbt-known-answer -c misata.yaml --declaration orders.amount \\\n        --model fct_revenue --column revenue --grain quarter --period-column quarter",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The schema the data is generated from (misata.yaml).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "config",
+        "nargs": 1,
+        "opts": [
+          "--config",
+          "-c"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "file",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": false,
+          "exists": true,
+          "file_okay": true,
+          "name": "file",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The outcome curve, rate curve or group share, named by the column it writes: table.column, or kind:table.column.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "declaration",
+        "nargs": 1,
+        "opts": [
+          "--declaration"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The dbt model whose output is checked.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "model",
+        "nargs": 1,
+        "opts": [
+          "--model"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The model column holding the measure: a total, or a rate.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "column",
+        "nargs": 1,
+        "opts": [
+          "--column"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Period of the answer key (default: the declaration's own). Totals sum into a coarser grain of whole periods.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "grain",
+        "nargs": 1,
+        "opts": [
+          "--grain"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "choice",
+        "type_info": {
+          "case_sensitive": true,
+          "choices": [
+            "day",
+            "week",
+            "month",
+            "quarter",
+            "year"
+          ],
+          "name": "choice",
+          "param_type": "Choice"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The model column holding the period (default: the grain, e.g. month).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "period_column",
+        "nargs": 1,
+        "opts": [
+          "--period-column"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "For group shares, the model column holding the group (default: the declaration's group column).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "group_column",
+        "nargs": 1,
+        "opts": [
+          "--group-column"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Seed name (default: known_<model>_<column>). The test is assert_<name>.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "name",
+        "nargs": 1,
+        "opts": [
+          "--name"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Largest difference allowed per row (default: half a unit of the measure's decimals; one row for a rate).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "tolerance",
+        "nargs": 1,
+        "opts": [
+          "--tolerance"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "float",
+        "type_info": {
+          "name": "float",
+          "param_type": "Float"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "dbt project directory (default: search upward from here).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "project_dir",
+        "nargs": 1,
+        "opts": [
+          "--project-dir"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "directory",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": false,
+          "name": "directory",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Replace a seed or test at the same path that Misata did not write.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "force",
+        "nargs": 1,
+        "opts": [
+          "--force"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
   "misata dbt-mutate": {
     "deprecated": false,
     "epilog": null,

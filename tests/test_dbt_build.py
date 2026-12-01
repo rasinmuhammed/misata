@@ -8,6 +8,8 @@ with the ``misata`` command line and runs real dbt on DuckDB. They need
 from __future__ import annotations
 
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -236,4 +238,79 @@ def test_raw_tables_declared_as_seeds_build_green(tmp_path, monkeypatch):
         "on c.id = o.customer_id")
     misata(project, "dbt-seed", "--from-project", "--rows", "40", monkeypatch=monkeypatch)
     assert not (project / "seeds" / "_misata_sources.yml").exists()
+    assert_green(dbt(project, "build"))
+
+
+# --------------------------------------------------------------------------- #
+# Known answers: the shipped examples, run as their pages say
+# --------------------------------------------------------------------------- #
+
+ROOT = Path(__file__).resolve().parent.parent
+RECIPE = ROOT / "examples" / "usecases" / "dbt-known-answer-tests"
+EXAMPLE = ROOT / "examples" / "dbt"
+BUILT = shutil.ignore_patterns("target", "logs", "*.duckdb", "dbt_packages", ".user.yml")
+
+
+def _misata_lines(text: str) -> list[list[str]]:
+    """The ``misata`` commands in a shell script or a page's bash blocks."""
+    joined = re.sub(r"\\\n\s*", " ", text)
+    return [shlex.split(line.strip())[1:] for line in joined.splitlines()
+            if line.strip().startswith("misata ")]
+
+
+def _recipe_commands() -> list[list[str]]:
+    page = (RECIPE / "README.md").read_text()
+    blocks = re.findall(r"```bash\n(.*?)```", page, re.S)
+    return [c for block in blocks for c in _misata_lines(block) if c[0] != "attest"]
+
+
+def _run_recipe(project: Path, monkeypatch) -> None:
+    for command in _recipe_commands():
+        misata(project, *command, monkeypatch=monkeypatch)
+
+
+def _june_total(project: Path) -> float:
+    import duckdb
+
+    con = duckdb.connect(str(project / "shop.duckdb"), read_only=True)
+    try:
+        return float(con.execute("select sum(revenue) from fct_monthly_revenue "
+                                 "where month = date '2025-06-01'").fetchone()[0])
+    finally:
+        con.close()
+
+
+def test_the_recipe_builds_green_and_stays_green_when_a_curve_moves(tmp_path, monkeypatch):
+    project = Path(shutil.copytree(RECIPE, tmp_path / "shop", ignore=BUILT))
+    assert [c[0] for c in _recipe_commands()] == ["generate", "dbt-known-answer",
+                                                  "dbt-known-answer"]
+    _run_recipe(project, monkeypatch)
+    assert_green(dbt(project, "build", "--profiles-dir", "."))
+
+    spec = project / "misata.yaml"
+    spec.write_text(spec.read_text().replace("target_value: 125000", "target_value: 131500"))
+    _run_recipe(project, monkeypatch)
+    assert_green(dbt(project, "build", "--profiles-dir", "."))
+    assert _june_total(project) == 131500.0
+
+
+def test_the_recipe_fails_when_the_month_boundary_breaks(tmp_path, monkeypatch):
+    project = Path(shutil.copytree(RECIPE, tmp_path / "shop", ignore=BUILT))
+    _run_recipe(project, monkeypatch)
+    model = project / "models" / "fct_monthly_revenue.sql"
+    model.write_text(model.read_text().replace(
+        "group by 1, 2", "where ordered_at < date '2025-06-30'\ngroup by 1, 2"))
+    done = dbt(project, "build", "--profiles-dir", ".")
+    assert done.returncode != 0
+    assert "FAIL 1 assert_declared_revenue" in re.sub(r"\x1b\[[0-9;]*m", "", done.stdout)
+    assert "FAIL 3 assert_declared_channel_revenue" in re.sub(r"\x1b\[[0-9;]*m", "", done.stdout)
+    assert _june_total(project) == 121853.68
+
+
+def test_the_dbt_example_builds_green(tmp_path, monkeypatch):
+    project = Path(shutil.copytree(EXAMPLE, tmp_path / "example", ignore=BUILT))
+    commands = _misata_lines((project / "generate_seeds.sh").read_text())
+    assert [c[0] for c in commands] == ["dbt-seed", "dbt-known-answer"]
+    for command in commands:
+        misata(project, *command, monkeypatch=monkeypatch)
     assert_green(dbt(project, "build"))
