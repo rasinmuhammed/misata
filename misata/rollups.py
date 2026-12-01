@@ -167,6 +167,66 @@ def governed_columns(config: Any) -> Dict[tuple, str]:
     return out
 
 
+def formulas_reading(config: Any, table: str, changed: set[tuple[str, str]]) -> list[str]:
+    """Formula columns of ``table`` that read a column in ``changed``, directly or through another formula."""
+    from misata.formulas import formula_references
+
+    refs = {c.name: formula_references(str(c.distribution_params["formula"]))
+            for c in config.get_columns(table)
+            if (c.distribution_params or {}).get("formula")}
+    dirty = {column for name, column in changed if name == table}
+    stale: set[str] = set()
+    grew = bool(refs) and bool(changed)
+    while grew:
+        grew = False
+        for name, (local, cross) in refs.items():
+            if name not in stale and (local & (dirty | stale) or cross & changed):
+                stale.add(name)
+                grew = True
+    return [name for name in refs if name in stale]
+
+
+def stale_formulas(config: Any, changed: set[tuple[str, str]],
+                   tables: list[str]) -> dict[str, list[str]]:
+    """The formula columns of ``tables`` that read a column in ``changed``, at any depth.
+
+    A formula is stale when it reads a changed column of its own table,
+    another stale formula, or either through an ``@table.column`` lookup.
+    The result keeps the order of ``tables`` and, within a table, the
+    declared column order, which is the order to recompute them in.
+    """
+    closure = set(changed)
+    stale: dict[str, list[str]] = {}
+    grew = bool(closure)
+    while grew:
+        grew = False
+        for table in tables:
+            columns = formulas_reading(config, table, closure)
+            if columns and columns != stale.get(table):
+                stale[table] = columns
+                closure.update((table, column) for column in columns)
+                grew = True
+    return {table: stale[table] for table in tables if table in stale}
+
+
+def rolled_up_columns(config: Any) -> dict[tuple[str, str], str]:
+    """Every column whose final value a roll-up decides, each with the roll-up that does.
+
+    A roll-up's target, and every formula that reads one at any depth, is
+    written once the roll-ups have run, after the per-row passes.
+    """
+    out: dict[tuple[str, str], str] = {}
+    tables = [t.name for t in getattr(config, "tables", None) or []]
+    for spec in effective_rollups(config):
+        name = f"roll-up {spec.parent_table}.{spec.target_column}"
+        out.setdefault((spec.parent_table, spec.target_column), name)
+        for table, columns in stale_formulas(
+                config, {(spec.parent_table, spec.target_column)}, tables).items():
+            for column in columns:
+                out.setdefault((table, column), name)
+    return out
+
+
 def effective_rollups(config: Any) -> List[RollupSpec]:
     """Declared and inferred roll-ups, less those onto a column :func:`governed_columns` names.
 

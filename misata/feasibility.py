@@ -2781,6 +2781,45 @@ def _check_relationship_on_formula_key(config: Any) -> List[Conflict]:
     return out
 
 
+def _check_events_reading_rollups(config: Any) -> List[Conflict]:
+    """A scenario event whose condition reads a column a roll-up decides.
+
+    An event applies to its table's rows as they are generated, and its
+    cascade follows before the roll-ups run, so a condition on a roll-up's
+    target (or a formula over one) selects rows by the total drawn before
+    the roll-up replaced it, and the rows written out disagree with it.
+    """
+    import ast
+
+    from misata.rollups import rolled_up_columns
+
+    rolled = rolled_up_columns(config)
+    out: List[Conflict] = []
+    for event in getattr(config, "events", None) or []:
+        try:
+            tree = ast.parse(str(event.condition).strip(), mode="eval")
+        except SyntaxError:
+            continue
+        read = dict.fromkeys(n.id for n in ast.walk(tree) if isinstance(n, ast.Name))
+        for column in read:
+            owner = rolled.get((event.table, column))
+            if owner is None:
+                continue
+            where = f"{event.table}.{column}"
+            out.append(Conflict(
+                kind="event_reads_rollup", where=where,
+                declarations=[f"event '{event.name}' (condition {event.condition!r})", owner],
+                arithmetic=(f"'{event.name}' selects {event.table} rows by {column} as each "
+                            f"row is generated, and the {owner} writes {where} once every "
+                            f"table is generated, so the selected rows follow a total the "
+                            f"output does not hold"),
+                remedy=(f"condition '{event.name}' on a column drawn with the row, or write "
+                        f"{event.table}.{event.column} as a formula reading {column} "
+                        f"(where({event.condition}, ...)), which is computed again from the "
+                        f"final total")))
+    return out
+
+
 def _check_duplicates_on_aggregates(config: Any) -> List[Conflict]:
     """A ``duplicates`` subset naming a column an exact aggregate totals.
 
@@ -2812,6 +2851,7 @@ def _check_duplicates_on_aggregates(config: Any) -> List[Conflict]:
 _CHECKS = _CHECKS + (
     _check_first_child,
     _check_relationship_on_formula_key,
+    _check_events_reading_rollups,
     _check_when_then_on_formula,
     _check_duplicates_on_aggregates,
     _check_derived_time_gaps,

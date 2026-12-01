@@ -69,7 +69,7 @@ class TablesMixin(SimulatorHost):
         from misata.dynamics import dynamics_tables
         from misata.eventlog import event_log_tables
         from misata.graphs import graph_tables
-        from misata.rollups import RollupAccumulator, is_streamable
+        from misata.rollups import RollupAccumulator, is_streamable, stale_formulas
         from misata.windowlabels import window_label_tables
 
         config = self.config
@@ -86,9 +86,8 @@ class TablesMixin(SimulatorHost):
         rollup_tables: set = {s.parent_table for s in stream_specs}
         # A formula reading a roll-up target, at any depth, is computed again
         # once the roll-ups are final, so its table is held until then.
-        rollup_tables |= set(self._stale_formulas(
-            {(s.parent_table, s.target_column) for s in [*stream_specs, *rollup_specs]},
-            sorted_tables))
+        targets = {(s.parent_table, s.target_column) for s in [*stream_specs, *rollup_specs]}
+        rollup_tables |= set(stale_formulas(self.config, targets, sorted_tables))
         for s in rollup_specs:
             rollup_tables.add(s.parent_table)
             rollup_tables.add(s.from_table)
@@ -454,12 +453,12 @@ class TablesMixin(SimulatorHost):
         formula (a customer's lifetime value from order totals) is applied
         again from the result, until no recomputed column feeds a roll-up.
         """
-        from misata.rollups import apply_rollups
+        from misata.rollups import apply_rollups, stale_formulas
 
         changed = {(s.parent_table, s.target_column) for s in specs}
         for _ in range(len(specs) + 1):
             recomputed: set[tuple[str, str]] = set()
-            for table, stale in self._stale_formulas(changed, list(buffered)).items():
+            for table, stale in stale_formulas(self.config, changed, list(buffered)).items():
                 buffered[table] = self._recompute_formulas(buffered, table, stale)
                 recomputed.update((table, column) for column in stale)
             again = [s for s in specs if s.from_table in buffered and recomputed & {
@@ -468,46 +467,6 @@ class TablesMixin(SimulatorHost):
                 return
             apply_rollups(buffered, again, self.config.relationships)
             changed = {(s.parent_table, s.target_column) for s in again}
-
-    def _stale_formulas(self, changed: set[tuple[str, str]],
-                        tables: list[str]) -> dict[str, list[str]]:
-        """The formula columns of ``tables`` that read a column in ``changed``, at any depth.
-
-        A formula is stale when it reads a changed column of its own table,
-        another stale formula, or either through an ``@table.column`` lookup.
-        The result keeps the order of ``tables`` and, within a table, the
-        declared column order, which is the order to recompute them in.
-        """
-        closure = set(changed)
-        stale: dict[str, list[str]] = {}
-        grew = bool(closure)
-        while grew:
-            grew = False
-            for table in tables:
-                columns = self._formulas_reading(table, closure)
-                if columns and columns != stale.get(table):
-                    stale[table] = columns
-                    closure.update((table, column) for column in columns)
-                    grew = True
-        return {table: stale[table] for table in tables if table in stale}
-
-    def _formulas_reading(self, table: str, changed: set[tuple[str, str]]) -> list[str]:
-        """Formula columns of ``table`` that read a column in ``changed``, directly or through another formula."""
-        from misata.formulas import formula_references
-
-        refs = {c.name: formula_references(str(c.distribution_params["formula"]))
-                for c in self.config.get_columns(table)
-                if (c.distribution_params or {}).get("formula")}
-        dirty = {column for name, column in changed if name == table}
-        stale: set[str] = set()
-        grew = bool(refs) and bool(changed)
-        while grew:
-            grew = False
-            for name, (local, cross) in refs.items():
-                if name not in stale and (local & (dirty | stale) or cross & changed):
-                    stale.add(name)
-                    grew = True
-        return [name for name in refs if name in stale]
 
     def _recompute_formulas(self, buffered: Dict[str, pd.DataFrame], table: str,
                             stale: list[str]) -> pd.DataFrame:

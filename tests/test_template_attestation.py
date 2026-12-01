@@ -146,3 +146,52 @@ def test_value_outside_choices_and_cascade_still_fails_domain(tmp_path: Path):
     tables["subscriptions"] = subs
     attestation = attest(_write(tables, tmp_path), schema, write=False)
     assert "subscriptions.status.domain" in {f["id"] for f in attestation.failures}
+
+
+def _seats_schema(value: int) -> SchemaConfig:
+    schema = _cascade_schema()
+    schema.columns["subscriptions"][-1] = Column(name="seats", type="int",
+                                                 distribution_params={"min": 0, "max": 3})
+    schema.events[0].propagate_to = {"subscriptions": {"seats": value}}
+    return schema
+
+
+def test_a_cascade_value_inside_the_columns_range_is_not_exclusive(tmp_path: Path):
+    schema = _seats_schema(0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = misata.generate_from_schema(schema)
+    attestation = attest(_write(tables, tmp_path), schema, write=False)
+    assert attestation.passed, _failures(attestation)
+    ids = {i["id"] for i in attestation.invariants}
+    assert "subscriptions.seats.cascade.churn" in ids
+    assert "subscriptions.seats.cascade_only.churn" not in ids
+
+
+def test_a_cascade_value_outside_the_columns_range_is_exclusive(tmp_path: Path):
+    schema = _seats_schema(-1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tables = misata.generate_from_schema(schema)
+    attestation = attest(_write(tables, tmp_path), schema, write=False)
+    ids = {i["id"] for i in attestation.invariants}
+    assert "subscriptions.seats.cascade_only.churn" in ids
+    assert "subscriptions.seats.cascade_only.churn" not in {f["id"] for f in attestation.failures}
+
+
+def test_an_event_reading_a_roll_up_is_refused():
+    from misata.errors import InfeasibleSchema
+    from misata.feasibility import find_conflicts
+
+    schema = _cascade_schema()
+    schema.columns["users"].append(Column(name="spend", type="float", distribution_params={
+        "rollup": {"from_table": "subscriptions", "fk": "user_id", "agg": "sum",
+                   "column": "price"}}))
+    schema.columns["subscriptions"].append(Column(name="price", type="float",
+                                                  distribution_params={"min": 1, "max": 50}))
+    schema.events[0].condition = "spend > 100"
+    conflicts = [c for c in find_conflicts(schema) if c.kind == "event_reads_rollup"]
+    assert [c.where for c in conflicts] == ["users.spend"]
+    assert "churn" in conflicts[0].declarations[0]
+    with pytest.raises(InfeasibleSchema):
+        misata.generate_from_schema(schema)

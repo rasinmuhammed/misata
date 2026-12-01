@@ -799,11 +799,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   certificate now reads a `propagate_to` value as part of the column's domain
   and certifies each cascade by name: every child of a parent the event's
   condition selects carries the value (`<child>.<column>.cascade.<event>`)
-  and, when the value is not one of the column's choices and no other cascade
-  writes the column, no other child does (`...cascade_only.<event>`). A
-  cascade whose condition has no SQL reading or whose columns noise disturbs
-  is listed among the skipped claims with the reason. The declared choices
-  are unchanged (#13).
+  and, when the value lies outside the column's declared `choices` or its
+  `min` to `max` and no other cascade writes the column, no other child does
+  (`...cascade_only.<event>`); a value the column may draw itself certifies
+  only the first. A cascade whose condition has no SQL reading or whose
+  columns noise disturbs is listed among the skipped claims with the reason.
+  The declared choices are unchanged. An event whose condition reads a
+  roll-up's target, or a formula over one, is refused as
+  `event_reads_rollup` (exit 3): the event and its cascade select rows by
+  the total drawn before the roll-up replaced it (#13).
 - Generation no longer triggers pandas or NumPy deprecation warnings, so a
   run under `-W error::DeprecationWarning` returns rows on pandas 3.1: the
   datetime accessors read `day_of_week` and `day_of_year`, and empty

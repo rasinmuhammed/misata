@@ -500,11 +500,12 @@ def _cascade_claims(schema: SchemaConfig) -> tuple[list[Invariant], list[dict[st
     """What each ``propagate_to`` cascade guarantees, and the cascades it cannot certify.
 
     The children of every parent the event's condition selects carry the
-    cascaded value (``cascade``). When the value is not among the column's
-    choices and no other cascade writes the column, no other child carries
-    it either (``cascade_only``). A cascade whose condition is not a plain
-    comparison, whose columns noise disturbs, or which has no relationship
-    to follow is listed as skipped with the reason.
+    cascaded value (``cascade``). When the value is outside the column's
+    declared choices or range and no other cascade writes the column, no
+    other child carries it either (``cascade_only``); a value the column
+    may draw itself certifies no ``cascade_only``. A cascade whose condition
+    is not a plain comparison, whose columns noise disturbs, or which has no
+    relationship to follow is listed as skipped with the reason.
     """
     held: list[Invariant] = []
     skipped: list[dict[str, str]] = []
@@ -523,7 +524,7 @@ def _cascade_claims(schema: SchemaConfig) -> tuple[list[Invariant], list[dict[st
                     skipped.append({"id": claim.claim_id("cascade"), "reason": reason})
                     continue
                 held.append(claim.applied())
-                if writers[(child, column)] == 1 and not claim.value_is_a_choice():
+                if writers[(child, column)] == 1 and claim.value_marks_the_cascade():
                     held.append(claim.exclusive())
     return held, skipped
 
@@ -566,10 +567,26 @@ class _CascadeClaim:
             return "noise disturbs a column the cascade reads or writes"
         return None
 
-    def value_is_a_choice(self) -> bool:
+    def value_marks_the_cascade(self) -> bool:
+        """True when no row draws the cascaded value, so only the cascade writes it.
+
+        The value lies outside the column's declared ``choices``, or below
+        its ``min`` or above its ``max``. A column declaring neither can draw
+        the value itself, so a row carrying it says nothing about the cascade.
+        """
         declared = next(c for c in self.schema.get_columns(self.child) if c.name == self.column)
-        choices = (declared.distribution_params or {}).get("choices") or []
-        return any(str(c) == str(self.value) for c in choices)
+        params = declared.distribution_params or {}
+        choices = params.get("choices")
+        if choices:
+            return not any(str(c) == str(self.value) for c in choices)
+        try:
+            value = float(self.value)
+        except (TypeError, ValueError):
+            return False
+        low, high = params.get("min"), params.get("max")
+        numeric = (int, float)
+        return ((isinstance(low, numeric) and value < low)
+                or (isinstance(high, numeric) and value > high))
 
     def _joined(self) -> tuple[str, str]:
         rel = self.relationship
