@@ -801,6 +801,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   row rule. A `duplicates` `subset` naming an aggregate column is refused as
   `duplicates_on_aggregate` (exit 3), with the remedy of dropping the column
   from the subset.
+- A `sum_limit` constraint holds to the last bit: scaling a group by
+  `value / total` could leave its sum a rounding error above the limit
+  (`8.000000000000002` hours against a daily cap of 8), and a group still
+  over is now scaled again by the next float below its ratio.
 - `misata.load_schema` accepts `__seed__` on a mapping with `tables`, as
   `generate_from_schema` does and AGENTS.md documents, and refuses `seed`
   and `__seed__` that disagree. A `seed` passed to `load_schema` now

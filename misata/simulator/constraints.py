@@ -138,10 +138,7 @@ class ConstraintsMixin(SimulatorHost):
 
         elif constraint.type == "sum_limit":
             # Limit sum per group (e.g., max 8 total hours per employee per day across projects)
-            group_totals = df.groupby(constraint.group_by)[constraint.column].transform("sum")
-            over_limit = group_totals > constraint.value
-            scale = constraint.value / group_totals
-            df.loc[over_limit, constraint.column] = df.loc[over_limit, constraint.column] * scale.loc[over_limit]
+            df = self._apply_sum_limit(df, constraint)
 
         elif constraint.type == "unique_combination":
             # Ensure unique combinations (e.g., one timesheet per employee-project-date)
@@ -173,6 +170,24 @@ class ConstraintsMixin(SimulatorHost):
         # balances whole entries, whose lines can fall in different batches,
         # so it runs in _whole_table_rules.
 
+        return df
+
+    @staticmethod
+    def _apply_sum_limit(df: pd.DataFrame, constraint: Any) -> pd.DataFrame:
+        """Scale each group over ``constraint.value`` down to it, never a rounding error above.
+
+        Scaling by ``value / total`` can leave the scaled sum a last bit over
+        the limit, so a group still over is scaled again by the next float
+        below its ratio until none is.
+        """
+        column, limit = constraint.column, constraint.value
+        for _ in range(8):
+            totals = df.groupby(constraint.group_by)[column].transform("sum")
+            over = totals > limit
+            if not over.any():
+                break
+            scale = np.nextafter((limit / totals[over]).to_numpy(dtype=float), 0.0)
+            df.loc[over, column] = df.loc[over, column] * scale
         return df
 
     def _whole_table_rules(self, table_name: str, df: pd.DataFrame) -> pd.DataFrame:

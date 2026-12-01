@@ -336,3 +336,16 @@ class TestGenerationIntegratedConstraints:
         df = misata.generate_from_schema(cfg)["people"]
         r = float(df["bmi"].corr(df["sbp"]))
         assert 0.45 <= r <= 0.75  # Iman-Conover lands near the 0.6 target
+
+
+def test_a_sum_limit_holds_to_the_last_bit():
+    from misata.schema import Constraint
+
+    frame = pd.DataFrame({"employee_id": [1, 1, 1],
+                          "hours": [4.07692555740627, 2.9183877713094173, 5.986049678946055]})
+    assert (frame["hours"] * (8 / frame["hours"].sum())).sum() > 8
+    rule = Constraint(name="cap", type="sum_limit", group_by=["employee_id"],
+                      column="hours", value=8.0)
+    capped = DataSimulator._apply_sum_limit(frame.copy(), rule)
+    assert capped["hours"].sum() <= 8.0
+    assert capped["hours"].sum() == pytest.approx(8.0)
