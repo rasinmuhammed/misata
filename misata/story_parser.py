@@ -4207,8 +4207,9 @@ class StoryParser:
             ],
             "deals": [
                 Column(name="deal_id",      type="int", unique=True, distribution_params={"min": 1, "max": num_deals + 1}),
-                Column(name="contact_id",   type="foreign_key"),
+                # A deal is with a company, through one of that company's contacts.
                 Column(name="company_id",   type="foreign_key"),
+                Column(name="contact_id",   type="foreign_key"),
                 Column(name="name",         type="text", distribution_params={"text_type": "company"}),
                 Column(name="stage",        type="categorical", distribution_params={
                     "choices": ["prospecting", "qualification", "proposal", "negotiation", "closed_won", "closed_lost"],
@@ -4245,8 +4246,11 @@ class StoryParser:
             ],
         }
         relationships = [
-            Relationship(parent_table="companies", child_table="contacts",   parent_key="company_id", child_key="company_id"),
-            Relationship(parent_table="contacts",  child_table="deals",      parent_key="contact_id", child_key="contact_id"),
+            # Every company has a contact, so any company can have a deal.
+            Relationship(parent_table="companies", child_table="contacts",   parent_key="company_id", child_key="company_id",
+                         min_children=1),
+            Relationship(parent_table="contacts",  child_table="deals",      parent_key="contact_id", child_key="contact_id",
+                         partition_by=["company_id"]),
             Relationship(parent_table="companies", child_table="deals",      parent_key="company_id", child_key="company_id"),
             Relationship(parent_table="deals",     child_table="activities", parent_key="deal_id",    child_key="deal_id"),
         ]
