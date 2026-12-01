@@ -964,7 +964,9 @@ def _declared_check(column: Any, rewritten: Optional[set]) -> Optional[str]:
     """A CHECK the column's declared choices or bounds guarantee, or None.
 
     Only declarations generation holds exactly are written: a choice list,
-    and the bounds of a uniform draw. A bound the engine chose itself, a
+    and the bounds of a uniform draw on a column that is not a key (a key's
+    range is how generation numbers rows, not a rule the application keeps).
+    A bound the engine chose itself, a
     column derived from another, and a column another declaration may
     rewrite (``rewritten``; None means any) are left out.
     """
@@ -976,7 +978,7 @@ def _declared_check(column: Any, rewritten: Optional[set]) -> Optional[str]:
         items = ", ".join(quote_literal(v) for v in params["choices"])
         return f"CHECK ({name} IN ({items}))"
     if (column.type in ("int", "float") and params.get("distribution") == "uniform"
-            and isinstance(params.get("min"), (int, float))
+            and not column.unique and isinstance(params.get("min"), (int, float))
             and isinstance(params.get("max"), (int, float))):
         return f"CHECK ({name} >= {quote_literal(params['min'])} AND {name} <= {quote_literal(params['max'])})"
     return None

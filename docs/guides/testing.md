@@ -1,182 +1,199 @@
 ---
 title: "pytest Fixtures With Realistic Relational Test Data"
-description: "Use Misata in pytest: fixtures that generate related tables with valid keys, reproducible seeds and fingerprints you can commit with the test."
+description: "Use Misata in pytest: one marker gives related tables, a seeded SQLite, DuckDB or your own database rolled back per test, and a fingerprint snapshot to commit."
 ---
 
-# Pytest Fixtures with Misata
+# Pytest fixtures with Misata
 
-`misata.testing` provides pytest fixture factories and built-in fixtures so your tests get realistic synthetic data without database setup, migrations, or fixture files.
-
-## Install
+Installing misata registers a pytest plugin. Mark a test (or a module) with
+the data it needs and ask for a fixture: no `conftest.py`, no fixture files,
+no database setup.
 
 ```bash
 pip install misata pytest
 ```
 
-## Zero setup: the plugin
+The examples below use this schema, saved as `misata.yaml` beside the tests:
 
-Installing misata registers a pytest plugin, so these fixtures exist in every
-test without touching `conftest.py`. Point a marker at your schema:
+```yaml
+# misata.yaml
+seed: 7
+tables:
+  customers:
+    rows: 50
+    columns:
+      customer_id: {type: int, primary_key: true}
+      tier: {type: categorical, choices: [free, pro, enterprise]}
+  orders:
+    rows: 200
+    columns:
+      order_id: {type: int, primary_key: true}
+      customer_id: {type: foreign_key}
+      amount: {type: float, distribution: uniform, min: 5, max: 500}
+relationships:
+  - customers.customer_id -> orders.customer_id
+```
+
+## The marker
 
 ```python
+# test_marker.py
 import pytest
 
-pytestmark = pytest.mark.misata(schema="misata.yaml", seed=7)
+pytestmark = pytest.mark.misata(schema="misata.yaml")
+
 
 def test_orders_reference_customers(misata_tables):
     orders, customers = misata_tables["orders"], misata_tables["customers"]
     assert orders["customer_id"].isin(customers["customer_id"]).all()
 
-def test_repository_layer(misata_sqlite):
-    # misata_sqlite is a sqlite:/// URL to a fresh, seeded database file
-    repo = OrderRepository(misata_sqlite)
-    assert repo.count() == 2000
 
-@pytest.mark.misata(story="A SaaS company with 500 users", rows=500)
-def test_churn_report(misata_tables):
-    ...
+@pytest.mark.misata(schema="misata.yaml", rows=10, seed=3)
+def test_small(misata_tables):
+    assert len(misata_tables["orders"]) == 10
+
+
+@pytest.mark.misata(schema="misata.yaml", overrides={
+    "customers": {"rows": 5, "columns": {"tier": {"choices": ["enterprise"]}}}})
+def test_only_enterprise(misata_tables):
+    assert set(misata_tables["customers"]["tier"]) == {"enterprise"}
 ```
 
-- `schema=` takes a path, a dict schema or a `SchemaConfig`; `story=` takes
-  a sentence. `seed=` and `rows=` are optional. A relative path is looked up
-  beside the test file first, then from the pytest root, and may point at
-  YAML, JSON or SQL DDL (`.sql`).
-- Tests with the same marker arguments share one generation per session, and
-  each test gets its own copies, so mutating a frame never leaks.
-- `misata_generate`, `misata_parse` and `misata_preview` are also available.
-- The plugin imports misata only when a fixture is used; disable it with
-  `-p no:misata`.
+`@pytest.mark.misata(...)` takes:
 
-## Quick start (fixture factories)
+| Argument | Meaning |
+|:--|:--|
+| `schema=` (or the first positional argument) | A path to `misata.yaml`, JSON or `.sql` DDL (looked up beside the test file, then at the pytest root), a dict schema, or a `SchemaConfig`, which is copied and never changed |
+| `story=` | A sentence, read as `misata.generate` reads it |
+| `seed=` | The random seed: the schema's own when omitted, else 42 |
+| `rows=` | Every table's row count for a schema; the primary table's for a story |
+| `overrides=` | `{table: {"rows": n, "columns": {column: {field: value}}}}` merged into the schema. A field the column model has (`type`, `nullable`, `unique`) is set on it; anything else (`choices`, `min`, `null_rate`, ...) is a generation parameter. A table or column the schema lacks is an error |
 
-Define fixtures in `conftest.py` using `misata_fixture`:
+Tests with the same marker arguments share one generation per process, and
+each test gets its own copies of the frames, so mutating one never leaks
+into the next.
 
-```python
-# conftest.py
-from misata.testing import misata_fixture
-
-saas_tables   = misata_fixture("A SaaS company with 500 users", rows=500)
-fintech_tables = misata_fixture("A fintech with 200 customers and 2% fraud rate", rows=200)
-hr_tables     = misata_fixture("An HR company with 300 employees", rows=300)
-```
-
-Use them in any test file, no imports needed:
+## Fixtures
 
 ```python
-# test_billing.py
-def test_invoice_fk_integrity(saas_tables):
-    invoices = saas_tables["invoices"]
-    subs     = saas_tables["subscriptions"]
-    assert invoices["subscription_id"].isin(subs["subscription_id"]).all()
+# test_fixtures.py
+import sqlite3
 
-def test_churn_rate(saas_tables):
-    users = saas_tables["users"]
-    assert 0.10 <= users["is_active"].mean() <= 0.90
-
-# test_fraud.py
-def test_fraud_flag_rate(fintech_tables):
-    txns = fintech_tables["transactions"]
-    # ~2% fraud rate from the story description
-    assert 0.01 <= txns["is_fraud"].mean() <= 0.05
-```
-
-## `misata_fixture(story, rows, seed, ...)`
-
-| Parameter | Default | Description |
-|:--|:--|:--|
-| `story` | required | Plain-English dataset description |
-| `rows` | `1000` | Row count for the primary table |
-| `seed` | `42` | Random seed: same seed = identical data every run |
-| `smart_correlations` | `False` | Auto-add Pearson correlations between related numeric columns |
-| `min_quality_score` | `None` | Retry generation until FidelityChecker score meets threshold |
-
-## `misata_schema_fixture(story, rows)`
-
-Returns a `SchemaConfig` (no data generated), useful for testing schema parsing and domain detection:
-
-```python
-# conftest.py
-from misata.testing import misata_schema_fixture
-
-saas_schema = misata_schema_fixture("A SaaS company with users and subscriptions")
-```
-
-```python
-# test_schema.py
-def test_domain_detection(saas_schema):
-    assert saas_schema.domain == "saas"
-
-def test_table_names(saas_schema):
-    names = [t.name for t in saas_schema.tables]
-    assert "users" in names
-    assert "subscriptions" in names
-```
-
-## Built-in fixtures
-
-Three fixtures are available to import directly without `conftest.py` setup:
-
-### `misata_generate`
-
-Injects `misata.generate`, use when you want to generate different datasets within a single test:
-
-```python
-from misata.testing import misata_generate   # imported for type hints only
-
-def test_multi_domain(misata_generate):
-    saas    = misata_generate("A SaaS company", rows=100, seed=1)
-    fintech = misata_generate("A fintech company", rows=100, seed=2)
-    assert "users" in saas
-    assert "customers" in fintech
-```
-
-### `misata_parse`
-
-Injects `misata.parse` for schema inspection tests:
-
-```python
-def test_saas_domain(misata_parse):
-    schema = misata_parse("A SaaS company with 5k users")
-    assert schema.domain == "saas"
-```
-
-### `misata_preview`
-
-Injects `misata.experimental.preview` for DetectionReport tests:
-
-```python
-def test_detection_confidence(misata_preview):
-    report = misata_preview("A fintech with fraud detection and 2% fraud rate")
-    assert report.domain == "fintech"
-    assert report.domain_confidence in ("high", "low")
-```
-
-## Reproducibility
-
-Every `misata_fixture` call with the same `seed` produces identical data. Tests are fully deterministic:
-
-```python
-saas_a = misata_fixture("A SaaS company", rows=100, seed=42)
-saas_b = misata_fixture("A SaaS company", rows=100, seed=42)
-
-def test_determinism(saas_a, saas_b):
-    import pandas as pd
-    pd.testing.assert_frame_equal(saas_a["users"], saas_b["users"])
-```
-
-## Scope
-
-By default fixtures have `scope="function"`, fresh data for each test. If you want shared data across a test module (faster), define the fixture manually:
-
-```python
-# conftest.py
 import pytest
-import misata
 
-@pytest.fixture(scope="module")
-def shared_ecommerce():
-    return misata.generate("An ecommerce store", rows=5000, seed=42)
+pytestmark = pytest.mark.misata(schema="misata.yaml")
+
+
+def test_tables(misata_tables):            # dict of DataFrames
+    assert len(misata_tables["customers"]) == 50
+
+
+def test_sqlite(misata_sqlite):            # sqlite:/// URL to a fresh copy
+    with sqlite3.connect(misata_sqlite.removeprefix("sqlite:///")) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 200
+
+
+def test_duckdb(misata_duckdb):            # in-process DuckDB, tables loaded
+    assert misata_duckdb.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 200
 ```
+
+- `misata_tables`: the tables as a dict of DataFrames.
+- `misata_sqlite`: a `sqlite:///` URL. The database is built once per marker
+  from the shared tables, and every test gets its own copy of the file.
+- `misata_duckdb`: an in-memory DuckDB connection with every table loaded
+  (needs `pip install duckdb`).
+- `misata_db`: your own database, below.
+- `misata_snapshot`: a committed fingerprint, below.
+- `misata_generate`, `misata_parse` and `misata_preview`: the library
+  functions, for tests that build several datasets.
+
+The plugin imports misata only when a fixture is used; disable it with
+`-p no:misata`.
+
+## Your own database, rolled back per test
+
+`misata_db` seeds the database named by `--misata-db-url` (or the
+`MISATA_DB_URL` environment variable) once per session, from the first
+marker that asks for it, and hands each test a connection inside a
+transaction (with a SAVEPOINT on SQLite and Postgres) that is rolled back
+when the test ends. A row one test inserts is gone before the next test runs.
+
+```python
+# test_repository.py
+import pytest
+
+pytestmark = pytest.mark.misata(schema="misata.yaml")
+
+
+def test_insert_is_rolled_back(misata_db):
+    misata_db.execute("INSERT INTO orders (order_id, customer_id, amount) VALUES (9999, 1, 10)")
+    assert misata_db.query("SELECT COUNT(*) FROM orders")[0][0] == 201
+
+
+def test_the_next_test_sees_the_seed(misata_db):
+    assert misata_db.query("SELECT COUNT(*) FROM orders")[0][0] == 200
+```
+
+<!-- stranger: skip (runs the test files above, which tests/test_pytest_plugin.py writes and runs) -->
+```bash
+pytest --misata-db-url sqlite:///test.db
+pytest --misata-db-url duckdb:///test.duckdb
+pytest --misata-db-url postgresql://localhost/app_test
+```
+
+- The handle has `url`, `dialect`, `conn` (the DB-API connection the
+  transaction is open on), `tables`, `query(sql, params)` and
+  `execute(sql, params)`. Run the code under test on `misata_db.conn`, and do
+  not commit it: committed work is not rolled back.
+- Missing tables are created; a schema read from DDL runs that DDL.
+- A database that already has rows in the marker's tables is refused, and it
+  is never emptied. `--misata-db-append` keeps those rows and generates the
+  rest to reference them.
+- A database file the plugin created is deleted when the session ends.
+- One schema per session: a test whose marker names a different schema is
+  an error; give it its own run, or use `misata_sqlite` or `misata_duckdb`.
+- Without a URL, tests that use `misata_db` are skipped.
+- Under pytest-xdist (`pytest -n 4`) each worker seeds its own database: a
+  SQLite or DuckDB file gets the worker's name (`test-gw0.db`), and a
+  Postgres database gets one schema per worker (`misata_gw0`), created from
+  the schema's declarations, set as the connection's `search_path` and dropped
+  at the end of the session.
+
+## A fingerprint snapshot to commit
+
+`misata_snapshot` checks `misata.fingerprint(tables)["__all__"]` against
+`__snapshots__/<module>/<test>.misata` beside the test file. Called with no
+argument it checks the test's marker tables.
+
+```python
+# test_snapshot.py
+import pytest
+
+
+@pytest.mark.misata(schema="misata.yaml")
+def test_data_is_pinned(misata_tables, misata_snapshot):
+    misata_snapshot(misata_tables)
+```
+
+<!-- stranger: skip (runs the test files above, which tests/test_pytest_plugin.py writes and runs) -->
+```bash
+pytest --misata-update     # record, or refresh after an intended change
+pytest                     # compare; commit the __snapshots__ folder
+```
+
+A missing snapshot, or one that no longer matches, fails the test with the
+recorded and current fingerprints and the command that accepts the change.
+The same schema, seed and Misata version give the same fingerprint on Linux,
+macOS and Windows; a new Misata version may change it (see STABILITY.md), and
+`--misata-update` records the new one.
+
+## The older factories
+
+`misata.testing.misata_fixture(story, rows=..., seed=...)` and
+`misata_schema_fixture(story)` still work, built on the same code, and emit
+a `MisataDeprecationWarning` once per process. Replace them with
+`@pytest.mark.misata(story=..., rows=..., seed=...)` and `misata_tables`,
+and with the `misata_parse` fixture.
 
 ## Related
 

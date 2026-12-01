@@ -9,6 +9,23 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Added
 
+- The pytest plugin (`misata_pytest`) honours `rows=` for schema markers
+  (every table's row count) and takes `overrides=`, a mapping of table rows
+  and column fields merged into the schema. A `SchemaConfig` passed to the
+  marker is copied, never changed. New fixtures:
+  - `misata_snapshot(tables)` compares `misata.fingerprint(tables)["__all__"]`
+    with `__snapshots__/<module>/<test>.misata` beside the test;
+    `pytest --misata-update` records or refreshes it, and a missing or
+    different snapshot fails with both fingerprints and that command.
+  - `misata_db` seeds the database named by `--misata-db-url` (or
+    `MISATA_DB_URL`; SQLite, DuckDB or Postgres) once per session and runs
+    each test in a transaction, with a SAVEPOINT on SQLite and Postgres,
+    that is rolled back. A populated database is refused and never emptied;
+    `--misata-db-append` keeps its rows. Under pytest-xdist each worker gets
+    its own database file, or its own Postgres schema.
+  - `misata_duckdb`, an in-process DuckDB with the tables loaded.
+  `misata_sqlite` now copies one database built per marker from the shared
+  tables instead of generating again for every test.
 - `seed_database` and the new `misata.db.insert_tables` take `db_schema` (a
   Postgres or DuckDB schema, created with the tables) and `table_names` (the
   relation each table is written as). `insert_tables` writes tables already
@@ -521,6 +538,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Changed
 
+- A CREATE TABLE Misata builds for a schema without DDL puts no range CHECK
+  on a key column: a key's range is how generation numbers the rows, and the
+  application inserts keys past it.
 - Tables Misata creates in DuckDB carry no foreign keys: DuckDB cannot empty
   a referenced table in the transaction that empties its children, so they
   could never be reseeded with `truncate`. `truncate` on DuckDB tables that
@@ -773,6 +793,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Deprecated
 
+- `misata.testing.misata_fixture` and `misata.testing.misata_schema_fixture`.
+  They still work, built on the pytest plugin's own code, and emit one
+  `MisataDeprecationWarning` per process naming the replacement:
+  `@pytest.mark.misata(story=..., rows=..., seed=...)` with `misata_tables`,
+  and the `misata_parse` fixture.
 - Reading an experimental or internal name from the top-level `misata`
   package. Each still resolves there, and the first read in a process emits a
   `MisataDeprecationWarning` naming its new home. They are removed no earlier
