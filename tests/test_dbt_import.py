@@ -212,12 +212,14 @@ def test_build_schema_targets_seeds_by_default(dbt_project: Path):
     assert report.accepted_values_translated == 2
 
 
-def test_build_schema_models_fallback_when_no_seeds(dbt_project: Path):
+def test_models_are_never_generated(dbt_project: Path):
     info = detect_dbt_project(dbt_project)
     entities, _ = parse_dbt_properties(info)
     models_only = [e for e in entities if e.resource_type == "model"]
     schema, _ = build_schema_from_dbt(models_only, rows=50)
-    assert [t.name for t in schema.tables] == ["stg_orders"]
+    assert schema.tables == []
+    with pytest.raises(ValueError, match="never generated"):
+        build_schema_from_dbt(entities, target="models")
 
 
 def test_translation_details(dbt_project: Path):
