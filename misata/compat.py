@@ -125,8 +125,9 @@ _DROPPED: List[Tuple[str, int, str]] = []
 
 #: Published in the JSON Schema and deliberately not acted on here. Listed so
 #: the contract test passes for a stated reason rather than by omission.
-#: ``description`` is prose for the reader and changes no data.
-UNHANDLED_TOP_LEVEL_KEYS = frozenset({"description"})
+#: ``description`` is prose for the reader and changes no data; ``ddl`` records
+#: where a schema came from and is written by DDL import, not by dict schemas.
+UNHANDLED_TOP_LEVEL_KEYS = frozenset({"description", "ddl"})
 
 #: Top-level keys of the dunder dialect read directly, besides the hoisted
 #: declaration lists of ``_ENVELOPE_KEYS``.

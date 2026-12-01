@@ -11,7 +11,7 @@ from collections import deque
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Literal, Optional, Tuple, Union
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from misata.exceptions import warn
 
@@ -127,6 +127,16 @@ class Column(BaseModel):
         """Validate distribution parameters based on column type."""
         col_type = info.data.get("type")
         return cls._normalize_distribution_params(col_type, v or {}, info.data.get("name"))
+
+    @property
+    def computed(self) -> Optional[str]:
+        """``"identity"`` or ``"generated"`` when the database computes the value.
+
+        A computed column is never inserted: the database assigns an identity
+        key and evaluates a generated expression itself.
+        """
+        value = (self.distribution_params or {}).get("computed")
+        return str(value) if value else None
 
     @model_validator(mode="after")
     def _nested_types_resolve(self) -> "Column":
@@ -2417,6 +2427,37 @@ class SchemaConfig(BaseModel):
             "from real vocabulary instead of structural filler."
         ),
     )
+    ddl: Optional[str] = Field(
+        default=None,
+        description=(
+            "The SQL DDL the schema was read from. Seeding with create=True "
+            "runs it verbatim, so the database gets the author's keys, CHECKs "
+            "and types rather than a reconstruction."
+        ),
+    )
+    _report: Any = PrivateAttr(default=None)
+
+    @property
+    def report(self) -> Any:
+        """What could not be translated from the DDL or database this schema was read from.
+
+        A :class:`misata.sqlcheck.SchemaReport`. A schema carrying ``ddl``
+        reads it from that DDL; one declared directly has nothing to translate.
+        """
+        if self._report is None:
+            if self.ddl:
+                from misata.ddl import ddl_report
+
+                self._report = ddl_report(self.ddl)
+            else:
+                from misata.sqlcheck import SchemaReport
+
+                self._report = SchemaReport()
+        return self._report
+
+    @report.setter
+    def report(self, value: Any) -> None:
+        self._report = value
 
     @field_validator("spec_version", mode="before")
     @classmethod
@@ -2525,15 +2566,15 @@ class SchemaConfig(BaseModel):
     def spec_json(self) -> str:
         """The schema as JSON, the text its spec digests are computed over.
 
-        ``spec_version`` is left out at version 1; ``rules`` and
-        ``window_labels`` while empty; a relationship's ``max_children``,
+        ``spec_version`` is left out at version 1; ``rules``,
+        ``window_labels`` and ``ddl`` while empty; a relationship's ``max_children``,
         ``min_children_when`` and ``first_child``, a lifecycle's ``end``,
         ``overrun`` and state ``duration``, and a sensor response's ``floor``
         and ``ceiling`` while unset; and a stock flow's sourced-ledger fields
         while they hold their defaults. A schema that declares none of them
         digests exactly as it did before they existed.
         """
-        exclude: dict[str, Any] = {name: True for name in ("rules", "window_labels")
+        exclude: dict[str, Any] = {name: True for name in ("rules", "window_labels", "ddl")
                                    if not getattr(self, name)}
         if self.spec_version == SUPPORTED_SPEC_VERSIONS[0]:
             exclude["spec_version"] = True

@@ -8,10 +8,15 @@ Supported SQL dialects: PostgreSQL, MySQL, SQLite, generic ANSI SQL.
 """
 
 import re
+import warnings
 from typing import Dict, List, Optional, Tuple
 
 from misata.schema import Column, Constraint, Relationship, SchemaConfig, Table
 from misata.exceptions import ConformanceWarning, warn
+from misata.sqlcheck import (
+    CheckTranslation, SchemaReport, Untranslated, check_bodies, list_literals, normalise,
+    translate_check,
+)
 
 
 def _parent_key_for(parent: str, columns_map: Dict[str, List[Column]], fallback: str) -> str:
@@ -40,7 +45,7 @@ def _parent_key_for(parent: str, columns_map: Dict[str, List[Column]], fallback:
 _TYPE_MAP: List[Tuple[str, str]] = [
     (r"bool(?:ean)?",                                   "boolean"),
     (r"(?:big|small|tiny)?int(?:eger)?(?:\s*\(\d+\))?|serial|bigserial|smallserial", "int"),
-    (r"(?:double\s+precision|float|real|decimal|numeric|money)(?:\s*\(\d+(?:,\s*\d+)?\))?", "float"),
+    (r"(?:double(?:\s+precision)?|float|real|decimal|numeric|money)(?:\s*\(\d+(?:,\s*\d+)?\))?", "float"),
     (r"(?:timestamp(?:tz)?|datetime)(?:\s+with(?:out)?\s+time\s+zone)?(?:\s*\(\d+\))?", "date"),
     (r"date",                                            "date"),
     (r"(?:var)?char(?:acter)?(?:\s+varying)?(?:\s*\(\d+\))?|text|string|clob|varchar2", "text"),
@@ -106,109 +111,6 @@ def _code_choices(col_name: str, length: int) -> Optional[List[str]]:
     if length == 2 and "state" in n:
         return _US_STATES
     return None
-
-
-def _balanced(text: str, start: int) -> Optional[str]:
-    """The contents of the parenthesis opening at ``text[start]``."""
-    depth = 0
-    for i in range(start, len(text)):
-        if text[i] == "(":
-            depth += 1
-        elif text[i] == ")":
-            depth -= 1
-            if depth == 0:
-                return text[start + 1:i]
-    return None
-
-
-def _check_bodies(line: str) -> List[str]:
-    out = []
-    for m in re.finditer(r"\bCHECK\s*\(", line, re.I):
-        body = _balanced(line, m.end() - 1)
-        if body:
-            out.append(body)
-    return out
-
-
-_NUM = r"(-?\d+(?:\.\d+)?)"
-
-
-def _parse_check(body: str) -> Dict[str, Dict]:
-    """Constraints a CHECK expresses that generation can honour, per column.
-
-    Handles the shapes that cover most real schemas: ``col IN ('a', 'b')``,
-    ``col BETWEEN x AND y``, comparisons joined by AND (``col >= 0 AND col <=
-    100``) and ``length(col) <= n``. Anything else (OR, expressions over two
-    columns, function calls) is left for the database to enforce: the import
-    warns rather than guessing.
-    """
-    found: Dict[str, Dict] = {}
-
-    def put(col: str, key: str, value) -> None:
-        found.setdefault(col.strip('"').strip("`"), {})[key] = value
-
-    if re.search(r"\bOR\b", body, re.I):
-        return found
-    for m in re.finditer(r"\"?(\w+)\"?\s+IN\s*\(([^)]*)\)", body, re.I):
-        items = [v.strip().strip("'\"") for v in m.group(2).split(",") if v.strip()]
-        if items:
-            put(m.group(1), "choices", items)
-    for m in re.finditer(r"\"?(\w+)\"?\s+BETWEEN\s+" + _NUM + r"\s+AND\s+" + _NUM, body, re.I):
-        put(m.group(1), "min", float(m.group(2)))
-        put(m.group(1), "max", float(m.group(3)))
-    stripped = re.sub(r"\bBETWEEN\s+\S+\s+AND\s+\S+", " ", body, flags=re.I)
-    for part in re.split(r"\bAND\b", stripped, flags=re.I):
-        length = re.match(r"\s*(?:char_)?length\s*\(\s*\"?(\w+)\"?\s*\)\s*(<=|<)\s*(\d+)\s*$",
-                          part, re.I)
-        if length:
-            n = int(length.group(3)) - (1 if length.group(2) == "<" else 0)
-            put(length.group(1), "max_length", n)
-            continue
-        bound = re.match(r"\s*\"?(\w+)\"?\s*(>=|>|<=|<)\s*" + _NUM + r"\s*$", part)
-        if bound:
-            col, op, v = bound.group(1), bound.group(2), float(bound.group(3))
-            put(col, "min" if op in (">=", ">") else "max", v)
-            put(col, "_strict_" + ("min" if op in (">=", ">") else "max"), op in (">", "<"))
-    return found
-
-
-_NULL_GUARD = re.compile(
-    r"^\s*\"?(\w+)\"?\s+IS\s+NULL\s+OR\s+(.+)$|^(.+?)\s+OR\s+\"?(\w+)\"?\s+IS\s+NULL\s*$",
-    re.I | re.S)
-
-
-def _without_null_guard(body: str) -> str:
-    """The rule inside ``col IS NULL OR <rule>``, which holds wherever col has a value.
-
-    That guard is how SQL writes a rule on an optional column, and generation
-    already leaves nulls alone, so the rule is what remains. Any other OR is
-    returned unchanged.
-    """
-    m = _NULL_GUARD.match(body.strip())
-    if not m:
-        return body
-    column = m.group(1) or m.group(4)
-    rule = (m.group(2) or m.group(3)).strip()
-    while rule.startswith("(") and _balanced(rule, 0) == rule[1:-1]:
-        rule = rule[1:-1].strip()
-    if re.search(r"\bOR\b", rule, re.I) or not re.search(rf"\b{re.escape(column)}\b", rule):
-        return body
-    return rule
-
-
-_PAIR = re.compile(r"^\s*\"?([A-Za-z_]\w*)\"?\s*(>=|>|<=|<)\s*\"?([A-Za-z_]\w*)\"?\s*$")
-
-
-def _column_pairs(body: str) -> List[Tuple[str, str, str]]:
-    """``a > b`` comparisons between two columns, joined by AND."""
-    if re.search(r"\bOR\b", body, re.I):
-        return []
-    out = []
-    for part in re.split(r"\bAND\b", body, flags=re.I):
-        m = _PAIR.match(part)
-        if m and m.group(1).upper() not in ("NULL", "TRUE", "FALSE") and m.group(3).upper() not in ("NULL", "TRUE", "FALSE"):
-            out.append((m.group(1), m.group(2), m.group(3)))
-    return out
 
 
 def _pair_duration(late: str, early: str) -> Tuple[int, int]:
@@ -339,7 +241,9 @@ def from_ddl(
         tables = misata.generate_from_schema(schema)
         print(tables["orders"].head())
     """
+    source = ddl
     ddl = _strip_comments(ddl)
+    enums = _enum_types(ddl)
 
     # Match CREATE TABLE headers and then walk character-by-character to find the
     # matching closing paren, which handles nested parens like DECIMAL(10,2) and
@@ -394,10 +298,10 @@ def from_ddl(
         re.IGNORECASE,
     )
     fk_constraint = re.compile(
-        r"FOREIGN\s+KEY\s*\(\s*\"?([\w]+)\"?\s*\)"
-        r"\s+REFERENCES\s+(?:\"?[\w]+\"?\.)?"
+        r"FOREIGN\s+KEY\s*\(([^)]*)\)"
+        r"\s*REFERENCES\s+(?:\"?[\w]+\"?\.)?"
         r"\"?([\w]+)\"?"
-        r"\s*\(\s*\"?([\w]+)\"?\s*\)",
+        r"\s*\(([^)]*)\)",
         re.IGNORECASE,
     )
     skip_pattern = re.compile(
@@ -414,6 +318,7 @@ def from_ddl(
     relationships: List[Relationship] = []
     all_table_names: List[str] = []
     inferred_fks: set = set()  # (child_table, child_col) that came from the _id rule
+    report = SchemaReport()
 
     for table_name, body in _extract_tables(ddl):
         all_table_names.append(table_name)
@@ -423,22 +328,22 @@ def from_ddl(
         pk_cols: set = set()
         unique_cols: set = set()
         checks: Dict[str, Dict] = {}
-        unparsed_checks = 0
+        not_null: set = set()
+        untranslated: List[Untranslated] = []
         pair_checks: List[Tuple[str, str, str]] = []
         unique_sets: List[List[str]] = []
+        composite_fks: List[Tuple[List[str], str, List[str]]] = []
+        precision: Dict[str, Tuple[int, int]] = {}
 
         for line in _split_column_defs(body):
             # CHECK constraints, inline or table-level: fold what generation
-            # can honour into the column, count the rest.
-            for chk in map(_without_null_guard, _check_bodies(line)):
-                parsed = _parse_check(chk)
-                pairs = _column_pairs(chk)
-                pair_checks.extend(pairs)
-                if parsed:
-                    for cname, rule in parsed.items():
-                        checks.setdefault(cname, {}).update(rule)
-                elif not pairs:
-                    unparsed_checks += 1
+            # can honour into the column, report the rest.
+            for chk in check_bodies(line):
+                found = translate_check(chk)
+                _fold_check(found, checks, pair_checks, not_null)
+                if not found.complete:
+                    untranslated.append(Untranslated(table_name, normalise(chk),
+                                                     str(found.reason)))
             table_unique = re.match(
                 r"^\s*(?:CONSTRAINT\s+\"?\w+\"?\s+)?UNIQUE\s*\(([^)]*)\)", line, re.I)
             if table_unique:
@@ -451,9 +356,13 @@ def from_ddl(
             # Standalone FOREIGN KEY constraint
             fk_match = fk_constraint.search(line)
             if fk_match:
-                child_col, parent_table, parent_col = fk_match.groups()
-                fk_specs.append((child_col, parent_table, parent_col))
-                explicit_fk_cols.add(child_col)
+                child_list = _identifiers(fk_match.group(1))
+                parent_list = _identifiers(fk_match.group(3))
+                if len(child_list) == 1 and len(parent_list) == 1:
+                    fk_specs.append((child_list[0], fk_match.group(2), parent_list[0]))
+                else:
+                    composite_fks.append((child_list, fk_match.group(2), parent_list))
+                explicit_fk_cols.update(child_list)
                 continue
 
             # Table-level PRIMARY KEY (a, b). Recorded before the constraint is
@@ -477,9 +386,10 @@ def from_ddl(
             col_name = col_match.group(1)
             sql_type = col_match.group(2)
             misata_type = _map_sql_type(sql_type)
+            labels = enums.get(sql_type.lower()) or _inline_enum(line)
             # Ignore keywords inside CHECK bodies and string literals.
             bare = re.sub(r"'[^']*'", "''", line)
-            for chk in _check_bodies(bare):
+            for chk in check_bodies(bare):
                 bare = bare.replace(chk, "")
             upper = bare.upper()
             nullable = "NOT NULL" not in upper and "PRIMARY KEY" not in upper
@@ -488,6 +398,7 @@ def from_ddl(
             if re.search(r"\bUNIQUE\b", upper):
                 unique_cols.add(col_name)
             length = _length_of(sql_type) if misata_type == "text" else None
+            computed = _computed_kind(upper)
 
             # Inline REFERENCES
             inline = fk_inline.search(line)
@@ -499,10 +410,11 @@ def from_ddl(
                 distribution_params: Dict = {"references": f"{parent_table}.{parent_col}"}
             else:
                 distribution_params = {}
-                scale = re.search(r"(?:decimal|numeric)\s*\(\s*\d+\s*,\s*(\d+)\s*\)",
+                scale = re.search(r"(?:decimal|numeric)\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)",
                                   sql_type, re.I)
                 if scale and misata_type == "float":
-                    distribution_params["decimals"] = int(scale.group(1))
+                    distribution_params["decimals"] = int(scale.group(2))
+                    precision[col_name] = (int(scale.group(1)), int(scale.group(2)))
                 if length:
                     distribution_params["max_length"] = length
                     codes = (_code_choices(col_name, length)
@@ -516,6 +428,10 @@ def from_ddl(
                         distribution_params["pattern"] = (
                             prefix + "\\d{" + str(min(length - len(prefix), 6)) + "}")
 
+            if labels:
+                misata_type, distribution_params = "categorical", {"choices": labels}
+            if computed:
+                distribution_params["computed"] = computed
             cols.append(Column(name=col_name, type=misata_type, nullable=nullable,
                                distribution_params=distribution_params))
 
@@ -527,6 +443,10 @@ def from_ddl(
         for col in cols:
             if col.name in checks and col.type != "foreign_key":
                 col = _apply_check(col, checks[col.name])
+            if col.name in not_null and col.nullable:
+                col = col.model_copy(update={"nullable": False})
+            if col.name in precision:
+                col = _within_precision(col, *precision[col.name])
             if col.name in unique_cols and not col.unique:
                 params = dict(col.distribution_params or {})
                 if col.type == "text" and col.name in pk_cols and "pattern" not in params:
@@ -544,14 +464,15 @@ def from_ddl(
                              unique=True, distribution_params=params)
             final_cols.append(col)
         cols = final_cols
-        if unparsed_checks:
+        if untranslated:
             warn(
-                f"{table_name}: {unparsed_checks} CHECK constraint(s) are beyond what "
-                f"the importer can translate (OR, multi-column or function "
-                f"expressions); the database will still enforce them, so seeding may "
-                f"fail on rows that violate them.",
+                f"{table_name}: {len(untranslated)} CHECK constraint(s) are beyond what "
+                f"the importer can translate (see the schema's report); the database "
+                f"will still enforce them, and seeding refuses the table unless "
+                f"allow_untranslated=True.",
                 ConformanceWarning,
             )
+        report.untranslated.extend(untranslated)
 
         # FK inference from _id suffix
         if infer_fks:
@@ -559,7 +480,7 @@ def from_ddl(
             for col in cols:
                 if (col.name.endswith("_id") and col.name not in explicit_fk_cols
                         and col.name not in own_key_names
-                        and col.name not in pk_cols):
+                        and col.name not in pk_cols and not col.computed):
                     guessed_parent = col.name[:-3]
                     fk_specs.append((col.name, guessed_parent, "id"))
                     explicit_fk_cols.add(col.name)
@@ -579,6 +500,14 @@ def from_ddl(
             else:
                 new_cols.append(col)
         cols = new_cols
+        composite_rels = _composite_relationships(table_name, cols, composite_fks, report)
+        if composite_rels:
+            claimed = {r.child_key for r in composite_rels}
+            fk_specs = [spec for spec in fk_specs if spec[0] not in claimed]
+            cols = [c if c.name not in claimed or c.type == "foreign_key"
+                    else Column(name=c.name, type="foreign_key", nullable=c.nullable,
+                                distribution_params=c.distribution_params)
+                    for c in cols]
 
         # A later date checked against an earlier one (check_out > check_in)
         # is drawn as the earlier date plus a duration that fits the pair,
@@ -624,6 +553,7 @@ def from_ddl(
                 parent_key=parent_col,
                 child_key=child_col,
             ))
+        relationships.extend(composite_rels)
 
     if not tables:
         raise ValueError(
@@ -686,9 +616,122 @@ def from_ddl(
                     distribution_params={},
                 )
 
-    return SchemaConfig(
+    schema = SchemaConfig(
         name="from_ddl",
         tables=tables,
         columns=columns_map,
         relationships=valid_rels,
+        ddl=source,
     )
+    schema.report = report
+    return schema
+
+
+def ddl_report(ddl: str) -> SchemaReport:
+    """What :func:`from_ddl` cannot translate from ``ddl``, without warning about it."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        report: SchemaReport = from_ddl(ddl).report
+    return report
+
+
+_IDENTITY = re.compile(r"\bGENERATED\s+(?:ALWAYS|BY\s+DEFAULT)\s+AS\s+IDENTITY\b", re.I)
+_GENERATED = re.compile(r"\b(?:GENERATED\s+ALWAYS\s+)?AS\s*\(", re.I)
+
+
+#: Below this magnitude a NUMERIC(p, s) bound is one the engine's default draw
+#: (centred near 100) can cross, so the bound is declared to generation.
+_TIGHT_PRECISION = 1000
+
+
+def _within_precision(col: Column, precision: int, scale: int) -> Column:
+    """``col`` held inside what NUMERIC(precision, scale) stores.
+
+    Declared bounds past the largest storable magnitude are cut to it. A
+    column with no bound of its own whose storable range is narrow enough for
+    a default draw to overflow is drawn uniformly from zero to that magnitude.
+    """
+    largest = 10 ** (precision - scale) - 10 ** (-scale)
+    params = dict(col.distribution_params or {})
+    lo, hi = params.get("min"), params.get("max")
+    if hi is not None and hi > largest:
+        params["max"] = largest
+    if lo is not None and lo < -largest:
+        params["min"] = -largest
+    if largest < _TIGHT_PRECISION and (lo is None or hi is None):
+        params["min"] = max(lo if lo is not None else 0.0, -largest)
+        params["max"] = min(hi if hi is not None else largest, largest)
+        params["distribution"] = "uniform"
+        params.pop("_distribution_is_default", None)
+    if params == col.distribution_params:
+        return col
+    bounded: Column = col.model_copy(update={"distribution_params": params})
+    return bounded
+
+
+def _computed_kind(definition: str) -> Optional[str]:
+    """``identity`` or ``generated`` when a column definition makes the database compute it."""
+    if _IDENTITY.search(definition):
+        return "identity"
+    if _GENERATED.search(definition):
+        return "generated"
+    return None
+
+
+_CREATE_ENUM = re.compile(
+    r"CREATE\s+TYPE\s+(?:\"?\w+\"?\.)?\"?(\w+)\"?\s+AS\s+ENUM\s*\(([^)]*)\)", re.I)
+_INLINE_ENUM = re.compile(r"^\s*\"?\w+\"?\s+ENUM\s*\(([^)]*)\)", re.I)
+
+
+def _enum_types(ddl: str) -> Dict[str, List[str]]:
+    """Labels of each ``CREATE TYPE ... AS ENUM``, keyed by the lower-cased type name."""
+    return {m.group(1).lower(): list_literals(m.group(2)) for m in _CREATE_ENUM.finditer(ddl)}
+
+
+def _inline_enum(definition: str) -> Optional[List[str]]:
+    """Labels of a column typed ``ENUM('a', 'b')`` in place, as MySQL and DuckDB write it."""
+    m = _INLINE_ENUM.match(definition)
+    return list_literals(m.group(1)) if m else None
+
+
+def _identifiers(text: str) -> List[str]:
+    """The column names of a parenthesised key list, unquoted."""
+    return [part.strip().strip('"`[]') for part in text.split(",") if part.strip()]
+
+
+def _fold_check(found: CheckTranslation, checks: Dict[str, Dict],
+                pairs: List[Tuple[str, str, str]], not_null: set) -> None:
+    """Merge one translated CHECK into a table's accumulated rules."""
+    pairs.extend(found.pairs)
+    for column, rule in found.columns.items():
+        checks.setdefault(column, {}).update(rule)
+    not_null.update(found.not_null)
+
+
+def _composite_relationships(table: str, cols: List[Column],
+                             composite_fks: List[Tuple[List[str], str, List[str]]],
+                             report: SchemaReport) -> List[Relationship]:
+    """Relationships that draw a multi-column foreign key as one parent row.
+
+    The first key column (in the child's column order) draws from the parent;
+    each later one draws from the parent rows that agree with the child on
+    the columns before it, so the tuple always exists in the parent. That
+    needs the child's key columns to share the parent's names; a key that
+    renames them is reported, not approximated.
+    """
+    order = {c.name: i for i, c in enumerate(cols)}
+    out: List[Relationship] = []
+    for child_cols, parent, parent_cols in composite_fks:
+        expression = (f"FOREIGN KEY ({', '.join(child_cols)}) REFERENCES "
+                      f"{parent}({', '.join(parent_cols)})")
+        if child_cols != parent_cols or not all(c in order for c in child_cols):
+            report.untranslated.append(Untranslated(
+                table, expression, "a multi-column foreign key is drawn only when its "
+                "columns have the parent's names", kind="FOREIGN KEY"))
+            continue
+        ranked = sorted(child_cols, key=order.__getitem__)
+        for i, column in enumerate(ranked):
+            out.append(Relationship(parent_table=parent, child_table=table,
+                                    parent_key=column, child_key=column,
+                                    partition_by=ranked[:i]))
+    return out
