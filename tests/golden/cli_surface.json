@@ -1877,7 +1877,7 @@
         "count": false,
         "default": null,
         "envvar": null,
-        "help": "Insert the generated source tables into this schema of --db-url instead of writing them as seeds.",
+        "help": "Insert the generated source tables into this schema of --db-url instead of writing them as seeds. Populated tables are refused unless --force, which empties them first.",
         "hidden": false,
         "is_flag": false,
         "kind": "option",
