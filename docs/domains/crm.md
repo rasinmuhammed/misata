@@ -7,7 +7,7 @@ description: Generate realistic CRM synthetic datasets in Python, companies, con
 
 CRM data is the backbone of every B2B sales tool, but it's also sensitive, and real pipeline data is never available early in development. Misata generates a four-table CRM dataset: companies, contacts, deals, and activities. Deal amounts are lognormally distributed with a median around $13k and a long enterprise tail (the shape of real B2B pipelines), and activity types mirror actual sales rep behavior: email 28%, call 22%, meeting 17%, demo 12%.
 
-Every deal references a valid contact and company, and every activity a valid deal. A deal's contact works at the deal's company, and every company has at least one contact, so `deals.company_id` and the contact's `company_id` agree on every row. A contact's `last_activity_at` follows its `created_at`, and a deal's `close_date` falls one week to six months after the deal was created, never past the data's last day.
+Every deal references a valid contact and company, and every activity a valid deal. A deal is with its contact's company: `deals.company_id` is read off the contact, so it agrees with the contact's `company_id` on every row. A contact's `last_activity_at` follows its `created_at`, and a deal's `close_date` falls one week to six months after the deal was created, never past the data's last day.
 
 ```python
 import misata
@@ -27,7 +27,7 @@ Four tables: `companies` → `contacts` and `deals` (deals also linked to contac
 |:--|:--|
 | `companies` | `company_id`, `name`, `industry`, `size`, `country`, `website`, `annual_revenue`, `created_at` |
 | `contacts` | `contact_id`, `company_id`, `first_name`, `last_name`, `email`, `job_title`, `phone`, `lead_source`, `lifecycle_stage`, `created_at`, `last_activity_at` |
-| `deals` | `deal_id`, `company_id`, `contact_id`, `name`, `stage`, `amount`, `probability`, `created_at`, `close_date`, `owner` |
+| `deals` | `deal_id`, `contact_id`, `company_id`, `name`, `stage`, `amount`, `probability`, `created_at`, `close_date`, `owner` |
 | `activities` | `activity_id`, `deal_id`, `type`, `outcome`, `duration_minutes`, `notes`, `occurred_at` |
 
 ### Realistic distributions

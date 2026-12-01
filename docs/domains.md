@@ -338,10 +338,10 @@ tables = misata.generate("A gaming platform with 10k players, matches, and leade
 |:--|:--|
 | `companies` | `company_id`, `name`, `industry`, `size`, `country`, `revenue`, `website` |
 | `contacts` | `contact_id`, `company_id`, `name`, `email`, `phone`, `title`, `lead_source`, `created_at` |
-| `deals` | `deal_id`, `company_id`, `contact_id`, `name`, `amount`, `stage`, `probability`, `close_date`, `owner` |
+| `deals` | `deal_id`, `contact_id`, `company_id`, `name`, `amount`, `stage`, `probability`, `close_date`, `owner` |
 | `activities` | `activity_id`, `deal_id`, `contact_id`, `type`, `subject`, `outcome`, `activity_date` |
 
-**Coherence rules:** a deal's contact works at the deal's company, and every company has at least one contact.
+**Coherence rules:** a deal is with its contact's company.
 
 **Distributions:** Deal values lognormal (median ~$25k). Pipeline stages: prospecting 35%, qualification 25%, proposal 20%, negotiation 12%, closed-won 8%. Activity types: email 40%, call 30%, meeting 20%, demo 10%.
 

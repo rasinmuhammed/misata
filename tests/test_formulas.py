@@ -260,3 +260,36 @@ def test_durations_and_null_checks_in_a_formula():
         == pd.Timestamp("2024-03-03 11:00")
     assert list(engine.evaluate_with_lookups(orders, "isnull(minutes_taken)")) == [False, True, False]
     assert list(engine.evaluate_with_lookups(orders, "notnull(minutes_taken)")) == [True, False, True]
+
+
+def test_a_child_key_computed_by_formula_keeps_its_formula():
+    """A deal's company read off its contact stays a formula, and stays a key of companies."""
+    import warnings
+
+    import misata
+    from misata.schema import Column, Relationship, SchemaConfig, Table
+
+    schema = SchemaConfig(
+        name="crm", seed=5, tables=[Table(name="companies", row_count=20), Table(name="contacts", row_count=80),
+                                    Table(name="deals", row_count=300)],
+        columns={
+            "companies": [Column(name="company_id", type="int", unique=True, distribution_params={"min": 1, "max": 21})],
+            "contacts": [Column(name="contact_id", type="int", unique=True, distribution_params={"min": 1, "max": 81}),
+                         Column(name="company_id", type="int")],
+            "deals": [Column(name="deal_id", type="int", unique=True, distribution_params={"min": 1, "max": 301}),
+                      Column(name="contact_id", type="int"),
+                      Column(name="company_id", type="int", distribution_params={"formula": "@contacts.company_id"})],
+        },
+        relationships=[
+            Relationship(parent_table="companies", child_table="contacts", parent_key="company_id", child_key="company_id"),
+            Relationship(parent_table="contacts", child_table="deals", parent_key="contact_id", child_key="contact_id"),
+            Relationship(parent_table="companies", child_table="deals", parent_key="company_id", child_key="company_id"),
+        ])
+    kinds = {c.name: c.type for c in schema.get_columns("deals")}
+    assert kinds == {"deal_id": "int", "contact_id": "foreign_key", "company_id": "int"}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        t = misata.generate_from_schema(schema)
+    deals = t["deals"].merge(t["contacts"], on="contact_id", suffixes=("", "_of_contact"))
+    assert (deals["company_id"] == deals["company_id_of_contact"]).all()
+    assert t["deals"]["company_id"].isin(t["companies"]["company_id"]).all()

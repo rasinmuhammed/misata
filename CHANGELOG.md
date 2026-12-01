@@ -925,9 +925,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 - A crypto token's `name` and `category` are the ones its `symbol` stands for;
   names and categories were shuffled across symbols (at seed 42 ETH was named
   BNB).
-- A CRM deal's contact works at the deal's company, certified by
-  `partition_by: [company_id]`, and every company has a contact (98% of deals
-  named a contact at another company).
+- A CRM deal is with its contact's company: `deals.company_id` is
+  `@contacts.company_id`, and stays a key of `companies` (98% of deals named
+  a contact at another company). A relationship's child column that declares
+  a `formula` keeps it; the schema turned it into a plain foreign key and
+  dropped the formula without a word.
+- An order that would be delivered after the data ends is still in
+  transit: the food-delivery template pends it with a `when_then` rule on
+  `delivered_at`, which a window phrase ("between January and June 2024")
+  moves to the window's end, so no delivery falls past it.
 
 ### Output changes
 
@@ -1444,9 +1450,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   undelivered orders, and `delivered_at` is the placement time plus the
   minutes. Edtech: `progress_pct` and `certificate_issued`. Logistics:
   `capacity_kg`. Crypto: token `name` and `category`. CRM: `deals.company_id`
-  moves before `contact_id`, contacts are drawn within the deal's company, and
-  contacts' companies are drawn again so every company has one. Every other
-  template, golden case, conformance suite and example is unchanged.
+  is read off the deal's contact. Food delivery orders that would arrive after
+  the data ends are in transit. Every other template, golden case, conformance
+  suite and example is unchanged.
 
 ## [0.9.8.1] - 2026-11-01
 

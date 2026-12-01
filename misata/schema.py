@@ -2494,12 +2494,15 @@ class SchemaConfig(BaseModel):
 
         Declared as a plain ``int`` or ``text`` column, it would otherwise be
         generated from that type's own distribution and point at no parent,
-        so the relationship would be ignored without a word.
+        so the relationship would be ignored without a word. A column that
+        computes its keys with a ``formula`` (a deal's company read off its
+        contact, ``@contacts.company_id``) keeps it.
         """
         for rel in self.relationships:
             columns = self.columns.get(rel.child_table) or []
             for i, col in enumerate(columns):
-                if col.name == rel.child_key and col.type in ("int", "text"):
+                if (col.name == rel.child_key and col.type in ("int", "text")
+                        and "formula" not in (col.distribution_params or {})):
                     columns[i] = Column(name=col.name, type="foreign_key",
                                         nullable=col.nullable, unique=col.unique,
                                         semantic=col.semantic, description=col.description)

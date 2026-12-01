@@ -3829,7 +3829,15 @@ class StoryParser:
             Table(name="restaurants",  row_count=num_restaurants),
             Table(name="customers",    row_count=num_customers),
             Table(name="couriers",     row_count=num_couriers),
+            # An order that would arrive after the data ends is still on its
+            # way, with no delivery time or rating yet.
             Table(name="orders",       row_count=num_orders, constraints=[
+                Constraint(name="arriving_after_the_end_is_in_transit", type="when_then",
+                           when_column="delivered_at", when_op=">", when_value="2024-12-31T23:59:59",
+                           then_column="status", then="set", then_value="in_transit"),
+                *[Constraint(name=f"in_transit_has_no_{column}", type="when_then", when_column="status",
+                             when_op="==", when_value="in_transit", then_column=column, then="null")
+                  for column in ("delivery_minutes", "customer_rating")],
                 Constraint(name="delivered_after_placed", type="inequality", column_a="delivered_at",
                            operator=">", column_b="placed_at")]),
             Table(name="order_items",  row_count=num_items),
@@ -4207,9 +4215,9 @@ class StoryParser:
             ],
             "deals": [
                 Column(name="deal_id",      type="int", unique=True, distribution_params={"min": 1, "max": num_deals + 1}),
-                # A deal is with a company, through one of that company's contacts.
-                Column(name="company_id",   type="foreign_key"),
                 Column(name="contact_id",   type="foreign_key"),
+                # A deal is with its contact's company.
+                Column(name="company_id",   type="int", distribution_params={"formula": "@contacts.company_id"}),
                 Column(name="name",         type="text", distribution_params={"text_type": "company"}),
                 Column(name="stage",        type="categorical", distribution_params={
                     "choices": ["prospecting", "qualification", "proposal", "negotiation", "closed_won", "closed_lost"],
@@ -4246,11 +4254,8 @@ class StoryParser:
             ],
         }
         relationships = [
-            # Every company has a contact, so any company can have a deal.
-            Relationship(parent_table="companies", child_table="contacts",   parent_key="company_id", child_key="company_id",
-                         min_children=1),
-            Relationship(parent_table="contacts",  child_table="deals",      parent_key="contact_id", child_key="contact_id",
-                         partition_by=["company_id"]),
+            Relationship(parent_table="companies", child_table="contacts",   parent_key="company_id", child_key="company_id"),
+            Relationship(parent_table="contacts",  child_table="deals",      parent_key="contact_id", child_key="contact_id"),
             Relationship(parent_table="companies", child_table="deals",      parent_key="company_id", child_key="company_id"),
             Relationship(parent_table="deals",     child_table="activities", parent_key="deal_id",    child_key="deal_id"),
         ]
