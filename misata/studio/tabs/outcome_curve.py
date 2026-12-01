@@ -84,7 +84,7 @@ def render_outcome_tab():
             
             if selected_preset == "Random Volatility":
                  jitter = np.random.default_rng().uniform(0.8, 1.2, len(base_values))
-                 values = [v * scale * j for v, j in zip(base_values, jitter)]
+                 values = [v * scale * j for v, j in zip(base_values, jitter, strict=True)]
             else:
                 values = [v * scale for v in base_values]
             StudioStore.set('warehouse_curve', values)
