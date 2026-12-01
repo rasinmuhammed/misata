@@ -236,6 +236,7 @@ the DuckDB certificate.
 | `degradations` | each unit's cycles run 1 to n, the failure label on the last cycle only, remaining life 0 there and falling by one a cycle, the failure mode named on the last cycle only, monotonic responses never reversing; a claim on a column another declaration rewrites is skipped and named | ✓ |
 | `degradations` with `floor`, `ceiling` | no sensor reading below its floor or above its ceiling | ✓ |
 | `window_labels` | a label is 1 exactly when the entity's event falls within the window | ✓ |
+| `events` with `propagate_to` | every child of a parent the condition selects carries the cascaded value, and, when that value is not one of the column's choices, no other child does | ✓ |
 | `rules` | each bound [domain rule](https://github.com/rasinmuhammed/misata/blob/main/docs/rules/index.md) holds, certified by name (`accounting.journal_balanced@1`) | ✓ |
 | roll-ups, `scd2`, `bitemporal`, `when_then` | parents equal their children, versions tile a timeline | |
 | `outliers`, `typos`, `duplicates`, `missingness`, `late_arrivals` | dirt at exact counts, with an answer key | |
