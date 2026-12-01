@@ -14,8 +14,8 @@ from typing import Dict, List, Optional, Tuple
 from misata.schema import Column, Constraint, Relationship, SchemaConfig, Table
 from misata.exceptions import ConformanceWarning, warn
 from misata.sqlcheck import (
-    CheckTranslation, SchemaReport, Untranslated, check_bodies, list_literals, normalise,
-    translate_check,
+    CheckTranslation, SchemaReport, Untranslated, apply_rules, check_bodies, list_literals,
+    normalise, translate_check,
 )
 
 
@@ -127,40 +127,6 @@ def _pair_duration(late: str, early: str) -> Tuple[int, int]:
     if any(k in n for k in ("due", "paid", "settle")):
         return 7, 60
     return 1, 365
-
-
-def _apply_check(col: Column, rule: Dict) -> Column:
-    """Fold parsed CHECK rules into a column's declaration."""
-    params = dict(col.distribution_params or {})
-    col_type = col.type
-    if "choices" in rule:
-        choices = rule["choices"]
-        if col_type in ("int", "float"):
-            try:
-                choices = [int(c) if col_type == "int" else float(c) for c in choices]
-            except ValueError:
-                pass
-        col_type = "categorical"
-        params = {k: v for k, v in params.items() if k not in ("distribution", "min", "max")}
-        params["choices"] = choices
-    if "max_length" in rule:
-        params["max_length"] = min(rule["max_length"], params.get("max_length", 10**9))
-    if col_type in ("int", "float"):
-        step = 1 if col_type == "int" else 0.01
-        for side in ("min", "max"):
-            if side in rule:
-                v = rule[side]
-                if rule.get("_strict_" + side):
-                    v = v + step if side == "min" else v - step
-                params[side] = int(v) if col_type == "int" else v
-        if ("min" in rule or "max" in rule) and params.get("_distribution_is_default"):
-            params = {k: v for k, v in params.items()
-                      if k not in ("distribution", "_distribution_is_default")}
-            params["distribution"] = "uniform" if "min" in params and "max" in params else "normal"
-            if params["distribution"] == "normal":
-                params.pop("_distribution_is_default", None)
-    return Column(name=col.name, type=col_type, nullable=col.nullable, unique=col.unique,
-                  distribution_params=params)
 
 
 def _map_sql_type(raw: str) -> str:
@@ -442,7 +408,7 @@ def from_ddl(
         final_cols = []
         for col in cols:
             if col.name in checks and col.type != "foreign_key":
-                col = _apply_check(col, checks[col.name])
+                col = apply_rules(col, checks[col.name])
             if col.name in not_null and col.nullable:
                 col = col.model_copy(update={"nullable": False})
             if col.name in precision:

@@ -669,29 +669,6 @@ def _looks_like_id(name: str) -> bool:
     return name == "id" or name.endswith("_id")
 
 
-def _split_conjuncts(body: str) -> List[str]:
-    """The AND-joined parts of an expression, keeping ``BETWEEN x AND y`` whole."""
-    held: List[str] = []
-
-    def hold(m: re.Match) -> str:
-        held.append(m.group(0))
-        return f"\x00{len(held) - 1}\x00"
-
-    masked = re.sub(r"\bBETWEEN\s+\S+\s+AND\s+\S+", hold, body, flags=re.I)
-    parts = re.split(r"\bAND\b", masked, flags=re.I)
-    return [re.sub(r"\x00(\d+)\x00", lambda m: held[int(m.group(1))], p).strip()
-            for p in parts if p.strip()]
-
-
-def _strip_parens(body: str) -> str:
-    from misata.ddl import _balanced
-
-    body = body.strip()
-    while body.startswith("(") and _balanced(body, 0) == body[1:-1]:
-        body = body[1:-1].strip()
-    return body
-
-
 @dataclass
 class _Rules:
     """What one relation's expressions translate to."""
@@ -716,29 +693,25 @@ class _Translator:
     # -- expressions -------------------------------------------------------
 
     def rules(self, bodies: Iterable[Tuple[str, str, str]]) -> _Rules:
-        """Translate ``(where, expression, counter)`` with the DDL CHECK translator.
+        """Translate ``(where, expression, counter)`` with the shared CHECK translator.
 
-        Each conjunct of an expression is translated on its own, so a rule the
-        translator cannot read is reported by itself rather than dropping the
-        rest of the expression with it.
+        Each conjunct the translator cannot read is reported by itself, and
+        the conjuncts it did read still apply.
         """
-        from misata.ddl import _column_pairs, _parse_check, _without_null_guard
+        from misata.sqlcheck import translate_check
 
         out = _Rules()
         for where, body, counter in bodies:
-            translated = False
-            for part in _split_conjuncts(_strip_parens(_without_null_guard(body))):
-                parsed, pairs = _parse_check(part), _column_pairs(part)
-                if not parsed and not pairs:
-                    self.report.untranslate(where, part, "beyond the CHECK translator "
-                                            "(OR, arithmetic or a function call)")
-                    continue
-                translated = True
-                for column, rule in parsed.items():
-                    out.by_column.setdefault(column, {}).update(rule)
-                out.pairs.extend(pairs)
-            if translated:
-                setattr(self.report, counter, getattr(self.report, counter) + 1)
+            found = translate_check(body)
+            for part in found.unread:
+                self.report.untranslate(where, part, "beyond the CHECK translator "
+                                        "(OR, arithmetic or a function call)")
+            if not (found.columns or found.pairs or found.not_null):
+                continue
+            setattr(self.report, counter, getattr(self.report, counter) + 1)
+            for column, rule in found.columns.items():
+                out.by_column.setdefault(column, {}).update(rule)
+            out.pairs.extend(found.pairs)
         return out
 
     @staticmethod
@@ -868,8 +841,8 @@ class _Translator:
 def _with_rules(col: "Column", rule: Optional[Dict[str, Any]], where: str,
                 report: ContractReport) -> "Column":
     """Fold translated expression rules into a column, as ``from_ddl`` does."""
-    from misata.ddl import _apply_check
     from misata.schema import Column
+    from misata.sqlcheck import apply_rules
 
     if not rule:
         return col
@@ -882,7 +855,7 @@ def _with_rules(col: "Column", rule: Optional[Dict[str, Any]], where: str,
     if ("min" in rule or "max" in rule) and col.type not in ("int", "float"):
         col = Column(name=col.name, type="float", nullable=col.nullable, unique=col.unique,
                      description=col.description)
-    out = _apply_check(col, rule)
+    out = apply_rules(col, rule)
     out.description = col.description
     return out
 

@@ -17,7 +17,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+
+if TYPE_CHECKING:
+    from misata.schema import Column
 
 #: A numeric literal.
 _NUM = r"(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)"
@@ -311,3 +314,46 @@ def translate_check(expression: str) -> CheckTranslation:
         if not _read_conjunct(part, out):
             out.unread.append(part)
     return out
+
+
+def apply_rules(col: "Column", rule: Dict[str, Any]) -> "Column":
+    """``col`` with the rules :func:`translate_check` read for it folded in.
+
+    A choice list makes the column categorical; bounds become ``min`` and
+    ``max`` (a strict bound steps one unit, or 0.01, inward); a length limit
+    tightens ``max_length``. Bounds on a column whose distribution the engine
+    chose make the draw uniform between them.
+    """
+    from misata.schema import Column as _Column
+
+    params = dict(col.distribution_params or {})
+    col_type = col.type
+    if "choices" in rule:
+        choices = rule["choices"]
+        if col_type in ("int", "float"):
+            try:
+                choices = [int(c) if col_type == "int" else float(c) for c in choices]
+            except ValueError:
+                pass
+        col_type = "categorical"
+        params = {k: v for k, v in params.items() if k not in ("distribution", "min", "max")}
+        params["choices"] = choices
+    if "max_length" in rule:
+        params["max_length"] = min(rule["max_length"], params.get("max_length", 10**9))
+    if col_type in ("int", "float"):
+        step = 1 if col_type == "int" else 0.01
+        for side in ("min", "max"):
+            if side in rule:
+                v = rule[side]
+                if rule.get("_strict_" + side):
+                    v = v + step if side == "min" else v - step
+                params[side] = int(v) if col_type == "int" else v
+        if ("min" in rule or "max" in rule) and params.get("_distribution_is_default"):
+            params = {k: v for k, v in params.items()
+                      if k not in ("distribution", "_distribution_is_default")}
+            params["distribution"] = "uniform" if "min" in params and "max" in params else "normal"
+            if params["distribution"] == "normal":
+                params.pop("_distribution_is_default", None)
+    folded: "Column" = _Column(name=col.name, type=col_type, nullable=col.nullable,
+                               unique=col.unique, distribution_params=params)
+    return folded
