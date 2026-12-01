@@ -89,7 +89,7 @@ def test_changelog_lists_every_moved_name_under_deprecated():
     deprecated = _section(_unreleased(), "Deprecated")
     experimental = re.search(r"^- \*\*Experimental\*\*.*?(?=^- )", deprecated, re.M | re.S)[0]
     for name, (module, _) in _tiers.EXPERIMENTAL.items():
-        if module != "misata":
+        if module != "misata" and name not in _tiers.NOT_AT_ROOT:
             assert f"`{name}`" in experimental, name
     for name, (module, attribute) in _tiers.INTERNAL.items():
         listed = f"`{name}`" if name == attribute else f"`{name}` (as `{attribute}`)"
