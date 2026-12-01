@@ -429,8 +429,10 @@ def dbt_unit_test_cmd(
         console.print(f"[red]Error:[/red] {exc}")
         raise SystemExit(1) from None
 
+    if not plan.skipped:
+        fixtures = generate_fixtures(plan, seed=seed_value)
     for warning in plan.warnings:
-        console.print(f"  [yellow]⚠[/yellow] {warning}")
+        console.print(f"  [yellow]⚠[/yellow] {escape(warning)}")
 
     if plan.skipped:
         console.print(f"\n[yellow]Cannot generate:[/yellow] {plan.skipped}")
@@ -442,7 +444,6 @@ def dbt_unit_test_cmd(
             f"This adds another rather than replacing it.[/dim]"
         )
 
-    fixtures = generate_fixtures(plan, seed=seed_value)
     yaml_text = render_unit_test_yaml(plan)
 
     console.print(f"\n[bold]{model_name}[/bold] — {len(plan.inputs)} input(s):")
@@ -467,6 +468,13 @@ def dbt_unit_test_cmd(
             console.print(fixture_csv(df, cols))
         console.print("[dim]Dry run: nothing written. Re-run with --write.[/dim]")
         return
+
+    _write_unit_test(root, fixture_dir, yaml_path, yaml_text, fixtures, plan, force)
+
+
+def _write_unit_test(root: Path, fixture_dir: Path, yaml_path: Path, yaml_text: str,
+                     fixtures: dict, plan, force: bool) -> None:
+    from misata.dbt_unit import fixture_csv
 
     fixture_dir.mkdir(parents=True, exist_ok=True)
     yaml_path.parent.mkdir(parents=True, exist_ok=True)

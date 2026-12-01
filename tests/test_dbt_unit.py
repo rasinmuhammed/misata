@@ -605,3 +605,70 @@ def test_money_columns_round_to_two_places():
     out = coerce_to_declared_types(df, {"amount": "float", "ratio": "float"})
     assert out["amount"].iloc[0] == 74.04
     assert out["ratio"].iloc[0] == 0.1235
+
+
+# ─── fixtures satisfy the project's own tests ───────────────────────────────
+
+
+def _tested_manifest() -> dict:
+    """The jaffle manifest with accepted_values, unique and a relationship to a seed."""
+    m = _manifest()
+    m["nodes"]["seed.jaffle.countries"] = {
+        "resource_type": "seed", "name": "countries", "config": {},
+        "columns": {"code": {"data_type": "varchar"}, "label": {"data_type": "varchar"}},
+    }
+    orders = m["nodes"]["model.jaffle.stg_orders"]
+    orders["columns"]["status"] = {"data_type": "varchar"}
+    orders["columns"]["country_code"] = {"data_type": "varchar"}
+    m["nodes"]["model.jaffle.customer_orders"]["depends_on"]["nodes"].append(
+        "seed.jaffle.countries")
+
+    def test(uid, name, attached, column, **kwargs):
+        m["nodes"][uid] = {
+            "resource_type": "test", "attached_node": attached, "column_name": column,
+            "test_metadata": {"name": name, "namespace": None,
+                              "kwargs": {"column_name": column, **kwargs}},
+        }
+
+    test("test.jaffle.av", "accepted_values", "model.jaffle.stg_orders", "status",
+         values=["placed", "shipped", "returned"])
+    test("test.jaffle.uq", "unique", "model.jaffle.stg_orders", "order_id")
+    test("test.jaffle.nn", "not_null", "model.jaffle.stg_orders", "order_date")
+    test("test.jaffle.uc", "unique", "seed.jaffle.countries", "code")
+    test("test.jaffle.rc", "relationships", "model.jaffle.stg_orders", "country_code",
+         to="ref('countries')", field="code")
+    return m
+
+
+def test_fixtures_satisfy_accepted_values():
+    plan = build_plan(_tested_manifest(), "customer_orders", rows=8)
+    orders = generate_fixtures(plan, seed=4)["customer_orders__stg_orders"]
+    assert set(orders["status"]) <= {"placed", "shipped", "returned"}
+
+
+def test_fixtures_satisfy_unique_and_not_null():
+    plan = build_plan(_tested_manifest(), "customer_orders", rows=8)
+    orders = generate_fixtures(plan, seed=4)["customer_orders__stg_orders"]
+    assert orders["order_id"].is_unique
+    assert orders["order_date"].notna().all()
+
+
+def test_fixture_keys_resolve_to_a_seed():
+    plan = build_plan(_tested_manifest(), "customer_orders", rows=8)
+    fx = generate_fixtures(plan, seed=4)
+    orders, countries = fx["customer_orders__stg_orders"], fx["customer_orders__countries"]
+    assert countries["code"].is_unique
+    assert set(orders["country_code"]) <= set(countries["code"])
+    stg_orders = next(i for i in plan.inputs if i.name == "stg_orders")
+    assert ("country_code", "seed.jaffle.countries", "code") in stg_orders.foreign_keys
+
+
+def test_cli_fixtures_satisfy_the_projects_tests(tmp_path):
+    (tmp_path / "dbt_project.yml").write_text("name: jaffle\n")
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps(_tested_manifest()))
+    r = CliRunner().invoke(main, ["dbt-unit-test", "--project-dir", str(tmp_path),
+                                  "--select", "customer_orders", "--write", "--rows", "8"])
+    assert r.exit_code == 0, r.output
+    orders = pd.read_csv(tmp_path / "tests" / "fixtures" / "customer_orders__stg_orders.csv")
+    assert set(orders["status"]) <= {"placed", "shipped", "returned"}

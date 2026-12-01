@@ -22,8 +22,10 @@ What this reads
     fails.
   - each upstream node's ``columns`` gives real column names and warehouse
     data types (from the project's own schema.yml).
-  - ``relationships`` test nodes give real foreign keys
-    (``test_metadata.kwargs.to`` / ``.field`` plus ``attached_node``).
+  - the project's tests and constraints (``unique``, ``not_null``,
+    ``accepted_values``, ``relationships`` to models, seeds and sources, the
+    dbt_utils generic tests and model contracts), read by the same contract
+    reader ``misata dbt-seed`` uses, so the fixtures satisfy them.
   - ``manifest['unit_tests']`` gives existing coverage, so we can report which
     models have none.
 
@@ -44,111 +46,46 @@ Usage::
 
 from __future__ import annotations
 
-import json
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, cast
 
 import pandas as pd
 
-# Warehouse data type → Misata column type. Ordered: first match wins, so the
-# more specific patterns must come first (e.g. "timestamp" before "time").
-_TYPE_PATTERNS: List[Tuple[re.Pattern, str]] = [
-    (re.compile(r"bool", re.I), "boolean"),
-    (re.compile(r"timestamp|datetime", re.I), "datetime"),
-    (re.compile(r"^date$", re.I), "date"),
-    (re.compile(r"^time$", re.I), "time"),
-    (re.compile(r"int|serial|bigint|smallint", re.I), "integer"),
-    (re.compile(r"numeric|decimal|float|double|real|money", re.I), "float"),
-    (re.compile(r"char|text|string|varchar|uuid", re.I), "string"),
+from misata.dbt.contract import (
+    DbtColumnSpec,
+    DbtEntitySpec,
+    ManifestError,
+    build_schema_from_dbt,
+    find_manifest,
+    load_catalog,
+    load_manifest,
+    parse_manifest,
+)
+from misata.dbt.contract import map_data_type as _contract_type
+
+__all__ = [
+    "CoverageRow", "ManifestError", "UnitTestInput", "UnitTestPlan", "build_plan",
+    "coerce_to_declared_types", "coverage", "extract_foreign_keys", "find_manifest",
+    "fixture_csv", "generate_fixtures", "infer_foreign_keys_by_name", "load_catalog",
+    "load_manifest", "map_data_type", "render_unit_test_yaml", "resolve_model",
 ]
 
+#: How a fixture renders each column type the contract reader gives.
+_FIXTURE_TYPES = {"int": "integer", "text": "string", "float": "float", "boolean": "boolean",
+                  "date": "date", "datetime": "datetime", "time": "time"}
+_SCHEMA_TYPES = {fixture: schema for schema, fixture in _FIXTURE_TYPES.items()}
 _DEFAULT_TYPE = "string"
 
 
 def map_data_type(data_type: Optional[str]) -> str:
-    """Map a warehouse data type to a Misata column type.
+    """How a fixture renders a column of this warehouse data type.
 
-    Undocumented types fall back to string rather than raising: a fixture with
-    a string column is still useful, and refusing to emit anything because one
-    column lacks a ``data_type`` would make this useless on real projects,
-    where documentation is patchy.
+    The type comes from the contract reader's mapping. Undocumented types
+    render as strings rather than raising: a fixture with a string column is
+    still useful, and documentation on real projects is patchy.
     """
-    if not data_type:
-        return _DEFAULT_TYPE
-    for pattern, mapped in _TYPE_PATTERNS:
-        if pattern.search(data_type):
-            return mapped
-    return _DEFAULT_TYPE
-
-
-# --------------------------------------------------------------------------- #
-# Manifest reading
-# --------------------------------------------------------------------------- #
-
-
-class ManifestError(RuntimeError):
-    """The manifest is missing or unusable, with a fix in the message."""
-
-
-def find_manifest(project_dir: Optional[Path] = None) -> Path:
-    """Locate ``target/manifest.json``, walking upward from ``project_dir``."""
-    start = (project_dir or Path.cwd()).resolve()
-    for candidate in [start, *start.parents]:
-        manifest = candidate / "target" / "manifest.json"
-        if manifest.is_file():
-            return manifest
-        if (candidate / "dbt_project.yml").is_file():
-            # Found the project root but no manifest: dbt has not run yet.
-            raise ManifestError(
-                f"Found a dbt project at {candidate} but no target/manifest.json. "
-                "Run `dbt parse` (or any dbt command) first to produce it."
-            )
-    raise ManifestError(
-        "No dbt project found (looked for dbt_project.yml walking upward). "
-        "Run this from inside a dbt project, or pass --project-dir."
-    )
-
-
-def load_manifest(path: Path) -> Dict[str, Any]:
-    try:
-        with path.open(encoding="utf-8") as fh:
-            manifest = json.load(fh)
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ManifestError(f"Could not read {path}: {exc}") from exc
-    if "nodes" not in manifest:
-        raise ManifestError(
-            f"{path} does not look like a dbt manifest (no 'nodes' key)."
-        )
-    return cast(Dict[str, Any], manifest)
-
-
-def load_catalog(manifest_path: Path) -> Optional[Dict[str, Any]]:
-    """Load ``target/catalog.json`` beside the manifest, if it exists.
-
-    This matters much more than it first appears. A manifest's ``columns`` only
-    contains the columns somebody chose to *document*, which on real projects is
-    a subset — dbt's own jaffle_shop documents ``customer_id`` on
-    ``stg_customers`` and nothing else, while the model actually selects three
-    columns, and declares no data types at all.
-
-    Generating a fixture from that subset produces a test that is missing
-    columns the model reads, which fails or silently tests the wrong thing. The
-    catalog is the warehouse's own answer: every column, its real type, and its
-    real ordinal position. So when it is available it wins.
-
-    It is produced by ``dbt docs generate``. Returning None is normal.
-    """
-    catalog_path = manifest_path.parent / "catalog.json"
-    if not catalog_path.is_file():
-        return None
-    try:
-        with catalog_path.open(encoding="utf-8") as fh:
-            catalog = json.load(fh)
-    except (OSError, json.JSONDecodeError):
-        return None
-    return catalog if "nodes" in catalog else None
+    return _FIXTURE_TYPES.get(_contract_type(data_type) or "", _DEFAULT_TYPE)
 
 
 # --------------------------------------------------------------------------- #
@@ -186,6 +123,8 @@ class UnitTestPlan:
     warnings: List[str] = field(default_factory=list)
     skipped: Optional[str] = None
     has_existing_test: bool = False
+    #: The project's contract, as the shared reader parsed it from the manifest.
+    contract: List[DbtEntitySpec] = field(default_factory=list)
 
     @property
     def usable(self) -> bool:
@@ -215,52 +154,30 @@ def resolve_model(manifest: Dict[str, Any], name: str) -> Tuple[str, Dict[str, A
     raise ManifestError(f"'{name}' is ambiguous across packages. Use one of: {ids}")
 
 
+def _declared_keys(entities: List[DbtEntitySpec]) -> List[Tuple[str, str, str, str]]:
+    by_key = {e.key: e for e in entities}
+    out = []
+    for entity in entities:
+        for col in entity.columns:
+            parent = by_key.get(col.relationship[0]) if col.relationship else None
+            if entity.unique_id and parent is not None and parent.unique_id and col.relationship:
+                out.append((entity.unique_id, col.name, parent.unique_id, col.relationship[1]))
+    return out
+
+
 def extract_foreign_keys(
     manifest: Dict[str, Any],
 ) -> List[Tuple[str, str, str, str]]:
-    """Pull real FKs out of the project's own ``relationships`` tests.
+    """The foreign keys the project declares, read by the shared contract reader.
 
-    Returns ``(child_unique_id, child_column, parent_unique_id, parent_column)``.
+    Returns ``(child_unique_id, child_column, parent_unique_id, parent_column)``
+    for every ``relationships`` test and ``foreign_key`` constraint whose
+    parent is a model, seed, snapshot or source in the manifest.
 
     This is the project's declared truth rather than a name-matching guess, so
     a fixture built from it produces joins that actually resolve.
     """
-    out: List[Tuple[str, str, str, str]] = []
-    nodes = manifest.get("nodes", {})
-    # name → unique_id, so we can resolve the ref('x') inside the test kwargs.
-    by_name = {
-        n.get("name"): uid
-        for uid, n in nodes.items()
-        if n.get("resource_type") == "model"
-    }
-    for node in nodes.values():
-        meta = node.get("test_metadata") or {}
-        if meta.get("name") != "relationships":
-            continue
-        kwargs = meta.get("kwargs") or {}
-        child_uid = node.get("attached_node")
-        child_col = node.get("column_name") or kwargs.get("column_name")
-        parent_col = kwargs.get("field")
-        to_expr = str(kwargs.get("to") or "")
-        if not (child_uid and child_col and parent_col):
-            continue
-        parent_uid: Optional[str] = None
-        ref_match = re.search(r"ref\(\s*['\"]([^'\"]+)['\"]", to_expr)
-        if ref_match:
-            parent_uid = by_name.get(ref_match.group(1))
-        else:
-            src_match = re.search(
-                r"source\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"]([^'\"]+)['\"]", to_expr
-            )
-            if src_match:
-                want = (src_match.group(1), src_match.group(2))
-                for uid, s in manifest.get("sources", {}).items():
-                    if (s.get("source_name"), s.get("name")) == want:
-                        parent_uid = uid
-                        break
-        if parent_uid:
-            out.append((child_uid, str(child_col), parent_uid, str(parent_col)))
-    return out
+    return _declared_keys(parse_manifest(manifest))
 
 
 def _looks_like_id(name: str) -> bool:
@@ -413,6 +330,7 @@ def build_plan(
         model_columns=list(model_columns.keys()),
         inputs=[],
         has_existing_test=model_uid in _models_with_unit_tests(manifest),
+        contract=parse_manifest(manifest, catalog),
     )
     if catalog is None:
         plan.warnings.append(
@@ -437,7 +355,7 @@ def build_plan(
         )
         return plan
 
-    all_fks = extract_foreign_keys(manifest)
+    all_fks = _declared_keys(plan.contract)
     upstream = (model.get("depends_on") or {}).get("nodes", [])
     if not upstream:
         plan.skipped = (
@@ -523,65 +441,96 @@ def build_plan(
 # --------------------------------------------------------------------------- #
 
 
+def _input_entities(plan: UnitTestPlan, inputs: List[UnitTestInput]) -> List[DbtEntitySpec]:
+    """The contract entity of each input, or one built from its columns alone."""
+    from misata.dbt.contract import parse_target
+
+    by_uid = {e.unique_id: e for e in plan.contract if e.unique_id}
+    out = []
+    for inp in inputs:
+        entity = by_uid.get(inp.unique_id)
+        if entity is None:
+            key = parse_target(inp.ref_expr) or inp.name
+            entity = DbtEntitySpec(
+                name=inp.name, resource_type=inp.kind, source_file=Path("manifest.json"),
+                unique_id=inp.unique_id,
+                source_name=key.split(".", 1)[0] if inp.kind == "source" else None,
+                columns=[DbtColumnSpec(name=c, data_type=_SCHEMA_TYPES.get(t))
+                         for c, t in inp.columns.items()])
+        out.append(entity)
+    return out
+
+
+def _add_plan_keys(schema: Any, inputs: List[UnitTestInput], table_of: Dict[str, str]) -> None:
+    """Add the plan's foreign keys the contract does not declare (inferred by name)."""
+    from misata.schema import Column, Relationship
+
+    have = {(r.child_table, r.child_key) for r in schema.relationships}
+    for inp in inputs:
+        child = table_of.get(inp.unique_id)
+        for column, parent_uid, parent_key in inp.foreign_keys:
+            parent = table_of.get(parent_uid)
+            if child is None or parent is None or (child, column) in have:
+                continue
+            schema.relationships.append(Relationship(
+                parent_table=parent, child_table=child, parent_key=parent_key, child_key=column))
+            schema.columns[child] = [
+                Column(name=c.name, type="foreign_key", nullable=False) if c.name == column else c
+                for c in schema.columns[child]]
+            have.add((child, column))
+
+
+def _natural_keys(schema: Any) -> None:
+    """Make parent keys and id-shaped integer columns unique.
+
+    Children need distinct parents to point at, or the model's joins fan out
+    and the expected rows are no longer one per key.
+    """
+    parents = {(r.parent_table, r.parent_key) for r in schema.relationships}
+    for table, cols in schema.columns.items():
+        for col in cols:
+            keyed = (table, col.name) in parents or (col.type == "int" and _looks_like_id(col.name))
+            if keyed and col.type not in ("foreign_key", "categorical"):
+                col.unique = True
+
+
 def generate_fixtures(
     plan: UnitTestPlan, *, seed: int = 42
 ) -> Dict[str, "pd.DataFrame"]:
     """Generate one DataFrame per documented input, with FKs resolving.
 
-    All inputs are generated in a single Misata run so foreign keys agree
-    across fixtures. That is the property hand-written fixtures almost always
-    get wrong, and it is why the resulting joins actually produce rows.
+    The inputs are translated by the shared contract reader, so each fixture
+    satisfies the project's own ``unique``, ``not_null``, ``accepted_values``,
+    ``relationships`` and dbt_utils tests and its model contracts. All inputs
+    are generated in a single Misata run so foreign keys agree across
+    fixtures, and the model's joins produce rows. A declaration the reader
+    cannot translate is added to ``plan.warnings``.
     """
     import misata
-    from misata.compat import from_dict_schema
 
     documented = [i for i in plan.inputs if i.documented]
     if not documented:
         return {}
+    entities = _input_entities(plan, documented)
+    schema, report = build_schema_from_dbt(
+        entities, project_name=f"{plan.model_name}_unit_test",
+        rows=max(i.rows for i in documented), seed=seed,
+        relations=[e.key for e in entities])
+    for item in report.untranslated:
+        plan.warnings.append(f"{item.where}: {item.declaration} is not translated "
+                             f"({item.reason}); the fixture may not satisfy it.")
+    table_of = {key: table for table, key in report.relations.items()}
+    uid_table = {e.unique_id: table_of[e.key] for e in entities
+                 if e.unique_id and e.key in table_of}
+    _add_plan_keys(schema, documented, uid_table)
+    _natural_keys(schema)
+    for table in schema.tables:
+        table.row_count = next(i.rows for i in documented if uid_table.get(i.unique_id) == table.name)
+    generated = misata.generate_from_schema(schema)
 
-    # Parents must be generated before children, so order inputs so that any
-    # FK target appears first. The engine also topologically sorts, but naming
-    # the relationships correctly is what matters here.
-    name_for = {i.unique_id: i.name for i in documented}
-
-    tables: Dict[str, Any] = {}
-    for inp in documented:
-        fk_cols = {c for c, _, _ in inp.foreign_keys}
-        cols: Dict[str, Any] = {}
-        for col_name, misata_type in inp.columns.items():
-            if col_name in fk_cols:
-                # Resolved below, after all parents are known.
-                continue
-            spec: Dict[str, Any] = {"type": misata_type}
-            # An id-looking integer column is the natural primary key: make it
-            # unique so children have distinct parents to point at.
-            if misata_type == "integer" and (
-                col_name == "id" or col_name.endswith("_id")
-            ):
-                spec.update({"unique": True, "min": 1, "max": 9999})
-            cols[col_name] = spec
-        for child_col, parent_uid, parent_col in inp.foreign_keys:
-            parent_name = name_for.get(parent_uid)
-            if parent_name is None:
-                continue
-            cols[child_col] = {
-                "type": "foreign_key",
-                "foreign_key": {"table": parent_name, "column": parent_col},
-            }
-        tables[inp.name] = {"rows": inp.rows, "columns": cols}
-
-    schema = {
-        "name": f"{plan.model_name}_unit_test",
-        "seed": seed,
-        "tables": tables,
-    }
-    generated = misata.generate_from_schema(from_dict_schema(schema))
-
-    # Return keyed by fixture name, with columns in the manifest's declared
-    # order so the CSV header matches what a reader expects.
     out: Dict[str, "pd.DataFrame"] = {}
     for inp in documented:
-        df = generated.get(inp.name)
+        df = generated.get(uid_table.get(inp.unique_id, inp.name))
         if df is None:
             continue
         ordered = [c for c in inp.columns if c in df.columns]

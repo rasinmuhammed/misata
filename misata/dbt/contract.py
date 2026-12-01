@@ -779,8 +779,7 @@ class _Translator:
                 f"'{where}' references '{spec.relationship[0]}', which is not generated; "
                 f"its values are not drawn from it.")
             self.report.untranslate(where, f"relationships to {spec.relationship[0]}",
-                                    "the parent is a model or is not declared, so it "
-                                    "is not generated")
+                                    "the parent is not among the generated tables")
         if spec.accepted_values:
             self.report.accepted_values_translated += 1
             return Column(name=spec.name, type="categorical",
