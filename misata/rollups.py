@@ -469,16 +469,13 @@ def apply_rollups(
             continue
         if spec.agg != "count" and (spec.column is None or spec.column not in child.columns):
             continue
-        if is_streamable(spec):
-            accumulator = RollupAccumulator([spec])
-            accumulator.update(spec.from_table, child)
-            accumulator.apply(tables)
-            continue
-
+        segment = pd.Series(np.arange(len(child)) // SEGMENT_ROWS, index=child.index)
         child = matching_rows(child, spec.where)
 
         if spec.agg == "count":
             grouped = child.groupby(spec.fk).size()
+        elif spec.agg in ("sum", "mean") and not spec.via:
+            grouped = _segmented_sum(child, spec, segment.loc[child.index])
         else:
             grouped = child.groupby(spec.fk)[spec.column].agg(spec.agg)
 
@@ -586,6 +583,34 @@ STREAMABLE_AGGS = ("count", "sum", "min", "max", "mean")
 #: to the last bit whether the child is held whole or streamed in chunks of
 #: any multiple of it.
 SEGMENT_ROWS = 10_000
+
+
+def _segmented_sum(child: pd.DataFrame, spec: RollupSpec, segment: pd.Series) -> pd.Series:
+    """A sum or mean roll-up per parent, added up exactly as :class:`RollupAccumulator` adds it.
+
+    Each :data:`SEGMENT_ROWS` run of the child is summed per parent on its
+    own, and the partials are added to a running total from zero in
+    segment order, so the result matches the child streamed chunk by chunk
+    to the last bit. A mean divides by the non-null values.
+    """
+    keys, parents = pd.factorize(child[spec.fk])
+    known = keys >= 0
+    cell = segment.to_numpy()[known] * len(parents) + keys[known]
+    partial = child[spec.column][known].groupby(cell).agg(["sum", "count"])
+    segments, codes = np.divmod(partial.index.to_numpy(), len(parents))
+    sums = partial["sum"]
+    exact = isinstance(sums.dtype, np.dtype) and sums.dtype.kind in "iub"
+    values = sums.to_numpy(dtype=np.int64 if exact else float)
+    total = np.zeros(len(parents), dtype=values.dtype)
+    for rows in np.split(np.arange(len(partial)), np.flatnonzero(np.diff(segments)) + 1):
+        total[codes[rows]] += values[rows]
+    if spec.agg == "sum":
+        return pd.Series(total, index=parents)
+    nonnull = np.zeros(len(parents), dtype=np.int64)
+    np.add.at(nonnull, codes, partial["count"].to_numpy(dtype=np.int64))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        mean = np.where(nonnull > 0, total / nonnull, np.nan)
+    return pd.Series(mean, index=parents)
 
 
 def is_streamable(spec: RollupSpec) -> bool:
