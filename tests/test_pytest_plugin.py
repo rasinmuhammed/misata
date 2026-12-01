@@ -383,12 +383,12 @@ def test_the_testing_guide_runs(pytester):
         name = re.match(r"#\s*(\S+\.(?:py|yaml))\n", body)
         if name:
             files[name.group(1)] = body
-    assert {"misata.yaml", "test_marker.py", "test_fixtures.py", "test_repository.py",
-            "test_snapshot.py"} <= set(files)
+    assert {"misata.yaml", "test_marker.py", "test_fixtures.py", "test_generate.py",
+            "test_repository.py", "test_snapshot.py"} <= set(files)
     for name, body in files.items():
         (pytester.path / name).write_text(body)
-    _run(pytester, "--misata-update", f"--misata-db-url=sqlite:///{pytester.path / 'test.db'}"
-         ).assert_outcomes(passed=9)
-    _run(pytester, f"--misata-db-url=duckdb:///{pytester.path / 'test.duckdb'}"
-         ).assert_outcomes(passed=9)
+    _run(pytester, "-W", "ignore", "--misata-update", f"--misata-db-url=sqlite:///{pytester.path / 'test.db'}"
+         ).assert_outcomes(passed=10)
+    _run(pytester, "-W", "ignore", f"--misata-db-url=duckdb:///{pytester.path / 'test.duckdb'}"
+         ).assert_outcomes(passed=10)
     assert (pytester.path / "__snapshots__" / "test_snapshot" / "test_data_is_pinned.misata").exists()

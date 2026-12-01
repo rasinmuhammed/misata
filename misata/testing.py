@@ -17,7 +17,6 @@ Built-in fixtures (import directly)::
         assert schema.domain == "fintech"
 """
 
-import warnings
 from typing import Any, Callable, Dict, Optional, Set, cast
 
 try:
@@ -35,9 +34,9 @@ def _deprecated(name: str, replacement: str) -> None:
     if name in _WARNED:
         return
     from misata.errors import MisataDeprecationWarning
+    from misata.exceptions import warn
 
-    warnings.warn(f"misata.testing.{name} is deprecated; {replacement}",
-                  MisataDeprecationWarning, stacklevel=3)
+    warn(f"misata.testing.{name} is deprecated; {replacement}", MisataDeprecationWarning)
     _WARNED.add(name)
 
 

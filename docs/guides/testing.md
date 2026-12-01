@@ -107,6 +107,16 @@ def test_duckdb(misata_duckdb):            # in-process DuckDB, tables loaded
 - `misata_generate`, `misata_parse` and `misata_preview`: the library
   functions, for tests that build several datasets.
 
+`misata_generate` builds datasets inside one test:
+
+```python
+# test_generate.py
+def test_two_datasets(misata_generate):
+    shop = misata_generate("An ecommerce store", rows=100, seed=1)
+    fintech = misata_generate("A fintech company", rows=100, seed=2)
+    assert "orders" in shop and "transactions" in fintech
+```
+
 The plugin imports misata only when a fixture is used; disable it with
 `-p no:misata`.
 
