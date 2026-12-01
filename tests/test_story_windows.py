@@ -278,7 +278,8 @@ def test_no_window_ends_every_template_date_by_the_reference_date():
     assert _bounds(schema, "flights", "departure_at")[1] == "2024-12-31"
     _, schema = _parse("An HR system with employees, payroll and hiring")
     hire = _col(schema, "employees", "hire_date").distribution_params
-    assert "max_date" not in hire and hire["latest"] == "2024-12-31T23:59:59"
+    # Payroll's last day is the 30th, and every hire is paid on or after it.
+    assert "max_date" not in hire and hire["latest"] == "2024-12-30T23:59:59"
     assert _col(schema, "employees", "tenure_years").distribution_params["as_of"] == "2024-12-31"
 
 
