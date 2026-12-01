@@ -80,6 +80,28 @@ def _text_function(method: str) -> Any:
     return apply
 
 
+def _round_half_away(values: Any, places: Any = 0, decimal: Any = True) -> Any:
+    """SQL ``ROUND``: to ``places`` decimals, a tie away from zero.
+
+    With ``decimal``, each value rounds as the decimal it prints as, so 2.675
+    rounds to 2.68 as a Postgres or DuckDB numeric does. Without it, the
+    value rounds as the binary double it is, so 2.675 (stored as
+    2.67499999...) rounds to 2.67 as SQLite's does.
+    """
+    from decimal import ROUND_HALF_UP, Decimal
+
+    quantum = Decimal(1).scaleb(-int(places))
+
+    def one(value: float) -> float:
+        if value != value:
+            return value
+        exact = Decimal(repr(float(value))) if decimal else Decimal(float(value))
+        return float(exact.quantize(quantum, rounding=ROUND_HALF_UP))
+
+    amounts = np.asarray(values, dtype="float64")
+    return np.vectorize(one, otypes=[float])(amounts) if amounts.ndim else one(float(amounts))
+
+
 # Whitelist of safe functions
 SAFE_FUNCTIONS = {
     'where': np.where,
@@ -108,6 +130,12 @@ SAFE_FUNCTIONS = {
     'upper': _text_function("upper"),
     'lower': _text_function("lower"),
     'length': _text_function("len"),
+    # SQL arithmetic: a remainder with the dividend's sign, truncation, and
+    # the two rounding rules databases use.
+    'sql_mod': np.fmod,
+    'trunc': np.trunc,
+    'rint': np.rint,
+    'round_half_away': _round_half_away,
 }
 
 #: Functions that draw: bound per evaluation to the engine's seeded generator,

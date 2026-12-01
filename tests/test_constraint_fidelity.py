@@ -371,3 +371,60 @@ def test_sqlite_file_is_left_alone_by_a_refused_seed(tmp_path):
         conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, a INTEGER CHECK (a > 5 AND a < 3))")
     with pytest.raises(ConfigurationError):
         seed_database(schema_from_db(f"sqlite:///{path}"), f"sqlite:///{path}", use_llm=False)
+
+
+# --------------------------------------------------------------------------- #
+# Generated columns carry the database's own value in files
+# --------------------------------------------------------------------------- #
+
+GENERATED = {
+    "sqlite": "CREATE TABLE t (id INTEGER PRIMARY KEY, "
+              "a INTEGER NOT NULL CHECK (a BETWEEN -20 AND 20), "
+              "b INTEGER NOT NULL CHECK (b BETWEEN 1 AND 7), p NUMERIC(8,3) NOT NULL, "
+              "m INTEGER GENERATED ALWAYS AS (a % b) STORED, "
+              "r REAL GENERATED ALWAYS AS (ROUND(p, 1)) STORED, "
+              "c INTEGER GENERATED ALWAYS AS (CAST(p AS INTEGER)) STORED);",
+    "duckdb": "CREATE TABLE t (id INTEGER PRIMARY KEY, "
+              "a INTEGER NOT NULL CHECK (a BETWEEN -20 AND 20), "
+              "b INTEGER NOT NULL CHECK (b BETWEEN 1 AND 7), p DECIMAL(8,3) NOT NULL, "
+              "m INTEGER GENERATED ALWAYS AS (a % b) VIRTUAL, "
+              "r DOUBLE GENERATED ALWAYS AS (ROUND(p, 1)) VIRTUAL, "
+              "c INTEGER GENERATED ALWAYS AS (CAST(p AS INTEGER)) VIRTUAL);",
+    "postgres": "CREATE TABLE t (id INTEGER PRIMARY KEY, "
+                "a INTEGER NOT NULL CHECK (a BETWEEN -20 AND 20), "
+                "b INTEGER NOT NULL CHECK (b BETWEEN 1 AND 7), p NUMERIC(8,3) NOT NULL, "
+                "m INTEGER GENERATED ALWAYS AS (a % b) STORED, "
+                "r NUMERIC GENERATED ALWAYS AS (ROUND(p, 1)) STORED, "
+                "c INTEGER GENERATED ALWAYS AS (CAST(p AS INTEGER)) STORED);",
+}
+
+
+@every
+def test_generated_columns_in_files_equal_the_database_values(dialect, tmp_path):
+    with database(dialect, tmp_path) as url:
+        apply(url, GENERATED[dialect])
+        schema = schema_from_db(url, default_rows=300)
+        schema.seed = 9
+        for col in schema.columns["t"]:
+            if col.name == "p":
+                col.distribution_params.update(distribution="uniform", min=-50, max=50)
+        assert schema.report.untranslated == [], schema.report.summary()
+        seed_database(schema, url, use_llm=False)
+        stored = {r[0]: r[1:] for r in query(url, "SELECT id, m, r, c FROM t")}
+    files = misata.generate_from_schema(schema)["t"]
+    assert len(files) == len(stored)
+    for row in files.itertuples():
+        m, r, c = stored[row.id]
+        assert (row.m, row.c) == (m, c), (row, stored[row.id])
+        assert float(row.r) == pytest.approx(float(r), abs=1e-9), (row, stored[row.id])
+
+
+def test_a_cast_whose_result_depends_on_the_database_needs_its_dialect():
+    schema = misata.from_ddl("CREATE TABLE t (id INTEGER PRIMARY KEY, p REAL NOT NULL, "
+                             "c INTEGER GENERATED ALWAYS AS (CAST(p AS INTEGER)) STORED);")
+    assert [i.kind for i in schema.report.untranslated] == ["GENERATED"]
+    assert "dialect" in schema.report.untranslated[0].reason
+    known = misata.from_ddl("CREATE TABLE t (id INTEGER PRIMARY KEY, p REAL NOT NULL, "
+                            "c INTEGER GENERATED ALWAYS AS (CAST(p AS INTEGER)) STORED);",
+                            dialect="sqlite")
+    assert known.report.untranslated == []

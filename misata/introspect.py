@@ -94,7 +94,7 @@ def list_tables(conn, dialect: str, include_tables: Optional[List[str]] = None) 
     return names
 
 
-def _translated(ddl: str, default_rows: int) -> SchemaConfig:
+def _translated(ddl: str, default_rows: int, dialect: Optional[str] = None) -> SchemaConfig:
     """``ddl`` read by :func:`misata.from_ddl`, keys taken only from the DDL.
 
     Untranslated constraints are carried in the schema's report rather than
@@ -104,7 +104,7 @@ def _translated(ddl: str, default_rows: int) -> SchemaConfig:
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return from_ddl(ddl, infer_fks=False, default_rows=default_rows)
+        return from_ddl(ddl, infer_fks=False, default_rows=default_rows, dialect=dialect)
 
 
 # --------------------------------------------------------------------------- #
@@ -119,7 +119,8 @@ def _sqlite_schema(conn, include_tables: Optional[List[str]], default_rows: int)
         "SELECT type, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL "
         "AND name NOT LIKE 'sqlite_%' ORDER BY rowid"))
     config = _translated(";\n".join(sql for kind, tbl, sql in stored
-                                     if kind == "table" and tbl in tables), default_rows)
+                                     if kind == "table" and tbl in tables), default_rows,
+                         "sqlite")
     kept = [sql for kind, tbl, sql in stored if include_tables is None or tbl in tables]
     config.ddl = ";\n".join(kept) + ";\n"
     for table in tables:
@@ -207,11 +208,12 @@ def _table_ddl(table: _CatalogTable) -> str:
     return f"CREATE TABLE {quote_ident(table.name)} (\n  " + ",\n  ".join(lines) + "\n)"
 
 
-def _catalog_schema(tables: List[_CatalogTable], default_rows: int) -> SchemaConfig:
+def _catalog_schema(tables: List[_CatalogTable], default_rows: int,
+                    dialect: Optional[str] = None) -> SchemaConfig:
     """The schema the catalog describes, read through :func:`misata.from_ddl`."""
     if not tables:
         return _empty_schema()
-    config = _translated(";\n".join(_table_ddl(t) for t in tables) + ";", default_rows)
+    config = _translated(";\n".join(_table_ddl(t) for t in tables) + ";", default_rows, dialect)
     config.ddl = None
     comments = {(t.name, c.name): c.comment for t in tables for c in t.columns if c.comment}
     for t in tables:
@@ -268,7 +270,7 @@ def _postgres_schema(conn, include_tables: Optional[List[str]], default_rows: in
     _postgres_columns(conn, tables, enums, reports)
     external = _postgres_constraints(conn, tables, reports)
     _postgres_unique_indexes(conn, tables, reports)
-    config = _catalog_schema(list(tables.values()), default_rows)
+    config = _catalog_schema(list(tables.values()), default_rows, "postgres")
     config.report.untranslated.extend(reports)
     return config, external
 
@@ -462,7 +464,7 @@ def _duckdb_schema(conn, include_tables: Optional[List[str]], default_rows: int)
             if name.lower() == table:
                 entry.constraints.extend(lines)
     reports.extend(index_report.untranslated)
-    config = _catalog_schema(list(tables.values()), default_rows)
+    config = _catalog_schema(list(tables.values()), default_rows, "duckdb")
     config.report.untranslated.extend(reports)
     return config, {}
 

@@ -172,6 +172,7 @@ def from_ddl(
     *,
     infer_fks: bool = True,
     default_rows: int = 1000,
+    dialect: Optional[str] = None,
 ) -> SchemaConfig:
     """Parse SQL DDL CREATE TABLE statements into a :class:`SchemaConfig`.
 
@@ -186,6 +187,9 @@ def from_ddl(
                       as foreign keys to the table named by the prefix.
                       Set to False to only use explicit constraints.
         default_rows: Row count assigned to each generated table (default 1000).
+        dialect:      ``sqlite``, ``postgres`` or ``duckdb``, when known. A generated
+                      column whose value depends on the database (a cast to an
+                      integer, ``ROUND`` of a float) is evaluated only when it is.
 
     Returns:
         :class:`SchemaConfig` ready for :func:`misata.generate_from_schema`.
@@ -303,6 +307,7 @@ def from_ddl(
         composite_fks: List[Tuple[List[str], str, List[str]]] = []
         precision: Dict[str, Tuple[int, int]] = {}
         expressions: Dict[str, Optional[str]] = {}
+        sql_types: Dict[str, str] = {}
 
         check_texts: List[str] = []
         for line in _split_column_defs(body):
@@ -360,6 +365,7 @@ def from_ddl(
                 check_texts.extend(re.sub(r"\bVALUE\b", '"' + col_name.replace('"', '""') + '"',
                                           c, flags=re.I) for c in domain.checks)
             misata_type = _map_sql_type(sql_type)
+            sql_types[col_name] = sql_type
             labels = enums.get(sql_type.lower()) or _inline_enum(line)
             # Ignore keywords inside CHECK bodies and string literals.
             bare = re.sub(r"'[^']*'", "''", line)
@@ -513,7 +519,7 @@ def from_ddl(
                                        unique=lc.unique, distribution_params=params)
         cols = [by_name[c.name] for c in cols]
         cols = _ordered_bounds(table_name, cols, pair_checks, untranslated)
-        cols = _evaluated(table_name, cols, expressions, report)
+        cols = _evaluated(table_name, cols, expressions, report, sql_types, dialect)
 
         # Rules across columns: CHECK (a > b) and composite keys.
         col_names = {c.name for c in cols}
@@ -672,8 +678,17 @@ def _generated_expression(definition: str) -> Optional[str]:
     return balanced(definition, m.end() - 1) if m else None
 
 
+def _sql_kind(sql_type: str, misata_type: str) -> str:
+    """The kind of value a column holds, as SQL arithmetic sees it."""
+    lowered = sql_type.lower()
+    if re.match(r"(?:decimal|numeric|money)\b", lowered):
+        return "numeric"
+    return misata_type
+
+
 def _evaluated(table: str, cols: List[Column], expressions: Dict[str, Optional[str]],
-               report: SchemaReport) -> List[Column]:
+               report: SchemaReport, sql_types: Optional[Dict[str, str]] = None,
+               dialect: Optional[str] = None) -> List[Column]:
     """Generated columns given the formula their expression translates to.
 
     A column whose expression has no formula is left NULL in generated files
@@ -684,16 +699,17 @@ def _evaluated(table: str, cols: List[Column], expressions: Dict[str, Optional[s
         return cols
     from misata.sqlexpr import to_formula
 
-    types = {c.name: c.type for c in cols if c.name not in expressions
-             or to_formula(expressions[c.name] or "", {})[0] is not None
-             or "no such column" in str(to_formula(expressions[c.name] or "", {})[1])}
+    kinds = {c.name: _sql_kind((sql_types or {}).get(c.name, ""), c.type) for c in cols}
+    types = {name: kind for name, kind in kinds.items() if name not in expressions
+             or to_formula(expressions[name] or "", {}, dialect)[0] is not None
+             or "no such column" in str(to_formula(expressions[name] or "", {}, dialect)[1])}
     out = []
     for col in cols:
         if col.name not in expressions:
             out.append(col)
             continue
         expression = expressions[col.name] or ""
-        formula, reason = to_formula(expression, types)
+        formula, reason = to_formula(expression, types, dialect)
         params: Dict[str, Any] = {"computed": "generated"}
         if formula is not None:
             params["formula"] = formula
