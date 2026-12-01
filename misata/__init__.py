@@ -90,7 +90,8 @@ def generate_stream(
     roll-up over one foreign-key hop (``customers.order_count``,
     ``orders.total`` from line items) is accumulated per parent while the
     child streams. Tables a whole-table pass needs (multi-hop roll-ups,
-    cascades, group shares, lifecycles, composite keys) are still held, and
+    cascades, group shares, lifecycles, composite keys, a formula reading a
+    roll-up's total) are still held, and
     those parents arrive after the batches of their children.
 
     Args:

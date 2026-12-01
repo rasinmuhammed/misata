@@ -104,3 +104,64 @@ def test_composition_ranks_the_formula_after_the_roll_up():
     assert writers_after(config, "orders", "tip", "rollup") == ["formula"]
     assert writers_after(config, "orders", "total", "rollup") == ["formula"]
     assert writers_after(config, "items", "price", "rollup") == []
+
+
+def _share_schema(levels: int = 1) -> dict:
+    orders = {
+        "__rows__": 30_000,
+        "order_id": {"type": "integer", "primary_key": True},
+        "customer_id": {"type": "foreign_key",
+                        "foreign_key": {"table": "customers", "column": "customer_id"}},
+        "amount": {"type": "float", "min": 1, "max": 500, "decimals": 2},
+        "share": {"type": "float", "formula": "amount / @customers.spend"},
+    }
+    schema = {
+        "__seed__": 5,
+        "customers": {
+            "__rows__": 2_000,
+            "customer_id": {"type": "integer", "primary_key": True},
+            "spend": {"type": "float", "rollup": {"from_table": "orders", "fk": "customer_id",
+                                                  "agg": "sum", "column": "amount"}}},
+        "orders": orders,
+    }
+    if levels > 1:
+        schema["refunds"] = {
+            "__rows__": 12_000,
+            "refund_id": {"type": "integer", "primary_key": True},
+            "order_id": {"type": "foreign_key",
+                         "foreign_key": {"table": "orders", "column": "order_id"}},
+            "order_share": {"type": "float", "formula": "@orders.share * 100"},
+        }
+    return schema
+
+
+def _stream_tables(schema: dict, bounded: bool) -> dict:
+    import pandas as pd
+
+    from misata.simulator import DataSimulator
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        config = misata.compat.from_dict_schema(schema)
+        parts: dict = {}
+        if bounded is None:
+            stream = misata.generate_stream(config)
+        else:
+            stream = DataSimulator(config).generate_all(bounded_memory=bounded)
+        for name, batch in stream:
+            parts.setdefault(name, []).append(batch)
+    return {name: pd.concat(p, ignore_index=True) for name, p in parts.items()}
+
+
+@pytest.mark.parametrize("bounded", [False, True, None], ids=["memory", "bounded", "stream"])
+def test_a_cross_table_read_of_a_streamed_roll_up_is_final(bounded):
+    tables = _stream_tables(_share_schema(levels=2), bounded)
+    orders = tables["orders"]
+    spend = tables["customers"].set_index("customer_id")["spend"]
+    assert np.allclose(spend.reindex(orders.groupby("customer_id")["amount"].sum().index),
+                       orders.groupby("customer_id")["amount"].sum())
+    expected = orders["amount"] / orders["customer_id"].map(spend)
+    assert np.allclose(orders["share"], expected)
+    refunds = tables["refunds"]
+    share = orders.set_index("order_id")["share"]
+    assert np.allclose(refunds["order_share"], refunds["order_id"].map(share) * 100)
