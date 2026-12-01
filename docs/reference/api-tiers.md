@@ -172,6 +172,10 @@ mx.to_parquet(tables, "out/")
 | `prepare_hub_release` | `misata.publish` | Verify a dataset directory and assemble what publishing it uploads. |
 | `publish_to_hub` | `misata.publish` | Create the dataset repository if needed and upload the release in one commit. |
 | `spark` | `misata.spark` | Apache Spark and Delta Lake integration for Misata. |
+| `insert_tables` | `misata.db` | Insert tables already generated from `config`, as `seed_database` would. |
+| `SchemaReport` | `misata.sqlcheck` | What a schema read from DDL or a database could not translate. |
+| `read_project` | `misata.dbt.contract` | Detect a dbt project, read its contract and translate it into a schema. |
+| `ContractReport` | `misata.dbt.contract` | What the reader read, what it translated, and what it could not. |
 
 ## Internal
 

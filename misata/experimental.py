@@ -20,15 +20,18 @@ from misata._tiers import EXPERIMENTAL
 
 #: ``misata._tiers.EXPERIMENTAL`` in sorted order, spelled out so static tools read it.
 __all__ = [
-    "CoherenceFinding", "Column", "Constraint", "CsvValidationReport", "DbtDuckDBRunner",
+    "CoherenceFinding", "Column", "Constraint", "ContractReport", "CsvValidationReport",
+    "DbtDuckDBRunner",
     "DetectionReport", "DocumentTemplate", "FidelityReport", "GroupShares", "HubRelease",
     "IntegrityReport", "LLMSchemaGenerator", "OutcomeCurve", "OutcomeCurveBuilder",
     "PrivacyReport", "Process", "PythonRunner", "RateCurve", "RateCurveBuilder", "Relationship",
-    "SQLRunner", "SolveResult", "Table", "Target", "ValidationReport", "WaterfallIdentity",
+    "SQLRunner", "SchemaReport", "SolveResult", "Table", "Target", "ValidationReport",
+    "WaterfallIdentity",
     "apply_preset", "build_evalpack", "conformance_preview", "decode_json_columns", "enrich_text",
     "fidelity_report", "from_django", "generate_diff", "generate_documents", "generate_more",
-    "generate_timeseries", "json_schema", "list_document_templates", "mimic",
+    "generate_timeseries", "insert_tables", "json_schema", "list_document_templates", "mimic",
     "prepare_hub_release", "preview", "privacy_report", "process_audit", "publish_to_hub",
+    "read_project",
     "save_yaml_schema", "schema_from_sqlalchemy", "seed_database_sqlalchemy",
     "seed_from_sqlalchemy_models", "simulate_process", "solve", "spark", "story_audit", "to_arrow",
     "to_duckdb", "to_jsonl", "to_parquet", "to_polars", "to_seed_sql", "to_sql", "to_xes",
@@ -41,7 +44,9 @@ if TYPE_CHECKING:
     from misata.coherence import CoherenceFinding, story_audit
     from misata.compat import IntegrityReport, verify_integrity
     from misata.conformance import conformance_preview
-    from misata.db import seed_database_sqlalchemy, seed_from_sqlalchemy_models
+    from misata.db import insert_tables, seed_database_sqlalchemy, seed_from_sqlalchemy_models
+    from misata.dbt.contract import ContractReport, read_project
+    from misata.sqlcheck import SchemaReport
     from misata.django_import import from_django
     from misata.documents import DocumentTemplate, generate_documents, list_document_templates
     from misata.evalpack import build_evalpack

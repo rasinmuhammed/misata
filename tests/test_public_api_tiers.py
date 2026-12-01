@@ -22,13 +22,13 @@ from pathlib import Path
 import pytest
 
 import misata
-from misata._tiers import CORE, EXPERIMENTAL, INTERNAL
+from misata._tiers import CORE, EXPERIMENTAL, INTERNAL, NOT_AT_ROOT
 from misata.errors import MisataDeprecationWarning
 
 #: Experimental entries that are submodules of the package rather than names
 #: defined in one; a submodule stays an attribute of the package.
 _SUBMODULES = {name for name, (module, _) in EXPERIMENTAL.items() if module == "misata"}
-_MOVED_EXPERIMENTAL = sorted(set(EXPERIMENTAL) - _SUBMODULES)
+_MOVED_EXPERIMENTAL = sorted(set(EXPERIMENTAL) - _SUBMODULES - NOT_AT_ROOT)
 
 #: Every name the package root exported, or defined publicly, before the API was tiered.
 _FORMER = frozenset({
@@ -426,3 +426,10 @@ def test_load_schema_applies_seed_and_rows_to_a_dict():
 def test_load_schema_rejects_other_types():
     with pytest.raises(TypeError, match="load_schema"):
         misata.load_schema(42)  # type: ignore[arg-type]
+
+
+def test_a_name_that_never_lived_at_the_root_is_not_resolved_there():
+    assert NOT_AT_ROOT <= set(EXPERIMENTAL)
+    for name in NOT_AT_ROOT:
+        assert not hasattr(misata, name), name
+        assert getattr(misata.experimental, name) is not None

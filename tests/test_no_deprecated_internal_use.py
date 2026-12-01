@@ -25,7 +25,7 @@ from typing import Iterator, List, Tuple
 import pytest
 
 import misata
-from misata._tiers import EXPERIMENTAL, INTERNAL
+from misata._tiers import EXPERIMENTAL, INTERNAL, NOT_AT_ROOT
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = REPO_ROOT / "misata"
@@ -33,7 +33,7 @@ EXAMPLES = REPO_ROOT / "examples"
 
 #: Every name that resolves at the top level only with a deprecation warning.
 MOVED = frozenset(name for name, (module, _) in {**EXPERIMENTAL, **INTERNAL}.items()
-                  if module != "misata")
+                  if module != "misata" and name not in NOT_AT_ROOT)
 
 #: Files that name the moved paths on purpose: the tier table and the package
 #: that resolves and warns about them.
