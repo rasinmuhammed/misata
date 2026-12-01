@@ -21,6 +21,7 @@ from misata import _schemas
 from misata.attestation import attest
 from misata.schema import Relationship, SchemaConfig
 from misata.simulator import DataSimulator
+from chunking_support import chunked
 
 INVARIANT = "customers.customer_id->orders.customer_id.max_children"
 
@@ -91,7 +92,7 @@ def test_streaming_respects_max_children():
     seen: list[pd.DataFrame] = []
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        for name, batch in DataSimulator(_schema(5), batch_size=50).generate_all():
+        for name, batch in chunked(_schema(5), 50).generate_all():
             if name == "orders":
                 seen.append(batch)
     orders = pd.concat(seen)
@@ -293,7 +294,7 @@ def test_batches_hold_the_bound_under_eligibility():
     seen: dict[str, list[pd.DataFrame]] = {"customers": [], "orders": []}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        for name, batch in DataSimulator(schema, batch_size=60).generate_all():
+        for name, batch in chunked(schema, 60).generate_all():
             seen[name].append(batch)
     tables = {name: pd.concat(batches) for name, batches in seen.items()}
     counts = tables["orders"]["customer_id"].value_counts().reindex(range(1, 101), fill_value=0)

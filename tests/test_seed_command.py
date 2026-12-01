@@ -19,6 +19,7 @@ from misata.db import (
     verify_referential_integrity,
 )
 from misata.introspect import schema_from_db
+from chunking_support import chunked
 
 
 SCHEMA = """
@@ -475,7 +476,7 @@ class TestUniqueTextColumns:
         from misata.simulator import DataSimulator
         import pandas as pd
 
-        sim = DataSimulator(self._schema(rows=2500), batch_size=500)
+        sim = chunked(self._schema(rows=2500), 500)
         frames = {}
         for name, batch in sim.generate_all():
             frames.setdefault(name, []).append(batch)

@@ -149,7 +149,8 @@ def recipe_init(
     "--db-batch-size",
     type=int,
     default=10_000,
-    help="Batch size for generation and DB seeding",
+    help="Rows per insert when the recipe seeds a database. The rows generated "
+         "are the same at any batch size.",
 )
 @click.option(
     "--smart/--no-smart",
@@ -234,7 +235,6 @@ def recipe_run(
                 str(output_dir),
                 smart=smart,
                 smart_no_llm=smart_no_llm,
-                batch_size=db_batch_size,
             )
             table_rows = sink.rows
             tables = {table_name: sink.read(table_name) for table_name in table_rows}

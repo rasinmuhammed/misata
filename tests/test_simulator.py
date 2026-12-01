@@ -7,6 +7,7 @@ import pytest
 
 from misata.schema import Column, NoiseConfig, OutcomeCurve, RealismConfig, Relationship, SchemaConfig, Table
 from misata.simulator import DataSimulator
+from chunking_support import chunked
 
 
 class TestDataSimulator:
@@ -888,7 +889,7 @@ def test_cross_table_depends_on_uses_parent_context_without_stdout(capsys) -> No
     )
 
     batches = []
-    for table_name, batch in DataSimulator(config, batch_size=200).generate_all():
+    for table_name, batch in chunked(config, 200).generate_all():
         if table_name == "subscriptions":
             batches.append(batch)
     subscriptions = pd.concat(batches, ignore_index=True)

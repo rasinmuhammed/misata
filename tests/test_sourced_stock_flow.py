@@ -23,6 +23,7 @@ from misata.feasibility import find_conflicts
 from misata.schema import StockFlowIdentity
 from misata.simulator import DataSimulator
 from misata.stockflow import derive_stock_flow, post_fees, write_entity_balance
+from chunking_support import chunked
 
 LEDGER = {
     "table": "daily_balances", "sku_column": "account_id", "period_column": "balance_date",
@@ -110,7 +111,7 @@ def _generate(spec: dict, batch_size: int | None = None) -> dict:
         config = misata.compat.from_dict_schema(spec)
         if batch_size is None:
             return misata.generate_from_schema(config)
-        sim = DataSimulator(config, batch_size=batch_size)
+        sim = chunked(config, batch_size)
         return _collect(sim.generate_all())
 
 
@@ -292,9 +293,9 @@ def test_the_posting_pass_reads_only_the_finished_sources(bank):
     """The pass runs once every source is complete, so it is the same in small
     batches, streamed, and over the same rows in any order.
 
-    The base generator draws different rows at different batch sizes, so a
-    small-batch run is checked against the rows it drew rather than against
-    the default run's fingerprint.
+    Small chunks draw different rows from the default chunk, so a small-chunk
+    run is checked against the rows it drew rather than against the default
+    run's fingerprint.
     """
     small = _generate(BANK_MINI, batch_size=997)
     test_end_of_day_balance_includes_same_day_fees(small)
@@ -648,7 +649,7 @@ def test_a_posted_moment_is_contained_before_the_ledger_posts_it(tmp_path):
 
 
 def test_posted_containment_streams_as_it_generates():
-    """Streamed and whole generation agree; small batches draw other rows, still contained."""
+    """Streamed and whole generation agree; small chunks draw other rows, still contained."""
     whole = _generate(_contained_spec())
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

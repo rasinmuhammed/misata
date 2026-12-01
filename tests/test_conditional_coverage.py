@@ -22,6 +22,7 @@ from misata.attestation import attest
 from misata.feasibility import InfeasibleSchema, find_conflicts
 from misata.schema import Relationship
 from misata.simulator import DataSimulator
+from chunking_support import chunked
 
 INVARIANT = "encounters.encounter_id->claims.encounter_id.min_children"
 
@@ -129,7 +130,7 @@ def test_coverage_holds_in_small_batches_and_streams_like_a_whole_run():
         warnings.simplefilter("ignore")
         whole = misata.generate_from_schema(schema)
         small = {}
-        for name, frame in DataSimulator(schema, batch_size=7).generate_all():
+        for name, frame in chunked(schema, 7).generate_all():
             small.setdefault(name, []).append(frame)
         streamed = {}
         for name, frame in misata.generate_stream(schema):

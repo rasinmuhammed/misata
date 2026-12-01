@@ -608,6 +608,18 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `--db-url` is given, the folder holds no CSV file or the schema file
   cannot be read; they exited 0 in every case. Warnings alone still exit 0
   (#29).
+- **The rows no longer depend on the batch size.** Generation runs in fixed
+  chunks of 10,000 rows (`DataSimulator.CHUNK_ROWS`) and hands the rows out
+  in batches of the requested `batch_size`, so `DataSimulator(batch_size=)`,
+  `seed_database(batch_size=)`, `misata.spark.write_delta_stream(batch_size=)`
+  and `--db-batch-size` change how rows arrive, never which rows they are:
+  the same schema, seed and version give the same fingerprint at any batch
+  size. Memory per chunk is fixed rather than following a smaller
+  `batch_size` (#16).
+- `misata generate --db-batch-size` and `misata recipe run --db-batch-size`
+  set only the rows per database insert. Files are written in the
+  simulator's own batches, so the option no longer changes a CSV file's
+  rows or formatting.
 
 ### Deprecated
 
@@ -1309,6 +1321,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   row was free for it (temporal eligibility or `partition_by` narrowing the
   rows some parents may take) now covers it, so those rows' keys change. No
   template, golden case, conformance suite or example changes.
+- A run with a `batch_size` other than 10,000 (`DataSimulator`,
+  `seed_database`, `generate --db-batch-size`, `recipe run --db-batch-size`,
+  and `misata.spark.write_delta_stream`, whose default is 100,000) gives the
+  rows the default batch size gives; it gave other rows before. At the
+  default batch size every template, golden case, conformance suite and
+  example is unchanged.
 
 ## [0.9.8.1] - 2026-11-01
 

@@ -104,7 +104,7 @@ Database seeding breaks in predictable ways:
 
 ## Batch size control
 
-For large databases, control memory usage with `batch_size`:
+Set the rows per INSERT with `batch_size`; the rows generated are the same at any batch size:
 
 ```python
 report = seed_database(

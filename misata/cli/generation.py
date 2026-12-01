@@ -182,7 +182,8 @@ def init(db: Optional[str], story: Optional[str], output: str,
     "--db-batch-size",
     type=int,
     default=None,
-    help="Batch size for DB seeding (defaults to generator batch size)",
+    help="Rows per insert when seeding --db-url (default 10,000). The rows "
+         "generated are the same at any batch size.",
 )
 @click.option(
     "--smart/--no-smart",
@@ -458,7 +459,6 @@ def generate(
         return
 
     # Generate data
-    batch_size = db_batch_size if db_batch_size is not None else 10_000
     start_time = time.time()
     check = SentenceCheck(story_report, schema_config, strict) if story_report is not None else None
     sink = _generate_tables(
@@ -466,7 +466,6 @@ def generate(
         output_dir,
         smart=smart,
         smart_no_llm=smart_no_llm,
-        batch_size=batch_size,
         fmt=output_format,
         partition_by=partition_by,
         check=check,

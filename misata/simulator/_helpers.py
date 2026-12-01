@@ -7,7 +7,7 @@ import them from here.
 import math
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -443,3 +443,39 @@ def _has_negative_zero(column: pd.Series) -> bool:
     """Whether a float column holds ``-0.0``; NaN and missing values are not zero."""
     values = column.to_numpy(dtype=float, na_value=np.nan)
     return bool((np.signbit(values) & (values == 0)).any())
+
+
+def _rebatch(frames: Iterator[pd.DataFrame], size: int) -> Iterator[pd.DataFrame]:
+    """The rows of ``frames``, in order, as frames of ``size`` rows; the last holds the rest.
+
+    A source that yields only empty frames yields one empty frame, so a
+    table with no rows still arrives with its columns.
+    """
+    pending: List[pd.DataFrame] = []
+    held = 0
+    empty: Optional[pd.DataFrame] = None
+    emitted = False
+    for frame in frames:
+        if frame.empty:
+            empty = frame
+            continue
+        start = 0
+        while start < len(frame):
+            take = min(size - held, len(frame) - start)
+            pending.append(frame.iloc[start:start + take])
+            held += take
+            start += take
+            if held == size:
+                yield _joined(pending)
+                pending, held, emitted = [], 0, True
+    if pending:
+        yield _joined(pending)
+    elif not emitted and empty is not None:
+        yield empty
+
+
+def _joined(pieces: List[pd.DataFrame]) -> pd.DataFrame:
+    """``pieces`` as one frame with a fresh row index."""
+    if len(pieces) == 1:
+        return pieces[0].reset_index(drop=True)
+    return pd.concat(pieces, ignore_index=True)

@@ -13,6 +13,7 @@ import misata
 from misata.attestation import attest
 from misata.exceptions import ConformanceWarning
 from misata.feasibility import InfeasibleSchema
+from chunking_support import chunked
 
 INSURANCE_RULES = ["insurance.filed_within_policy", "insurance.paid_le_claimed",
                    "insurance.resolved_after_filed"]
@@ -1233,7 +1234,7 @@ def _numbered_lines(directory: Path) -> misata.SchemaConfig:
 def test_formulas_follow_line_numbers_given_over_the_whole_table(tmp_path):
     from misata.simulator import DataSimulator
     frames: dict = {}
-    for name, frame in DataSimulator(_numbered_lines(tmp_path), batch_size=97).generate_all():
+    for name, frame in chunked(_numbered_lines(tmp_path), 97).generate_all():
         frames.setdefault(name, []).append(frame)
     lines = pd.concat(frames["lines"], ignore_index=True)
     assert lines.groupby("entry_id").line_no.apply(sorted).map([1, 2].__eq__).all()
@@ -1282,7 +1283,7 @@ def test_each_parent_s_first_child_holds_the_declared_values_at_the_parent_s_tim
     from misata.simulator import DataSimulator
     config = _opening_deposits(tmp_path, first_child={"kind": "opening_deposit"})
     frames: dict = {}
-    for name, frame in DataSimulator(config, batch_size=batch_size).generate_all():
+    for name, frame in chunked(config, batch_size).generate_all():
         frames.setdefault(name, []).append(frame)
     accounts, postings = (pd.concat(frames[n], ignore_index=True) for n in ("accounts", "postings"))
     opening = postings[postings.kind == "opening_deposit"]

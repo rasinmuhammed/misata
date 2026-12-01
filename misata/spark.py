@@ -963,7 +963,8 @@ def write_delta_stream(
         catalog:                   Unity Catalog catalog name (optional).
         database:                  Target database / schema name.
         schema:                    Alias for ``database``.
-        batch_size:                Rows per generation batch (default 100,000).
+        batch_size:                Rows per written batch (default 100,000); the
+                                   rows are the same at any batch size.
         partition_by:              Per-table partition columns.
         table_properties:          Delta table properties.
         optimize_after_write:      Run ``OPTIMIZE`` after all batches.

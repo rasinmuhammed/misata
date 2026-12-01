@@ -60,7 +60,7 @@ across every MINOR and PATCH release of the same MAJOR:
 ## What may change
 
 - **Individual rows.** The same schema and seed produce byte-identical output
-  within one MINOR series (all 1.5.x), at the same `batch_size`. A MINOR release may change rows: new
+  within one MINOR series (all 1.5.x), at any `batch_size`. A MINOR release may change rows: new
   realism defaults, better priors, fixed bugs. Pin the MINOR version
   (`misata~=1.5.0`) when exact bytes matter; record the version with any
   fixture you check in. `misata.fingerprint(tables)` gives one canonical

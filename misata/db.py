@@ -61,7 +61,7 @@ def seed_database(
         db_url: Database URL
         create: Create tables if missing
         truncate: Truncate tables before insert
-        batch_size: Batch size for generation/inserts
+        batch_size: Rows per insert; the rows generated are the same at any size
         smart_mode: Enable smart value generation
         use_llm: Use LLM-backed pools when smart_mode is True
         append: Leave already-populated tables untouched and generate only the

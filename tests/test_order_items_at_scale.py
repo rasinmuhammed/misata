@@ -9,6 +9,7 @@ import pandas as pd
 
 from misata.simulator import DataSimulator
 from misata.story_parser import StoryParser
+from chunking_support import chunked
 
 ITEMS = "An ecommerce store with customers, products, orders and order items"
 
@@ -19,7 +20,7 @@ def _tables(story, rows, monkeypatch=None, batch=10_000, cap=None):
     schema = StoryParser().parse(story, default_rows=rows)
     schema.seed = 7
     out = {}
-    for name, df in DataSimulator(schema, batch_size=batch).generate_all():
+    for name, df in chunked(schema, batch).generate_all():
         out[name] = pd.concat([out[name], df], ignore_index=True) if name in out else df
     return out
 
