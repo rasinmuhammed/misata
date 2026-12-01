@@ -692,25 +692,36 @@ class _Translator:
 
     # -- expressions -------------------------------------------------------
 
-    def rules(self, bodies: Iterable[Tuple[str, str, str]]) -> _Rules:
+    def rules(self, bodies: Iterable[Tuple[str, str, str]],
+              columns: Optional[Iterable[str]] = None) -> _Rules:
         """Translate ``(where, expression, counter)`` with the shared CHECK translator.
 
         Each conjunct the translator cannot read is reported by itself, and
-        the conjuncts it did read still apply.
+        the conjuncts it did read still apply. Rules on one column combine by
+        intersection (:func:`misata.sqlcheck.merge_rules`); rules no value
+        satisfies together are reported, not applied.
         """
-        from misata.sqlcheck import translate_check
+        from misata.sqlcheck import EmptyRule, merge_rules, translate_check
 
+        known = list(columns) if columns is not None else None
         out = _Rules()
         for where, body, counter in bodies:
-            found = translate_check(body)
+            found = translate_check(body, known)
             for part in found.unread:
                 self.report.untranslate(where, part, "beyond the CHECK translator "
-                                        "(OR, arithmetic or a function call)")
+                                        "(OR, arithmetic, a function call or a name that "
+                                        "is not a column)")
+            for reason in found.empty:
+                self.report.untranslate(where, body, reason)
             if not (found.columns or found.pairs or found.not_null):
                 continue
             setattr(self.report, counter, getattr(self.report, counter) + 1)
             for column, rule in found.columns.items():
-                out.by_column.setdefault(column, {}).update(rule)
+                try:
+                    out.by_column[column] = merge_rules(out.by_column.get(column, {}), rule,
+                                                        column)
+                except EmptyRule as exc:
+                    self.report.untranslate(where, body, str(exc))
             out.pairs.extend(found.pairs)
         return out
 
@@ -806,7 +817,7 @@ class _Translator:
         for declaration, reason in zip(entity.skipped_tests, entity.skip_reasons, strict=True):
             self.report.untranslate(entity.key, declaration, reason)
         cols = [self.column(entity, spec) for spec in entity.columns]
-        rules = self.rules(self.expression_bodies(entity))
+        rules = self.rules(self.expression_bodies(entity), [c.name for c in cols])
         cols = [_with_rules(c, rules.by_column.get(c.name), entity.key, self.report) for c in cols]
         missing = sorted(set(rules.by_column) - {c.name for c in cols})
         for column in missing:
@@ -855,7 +866,13 @@ def _with_rules(col: "Column", rule: Optional[Dict[str, Any]], where: str,
     if ("min" in rule or "max" in rule) and col.type not in ("int", "float"):
         col = Column(name=col.name, type="float", nullable=col.nullable, unique=col.unique,
                      description=col.description)
-    out = apply_rules(col, rule)
+    from misata.sqlcheck import EmptyRule
+
+    try:
+        out = apply_rules(col, rule)
+    except EmptyRule as exc:
+        report.untranslate(f"{where}.{col.name}", "rules on the column", str(exc))
+        return col
     out.description = col.description
     return out
 

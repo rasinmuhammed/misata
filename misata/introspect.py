@@ -14,7 +14,7 @@ from typing import Dict, List, Optional, Tuple
 from misata import _dbconn, sqlcheck
 from misata._dbconn import connect as _connect
 from misata.schema import Column, Constraint, Relationship, SchemaConfig, Table
-from misata.sqlcheck import Untranslated
+from misata.sqlcheck import SchemaReport, Untranslated
 from misata.sqlutil import quote_ident, quote_literal, quote_qualified
 
 
@@ -264,8 +264,8 @@ def _postgres_schema(conn, include_tables: Optional[List[str]], default_rows: in
     for type_oid, label in _dbconn.rows(conn, "postgres", (
             "SELECT enumtypid, enumlabel FROM pg_enum ORDER BY enumtypid, enumsortorder")):
         enums.setdefault(type_oid, []).append(label)
-    _postgres_columns(conn, tables, enums)
     reports: List[Untranslated] = []
+    _postgres_columns(conn, tables, enums, reports)
     external = _postgres_constraints(conn, tables, reports)
     _postgres_unique_indexes(conn, tables, reports)
     config = _catalog_schema(list(tables.values()), default_rows)
@@ -273,30 +273,54 @@ def _postgres_schema(conn, include_tables: Optional[List[str]], default_rows: in
     return config, external
 
 
-def _postgres_columns(conn, tables: Dict[str, _CatalogTable], enums: Dict[int, List[str]]) -> None:
+#: Postgres type categories Misata generates; any other (arrays, ranges,
+#: intervals, geometry, network, composite) is reported.
+_PG_CATEGORIES = frozenset("NSBDE")
+_PG_OTHER_TYPES = frozenset({"uuid", "json", "jsonb"})
+
+
+def _postgres_columns(conn, tables: Dict[str, _CatalogTable], enums: Dict[int, List[str]],
+                      reports: List[Untranslated]) -> None:
+    """Columns from the catalog; a domain resolves to its base type and its CHECKs.
+
+    A column of a type Misata cannot generate is reported.
+    """
     found = _dbconn.rows(conn, "postgres", """
         SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull,
                a.attidentity, a.attgenerated, t.typtype, t.oid,
-               col_description(a.attrelid, a.attnum), pg_get_expr(d.adbin, d.adrelid)
+               col_description(a.attrelid, a.attnum), pg_get_expr(d.adbin, d.adrelid),
+               CASE WHEN t.typtype = 'd' THEN format_type(t.typbasetype, t.typtypmod) END,
+               COALESCE(b.typcategory, t.typcategory), COALESCE(b.typname, t.typname),
+               COALESCE(b.typtype, t.typtype), COALESCE(b.oid, t.oid),
+               ARRAY(SELECT pg_get_constraintdef(k.oid) FROM pg_constraint k
+                     WHERE k.contypid = t.oid AND k.contype = 'c' ORDER BY k.conname),
+               t.typnotnull
         FROM pg_attribute a
         JOIN pg_class c ON c.oid = a.attrelid
         JOIN pg_namespace n ON n.oid = c.relnamespace
         JOIN pg_type t ON t.oid = a.atttypid
+        LEFT JOIN pg_type b ON t.typtype = 'd' AND b.oid = t.typbasetype
         LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
         WHERE n.nspname = 'public' AND c.relkind = 'r' AND a.attnum > 0 AND NOT a.attisdropped
         ORDER BY c.relname, a.attnum""")
-    for (table, name, fmt, not_null, identity, generated, typtype, type_oid,
-         comment, default) in found:
+    for (table, name, fmt, not_null, identity, generated, _typtype, _oid, comment, default,
+         base, category, typname, base_typtype, base_oid, domain_checks, domain_not_null) in found:
         if table not in tables:
             continue
-        is_enum = typtype == "e"
+        is_enum = base_typtype == "e"
+        if category not in _PG_CATEGORIES and typname not in _PG_OTHER_TYPES:
+            reports.append(Untranslated(table, f"{name} {fmt}", f"Misata does not generate "
+                                        f"values of type {fmt}", kind="TYPE"))
+        for check in domain_checks or []:
+            tables[table].constraints.append(
+                re.sub(r"\bVALUE\b", quote_ident(name), check))
         tables[table].columns.append(_CatalogColumn(
             name=name,
-            sql_type="text" if is_enum else _single_word_type(fmt),
-            not_null=bool(not_null),
+            sql_type="text" if is_enum else _single_word_type(base or fmt),
+            not_null=bool(not_null or domain_not_null),
             computed="identity" if identity else ("generated" if generated else None),
             expression=default if generated else None,
-            choices=enums.get(type_oid) if is_enum else None,
+            choices=enums.get(base_oid) if is_enum else None,
             comment=comment))
 
 
@@ -386,7 +410,12 @@ def _postgres_unique_indexes(conn, tables: Dict[str, _CatalogTable],
 _DUCKDB_ENUM = re.compile(r"^ENUM\((.*)\)$", re.I | re.S)
 
 
+#: DuckDB types Misata does not generate.
+_DUCKDB_UNSUPPORTED = re.compile(r"\[\]|\b(?:STRUCT|MAP|UNION|INTERVAL|BLOB|BIT|LIST)\b", re.I)
+
+
 def _duckdb_schema(conn, include_tables: Optional[List[str]], default_rows: int):
+    reports: List[Untranslated] = []
     names = list_tables(conn, "duckdb", include_tables)
     tables = {n: _CatalogTable(name=n) for n in names}
     for name, comment in _dbconn.rows(conn, "duckdb", (
@@ -402,6 +431,9 @@ def _duckdb_schema(conn, include_tables: Optional[List[str]], default_rows: int)
         if table not in tables:
             continue
         enum = _DUCKDB_ENUM.match(data_type)
+        if not enum and _DUCKDB_UNSUPPORTED.search(data_type):
+            reports.append(Untranslated(table, f"{name} {data_type}", f"Misata does not "
+                                        f"generate values of type {data_type}", kind="TYPE"))
         expr = generated.get((table, name))
         tables[table].columns.append(_CatalogColumn(
             name=name,
@@ -418,7 +450,21 @@ def _duckdb_schema(conn, include_tables: Optional[List[str]], default_rows: int)
             "ORDER BY table_name, constraint_index")):
         if table in tables and (kind != "FOREIGN KEY" or referenced in tables):
             tables[table].constraints.append(text)
-    return _catalog_schema(list(tables.values()), default_rows), {}
+    # A CREATE UNIQUE INDEX is read the way from_ddl reads one in DDL.
+    from misata.ddl import _attached_constraints
+
+    index_sql = [sql for table, sql in _dbconn.rows(conn, "duckdb", (
+        "SELECT table_name, sql FROM duckdb_indexes() WHERE schema_name = current_schema() "
+        "AND is_unique AND sql IS NOT NULL")) if table in tables]
+    index_report = SchemaReport()
+    for table, lines in _attached_constraints(";\n".join(index_sql), index_report).items():
+        for name, entry in tables.items():
+            if name.lower() == table:
+                entry.constraints.extend(lines)
+    reports.extend(index_report.untranslated)
+    config = _catalog_schema(list(tables.values()), default_rows)
+    config.report.untranslated.extend(reports)
+    return config, {}
 
 
 def assign_proportional_row_counts(

@@ -9,13 +9,14 @@ Supported SQL dialects: PostgreSQL, MySQL, SQLite, generic ANSI SQL.
 
 import re
 import warnings
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from misata.schema import Column, Constraint, Relationship, SchemaConfig, Table
 from misata.exceptions import ConformanceWarning, warn
 from misata.sqlcheck import (
-    CheckTranslation, SchemaReport, Untranslated, apply_rules, balanced, check_bodies,
-    list_literals, normalise, translate_check,
+    CheckTranslation, EmptyRule, SchemaReport, Untranslated, apply_rules, balanced,
+    check_bodies, list_literals, merge_rules, normalise, resolve_name, translate_check,
 )
 
 
@@ -210,22 +211,19 @@ def from_ddl(
     source = ddl
     ddl = _strip_comments(ddl)
     enums = _enum_types(ddl)
+    report = SchemaReport()
+    constraints_of = _attached_constraints(ddl, report)
+    domains = _domains(ddl)
 
     # Match CREATE TABLE headers and then walk character-by-character to find the
     # matching closing paren, which handles nested parens like DECIMAL(10,2) and
     # REFERENCES users(id), which a non-greedy .*? pattern would truncate.
-    header_pattern = re.compile(
-        r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?"
-        r"(?:\"?[\w]+\"?\.)?"       # optional schema prefix
-        r"\"?([\w]+)\"?"            # table name (group 1)
-        r"\s*\(",
-        re.IGNORECASE,
-    )
+    header_pattern = _CREATE_TABLE
 
     def _extract_tables(ddl_text: str) -> List[Tuple[str, str]]:
         results = []
         for hdr in header_pattern.finditer(ddl_text):
-            tname = hdr.group(1)
+            tname = _unquote(hdr.group("name"))
             depth = 1
             i = hdr.end()
             while i < len(ddl_text) and depth > 0:
@@ -235,7 +233,9 @@ def from_ddl(
                 elif ch == ")":
                     depth -= 1
                 i += 1
-            results.append((tname, ddl_text[hdr.end(): i - 1]))
+            body = ddl_text[hdr.end(): i - 1]
+            attached = constraints_of.get(tname.lower(), [])
+            results.append((tname, ", ".join([body, *attached]) if attached else body))
         return results
 
     def _singular(name: str) -> str:
@@ -271,10 +271,13 @@ def from_ddl(
         re.IGNORECASE,
     )
     skip_pattern = re.compile(
-        r"^\s*(?:PRIMARY\s+KEY|UNIQUE|CHECK|CONSTRAINT\s+\w+\s+(?:PRIMARY|UNIQUE|CHECK)|INDEX)\b",
+        r"^\s*(?:PRIMARY\s+KEY|UNIQUE|CHECK|EXCLUDE|FOREIGN\s+KEY"
+        r"|CONSTRAINT\s+(?:\"[^\"]+\"|\w+)\s+(?:PRIMARY|UNIQUE|CHECK|FOREIGN|EXCLUDE)|INDEX|KEY)\b",
         re.IGNORECASE,
     )
-    col_pattern = re.compile(r"^\"?([\w]+)\"?\s+([\w]+(?:\s*\(\s*\d+(?:\s*,\s*\d+)?\s*\))?)", re.IGNORECASE)
+    col_pattern = re.compile(
+        r"^(?:\"((?:[^\"]|\"\")+)\"|`([^`]+)`|\[([^\]]+)\]|([\w]+))"
+        r"\s+([\w]+(?:\s*\(\s*\d+(?:\s*,\s*\d+)?\s*\))?)", re.IGNORECASE)
     pk_table_level = re.compile(
         r"^\s*(?:CONSTRAINT\s+\w+\s+)?PRIMARY\s+KEY\s*\(([^)]*)\)", re.IGNORECASE
     )
@@ -284,7 +287,6 @@ def from_ddl(
     relationships: List[Relationship] = []
     all_table_names: List[str] = []
     inferred_fks: set = set()  # (child_table, child_col) that came from the _id rule
-    report = SchemaReport()
 
     for table_name, body in _extract_tables(ddl):
         all_table_names.append(table_name)
@@ -302,15 +304,15 @@ def from_ddl(
         precision: Dict[str, Tuple[int, int]] = {}
         expressions: Dict[str, Optional[str]] = {}
 
+        check_texts: List[str] = []
         for line in _split_column_defs(body):
-            # CHECK constraints, inline or table-level: fold what generation
-            # can honour into the column, report the rest.
-            for chk in check_bodies(line):
-                found = translate_check(chk)
-                _fold_check(found, checks, pair_checks, not_null)
-                if not found.complete:
-                    untranslated.append(Untranslated(table_name, normalise(chk),
-                                                     str(found.reason)))
+            # CHECK constraints, inline or table-level, are read once every
+            # column is known, so each name resolves to a column of this table.
+            check_texts.extend(check_bodies(line))
+            if re.match(r"^\s*(?:CONSTRAINT\s+(?:\"[^\"]+\"|\w+)\s+)?EXCLUDE\b", line, re.I):
+                untranslated.append(Untranslated(table_name, line.strip(), "an exclusion "
+                                                 "constraint is not declared to generation",
+                                                 kind="EXCLUDE"))
             table_unique = re.match(
                 r"^\s*(?:CONSTRAINT\s+\"?\w+\"?\s+)?UNIQUE\s*\(([^)]*)\)", line, re.I)
             if table_unique:
@@ -350,8 +352,13 @@ def from_ddl(
             if not col_match:
                 continue
 
-            col_name = col_match.group(1)
-            sql_type = col_match.group(2)
+            col_name = next(g for g in col_match.groups()[:4] if g is not None).replace('""', '"')
+            sql_type = col_match.group(5)
+            domain = domains.get(sql_type.lower())
+            if domain is not None:
+                sql_type = domain.base
+                check_texts.extend(re.sub(r"\bVALUE\b", '"' + col_name.replace('"', '""') + '"',
+                                          c, flags=re.I) for c in domain.checks)
             misata_type = _map_sql_type(sql_type)
             labels = enums.get(sql_type.lower()) or _inline_enum(line)
             # Ignore keywords inside CHECK bodies and string literals.
@@ -404,14 +411,30 @@ def from_ddl(
             cols.append(Column(name=col_name, type=misata_type, nullable=nullable,
                                distribution_params=distribution_params))
 
+        names = [c.name for c in cols]
+        pk_cols = {resolve_name(c, names) or c for c in pk_cols}
+        unique_cols = {resolve_name(c, names) or c for c in unique_cols}
+        fk_columns = {c.name for c in cols if c.type == "foreign_key"} | explicit_fk_cols
+        for chk in check_texts:
+            found = translate_check(chk, names)
+            pair_checks.extend(found.pairs)
+            not_null.update(found.not_null)
+            dropped = _fold_rules(found, checks, fk_columns, untranslated, table_name, chk)
+            if not found.complete or dropped:
+                reasons = [r for r in (found.reason, dropped) if r]
+                untranslated.append(Untranslated(table_name, normalise(chk), "; ".join(reasons)))
+
         # Keys and declared uniqueness: a single-column primary key is unique,
         # as is any column under an inline or single-column UNIQUE.
         if len(pk_cols) == 1:
             unique_cols |= pk_cols
         final_cols = []
         for col in cols:
-            if col.name in checks and col.type != "foreign_key":
-                col = apply_rules(col, checks[col.name])
+            if col.name in checks:
+                try:
+                    col = apply_rules(col, checks[col.name])
+                except EmptyRule as exc:
+                    untranslated.append(Untranslated(table_name, f"rules on {col.name}", str(exc)))
             if col.name in not_null and col.nullable:
                 col = col.model_copy(update={"nullable": False})
             if col.name in precision:
@@ -433,15 +456,6 @@ def from_ddl(
                              unique=True, distribution_params=params)
             final_cols.append(col)
         cols = final_cols
-        if untranslated:
-            warn(
-                f"{table_name}: {len(untranslated)} CHECK constraint(s) are beyond what "
-                f"the importer can translate (see the schema's report); the database "
-                f"will still enforce them, and seeding refuses the table unless "
-                f"allow_untranslated=True.",
-                ConformanceWarning,
-            )
-        report.untranslated.extend(untranslated)
 
         # FK inference from _id suffix
         if infer_fks:
@@ -460,10 +474,12 @@ def from_ddl(
         new_cols = []
         for col in cols:
             if col.name in explicit_fk_set and col.type not in ("foreign_key",):
+                # A unique foreign key is one-to-one with its parent.
                 new_cols.append(Column(
                     name=col.name,
                     type="foreign_key",
                     nullable=col.nullable,
+                    unique=col.unique,
                     distribution_params=col.distribution_params,
                 ))
             else:
@@ -496,6 +512,7 @@ def from_ddl(
                 by_name[late] = Column(name=lc.name, type=lc.type, nullable=lc.nullable,
                                        unique=lc.unique, distribution_params=params)
         cols = [by_name[c.name] for c in cols]
+        cols = _ordered_bounds(table_name, cols, pair_checks, untranslated)
         cols = _evaluated(table_name, cols, expressions, report)
 
         # Rules across columns: CHECK (a > b) and composite keys.
@@ -516,6 +533,15 @@ def from_ddl(
                     group_by=list(us), action="drop"))
         tables.append(Table(name=table_name, row_count=default_rows, constraints=table_constraints))
         columns_map[table_name] = cols
+        if untranslated:
+            warn(
+                f"{table_name}: {len(untranslated)} constraint(s) are beyond what the "
+                f"importer can translate (see the schema's report); the database will "
+                f"still enforce them, and seeding refuses the table unless "
+                f"allow_untranslated=True.",
+                ConformanceWarning,
+            )
+        report.untranslated.extend(untranslated)
 
         for child_col, parent_table, parent_col in fk_specs:
             relationships.append(Relationship(
@@ -691,6 +717,177 @@ def _computed_kind(definition: str) -> Optional[str]:
     return None
 
 
+
+_NAME = r'(?:"(?:[^"]|"")+"|`[^`]+`|\[[^\]]+\]|[\w$]+)'
+#: ``CREATE [TEMP|UNLOGGED] TABLE [IF NOT EXISTS] [schema.]name (``
+_CREATE_TABLE = re.compile(
+    r"CREATE\s+(?:(?:GLOBAL|LOCAL)\s+)?(?:TEMP(?:ORARY)?\s+|UNLOGGED\s+)?TABLE\s+"
+    r"(?:IF\s+NOT\s+EXISTS\s+)?(?:(?P<schema>" + _NAME + r")\s*\.\s*)?(?P<name>" + _NAME + r")\s*\(",
+    re.I)
+_ALTER_TABLE = re.compile(
+    r"^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:" + _NAME + r"\s*\.\s*)?(?P<name>"
+    + _NAME + r")\s+(?P<actions>.*)$", re.I | re.S)
+_CREATE_INDEX = re.compile(
+    r"^CREATE\s+(?P<unique>UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?"
+    r"(?:" + _NAME + r"\s+)?ON\s+(?:ONLY\s+)?(?:" + _NAME + r"\s*\.\s*)?(?P<name>" + _NAME
+    + r")\s*(?:USING\s+\w+\s*)?\((?P<rest>.*)$", re.I | re.S)
+_CREATE_DOMAIN = re.compile(
+    r"^CREATE\s+DOMAIN\s+(?:" + _NAME + r"\s*\.\s*)?(?P<name>" + _NAME + r")\s+(?:AS\s+)?"
+    r"(?P<base>[\w ]+?(?:\s*\(\s*\d+(?:\s*,\s*\d+)?\s*\))?)(?=\s+(?:CONSTRAINT|CHECK|NOT|NULL|"
+    r"DEFAULT|COLLATE)\b|\s*$)", re.I | re.S)
+#: Statements that put a rule on rows which Misata does not read, and the table they name.
+_RULE_STATEMENTS = re.compile(
+    r"^CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?(?P<kind>TRIGGER|RULE|POLICY|ASSERTION)\b"
+    r".*?\bON\s+(?:" + _NAME + r"\s*\.\s*)?(?P<name>" + _NAME + r")", re.I | re.S)
+#: ALTER TABLE actions that change no rule rows must keep.
+_HARMLESS_ALTER = re.compile(
+    r"^(?:OWNER\s+TO|ALTER\s+(?:COLUMN\s+)?" + _NAME + r"\s+(?:SET|DROP)\s+DEFAULT"
+    r"|ALTER\s+(?:COLUMN\s+)?" + _NAME + r"\s+SET\s+STATISTICS|CLUSTER\s+ON|REPLICA\s+IDENTITY"
+    r"|SET\s+\(|SET\s+(?:TABLESPACE|LOGGED|UNLOGGED)|ALTER\s+(?:COLUMN\s+)?" + _NAME
+    + r"\s+ADD\s+GENERATED)", re.I)
+
+
+def _unquote(name: str) -> str:
+    """An identifier without its quotes."""
+    name = name.strip()
+    if name[:1] == '"' and name[-1:] == '"':
+        return name[1:-1].replace('""', '"')
+    if name[:1] in "`[" and name[-1:] in "`]":
+        return name[1:-1]
+    return name
+
+
+def ddl_relations(ddl: str) -> List[Tuple[Optional[str], str]]:
+    """``(schema, table)`` for every CREATE TABLE in ``ddl``; the schema is None when unqualified."""
+    return [(_unquote(m.group("schema")) if m.group("schema") else None, _unquote(m.group("name")))
+            for m in _CREATE_TABLE.finditer(_strip_comments(ddl))]
+
+
+def _statements(ddl: str) -> List[str]:
+    from misata._dbconn import split_statements
+
+    return [" ".join(st.split()) for st in split_statements(_strip_comments(ddl))]
+
+
+def _alter_actions(actions: str) -> List[str]:
+    """The comma-separated actions of an ALTER TABLE, parentheses respected."""
+    out, depth, current, quoted = [], 0, [], False
+    for ch in actions:
+        if ch == "'":
+            quoted = not quoted
+        if not quoted and ch == "(":
+            depth += 1
+        elif not quoted and ch == ")":
+            depth -= 1
+        if ch == "," and depth == 0 and not quoted:
+            out.append("".join(current).strip())
+            current = []
+        else:
+            current.append(ch)
+    out.append("".join(current).strip())
+    return [a for a in out if a]
+
+
+def _attached_constraints(ddl: str, report: SchemaReport) -> Dict[str, List[str]]:
+    """Table constraints declared outside CREATE TABLE, as table-level definitions by table.
+
+    ``ALTER TABLE ... ADD [CONSTRAINT x] PRIMARY KEY | UNIQUE | FOREIGN KEY |
+    CHECK`` (as pg_dump writes them) and ``CREATE UNIQUE INDEX`` on plain
+    columns are read as if declared in the table. A partial or expression
+    unique index, a trigger, rule or policy, and any other ALTER TABLE action
+    that constrains rows is reported.
+    """
+    out: Dict[str, List[str]] = {}
+    for statement in _statements(ddl):
+        m = _ALTER_TABLE.match(statement)
+        if m:
+            table = _unquote(m.group("name"))
+            for action in _alter_actions(m.group("actions")):
+                add = re.match(r"^ADD\s+(?=(?:CONSTRAINT|PRIMARY|UNIQUE|FOREIGN|CHECK|EXCLUDE)\b)",
+                               action, re.I)
+                if add:
+                    out.setdefault(table.lower(), []).append(action[add.end():])
+                elif not _HARMLESS_ALTER.match(action):
+                    report.untranslated.append(Untranslated(
+                        table, f"ALTER TABLE {table} {action}", "an ALTER TABLE action "
+                        "Misata does not read", kind="ALTER TABLE"))
+            continue
+        m = _CREATE_INDEX.match(statement)
+        if m:
+            if m.group("unique"):
+                _unique_index(statement, m, out, report)
+            continue
+        m = _RULE_STATEMENTS.match(statement)
+        if m:
+            report.untranslated.append(Untranslated(
+                _unquote(m.group("name")), statement, f"a {m.group('kind').lower()} is not "
+                f"declared to generation", kind=m.group("kind").upper()))
+    return out
+
+
+def _unique_index(statement: str, m: "re.Match[str]", out: Dict[str, List[str]],
+                  report: SchemaReport) -> None:
+    table = _unquote(m.group("name"))
+    columns = balanced("(" + m.group("rest"), 0)
+    tail = ("(" + m.group("rest"))[len(columns or "") + 2:] if columns is not None else ""
+    names = [c.strip() for c in (columns or "").split(",")]
+    plain = all(re.fullmatch(_NAME + r"(?:\s+(?:ASC|DESC))?", n, re.I) for n in names)
+    if columns is None or not plain or re.search(r"\bWHERE\b", tail, re.I):
+        report.untranslated.append(Untranslated(
+            table, statement, "a unique index over an expression or a subset of rows is not "
+            "declared to generation", kind="UNIQUE INDEX"))
+        return
+    cols = [re.sub(r"\s+(?:ASC|DESC)$", "", n, flags=re.I) for n in names]
+    out.setdefault(table.lower(), []).append(f"UNIQUE ({', '.join(cols)})")
+
+
+@dataclass
+class _Domain:
+    base: str
+    checks: List[str]
+
+
+def _domains(ddl: str) -> Dict[str, "_Domain"]:
+    """``CREATE DOMAIN`` types by lower-cased name: the base type and its CHECKs on ``VALUE``."""
+    out: Dict[str, _Domain] = {}
+    for statement in _statements(ddl):
+        m = _CREATE_DOMAIN.match(statement)
+        if m:
+            out[_unquote(m.group("name")).lower()] = _Domain(m.group("base").strip(),
+                                                             check_bodies(statement))
+    return out
+
+
+#: Statements a schema's DDL may hold when ``create`` runs it verbatim.
+_SAFE_STATEMENT = re.compile(
+    r"^(?:CREATE\s+(?!OR\s+REPLACE\s+(?:(?:TEMP(?:ORARY)?|UNLOGGED)\s+)?TABLE\b)|COMMENT\s+ON\s|SET\s"
+    r"|SELECT\s+pg_catalog\.set_config\s*\("
+    r"|ALTER\s+TABLE\s)", re.I | re.S)
+
+
+def unsafe_statements(ddl: str) -> List[str]:
+    """Statements of ``ddl`` that would change or remove data or objects that already exist.
+
+    ``create`` runs a schema's DDL as written, so only statements that add
+    objects are allowed: CREATE (not CREATE OR REPLACE TABLE, which replaces a
+    table's rows), COMMENT ON, SET, and ALTER TABLE adding constraints,
+    columns, defaults or an owner.
+    DROP, TRUNCATE, DELETE, UPDATE, INSERT, an ALTER that drops or renames,
+    and anything else are returned.
+    """
+    bad = []
+    for statement in _statements(ddl):
+        if not _SAFE_STATEMENT.match(statement):
+            bad.append(statement)
+            continue
+        m = _ALTER_TABLE.match(statement)
+        if m and any(re.match(r"^(?:DROP|RENAME|ALTER\s+(?:COLUMN\s+)?" + _NAME
+                              + r"\s+(?:TYPE|SET\s+DATA\s+TYPE))\b", a, re.I)
+                     for a in _alter_actions(m.group("actions"))):
+            bad.append(statement)
+    return bad
+
+
 _CREATE_ENUM = re.compile(
     r"CREATE\s+TYPE\s+(?:\"?\w+\"?\.)?\"?(\w+)\"?\s+AS\s+ENUM\s*\(([^)]*)\)", re.I)
 _INLINE_ENUM = re.compile(r"^\s*\"?\w+\"?\s+ENUM\s*\(([^)]*)\)", re.I)
@@ -712,13 +909,57 @@ def _identifiers(text: str) -> List[str]:
     return [part.strip().strip('"`[]') for part in text.split(",") if part.strip()]
 
 
-def _fold_check(found: CheckTranslation, checks: Dict[str, Dict],
-                pairs: List[Tuple[str, str, str]], not_null: set) -> None:
-    """Merge one translated CHECK into a table's accumulated rules."""
-    pairs.extend(found.pairs)
+def _fold_rules(found: CheckTranslation, checks: Dict[str, Dict], fk_columns: set,
+                untranslated: List[Untranslated], table: str, expression: str) -> Optional[str]:
+    """Merge one translated CHECK's column rules into the table's; why any was left out.
+
+    A rule on a foreign-key column is not applied: its values are the
+    parent's keys, which generation draws as they are. Rules that leave a
+    column no value are not applied either.
+    """
+    reasons = []
     for column, rule in found.columns.items():
-        checks.setdefault(column, {}).update(rule)
-    not_null.update(found.not_null)
+        if column in fk_columns:
+            reasons.append(f"a rule on the foreign key {column}, whose values are drawn "
+                           f"from its parent's keys")
+            continue
+        try:
+            checks[column] = merge_rules(checks.get(column, {}), rule, column)
+        except EmptyRule as exc:
+            reasons.append(str(exc))
+    return "; ".join(reasons) or None
+
+
+def _ordered_bounds(table: str, cols: List[Column], pairs: List[Tuple[str, str, str]],
+                    untranslated: List[Untranslated]) -> List[Column]:
+    """Numeric bounds narrowed so ``a < b`` can hold inside both columns' ranges.
+
+    The rule is kept by moving ``a`` below ``b``; for that never to push ``a``
+    past its own minimum, ``a``'s maximum stays below ``b``'s maximum and
+    ``b``'s minimum above ``a``'s minimum. Ranges that cannot be ordered are
+    reported.
+    """
+    by_name = {c.name: c for c in cols}
+    for a, op, b in pairs:
+        low, high = (a, b) if "<" in op else (b, a)
+        lc, hc = by_name.get(low), by_name.get(high)
+        if lc is None or hc is None or lc.type not in ("int", "float") or hc.type != lc.type:
+            continue
+        lp, hp = dict(lc.distribution_params or {}), dict(hc.distribution_params or {})
+        step = (1 if lc.type == "int" else 10.0 ** -int(lp.get("decimals", 2))) if op in ("<", ">") else 0
+        if "max" in hp and ("max" not in lp or lp["max"] > hp["max"] - step):
+            lp["max"] = hp["max"] - step
+        if "min" in lp and ("min" not in hp or hp["min"] < lp["min"] + step):
+            hp["min"] = lp["min"] + step
+        if ("min" in lp and "max" in lp and lp["min"] > lp["max"]) or (
+                "min" in hp and "max" in hp and hp["min"] > hp["max"]):
+            untranslated.append(Untranslated(
+                table, f"{a} {op} {b}", f"the bounds of {low} and {high} leave no pair "
+                f"with {low} below {high}"))
+            continue
+        by_name[low] = lc.model_copy(update={"distribution_params": lp})
+        by_name[high] = hc.model_copy(update={"distribution_params": hp})
+    return [by_name[c.name] for c in cols]
 
 
 def _composite_relationships(table: str, cols: List[Column],

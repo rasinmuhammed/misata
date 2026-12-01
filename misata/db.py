@@ -52,13 +52,31 @@ class Target:
 
     schema: Optional[str] = None
     names: Mapping[str, str] = field(default_factory=dict)
+    #: The schema a table's own DDL creates it in, where it names one.
+    schemas: Mapping[str, str] = field(default_factory=dict)
 
     def ident(self, table: str) -> str:
         return self.names.get(table, table)
 
+    def schema_of(self, table: str) -> Optional[str]:
+        return self.schemas.get(table, self.schema)
+
     def relation(self, table: str) -> str:
         """The quoted, schema-qualified name ``table`` is written as."""
-        return quote_qualified(self.schema, self.ident(table))
+        return quote_qualified(self.schema_of(table), self.ident(table))
+
+    @classmethod
+    def of(cls, config: SchemaConfig, dialect: str, schema: Optional[str],
+           names: Mapping[str, str]) -> "Target":
+        """The target a seed writes: the one asked for, or where the schema's DDL puts each table."""
+        placed: Dict[str, str] = {}
+        if config.ddl and schema is None and dialect != "sqlite":
+            from misata.ddl import ddl_relations
+
+            known = {t.name for t in config.tables}
+            placed = {name: where for where, name in ddl_relations(config.ddl)
+                      if where and name in known}
+        return cls(schema, dict(names), placed)
 
 
 def seed_database(
@@ -169,8 +187,13 @@ def _seed(config: SchemaConfig, db_url: str, batches_for: Callable[..., Iterable
     if target.schema and dialect == "sqlite":
         conn.close()
         raise ConfigurationError("SQLite has no schemas; seed it without db_schema.")
+    target = Target.of(config, dialect, target.schema, target.names)
     _dbconn.begin(conn, dialect)
     try:
+        # What the schema says it cannot honour is refused before anything
+        # runs; append mode decides which tables it writes only after reading them.
+        if not append:
+            _refuse_untranslated(config, None, allow_untranslated, only)
         created = (create_tables(config, conn, dialect, commit=False, target=target, only=only)
                    if create else [])
         truncated = (truncate_tables(config, conn, dialect, commit=False, target=target,
@@ -323,7 +346,7 @@ class _Writer:
             schema_computed = {c.name for c in self.config.get_columns(table) if c.computed}
             self._columns[table] = _validate_table_schema(
                 self.conn, self.dialect, self.target.ident(table), batch_columns,
-                schema_computed, db_schema=self.target.schema)
+                schema_computed, db_schema=self.target.schema_of(table))
         return self._columns[table]
 
     def _max(self, table: str, key: str) -> Any:
@@ -483,7 +506,7 @@ def _load_existing_context(conn, dialect: str, config: SchemaConfig,
             continue
         skip.add(name)
         present = [c for c, _ in _dbconn.table_columns(conn, dialect, target.ident(name),
-                                                        target.schema)]
+                                                        target.schema_of(name))]
         # The FK sampling fast path uses "id"; a key the table does not have
         # (a composite or renamed key) loads every column instead.
         wanted = keys_needed.get(name, set()) | ({"id"} & set(present))
@@ -498,9 +521,9 @@ def _row_count_or_zero(conn, dialect: str, table: str, target: Optional["Target"
     """Rows in ``table``, or 0 when it does not exist yet."""
     target = target or Target()
     ident = target.ident(table)
-    if not _dbconn.table_exists(conn, dialect, ident, target.schema):
+    if not _dbconn.table_exists(conn, dialect, ident, target.schema_of(table)):
         return 0
-    return _dbconn.count_rows(conn, dialect, ident, target.schema)
+    return _dbconn.count_rows(conn, dialect, ident, target.schema_of(table))
 
 
 def _count_rows(conn, dialect: str, table: str) -> int:
@@ -629,7 +652,7 @@ def create_tables(config: SchemaConfig, conn, dialect: str, commit: bool = True,
     own = [t for t in _topological_sort(config) if not _is_external(config, t)
            and (only is None or t in only)]
     existing = {t for t in own
-                if _dbconn.table_exists(conn, dialect, target.ident(t), target.schema)}
+                if _dbconn.table_exists(conn, dialect, target.ident(t), target.schema_of(t))}
     created = [t for t in own if t not in existing]
     if config.ddl:
         _run_ddl(config, conn, dialect, target, only, created, existing)
@@ -647,6 +670,16 @@ def create_tables(config: SchemaConfig, conn, dialect: str, commit: bool = True,
 def _run_ddl(config: SchemaConfig, conn, dialect: str, target: Target,
              only: Optional[Collection[str]], created: List[str], existing: set) -> None:
     """Run a schema's own DDL, when none of its tables exists yet."""
+    from misata.ddl import unsafe_statements
+
+    unsafe = unsafe_statements(config.ddl or "")
+    if unsafe:
+        listed = "\n".join(f"  - {st[:200]}" for st in unsafe)
+        raise ConfigurationError(
+            f"create runs the schema's DDL as written, and {len(unsafe)} statement(s) in it "
+            f"would change or remove what already exists:\n{listed}\nOnly CREATE, COMMENT "
+            f"ON, SET and ALTER TABLE ... ADD statements are run. Remove these, or run the "
+            f"DDL yourself and seed without create.")
     if not created:
         return
     if target.schema or target.names or only is not None:
@@ -677,7 +710,7 @@ def truncate_tables(config: SchemaConfig, conn, dialect: str, commit: bool = Tru
     target = target or Target()
     order = [t for t in reversed(_topological_sort(config))
              if not _is_external(config, t) and (only is None or t in only)
-             and _dbconn.table_exists(conn, dialect, target.ident(t), target.schema)]
+             and _dbconn.table_exists(conn, dialect, target.ident(t), target.schema_of(t))]
     if dialect == "duckdb":
         _refuse_duckdb_referenced(conn, order, target)
     if dialect == "postgres":
