@@ -84,5 +84,5 @@ misata.experimental.save_yaml_schema(schema, "healthcare.yaml")
 | `text` | String / semantic | `text_type` (name, email, city, …) |
 | `categorical` | Enum / factor | `choices`, `probabilities`, `sampling` |
 | `boolean` | True/False | `probability` |
-| `date` | Date column | `start`, `end`, `format` |
+| `date` | Date column | `start`, `end` |
 | `foreign_key` | FK reference | resolved from `relationships` |

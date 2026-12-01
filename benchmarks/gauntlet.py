@@ -222,8 +222,7 @@ def build_schema() -> SchemaConfig:
                        distribution_params={"choices": SUB_STATUSES,
                                             "weights": [0.7, 0.1, 0.2]}),
                 Column(name="cancelled_at", type="datetime", nullable=True,
-                       distribution_params={"start": "2022-07-01", "end": "2025-06-30",
-                                            "null_probability": 0.7}),
+                       distribution_params={"start": "2022-07-01", "end": "2025-06-30"}),
             ],
             # (constraints for subscriptions/support_tickets/returns/payments are
             #  declared on their Table entries below — status gates its dependent
@@ -249,14 +248,11 @@ def build_schema() -> SchemaConfig:
                 Column(name="placed_at", type="datetime", nullable=True,
                        distribution_params={"start": "2022-07-01", "end": "2025-06-30"}),
                 Column(name="shipped_at", type="datetime", nullable=True,
-                       distribution_params={"start": "2022-07-01", "end": "2025-06-30",
-                                            "null_probability": 0.3}),
+                       distribution_params={"start": "2022-07-01", "end": "2025-06-30"}),
                 Column(name="completed_at", type="datetime", nullable=True,
-                       distribution_params={"start": "2022-07-01", "end": "2025-06-30",
-                                            "null_probability": 0.4}),
+                       distribution_params={"start": "2022-07-01", "end": "2025-06-30"}),
                 Column(name="cancelled_at", type="datetime", nullable=True,
-                       distribution_params={"start": "2022-07-01", "end": "2025-06-30",
-                                            "null_probability": 0.9}),
+                       distribution_params={"start": "2022-07-01", "end": "2025-06-30"}),
                 Column(name="ingested_at", type="datetime", nullable=True,
                        distribution_params={"start": "2022-07-01", "end": "2025-07-31"}),
                 # Reconciles with its own order_items rows.
@@ -329,8 +325,7 @@ def build_schema() -> SchemaConfig:
                        distribution_params={"choices": TICKET_STATUSES,
                                             "weights": [0.2, 0.15, 0.45, 0.2]}),
                 Column(name="resolved_at", type="datetime", nullable=True,
-                       distribution_params={"start": "2022-07-02", "end": "2025-06-30",
-                                            "null_probability": 0.35}),
+                       distribution_params={"start": "2022-07-02", "end": "2025-06-30"}),
             ],
             "loyalty_accounts": [
                 Column(name="account_id", type="int", unique=True,

@@ -303,7 +303,7 @@ def generate_with_sdv() -> Dict[str, pd.DataFrame]:
 # features in these tools infer semantics from).
 _DDL_COLUMN_PARAMS = {
     "min", "max", "choices", "references", "subtype", "formula",
-    "start", "end", "null_probability", "decimals",
+    "start", "end", "decimals",
 }
 
 # Distribution shape is not in any DDL. A schema-reading tool knows the column

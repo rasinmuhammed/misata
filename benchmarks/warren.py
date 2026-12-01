@@ -148,7 +148,7 @@ def build_schema() -> SchemaConfig:
                        distribution_params={"start": "2022-06-01",
                                             "end": "2025-03-31"}),
                 Column(name="billable", type="boolean",
-                       distribution_params={"true_probability": 0.75}),
+                       distribution_params={"probability": 0.75}),
             ],
             "tasks": [
                 Column(name="task_id", type="int", unique=True,
