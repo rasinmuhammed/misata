@@ -246,3 +246,17 @@ def test_a_whole_number_formula_fills_an_int_column_with_integers():
     assert (flights["booked"] <= flights["seats"]).all()
     # A fractional result is not rounded away behind the declaration's back.
     assert flights["half"].dtype.kind == "f"
+
+
+def test_durations_and_null_checks_in_a_formula():
+    tables = {"orders": pd.DataFrame({
+        "placed_at": pd.to_datetime(["2024-03-01 12:00", "2024-03-01 13:00", "2024-03-02 09:00"]),
+        "minutes_taken": pd.array([35, None, 90], dtype="Int64")})}
+    engine = FormulaEngine(tables)
+    orders = tables["orders"]
+    arrived = pd.Series(engine.evaluate_with_lookups(orders, "placed_at + minutes(minutes_taken)"))
+    assert arrived[0] == pd.Timestamp("2024-03-01 12:35") and pd.isna(arrived[1])
+    assert pd.Series(engine.evaluate_with_lookups(orders, "placed_at + hours(2) + days(1)"))[2] \
+        == pd.Timestamp("2024-03-03 11:00")
+    assert list(engine.evaluate_with_lookups(orders, "isnull(minutes_taken)")) == [False, True, False]
+    assert list(engine.evaluate_with_lookups(orders, "notnull(minutes_taken)")) == [True, False, True]

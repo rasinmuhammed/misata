@@ -258,6 +258,9 @@ def _is_bare_year(raw_value: str) -> bool:
     return cleaned.isdigit() and len(cleaned) == 4 and 1900 <= int(cleaned) <= 2100
 
 
+#: Food orders that have not reached the customer, or never will.
+_UNDELIVERED = ["in_transit", "preparing", "cancelled", "refunded"]
+
 #: The airports the travel template flies between.
 _AIRPORTS = ("JFK", "LAX", "LHR", "CDG", "DXB", "SIN", "HND", "SYD", "ORD", "FRA", "AMS", "BOM")
 
@@ -3803,7 +3806,9 @@ class StoryParser:
             Table(name="restaurants",  row_count=num_restaurants),
             Table(name="customers",    row_count=num_customers),
             Table(name="couriers",     row_count=num_couriers),
-            Table(name="orders",       row_count=num_orders),
+            Table(name="orders",       row_count=num_orders, constraints=[
+                Constraint(name="delivered_after_placed", type="inequality", column_a="delivered_at",
+                           operator=">", column_b="placed_at")]),
             Table(name="order_items",  row_count=num_items),
         ]
         columns = {
@@ -3869,12 +3874,21 @@ class StoryParser:
                     "probabilities": [0.38, 0.25, 0.14, 0.10, 0.09, 0.04],
                 }),
                 Column(name="placed_at",     type="datetime", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
-                Column(name="delivered_at",  type="datetime", distribution_params={
-                    "after_column": "placed_at", "min_delta_days": 0, "max_delta_days": 1,
-                    "null_if": {"column": "status", "values": ["cancelled", "refunded"]},
+                # A delivered order arrives its delivery_minutes after it was
+                # placed; an order not yet delivered, or never, has neither.
+                Column(name="delivery_minutes", type="int", distribution_params={
+                    "distribution": "normal", "mean": 38, "std": 12, "min": 15, "max": 120,
+                    "null_if": {"column": "status", "values": _UNDELIVERED},
                 }),
-                Column(name="delivery_minutes", type="int", distribution_params={"distribution": "normal", "mean": 38, "std": 12, "min": 15, "max": 120}),
-                Column(name="customer_rating", type="float", distribution_params={"distribution": "beta", "a": 5.0, "b": 1.5, "min": 1.0, "max": 5.0, "decimals": 1}),
+                Column(name="delivered_at",  type="datetime", distribution_params={
+                    "formula": "placed_at + minutes(delivery_minutes)",
+                    "null_if": {"column": "status", "values": _UNDELIVERED},
+                }),
+                # Only an order that reached the customer is rated.
+                Column(name="customer_rating", type="float", distribution_params={
+                    "distribution": "beta", "a": 5.0, "b": 1.5, "min": 1.0, "max": 5.0, "decimals": 1,
+                    "null_if": {"column": "status", "values": _UNDELIVERED},
+                }),
             ],
             "order_items": [
                 Column(name="item_id",       type="int", unique=True, distribution_params={"min": 1, "max": num_items + 1}),

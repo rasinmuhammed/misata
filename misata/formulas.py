@@ -25,6 +25,12 @@ except ImportError:
     class NameNotDefined(NameError):  # type: ignore[no-redef]
         """Fallback used when simpleeval is not installed."""
 
+def _duration(values: Any, unit: str) -> np.ndarray:
+    """``values`` as durations in ``unit``, NaT where a value is missing."""
+    amounts = np.asarray(values, dtype="float64")
+    return pd.to_timedelta(amounts.ravel(), unit=unit).to_numpy().reshape(amounts.shape)
+
+
 # Whitelist of safe functions
 SAFE_FUNCTIONS = {
     'where': np.where,
@@ -43,6 +49,10 @@ SAFE_FUNCTIONS = {
     # Whether each value is missing, for a column that is NULL on some rows.
     'isnull': lambda values: np.asarray(pd.isna(values)),
     'notnull': lambda values: ~np.asarray(pd.isna(values)),
+    # Durations to add to a time: placed_at + minutes(delivery_minutes).
+    'minutes': lambda values: _duration(values, "m"),
+    'hours': lambda values: _duration(values, "h"),
+    'days': lambda values: _duration(values, "D"),
 }
 
 #: Functions that draw: bound per evaluation to the engine's seeded generator,

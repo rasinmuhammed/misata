@@ -271,7 +271,7 @@ tables = misata.generate("A pharma research company with 200 employees and clini
 | `orders` | `order_id`, `customer_id`, `restaurant_id`, `courier_id`, `total_amount`, `delivery_fee`, `status`, `placed_at`, `delivered_at` |
 | `order_items` | `item_id`, `order_id`, `name`, `quantity`, `unit_price` |
 
-**Coherence rules:** `delivered_at` is always after `placed_at`, no negative delivery times. Cuisines drawn from realistic distribution (pizza, sushi, burgers, indian, chinese, …).
+**Coherence rules:** `delivered_at` is set on delivered orders only, `delivery_minutes` after `placed_at`, so no delivery is instant or negative. Cuisines drawn from realistic distribution (pizza, sushi, burgers, indian, chinese, …).
 
 ```python
 tables = misata.generate(

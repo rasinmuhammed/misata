@@ -5,7 +5,7 @@ description: Generate realistic food delivery synthetic datasets in Python, rest
 
 # Generate Food Delivery Synthetic Data in Python
 
-Food delivery platforms have a five-entity data model: restaurants, customers, couriers, orders, and the individual items within each order. Misata generates all five tables in one call, with a `delivered_at` timestamp on every delivered order and never before `placed_at`, cuisine types drawn from realistic distributions, and order subtotals that are the sum of their line items.
+Food delivery platforms have a five-entity data model: restaurants, customers, couriers, orders, and the individual items within each order. Misata generates all five tables in one call, with a `delivered_at` timestamp on every delivered order, exactly its `delivery_minutes` after `placed_at`, cuisine types drawn from realistic distributions, and order subtotals that are the sum of their line items.
 
 The data is built for immediate use: no orphaned order_items, no orders pointing at non-existent restaurants, customers or couriers.
 
@@ -32,12 +32,12 @@ Five tables: `restaurants`, `customers`, `couriers`, `orders` (linking all three
 | `restaurants` | `restaurant_id`, `name`, `cuisine_type`, `city`, `rating`, `delivery_fee`, `min_order`, `avg_prep_minutes`, `is_active`, `joined_date` |
 | `couriers` | `courier_id`, `first_name`, `last_name`, `vehicle_type`, `rating`, `total_deliveries`, `status`, `joined_date` |
 | `customers` | `customer_id`, `first_name`, `last_name`, `email`, `city`, `signup_date`, `total_orders`, `is_premium` |
-| `orders` | `order_id`, `customer_id`, `restaurant_id`, `courier_id`, `status`, `subtotal`, `delivery_fee`, `tip_rate`, `tip_amount`, `payment_method`, `placed_at`, `delivered_at`, `delivery_minutes`, `customer_rating` |
+| `orders` | `order_id`, `customer_id`, `restaurant_id`, `courier_id`, `status`, `subtotal`, `delivery_fee`, `tip_rate`, `tip_amount`, `payment_method`, `placed_at`, `delivery_minutes`, `delivered_at`, `customer_rating` |
 | `order_items` | `item_id`, `order_id`, `item_name`, `category`, `quantity`, `unit_price`, `line_total`, `special_instructions` |
 
 ### Realistic distributions
 
-- **`delivered_at`** is set on delivered orders only, within a day of `placed_at` and never before it; `delivery_minutes` (median ~38) is the delivery time to report on
+- **`delivered_at`** is set on delivered orders only: `placed_at` plus `delivery_minutes` (median ~38, 15 to 120), so it is always after `placed_at`, which the certificate `misata.attest` writes checks on every row. An order still preparing or in transit, cancelled or refunded has no `delivered_at`, `delivery_minutes` or `customer_rating`
 - **`cuisine_type`** drawn from a realistic mix: indian, japanese, mexican, american, italian, mediterranean, chinese, korean and pizza
 - **Delivery fees** lognormal, from $0.99 to $9.99, consistent with platform fee structures
 - **Courier ratings** beta-distributed toward 4–5 stars
@@ -64,9 +64,11 @@ lines = tables["order_items"].groupby("order_id")["line_total"].sum()
 orders = tables["orders"].set_index("order_id")
 assert (orders["subtotal"] - lines.reindex(orders.index, fill_value=0)).abs().max() < 0.01
 
-# Delivery time distribution of delivered orders
+# Delivery time distribution of delivered orders, each delivered that many minutes after it was placed
 delivered = tables["orders"][tables["orders"]["status"] == "delivered"]
 print(pd.to_numeric(delivered["delivery_minutes"]).describe())
+took = (delivered["delivered_at"] - delivered["placed_at"]).dt.total_seconds() / 60
+assert (took == delivered["delivery_minutes"]).all()
 ```
 
 ## Common use cases
