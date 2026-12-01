@@ -770,20 +770,67 @@ def _column_type(config: SchemaConfig, table_name: str, column: Any, dialect: st
     return _map_type("int", dialect)
 
 
-def _declared_check(column: Any) -> Optional[str]:
+#: Column parameters whose values come from somewhere other than the column's
+#: own choices or range.
+_DERIVED_PARAMS = ("formula", "rollup", "depends_on", "mapping", "inherits_curve_from",
+                   "time_series", "_semantic_default_bounds")
+
+
+def _names_in(value: Any, out: set) -> set:
+    """Every string in a declaration's dump, keys included."""
+    if isinstance(value, str):
+        out.add(value)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _names_in(key, out)
+            _names_in(item, out)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _names_in(item, out)
+    return out
+
+
+def _rewritten_names(config: SchemaConfig) -> Optional[set]:
+    """Column names a schema-level declaration may write, or None when noise may touch any.
+
+    An event, a curve, a lifecycle, a table rule or a dirt declaration can
+    set a value outside a column's own choices or range, so a column any of
+    them names gets no CHECK from those.
+    """
+    if config.noise_config is not None:
+        return None
+    names: set = set()
+    for field_name in type(config).model_fields:
+        items = getattr(config, field_name)
+        if field_name in ("tables", "columns", "relationships") or not isinstance(items, list):
+            continue
+        for item in items:
+            dump = item.model_dump() if hasattr(item, "model_dump") else item
+            _names_in(dump, names)
+    for table in config.tables:
+        for rule in table.constraints:
+            _names_in(rule.model_dump(), names)
+        _names_in([table.state_machine, table.workflow_config, table.correlations,
+                   table.cluster_effect], names)
+    return names
+
+
+def _declared_check(column: Any, rewritten: Optional[set]) -> Optional[str]:
     """A CHECK the column's declared choices or bounds guarantee, or None.
 
     Only declarations generation holds exactly are written: a choice list,
-    and the bounds of a uniform draw. A bound the engine chose itself, or one
-    a roll-up or formula may move, is left out.
+    and the bounds of a uniform draw. A bound the engine chose itself, a
+    column derived from another, and a column another declaration may
+    rewrite (``rewritten``; None means any) are left out.
     """
     params = column.distribution_params or {}
+    if rewritten is None or column.name in rewritten or any(params.get(k) for k in _DERIVED_PARAMS):
+        return None
     name = quote_ident(column.name)
     if column.type == "categorical" and params.get("choices"):
         items = ", ".join(quote_literal(v) for v in params["choices"])
         return f"CHECK ({name} IN ({items}))"
     if (column.type in ("int", "float") and params.get("distribution") == "uniform"
-            and not any(params.get(k) for k in ("formula", "rollup", "_semantic_default_bounds"))
             and isinstance(params.get("min"), (int, float))
             and isinstance(params.get("max"), (int, float))):
         return f"CHECK ({name} >= {quote_literal(params['min'])} AND {name} <= {quote_literal(params['max'])})"
@@ -795,6 +842,7 @@ def _build_create_table_sql(config: SchemaConfig, table_name: str, dialect: str)
     columns = config.get_columns(table_name)
     table = config.get_table(table_name)
     key = _primary_key(config, table_name)
+    rewritten = _rewritten_names(config)
     defs: List[str] = []
     for col in columns:
         col_def = f"{quote_ident(col.name)} {_column_type(config, table_name, col, dialect)}"
@@ -804,7 +852,7 @@ def _build_create_table_sql(config: SchemaConfig, table_name: str, dialect: str)
             col_def += " UNIQUE"
         if not col.nullable and col.name != key:
             col_def += " NOT NULL"
-        check = _declared_check(col)
+        check = _declared_check(col, rewritten)
         if check:
             col_def += f" {check}"
         defs.append(col_def)
