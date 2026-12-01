@@ -186,7 +186,9 @@ so the constraints a database would reject them for are part of the import:
 | `GENERATED ... AS IDENTITY`, `GENERATED ALWAYS AS (expr)` | `computed: identity` / `computed: generated`: the column is never inserted, and the database computes it |
 
 A `CHECK` the importer cannot translate (an `OR` other than an `IS NULL`
-guard, a `LIKE`, a function call) is listed in the schema's `report` with the
+guard, a `LIKE`, a function call other than `length`, a comparison with
+something that is not a column of the table such as `CURRENT_DATE`) is listed
+in the schema's `report` with the
 reason, and warned about. The parts of a CHECK it did read still apply.
 `seed_database` refuses a table carrying one unless you pass
 `allow_untranslated=True`; the database then checks every row, and because

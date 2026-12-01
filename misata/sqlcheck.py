@@ -385,8 +385,8 @@ def _read_conjunct(part: str, out: CheckTranslation) -> bool:
         return True
     m = _EQUALS.match(part)
     if m:
-        value = m.group(2)
-        literal = value.upper() == "TRUE" if value.upper() in ("TRUE", "FALSE") else _literal(value)
+        token = m.group(2)
+        literal = token.upper() == "TRUE" if token.upper() in ("TRUE", "FALSE") else _literal(token)
         out._put(_ident(m.group(1)), "choices", [literal])
         return True
     m = _NOT_NULL.match(part)

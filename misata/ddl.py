@@ -425,9 +425,9 @@ def from_ddl(
             found = translate_check(chk, names)
             pair_checks.extend(found.pairs)
             not_null.update(found.not_null)
-            dropped = _fold_rules(found, checks, fk_columns, untranslated, table_name, chk)
-            if not found.complete or dropped:
-                reasons = [r for r in (found.reason, dropped) if r]
+            left_out = _fold_rules(found, checks, fk_columns, untranslated, table_name, chk)
+            if not found.complete or left_out:
+                reasons = [r for r in (found.reason, left_out) if r]
                 untranslated.append(Untranslated(table_name, normalise(chk), "; ".join(reasons)))
 
         # Keys and declared uniqueness: a single-column primary key is unique,
@@ -787,7 +787,9 @@ def _statements(ddl: str) -> List[str]:
 
 def _alter_actions(actions: str) -> List[str]:
     """The comma-separated actions of an ALTER TABLE, parentheses respected."""
-    out, depth, current, quoted = [], 0, [], False
+    out: List[str] = []
+    current: List[str] = []
+    depth, quoted = 0, False
     for ch in actions:
         if ch == "'":
             quoted = not quoted

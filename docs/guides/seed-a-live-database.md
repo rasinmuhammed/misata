@@ -24,14 +24,19 @@ a URL such as `duckdb:///dev.duckdb`.
 1. **Reads the schema** from the database's own catalog: columns and types,
    NOT NULL, primary keys (composite ones too), UNIQUE constraints and unique
    indexes, foreign keys (composite ones too), CHECK constraints,
-   `NUMERIC(p,s)` precision, `varchar(n)` length, enum types, identity and
-   generated columns, and column comments. Views are not tables and are not
-   read.
+   `NUMERIC(p,s)` precision, `varchar(n)` length, enum types, Postgres
+   domains (their base type and CHECKs), identity and generated columns, and
+   column comments. Views are not tables and are not read. A column of a type
+   Misata cannot generate (an array, a range, an interval, a composite or
+   network type) is reported, like an untranslated CHECK.
 2. **Translates each constraint** with the parser `misata.from_ddl` uses, so
    a CHECK means the same thing whichever database declared it. A range, an
-   `IN` list, a `length(col) <= n`, `IS NOT NULL` and `a >= b` between two
-   columns become declarations the generator holds; a constraint it cannot
-   read is reported, never guessed at (see below).
+   `IN` list (or an `OR` of them on one column), a `length(col) <= n`,
+   `IS NOT NULL`, `col = true` and `a >= b` between two columns become
+   declarations the generator holds, and several rules on one column combine
+   by intersection. A constraint it cannot read, a rule that names something
+   other than a column (`d <= CURRENT_DATE`), rules no value satisfies, and a
+   rule on a foreign-key column are reported, never guessed at (see below).
 3. **Plans the run**: sorts tables so parents are inserted before children,
    and assigns proportional row counts (reference tables small, transaction
    and line-item tables larger). Column-name heuristics (an `email` column

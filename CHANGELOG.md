@@ -9,6 +9,22 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Added
 
+- `from_ddl` reads `ALTER TABLE ... ADD [CONSTRAINT] PRIMARY KEY | UNIQUE |
+  FOREIGN KEY | CHECK` and `CREATE UNIQUE INDEX` on plain columns, as pg_dump
+  writes them, and `CREATE DOMAIN` (its base type and CHECKs on `VALUE`).
+  Postgres introspection resolves a domain the same way. A partial or
+  expression unique index, a trigger, rule or policy, any other constraining
+  ALTER TABLE action, and a column of a type Misata cannot generate (arrays,
+  ranges, intervals, composite and network types) are reported, and seeding
+  refuses their tables unless `allow_untranslated=True`.
+- `seed_database` and `insert_tables` take `connection=(dialect, conn)` to
+  write inside a transaction the caller holds, without committing it.
+- `from_ddl(..., dialect=)`: a generated column whose value depends on the
+  database is evaluated only when the dialect is known; introspection passes it.
+- `misata dbt-seed --truncate` empties populated source tables under
+  `--target-schema`; `--force` only overwrites CSV files.
+- `misata.experimental` lists `insert_tables`, `SchemaReport`, `read_project`
+  and `ContractReport`.
 - The pytest plugin (`misata_pytest`) honours `rows=` for schema markers
   (every table's row count) and takes `overrides=`, a mapping of table rows
   and column fields merged into the schema. A `SchemaConfig` passed to the
@@ -538,6 +554,36 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Changed
 
+- Several rules on one column combine by intersection everywhere rules are
+  read (`from_ddl`, introspection, the dbt contract reader): the larger
+  minimum, the smaller maximum, the stricter of two equal bounds, the
+  intersection of choice lists. Rules no value satisfies are reported, not
+  applied. An integer column takes the first whole number inside a
+  fractional bound; a float steps one unit of its last decimal inside a
+  strict bound, or to the next representable number.
+- A CHECK's names resolve to the table's columns, an unquoted name ignoring
+  case; a rule or comparison naming anything else (`CURRENT_DATE`) is
+  reported. A rule on a foreign-key column is reported rather than dropped.
+- An ordering between two numeric columns narrows their bounds so each
+  stays inside its own range; bounds that leave no ordered pair are reported.
+- `create=True` refuses DDL that holds DROP, TRUNCATE, DELETE, UPDATE,
+  INSERT, CREATE OR REPLACE TABLE or an ALTER that drops or renames, naming
+  each statement, before anything runs; existence is checked in the schema a
+  CREATE names, and the tables are seeded there.
+- A constraint a schema says it cannot honour is refused before any table
+  is created.
+- `misata_db` keeps nothing: on Postgres the seed runs in one transaction
+  rolled back at the end of the session; a SQLite or DuckDB file is copied
+  and the copy seeded and deleted. Under xdist each Postgres worker uses a
+  schema unique to the worker and the run. `misata_snapshot` puts a test's
+  class in its path, and a cleaned test id carries a hash of the original.
+- Generated expressions follow SQL: `%` takes the dividend's sign, `ROUND`
+  rounds half away from zero (half to even on a Postgres float), a cast to
+  an integer truncates on SQLite and rounds elsewhere, a cast to
+  `numeric(p, s)` rounds to `s` places except on SQLite. Where the result
+  depends on the database and the dialect is unknown, the column is reported.
+- Timestamps are written with their microseconds in one vectorised pass; a
+  database and the frames it was seeded from agree to the microsecond.
 - A CREATE TABLE Misata builds for a schema without DDL puts no range CHECK
   on a key column: a key's range is how generation numbers the rows, and the
   application inserts keys past it.
@@ -873,6 +919,15 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- A rule on one column no longer lets a later, looser rule replace an
+  earlier one; `CHECK ((a IN (1) OR a IN (2)) AND b > 0)` reads `a`'s list
+  whole; `CURRENT_DATE` is no longer read as a column; a quoted column name
+  with spaces or hyphens survives introspection; a negative bound Postgres
+  renders as `'-5'::integer` is read.
+- A unique foreign key is one-to-one: more children than parents is refused
+  with a remedy.
+- A failed DuckDB insert raises its own constraint error, not a
+  "transaction is aborted" error from cleaning up after it.
 - A generated column (`GENERATED ALWAYS AS (expr)`) no longer carries drawn
   values in generated files. Its expression becomes a `formula` (arithmetic,
   `||`, comparisons, `AND`/`OR`/`NOT`, `IS NULL`, `CASE`, `COALESCE`, `ABS`,

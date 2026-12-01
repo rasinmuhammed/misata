@@ -311,8 +311,8 @@ def _seed_project(project, seeds_path: Path, *, rows: int, seed: int, force: boo
     written, skipped, size_reports = write_seeds_with_report(tables, seeds_path, force=force)
     _print_size_reports(written, skipped, size_reports)
     if target_schema:
-        for path in remove_source_seed_config(seeds_path, project):
-            console.print(f"  [green]✓[/green] removed {path}, left by a seeds run")
+        for stale in remove_source_seed_config(seeds_path, project):
+            console.print(f"  [green]✓[/green] removed {stale}, left by a seeds run")
     placement = write_source_seed_config(report, [] if target_schema else sources,
                                          seeds_path, project)
     for path in (placement.properties, placement.macro):
