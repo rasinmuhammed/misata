@@ -673,11 +673,13 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         Yields:
             DataFrame batch
         """
-        chunks = self._generate_chunks(table_name)
+        yield from self._batched(self._generate_chunks(table_name))
+
+    def _batched(self, chunks: Any) -> Any:
+        """``chunks`` handed out in batches of ``batch_size`` rows."""
         if self.batch_size == self.CHUNK_ROWS:
-            yield from chunks
-            return
-        yield from _rebatch(chunks, self.batch_size)
+            return chunks
+        return _rebatch(chunks, self.batch_size)
 
     def _generate_chunks(self, table_name: str) -> Any:
         """Yield a table's rows in chunks of :attr:`CHUNK_ROWS`, the unit every pass runs on."""
@@ -996,9 +998,10 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
                 if df is not None:
                     buffered[table_name] = df
             else:
-                for batch in self.generate_batches(table_name):
-                    if rollup_acc is not None:
-                        rollup_acc.update(table_name, batch)
+                chunks = self._generate_chunks(table_name)
+                if rollup_acc is not None and table_name in rollup_acc.tables():
+                    chunks = rollup_acc.feed(table_name, chunks)
+                for batch in self._batched(chunks):
                     yield table_name, self._normalise_float_zeros(batch)
 
         # Phase 2: cascades, then identities, then roll-ups, over the buffered

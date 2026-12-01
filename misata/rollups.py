@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, cast
+from typing import Any, Dict, Iterator, List, Optional, cast
 
 import numpy as np
 import pandas as pd
@@ -413,6 +413,11 @@ def apply_rollups(
             continue
         if spec.agg != "count" and (spec.column is None or spec.column not in child.columns):
             continue
+        if is_streamable(spec):
+            accumulator = RollupAccumulator([spec])
+            accumulator.update(spec.from_table, child)
+            accumulator.apply(tables)
+            continue
 
         child = matching_rows(child, spec.where)
 
@@ -518,6 +523,13 @@ def _pick_numeric_child_column(config: Any, child_table: str, noun: Optional[str
 # --------------------------------------------------------------------------- #
 
 STREAMABLE_AGGS = ("count", "sum", "min", "max", "mean")
+
+#: Rows of a child a one-hop roll-up aggregates at a time. Each run of this
+#: many rows, counted from the child's first row, is aggregated on its own
+#: and the partials are combined in row order, so a float total is the same
+#: to the last bit whether the child is held whole or streamed in chunks of
+#: any multiple of it.
+SEGMENT_ROWS = 10_000
 
 
 def is_streamable(spec: RollupSpec) -> bool:
@@ -646,14 +658,30 @@ class RollupAccumulator:
     def tables(self) -> set:
         return {s.from_table for s in self.specs}
 
-    def update(self, table_name: str, batch: pd.DataFrame) -> None:
+    def update(self, table_name: str, rows: pd.DataFrame) -> None:
+        """Add ``rows`` of ``table_name`` to each roll-up over it.
+
+        ``rows`` start at a multiple of :data:`SEGMENT_ROWS` in the child's
+        row order (a generation chunk, or the whole table) and are
+        aggregated a segment at a time.
+        """
+        for start in range(0, len(rows), SEGMENT_ROWS):
+            self._add_segment(table_name, rows.iloc[start:start + SEGMENT_ROWS])
+
+    def _add_segment(self, table_name: str, segment: pd.DataFrame) -> None:
         for spec, part in zip(self.specs, self.parts, strict=True):
-            if spec.from_table != table_name or spec.fk not in batch.columns:
+            if spec.from_table != table_name or spec.fk not in segment.columns:
                 continue
-            child = matching_rows(batch, spec.where)
+            child = matching_rows(segment, spec.where)
             if spec.agg != "count" and (spec.column is None or spec.column not in child.columns):
                 continue
             part.add(child.groupby(spec.fk), spec.column)
+
+    def feed(self, table_name: str, chunks: Iterator[pd.DataFrame]) -> Iterator[pd.DataFrame]:
+        """Yield ``chunks`` of ``table_name`` unchanged, adding each to the roll-ups first."""
+        for chunk in chunks:
+            self.update(table_name, chunk)
+            yield chunk
 
     def apply(self, tables: Dict[str, pd.DataFrame]) -> Dict[str, pd.DataFrame]:
         """Write each accumulated aggregate into its (buffered) parent."""

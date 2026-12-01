@@ -634,9 +634,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   in batches of the requested `batch_size`, so `DataSimulator(batch_size=)`,
   `seed_database(batch_size=)`, `misata.spark.write_delta_stream(batch_size=)`
   and `--db-batch-size` change how rows arrive, never which rows they are:
-  the same schema, seed and version give the same fingerprint at any batch
-  size. Memory per chunk is fixed rather than following a smaller
-  `batch_size` (#16).
+  the same schema, seed and version write the same CSV and Parquet bytes at
+  any batch size, in memory or streamed (`generate_stream`,
+  `generate_all(bounded_memory=True)`, `misata generate -o`). A one-hop
+  roll-up sums its child 10,000 rows at a time and adds the partials in row
+  order, both while the child streams and when it is held whole, so a float
+  total no longer differs in its last bit between the two. Memory per chunk
+  is fixed rather than following a smaller `batch_size` (#16).
 - `misata generate --db-batch-size` and `misata recipe run --db-batch-size`
   set only the rows per database insert. Files are written in the
   simulator's own batches, so the option no longer changes a CSV file's
