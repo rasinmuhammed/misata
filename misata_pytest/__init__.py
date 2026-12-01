@@ -127,7 +127,7 @@ def _misata_db_session(request: Any) -> Iterator[Any]:
     url = request.config.getoption("misata_db_url") or os.environ.get(ENV_URL)
     if not url:
         pytest.skip(f"misata_db needs a database: pass --misata-db-url or set {ENV_URL}")
-    session = Session(url, append=bool(request.config.getoption("misata_db_append")))
+    session = Session(str(url), append=bool(request.config.getoption("misata_db_append")))
     try:
         yield session
     finally:

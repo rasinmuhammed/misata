@@ -62,7 +62,8 @@ def cache_key(kwargs: Mapping[str, Any]) -> Tuple:
         if hasattr(value, "spec_json"):
             return ("schema", hashlib.sha256(value.spec_json().encode()).hexdigest())
         return value if isinstance(value, (str, int, float, bool, type(None))) else repr(value)
-    return freeze(dict(kwargs))
+    key: Tuple = freeze(dict(kwargs))
+    return key
 
 
 def schema_for(kwargs: Mapping[str, Any]) -> Any:

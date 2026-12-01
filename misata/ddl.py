@@ -9,7 +9,7 @@ Supported SQL dialects: PostgreSQL, MySQL, SQLite, generic ANSI SQL.
 
 import re
 import warnings
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from misata.schema import Column, Constraint, Relationship, SchemaConfig, Table
 from misata.exceptions import ConformanceWarning, warn
@@ -668,7 +668,7 @@ def _evaluated(table: str, cols: List[Column], expressions: Dict[str, Optional[s
             continue
         expression = expressions[col.name] or ""
         formula, reason = to_formula(expression, types)
-        params = {"computed": "generated"}
+        params: Dict[str, Any] = {"computed": "generated"}
         if formula is not None:
             params["formula"] = formula
         else:

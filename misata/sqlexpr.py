@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import keyword
 import re
-from typing import List, Mapping, Optional, Tuple
+from typing import Dict, List, Mapping, Optional, Tuple
 
 from misata.sqlcheck import normalise
 
@@ -291,8 +291,9 @@ def to_formula(expression: str,
         columns: The table's columns, each with its Misata type (``int``,
             ``float``, ``text`` or None); a plain set means the types are unknown.
     """
-    typed = ({name: None for name in columns} if not isinstance(columns, Mapping)
-             else {name: _kind(t) for name, t in columns.items()})
+    typed: Dict[str, Optional[str]] = (
+        {name: None for name in columns} if not isinstance(columns, Mapping)
+        else {name: _kind(t) for name, t in columns.items()})
     try:
         return _Parser(normalise(expression), typed).parse(), None
     except _Untranslatable as exc:
