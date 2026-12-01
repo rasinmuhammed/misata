@@ -628,6 +628,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- `misata.load_schema` accepts `__seed__` on a mapping with `tables`, as
+  `generate_from_schema` does and AGENTS.md documents, and refuses `seed`
+  and `__seed__` that disagree. A `seed` passed to `load_schema` now
+  overrides a `misata.yaml` mapping's own, as its signature states; the
+  mapping's seed won before.
 - A domain rule whose `when_then` writes a column a formula computes (the
   fintech template's and `bank_in_a_box.py`'s `transactions.direction`)
   compiles to the formula: the constraint is not added, `explain` lists it

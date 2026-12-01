@@ -59,6 +59,7 @@ from misata.schema import (
     authored_rule_binding,
     check_spec_version,
 )
+from misata.errors import SchemaValidationError
 from misata.exceptions import ConformanceWarning, warn
 from misata.format_keys import (
     check_document,
@@ -762,6 +763,18 @@ def schema_from_dump(raw: Dict[str, Any], *, source: Optional[str] = None) -> Sc
     return SchemaConfig(**raw)
 
 
+def _seed_spelled_plainly(raw: Dict[str, Any], source: str) -> Dict[str, Any]:
+    """``raw`` with a ``__seed__`` key read as ``seed``; both, disagreeing, are refused."""
+    if "__seed__" not in raw:
+        return raw
+    plain = {k: v for k, v in raw.items() if k != "__seed__"}
+    if "seed" in raw and raw["seed"] != raw["__seed__"]:
+        raise SchemaValidationError([f"{source}: seed {raw['seed']!r} and __seed__ "
+                                     f"{raw['__seed__']!r} disagree; keep one"])
+    plain["seed"] = raw["__seed__"]
+    return plain
+
+
 def _schema_from_mapping(
     raw: Dict[str, Any],
     *,
@@ -770,12 +783,16 @@ def _schema_from_mapping(
     seed: Optional[int],
     rows: Optional[int],
 ) -> SchemaConfig:
-    """A schema from any mapping form: ``misata.yaml``, a ``SchemaConfig`` dump or a dict schema."""
+    """A schema from any mapping form: ``misata.yaml``, a ``SchemaConfig`` dump or a dict schema.
+
+    ``seed``, when given, overrides the document's. A ``misata.yaml`` mapping
+    may spell its seed ``__seed__``, as a dict schema does.
+    """
     tables = raw.get("tables")
     if isinstance(tables, dict):
-        return _schema_from_yaml(raw, name=name, source=source, seed=seed,
-                                 rows=1000 if rows is None else rows)
-    if isinstance(tables, list):
+        schema = _schema_from_yaml(_seed_spelled_plainly(raw, source), name=name, source=source,
+                                   seed=None, rows=1000 if rows is None else rows)
+    elif isinstance(tables, list):
         schema = schema_from_dump(raw, source=source)
     else:
         from misata.compat import from_dict_schema
