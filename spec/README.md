@@ -333,8 +333,8 @@ The certificate covers outcome and rate curves, group shares, ledgers,
 waterfalls, stock flows, foreign keys, `min_children`, `max_children`,
 `partition_by`, `first_child`, `lte_parent`, `sum_lte_parent`, unique
 columns, row rules, time grids, temporal eligibility and containment,
-`no_overlap`, `capacity`, graph structure, lifecycles, degradations, window
-labels and bound domain rules. The other declarations are re-checked from the
+`no_overlap`, `capacity`, graph structure, lifecycles, `propagate_to`
+cascades, degradations, window labels and bound domain rules. The other declarations are re-checked from the
 rows by Misata's audit after generation.
 
 Four SQL suites in the Misata repository (`benchmarks/gauntlet.py`,

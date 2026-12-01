@@ -98,7 +98,7 @@ fp = misata.fingerprint(tables)            # canonical hash per table and overal
   `min_children`, `max_children`, `partition_by`, `lte_parent` and
   `sum_lte_parent`, unique columns, row rules, time grids, temporal
   eligibility and containment, `no_overlap`, `capacity`, graph structure,
-  lifecycles, sensor floors and ceilings, and degradation trajectories (cycles, failure labels, remaining
+  lifecycles, `propagate_to` cascades, sensor floors and ceilings, and degradation trajectories (cycles, failure labels, remaining
   life, monotonic responses); the README's
   declaration table marks which ones are re-checked in process only.
   It also certifies every domain rule the schema binds or its declarations

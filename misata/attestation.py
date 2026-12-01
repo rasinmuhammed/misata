@@ -20,7 +20,7 @@ declared answer and the answer observed in the written files.
 The invariants come from the declarations, never from the data: outcome-curve
 totals and their row plan, rate anchors, foreign keys, unique columns, ledger
 identities, group shares, waterfalls, row rules, minimum children per parent,
-partitioned relationships, declared graph structure and lifecycles. Expected
+partitioned relationships, declared graph structure, lifecycles and cascades. Expected
 and observed values are written as decimal strings at a fixed precision, so
 float formatting can never decide equality. ``result`` is ``PASSED`` only when
 every invariant holds.
@@ -77,6 +77,7 @@ Signing is left to the tools built for it; see ``docs/guides/attest.md``.
 
 from __future__ import annotations
 
+import ast
 import base64
 import dataclasses
 import hashlib
@@ -359,8 +360,8 @@ def _row_rule_invariants(schema: "SchemaConfig") -> List[Invariant]:
     """Row-level rules the engine enforces by construction, each counted as violations.
 
     Declared inequalities and ranges between columns, a declared string
-    domain (a DDL ``CHECK (... IN (...))`` or ``choices``) and a declared
-    NOT NULL. A column's ``nullable`` counts only when it was set: the
+    domain (a DDL ``CHECK (... IN (...))`` or ``choices``, with the values a
+    ``propagate_to`` cascade writes into the column) and a declared NOT NULL. A column's ``nullable`` counts only when it was set: the
     model's default of False is not a declaration.
     """
     disturbed = disturbed_columns(schema)
@@ -372,6 +373,9 @@ def _row_rule_invariants(schema: "SchemaConfig") -> List[Invariant]:
     identity_owned = {(lc.table, lc.state_column) for lc in schema.lifecycles}
     identity_owned |= {(sf.table, c) for sf in schema.stock_flows
                         for c in (sf.sku_column, sf.period_column)}
+    # A cascade's value belongs to the column it writes; where it may appear
+    # is attested by the cascade's own invariants.
+    cascaded = _cascaded_values(schema)
     out = []
 
     def violations(table: str, name: str, where: str) -> Invariant:
@@ -407,11 +411,187 @@ def _row_rule_invariants(schema: "SchemaConfig") -> List[Invariant]:
             if column.type == "categorical" and choices and all(
                     isinstance(c, str) for c in choices) and (
                     (table.name, column.name) not in identity_owned):
-                domain = ", ".join(quote_literal(c) for c in choices)
+                written = cascaded.get((table.name, column.name), [])
+                domain = ", ".join(quote_literal(c) for c in dict.fromkeys(
+                    [*choices, *(str(v) for v in written)]))
                 out.append(violations(
                     table.name, f"{column.name}.domain",
                     f"{col} IS NOT NULL AND CAST({col} AS VARCHAR) NOT IN ({domain})"))
     return out
+
+
+def _cascaded_values(schema: SchemaConfig) -> dict[tuple[str, str], list[Any]]:
+    """The values each ``(table, column)`` receives from ``propagate_to`` cascades."""
+    written: dict[tuple[str, str], list[Any]] = {}
+    for event in schema.events or []:
+        for child, overrides in (event.propagate_to or {}).items():
+            for column, value in overrides.items():
+                written.setdefault((child, column), []).append(value)
+    return written
+
+
+_SQL_COMPARATORS = {ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">="}
+
+
+def _event_condition_sql(schema: SchemaConfig, table: str, condition: str,
+                         alias: str) -> str | None:
+    """A cascade's pandas condition as a SQL predicate on ``alias``, or None.
+
+    Comparisons of a column with a literal, bare boolean columns, and their
+    combinations with ``and``, ``or``, ``not``, ``&``, ``|`` and ``~`` are
+    translated (a bare column only when it is boolean); anything else returns None. Each comparison is read as the
+    column's declared type and a missing value compares as pandas does:
+    unequal to everything and never ordered.
+    """
+    try:
+        tree = ast.parse(condition.strip(), mode="eval").body
+    except SyntaxError:
+        return None
+    columns = {c.name: c for c in schema.get_columns(table)}
+    return _condition_node_sql(tree, columns, alias)
+
+
+def _condition_node_sql(node: ast.AST, columns: dict[str, Any], alias: str) -> str | None:
+    if isinstance(node, (ast.BoolOp, ast.BinOp)):
+        joiner = {ast.And: " AND ", ast.BitAnd: " AND ", ast.Or: " OR ", ast.BitOr: " OR "}.get(
+            type(node.op))
+        parts = [_condition_node_sql(n, columns, alias)
+                 for n in (node.values if isinstance(node, ast.BoolOp) else [node.left, node.right])]
+        if joiner is None or any(p is None for p in parts):
+            return None
+        return "(" + joiner.join(str(p) for p in parts) + ")"
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.Not, ast.Invert)):
+        inner = _condition_node_sql(node.operand, columns, alias)
+        return None if inner is None else f"(NOT {inner})"
+    if isinstance(node, ast.Name) and node.id in columns and columns[node.id].type == "boolean":
+        return f"COALESCE({_typed_condition(columns[node.id], node.id, True, alias)}, FALSE)"
+    if isinstance(node, ast.Compare) and len(node.ops) == 1:
+        return _comparison_sql(node.left, node.ops[0], node.comparators[0], columns, alias)
+    return None
+
+
+def _comparison_sql(left: ast.AST, op: ast.cmpop, right: ast.AST, columns: dict[str, Any],
+                    alias: str) -> str | None:
+    if isinstance(right, ast.Name) and isinstance(left, ast.Constant):
+        flipped = {ast.Lt: ast.Gt(), ast.LtE: ast.GtE(), ast.Gt: ast.Lt(), ast.GtE: ast.LtE()}
+        left, right, op = right, left, flipped.get(type(op), op)
+    if not (isinstance(left, ast.Name) and left.id in columns and isinstance(right, ast.Constant)):
+        return None
+    declared, column, value = columns[left.id], left.id, right.value
+    equal = f"COALESCE({_typed_condition(declared, column, value, alias)}, FALSE)"
+    if isinstance(op, ast.Eq):
+        return equal
+    if isinstance(op, ast.NotEq):
+        return f"(NOT {equal})"
+    if type(op) not in _SQL_COMPARATORS:
+        return None
+    from misata.conditions import coerce_condition, condition_values
+
+    try:
+        values = coerce_condition(declared, value)
+    except ValueError:
+        values = condition_values(value)
+    sql_type = _condition_sql_type(declared, values)
+    return (f"COALESCE(TRY_CAST({alias}.{quote_ident(column)} AS {sql_type}) "
+            f"{_SQL_COMPARATORS[type(op)]} {_condition_literal(values[0], sql_type)}, FALSE)")
+
+
+def _cascade_claims(schema: SchemaConfig) -> tuple[list[Invariant], list[dict[str, str]]]:
+    """What each ``propagate_to`` cascade guarantees, and the cascades it cannot certify.
+
+    The children of every parent the event's condition selects carry the
+    cascaded value (``cascade``). When the value is not among the column's
+    choices and no other cascade writes the column, no other child carries
+    it either (``cascade_only``). A cascade whose condition is not a plain
+    comparison, whose columns noise disturbs, or which has no relationship
+    to follow is listed as skipped with the reason.
+    """
+    held: list[Invariant] = []
+    skipped: list[dict[str, str]] = []
+    disturbed = disturbed_columns(schema)
+    writers: dict[tuple[str, str], int] = {}
+    for event in schema.events or []:
+        for child, overrides in (event.propagate_to or {}).items():
+            for column in overrides:
+                writers[(child, column)] = writers.get((child, column), 0) + 1
+    for event in schema.events or []:
+        for child, overrides in (event.propagate_to or {}).items():
+            for column, value in overrides.items():
+                claim = _CascadeClaim(schema, event, child, column, value)
+                reason = claim.unreadable(disturbed)
+                if reason:
+                    skipped.append({"id": claim.claim_id("cascade"), "reason": reason})
+                    continue
+                held.append(claim.applied())
+                if writers[(child, column)] == 1 and not claim.value_is_a_choice():
+                    held.append(claim.exclusive())
+    return held, skipped
+
+
+@dataclass
+class _CascadeClaim:
+    """One ``propagate_to`` override: ``event`` sets ``child.column`` to ``value``."""
+
+    schema: SchemaConfig
+    event: Any
+    child: str
+    column: str
+    value: Any
+
+    def claim_id(self, kind: str) -> str:
+        return f"{self.child}.{self.column}.{kind}.{self.event.name}"
+
+    @property
+    def relationship(self) -> Any:
+        return next((r for r in self.schema.relationships
+                     if r.parent_table == self.event.table and r.child_table == self.child), None)
+
+    @property
+    def condition(self) -> str | None:
+        return _event_condition_sql(self.schema, self.event.table, self.event.condition, "p")
+
+    def unreadable(self, disturbed: Optional[set]) -> str | None:
+        """Why the rows cannot show whether the cascade held, or None."""
+        if self.relationship is None:
+            return f"no relationship from {self.event.table} to {self.child} to follow"
+        if self.condition is None:
+            return f"the condition {self.event.condition!r} has no SQL reading"
+        if self.column not in {c.name for c in self.schema.get_columns(self.child)}:
+            return f"{self.child} declares no column {self.column}"
+        read = {(self.child, self.column)} | {
+            (self.event.table, n.id) for n in ast.walk(ast.parse(self.event.condition.strip(),
+                                                                 mode="eval"))
+            if isinstance(n, ast.Name)}
+        if disturbed is None or read & disturbed:
+            return "noise disturbs a column the cascade reads or writes"
+        return None
+
+    def value_is_a_choice(self) -> bool:
+        declared = next(c for c in self.schema.get_columns(self.child) if c.name == self.column)
+        choices = (declared.distribution_params or {}).get("choices") or []
+        return any(str(c) == str(self.value) for c in choices)
+
+    def _joined(self) -> tuple[str, str]:
+        rel = self.relationship
+        declared = next(c for c in self.schema.get_columns(self.child) if c.name == self.column)
+        carries = f"COALESCE({_typed_condition(declared, self.column, self.value, 'c')}, FALSE)"
+        join = (f"FROM {quote_ident(self.child)} c LEFT JOIN {quote_ident(self.event.table)} p "
+                f"ON c.{quote_ident(rel.child_key)} = p.{quote_ident(rel.parent_key)}")
+        return join, carries
+
+    def applied(self) -> Invariant:
+        join, carries = self._joined()
+        return Invariant(id=self.claim_id("cascade"), kind="cascade",
+                         sql=f"SELECT COUNT(*) {join} WHERE p.{quote_ident(self.relationship.parent_key)} "
+                             f"IS NOT NULL AND {self.condition} AND NOT {carries}",
+                         expected="0", value_type="integer", table=self.child)
+
+    def exclusive(self) -> Invariant:
+        join, carries = self._joined()
+        return Invariant(id=self.claim_id("cascade_only"), kind="cascade",
+                         sql=f"SELECT COUNT(*) {join} WHERE {carries} "
+                             f"AND NOT COALESCE({self.condition}, FALSE)",
+                         expected="0", value_type="integer", table=self.child)
 
 
 def _condition_sql_type(declared: Any, values: list[Any]) -> str:
@@ -1425,7 +1605,7 @@ def skipped_claims(schema: SchemaConfig) -> list[dict[str, str]]:
     invariants.
     """
     return (_degradation_claims(schema)[1] + _min_children_claims(schema)[1]
-            + _first_child_claims(schema)[1])
+            + _first_child_claims(schema)[1] + _cascade_claims(schema)[1])
 
 
 def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
@@ -1455,6 +1635,7 @@ def derive_invariants(schema: "SchemaConfig") -> List[Invariant]:
     invariants += _rate_invariants(schema)
     invariants += _unique_invariants(schema)
     invariants += _row_rule_invariants(schema)
+    invariants += _cascade_claims(schema)[0]
     invariants += _min_children_claims(schema)[0]
     invariants += _max_children_claims(schema)
     invariants += _first_child_claims(schema)[0]

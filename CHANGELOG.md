@@ -595,6 +595,18 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- Every sentence template attests PASSED at seeds 42 and 7. The SaaS
+  template failed its own certificate because the churn cascade writes
+  `cancelled` into `subscriptions.status`, a value outside the column's
+  choices, and the domain check did not know the cascade wrote it. The
+  certificate now reads a `propagate_to` value as part of the column's domain
+  and certifies each cascade by name: every child of a parent the event's
+  condition selects carries the value (`<child>.<column>.cascade.<event>`)
+  and, when the value is not one of the column's choices and no other cascade
+  writes the column, no other child does (`...cascade_only.<event>`). A
+  cascade whose condition has no SQL reading or whose columns noise disturbs
+  is listed among the skipped claims with the reason. The declared choices
+  are unchanged (#13).
 - Generation no longer triggers pandas or NumPy deprecation warnings, so a
   run under `-W error::DeprecationWarning` returns rows on pandas 3.1: the
   datetime accessors read `day_of_week` and `day_of_year`, and empty
