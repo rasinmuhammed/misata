@@ -479,7 +479,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   be too small to give every row its children, the child grows with it at
   its rows per parent, unless the sentence states the child's count. Such
   sentences were refused as infeasible ("A food delivery app with 200
-  restaurants and an average of 30 orders per restaurant").
+  restaurants and an average of 30 orders per restaurant"). The
+  interpretation's defaults give each grown child's row count as the reason
+  it grew ("15000 rows, grown with orders to 6000 rows: at least 1 per
+  order, kept at 2.5 per order") in place of a bare `rows = N`.
 - **A `relative_to` gap includes `max_delta_days`**, as `after_column`'s
   always has: one rule for both, from `min_delta_days` to `max_delta_days`
   with both bounds included, stated in `spec/README.md`, the language
