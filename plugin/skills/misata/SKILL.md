@@ -39,7 +39,7 @@ requests where you do not care about the shape.
 | A description in prose | `misata generate --story "..."` |
 | A schema in mind | write a `misata.yaml`, then `misata generate --config misata.yaml` |
 | An existing database | `misata seed <db-url>` reads its schema and fills it |
-| A dbt project | `misata dbt-seed --from-project .` uses its own tests as constraints |
+| A dbt project | `misata dbt-seed --from-project`, run inside it, generates its seeds and sources (never its models) from its own tests and contracts; `misata dbt-known-answer` writes answer-key tests |
 | A Prisma schema | `misata prisma-seed` |
 | SQL DDL | `misata.from_ddl(ddl)`: CHECK, UNIQUE, VARCHAR widths and NUMERIC scale carry over |
 | A real CSV to imitate | `misata.experimental.mimic(df)`: matches distributions and time-of-day rhythm, no original rows |

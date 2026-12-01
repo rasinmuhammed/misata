@@ -7,6 +7,11 @@ Provides:
   - Generation of dbt 1.8+ unit test fixtures (CSV + YAML)
   - Seed file size intelligence and warnings
 
+Submodules:
+  - :mod:`misata.dbt.contract` reads a project's declared contract into a schema
+  - :mod:`misata.dbt.placement` writes raw tables where the project's sources read them
+  - :mod:`misata.dbt.known_answer` writes answer-key seeds and tests from declarations
+
 Usage from CLI::
 
     misata dbt-seed --story "SaaS with 1k users" --seeds-dir seeds/
@@ -45,6 +50,7 @@ class DbtProjectInfo:
     test_paths: List[Path]
     model_paths: List[Path]
     dbt_version: Optional[str] = None
+    macro_paths: List[Path] = field(default_factory=lambda: [Path("macros")])
 
     @property
     def seeds_dir_abs(self) -> Path:
@@ -169,6 +175,7 @@ def _parse_dbt_project(yml_path: Path) -> DbtProjectInfo:
     model_paths = [Path(p) for p in model_paths_raw]
 
     dbt_version = data.get("version", None)
+    macro_paths = [Path(p) for p in data.get("macro-paths", ["macros"])] or [Path("macros")]
 
     return DbtProjectInfo(
         project_root=project_root,
@@ -177,6 +184,7 @@ def _parse_dbt_project(yml_path: Path) -> DbtProjectInfo:
         test_paths=test_paths,
         model_paths=model_paths,
         dbt_version=str(dbt_version) if dbt_version else None,
+        macro_paths=macro_paths,
     )
 
 

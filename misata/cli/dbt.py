@@ -10,6 +10,7 @@ from typing import List, Optional
 
 import click
 import pandas as pd
+from rich.markup import escape
 from rich.table import Table as RichTable
 
 from misata._shared import attach_capsule, collect_batches
@@ -39,9 +40,18 @@ from misata.cli_output import EXIT_FAILED, EXIT_OK, EXIT_USAGE, emit, fail
 @click.option("--capsule", type=click.Path(exists=True), default=None,
               help="Capsule JSON whose vocabularies override built-in pools.")
 @click.option("--from-project", "from_project", is_flag=True, default=False,
-              help="Build the schema from the dbt project's own schema.yml "
-                   "(relationships/accepted_values/unique/not_null tests) so "
-                   "the generated seeds pass the project's dbt test suite.")
+              help="Generate the project's raw tables (seeds and sources) from its own "
+                   "contract: target/manifest.json when present, else the properties YAML. "
+                   "Models are never generated.")
+@click.option("--from-manifest", "from_manifest", type=click.Path(exists=True, dir_okay=False),
+              default=None, help="Read the contract from this manifest.json (implies "
+                                 "--from-project).")
+@click.option("--target-schema", "target_schema", type=str, default=None,
+              help="Insert the generated source tables into this schema of --db-url "
+                   "instead of writing them as seeds.")
+@click.option("--db-url", "db_url", type=str, default=None,
+              help="DuckDB or Postgres URL that --target-schema writes to "
+                   "(duckdb:///warehouse.duckdb, postgresql://...).")
 def dbt_seed_cmd(
     story: Optional[str],
     config: Optional[str],
@@ -54,6 +64,9 @@ def dbt_seed_cmd(
     locale: Optional[str],
     capsule: Optional[str],
     from_project: bool,
+    from_manifest: Optional[str],
+    target_schema: Optional[str],
+    db_url: Optional[str],
 ) -> None:
     """Generate synthetic data into a dbt seeds/ directory with full integration.
 
@@ -70,13 +83,23 @@ def dbt_seed_cmd(
       • Saves misata.yaml for one-command reproducibility
 
     \b
+    Inside a dbt project, --from-project generates the raw tables the project
+    declares (seeds, and the tables under sources:) so its own tests pass.
+    A source table is written as a seed configured to load where the source
+    reads it, or inserted into --target-schema of --db-url.
+
+    \b
     Examples:
+        misata dbt-seed --from-project
+        misata dbt-seed --from-project --target-schema raw --db-url duckdb:///dev.duckdb
         misata dbt-seed -s "A SaaS company with 1k users, 20% churn"
         misata dbt-seed --config misata.yaml --rows 5000
         misata dbt-seed -s "Fintech with fraud" --locale en_US --force
         misata dbt-seed -s "Ecommerce" --no-schema-yml --seeds-dir my_seeds/
     """
     print_banner()
+    from_project = from_project or from_manifest is not None
+    _check_target_schema(target_schema, db_url, from_project)
 
     from misata.dbt import (
         detect_dbt_project,
@@ -119,28 +142,14 @@ def dbt_seed_cmd(
 
     if from_project:
         if story or config:
-            console.print("[red]Error:[/red] --from-project cannot be combined with --story/--config")
-            raise SystemExit(1)
-        from misata.dbt_import import build_schema_from_dbt_project
-        try:
-            schema_config, import_report = build_schema_from_dbt_project(
-                dbt_project.project_root if dbt_project else None,
-                rows=rows, seed=seed,
-            )
-        except (FileNotFoundError, ValueError) as exc:
-            console.print(f"[red]Error:[/red] {exc}")
-            raise SystemExit(1) from None
-        console.print(
-            f"[dim]Schema built from the dbt project's own contract:[/dim]\n"
-            f"[dim]{import_report.summary()}[/dim]"
+            fail("--from-project cannot be combined with --story/--config", EXIT_USAGE)
+        _seed_project(
+            dbt_project, seeds_path, rows=rows, seed=seed, force=force,
+            manifest=Path(from_manifest) if from_manifest else None,
+            target_schema=target_schema, db_url=db_url, locale=locale, capsule=capsule,
         )
-        for w in import_report.warnings:
-            console.print(f"  [yellow]⚠[/yellow] {w}")
-        # The project already owns its tests; don't emit a second schema.yml,
-        # and keep misata.yaml out of the seeds dir (dbt parses every yml there).
-        emit_schema_yml = False
-        save_misata = False
-    elif config:
+        return
+    if config:
         schema_config = _load_yaml_config(config, rows=rows, seed=seed)
         console.print(f"[dim]Schema loaded from {config}[/dim]")
     else:
@@ -152,18 +161,7 @@ def dbt_seed_cmd(
             f"[dim]({len(schema_config.tables)} tables)[/dim]"
         )
 
-    # Apply locale
-    if locale:
-        from misata.schema import RealismConfig
-        if schema_config.realism is None:
-            object.__setattr__(schema_config, "realism", RealismConfig())
-        object.__setattr__(schema_config.realism, "locale", locale)
-        console.print(f"[dim]Locale:[/dim] [cyan]{locale}[/cyan]")
-
-    # Attach capsule
-    if capsule:
-        attach_capsule(schema_config, capsule)
-        console.print(f"[dim]Capsule:[/dim] [cyan]{capsule}[/cyan]")
+    _apply_locale_and_capsule(schema_config, locale, capsule)
 
     # ── Generate data ────────────────────────────────────────────────────
     from misata.simulator import DataSimulator
@@ -174,42 +172,13 @@ def dbt_seed_cmd(
     tables: dict = collect_batches(sim.generate_all())
 
     # ── Write seeds with size intelligence ───────────────────────────────
-    if from_project:
-        from misata.dbt_import import apply_date_only_columns
-        apply_date_only_columns(tables, import_report)
-
     written, skipped, size_reports = write_seeds_with_report(
         tables, seeds_path, force=force,
     )
 
     console.print()
-    total_rows = 0
-    for table_name, row_count, path in written:
-        total_rows += row_count
-        # Find size report for this table
-        size_info = next((r for r in size_reports if r.table_name == table_name), None)
-        size_str = f" ({size_info.file_size_human})" if size_info else ""
-        console.print(
-            f"  [green]✓[/green] [bold]{table_name}[/bold] — "
-            f"{row_count:,} rows{size_str} → [cyan]{path}[/cyan]"
-        )
-
-    for table_name in skipped:
-        console.print(
-            f"  [yellow]⚠[/yellow] [bold]{table_name}[/bold] — "
-            f"skipped (file exists, use --force to overwrite)"
-        )
-
-    # Size warnings
-    for report in size_reports:
-        if report.exceeds_hard_limit:
-            console.print(
-                f"\n  [red]⛔ {report.table_name}:[/red] {report.recommendation}"
-            )
-        elif report.exceeds_recommended:
-            console.print(
-                f"\n  [yellow]⚠️  {report.table_name}:[/yellow] {report.recommendation}"
-            )
+    total_rows = sum(row_count for _, row_count, _ in written)
+    _print_size_reports(written, skipped, size_reports)
 
     # ── Generate schema.yml ──────────────────────────────────────────────
     if emit_schema_yml and written:
@@ -244,10 +213,107 @@ def dbt_seed_cmd(
         console.print("  [cyan]3.[/cyan] dbt test")
         if any(r.exceeds_recommended for r in size_reports):
             console.print(
-                "\n[dim]💡 Tip: For large datasets, use "
-                "[bold]misata generate --db-url postgresql://...[/bold] "
-                "and declare a dbt source instead of a seed.[/dim]"
+                "\n[dim]💡 Tip: For large datasets, declare the tables under "
+                "sources: and run [bold]misata dbt-seed --from-project "
+                "--target-schema ...[/bold] to load them into the warehouse.[/dim]"
             )
+
+
+def _check_target_schema(target_schema: Optional[str], db_url: Optional[str],
+                         from_project: bool) -> None:
+    if target_schema and not from_project:
+        fail("--target-schema writes a dbt project's sources; use it with --from-project.",
+             EXIT_USAGE)
+    if target_schema and not db_url:
+        fail("--target-schema needs --db-url naming the database the sources read from.",
+             EXIT_USAGE)
+
+
+def _apply_locale_and_capsule(schema_config, locale: Optional[str],
+                              capsule: Optional[str]) -> None:
+    if locale:
+        from misata.schema import RealismConfig
+        if schema_config.realism is None:
+            object.__setattr__(schema_config, "realism", RealismConfig())
+        object.__setattr__(schema_config.realism, "locale", locale)
+        console.print(f"[dim]Locale:[/dim] [cyan]{locale}[/cyan]")
+    if capsule:
+        attach_capsule(schema_config, capsule)
+        console.print(f"[dim]Capsule:[/dim] [cyan]{capsule}[/cyan]")
+
+
+def _print_size_reports(written, skipped, size_reports) -> None:
+    for table_name, row_count, path in written:
+        size_info = next((r for r in size_reports if r.table_name == table_name), None)
+        size_str = f" ({size_info.file_size_human})" if size_info else ""
+        console.print(f"  [green]✓[/green] [bold]{table_name}[/bold] — "
+                      f"{row_count:,} rows{size_str} → [cyan]{path}[/cyan]")
+    for table_name in skipped:
+        console.print(f"  [yellow]⚠[/yellow] [bold]{table_name}[/bold] — "
+                      f"skipped (file exists, use --force to overwrite)")
+    for report in size_reports:
+        if report.exceeds_hard_limit:
+            console.print(f"\n  [red]⛔ {report.table_name}:[/red] {report.recommendation}")
+        elif report.exceeds_recommended:
+            console.print(f"\n  [yellow]⚠️  {report.table_name}:[/yellow] {report.recommendation}")
+
+
+def _seed_project(project, seeds_path: Path, *, rows: int, seed: int, force: bool,
+                  manifest: Optional[Path], target_schema: Optional[str],
+                  db_url: Optional[str], locale: Optional[str],
+                  capsule: Optional[str]) -> None:
+    """Generate a dbt project's raw tables from its contract and put them where it reads them."""
+    from dataclasses import asdict
+
+    from misata.dbt import write_seeds_with_report
+    from misata.dbt.contract import ManifestError, apply_date_only_columns, read_project
+    from misata.dbt.placement import write_source_seed_config, write_tables_to_schema
+    from misata.exceptions import ConfigurationError
+    from misata.simulator import DataSimulator
+
+    try:
+        schema_config, report = read_project(
+            project.project_root if project else None, rows=rows, seed=seed, manifest=manifest)
+    except (FileNotFoundError, ValueError, ManifestError) as exc:
+        fail(str(exc), EXIT_USAGE)
+    console.print(f"[dim]Schema built from the dbt project's own contract:[/dim]\n"
+                  f"[dim]{escape(report.summary())}[/dim]")
+    _apply_locale_and_capsule(schema_config, locale, capsule)
+    tables: dict = collect_batches(DataSimulator(schema_config).generate_all())
+    apply_date_only_columns(tables, report)
+
+    sources = [t for t in tables if t in report.placements]
+    loaded: dict = {}
+    if target_schema:
+        try:
+            loaded = write_tables_to_schema({t: tables[t] for t in sources}, str(db_url),
+                                            target_schema, report, replace=force)
+        except ConfigurationError as exc:
+            fail(str(exc), EXIT_FAILED)
+        for relation, count in loaded.items():
+            console.print(f"  [green]✓[/green] [bold]{relation}[/bold] — {count:,} rows")
+        for table in sources:
+            where = report.placements[table]
+            if where.schema != target_schema:
+                console.print(f"  [yellow]⚠[/yellow] source('{where.source_name}', "
+                              f"'{where.name}') reads schema {where.schema!r}, not "
+                              f"{target_schema!r}")
+        tables = {t: df for t, df in tables.items() if t not in report.placements}
+    written, skipped, size_reports = write_seeds_with_report(tables, seeds_path, force=force)
+    _print_size_reports(written, skipped, size_reports)
+    placement = write_source_seed_config(report, [] if target_schema else sources,
+                                         seeds_path, project)
+    for path in (placement.properties, placement.macro):
+        if path is not None:
+            console.print(f"  [green]✓[/green] {path}")
+    for note in placement.notes:
+        console.print(f"  [yellow]⚠[/yellow] {note}")
+    emit(source=report.source, tables=sorted(report.targets),
+         seeds=[str(p) for _, _, p in written], loaded=loaded,
+         placements={t: asdict(p) for t, p in report.placements.items()},
+         untranslated=[asdict(u) for u in report.untranslated], warnings=report.warnings)
+    steps = "dbt build" if target_schema else "dbt seed, then dbt build"
+    console.print(f"\n[bold green]✓ Done.[/bold green] Next: [cyan]{steps}[/cyan]")
 
 
 @main.command("dbt-unit-test")
@@ -363,8 +429,10 @@ def dbt_unit_test_cmd(
         console.print(f"[red]Error:[/red] {exc}")
         raise SystemExit(1) from None
 
+    if not plan.skipped:
+        fixtures = generate_fixtures(plan, seed=seed_value)
     for warning in plan.warnings:
-        console.print(f"  [yellow]⚠[/yellow] {warning}")
+        console.print(f"  [yellow]⚠[/yellow] {escape(warning)}")
 
     if plan.skipped:
         console.print(f"\n[yellow]Cannot generate:[/yellow] {plan.skipped}")
@@ -376,7 +444,6 @@ def dbt_unit_test_cmd(
             f"This adds another rather than replacing it.[/dim]"
         )
 
-    fixtures = generate_fixtures(plan, seed=seed_value)
     yaml_text = render_unit_test_yaml(plan)
 
     console.print(f"\n[bold]{model_name}[/bold] — {len(plan.inputs)} input(s):")
@@ -401,6 +468,13 @@ def dbt_unit_test_cmd(
             console.print(fixture_csv(df, cols))
         console.print("[dim]Dry run: nothing written. Re-run with --write.[/dim]")
         return
+
+    _write_unit_test(root, fixture_dir, yaml_path, yaml_text, fixtures, plan, force)
+
+
+def _write_unit_test(root: Path, fixture_dir: Path, yaml_path: Path, yaml_text: str,
+                     fixtures: dict, plan, force: bool) -> None:
+    from misata.dbt_unit import fixture_csv
 
     fixture_dir.mkdir(parents=True, exist_ok=True)
     yaml_path.parent.mkdir(parents=True, exist_ok=True)
@@ -727,3 +801,77 @@ def dbt_mutate_cmd(
     if fail_under is not None and report.score < fail_under:
         fail(f"Score {report.score:.0f}% is below --fail-under {fail_under:.0f}%.",
              EXIT_FAILED)
+
+
+@main.command("dbt-known-answer")
+@click.option("--config", "-c", "config", type=click.Path(exists=True, dir_okay=False),
+              required=True, help="The schema the data is generated from (misata.yaml).")
+@click.option("--declaration", required=True,
+              help="The outcome curve, rate curve or group share, named by the column it "
+                   "writes: table.column, or kind:table.column.")
+@click.option("--model", required=True, help="The dbt model whose output is checked.")
+@click.option("--column", required=True,
+              help="The model column holding the measure: a total, or a rate.")
+@click.option("--grain", type=click.Choice(["day", "week", "month", "quarter", "year"]),
+              default=None, help="Period of the answer key (default: the declaration's own). "
+                                 "Totals sum into a coarser grain of whole periods.")
+@click.option("--period-column", default=None,
+              help="The model column holding the period (default: the grain, e.g. month).")
+@click.option("--group-column", default=None,
+              help="For group shares, the model column holding the group (default: the "
+                   "declaration's group column).")
+@click.option("--name", default=None,
+              help="Seed name (default: known_<model>_<column>). The test is assert_<name>.")
+@click.option("--tolerance", type=float, default=None,
+              help="Largest difference allowed per row (default: half a unit of the "
+                   "measure's decimals; one row for a rate).")
+@click.option("--project-dir", type=click.Path(exists=True, file_okay=False), default=None,
+              help="dbt project directory (default: search upward from here).")
+@click.option("--force", is_flag=True, default=False,
+              help="Replace a seed or test at the same path that Misata did not write.")
+def dbt_known_answer_cmd(config: str, declaration: str, model: str, column: str,
+                         grain: Optional[str], period_column: Optional[str],
+                         group_column: Optional[str], name: Optional[str],
+                         tolerance: Optional[float], project_dir: Optional[str],
+                         force: bool) -> None:
+    """Write a known-answer seed and test for a dbt model from a declaration.
+
+    \b
+    The seed holds what the declaration says the model must produce, per
+    period: an outcome curve's totals, a group share's split of them, or a
+    rate curve's rates. The singular test returns every period where the
+    model disagrees. Regenerate both after changing the declaration; files
+    this command wrote are rewritten.
+
+    \b
+    Examples:
+        misata dbt-known-answer -c misata.yaml --declaration orders.amount \\
+            --model fct_monthly_revenue --column revenue
+        misata dbt-known-answer -c misata.yaml --declaration orders.amount \\
+            --model fct_revenue --column revenue --grain quarter --period-column quarter
+    """
+    from misata.dbt import detect_dbt_project
+    from misata.dbt.known_answer import KnownAnswerError, answer_key, write_answer_key
+    from misata.yaml_schema import load_schema_file
+
+    project = detect_dbt_project(Path(project_dir) if project_dir else None)
+    if project is None:
+        fail("No dbt_project.yml at or above this directory; pass --project-dir.", EXIT_USAGE)
+    try:
+        key = answer_key(load_schema_file(config), declaration, model=model, column=column,
+                         grain=grain, period_column=period_column,
+                         group_column=group_column, tolerance=tolerance)
+    except (KnownAnswerError, ValueError) as exc:
+        fail(str(exc), EXIT_USAGE)
+    seed_name = name or f"known_{model}_{column}"
+    try:
+        seed_path, test_path = write_answer_key(key, project, name=seed_name,
+                                                schema_file=Path(config).name, force=force)
+    except FileExistsError as exc:
+        fail(str(exc), EXIT_FAILED)
+    console.print(f"  [green]✓[/green] {seed_path} — {len(key.rows)} row(s), "
+                  f"{key.declaration.qualified} per {key.grain}")
+    console.print(f"  [green]✓[/green] {test_path}")
+    console.print("\n[dim]Next:[/dim] [cyan]dbt build[/cyan]")
+    emit(seed=str(seed_path), test=str(test_path), rows=len(key.rows),
+         declaration=key.declaration.qualified, grain=key.grain)

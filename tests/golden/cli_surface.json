@@ -1053,6 +1053,300 @@
     ],
     "short_help": null
   },
+  "misata dbt-known-answer": {
+    "deprecated": false,
+    "epilog": null,
+    "help": "Write a known-answer seed and test for a dbt model from a declaration.\n\n\b\nThe seed holds what the declaration says the model must produce, per\nperiod: an outcome curve's totals, a group share's split of them, or a\nrate curve's rates. The singular test returns every period where the\nmodel disagrees. Regenerate both after changing the declaration; files\nthis command wrote are rewritten.\n\n\b\nExamples:\n    misata dbt-known-answer -c misata.yaml --declaration orders.amount \\\n        --model fct_monthly_revenue --column revenue\n    misata dbt-known-answer -c misata.yaml --declaration orders.amount \\\n        --model fct_revenue --column revenue --grain quarter --period-column quarter",
+    "hidden": false,
+    "params": [
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The schema the data is generated from (misata.yaml).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "config",
+        "nargs": 1,
+        "opts": [
+          "--config",
+          "-c"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "file",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": false,
+          "exists": true,
+          "file_okay": true,
+          "name": "file",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The outcome curve, rate curve or group share, named by the column it writes: table.column, or kind:table.column.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "declaration",
+        "nargs": 1,
+        "opts": [
+          "--declaration"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The dbt model whose output is checked.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "model",
+        "nargs": 1,
+        "opts": [
+          "--model"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The model column holding the measure: a total, or a rate.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "column",
+        "nargs": 1,
+        "opts": [
+          "--column"
+        ],
+        "required": true,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Period of the answer key (default: the declaration's own). Totals sum into a coarser grain of whole periods.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "grain",
+        "nargs": 1,
+        "opts": [
+          "--grain"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "choice",
+        "type_info": {
+          "case_sensitive": true,
+          "choices": [
+            "day",
+            "week",
+            "month",
+            "quarter",
+            "year"
+          ],
+          "name": "choice",
+          "param_type": "Choice"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "The model column holding the period (default: the grain, e.g. month).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "period_column",
+        "nargs": 1,
+        "opts": [
+          "--period-column"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "For group shares, the model column holding the group (default: the declaration's group column).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "group_column",
+        "nargs": 1,
+        "opts": [
+          "--group-column"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Seed name (default: known_<model>_<column>). The test is assert_<name>.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "name",
+        "nargs": 1,
+        "opts": [
+          "--name"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Largest difference allowed per row (default: half a unit of the measure's decimals; one row for a rate).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "tolerance",
+        "nargs": 1,
+        "opts": [
+          "--tolerance"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "float",
+        "type_info": {
+          "name": "float",
+          "param_type": "Float"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "dbt project directory (default: search upward from here).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "project_dir",
+        "nargs": 1,
+        "opts": [
+          "--project-dir"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "directory",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": true,
+          "exists": true,
+          "file_okay": false,
+          "name": "directory",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Replace a seed or test at the same path that Misata did not write.",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "force",
+        "nargs": 1,
+        "opts": [
+          "--force"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": false,
+        "envvar": null,
+        "help": "Print one JSON envelope instead of text (also: MISATA_JSON=1).",
+        "hidden": false,
+        "is_flag": true,
+        "kind": "option",
+        "multiple": false,
+        "name": "json_envelope",
+        "nargs": 1,
+        "opts": [
+          "--json"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "boolean",
+        "type_info": {
+          "name": "boolean",
+          "param_type": "Bool"
+        }
+      }
+    ],
+    "short_help": null
+  },
   "misata dbt-mutate": {
     "deprecated": false,
     "epilog": null,
@@ -1281,7 +1575,7 @@
   "misata dbt-seed": {
     "deprecated": false,
     "epilog": null,
-    "help": "Generate synthetic data into a dbt seeds/ directory with full integration.\n\n\b\nGenerates CSV seed files, a dbt-compatible schema.yml with tests (unique,\nnot_null, relationships), and a misata.yaml for reproducibility. Auto-detects\nyour dbt project's seed-paths from dbt_project.yml.\n\n\b\nFeatures:\n  • Auto-generates _misata_seeds.yml with dbt tests\n  • Auto-detects dbt project and seed-paths\n  • Warns when seed files exceed dbt size recommendations\n  • Saves misata.yaml for one-command reproducibility\n\n\b\nExamples:\n    misata dbt-seed -s \"A SaaS company with 1k users, 20% churn\"\n    misata dbt-seed --config misata.yaml --rows 5000\n    misata dbt-seed -s \"Fintech with fraud\" --locale en_US --force\n    misata dbt-seed -s \"Ecommerce\" --no-schema-yml --seeds-dir my_seeds/",
+    "help": "Generate synthetic data into a dbt seeds/ directory with full integration.\n\n\b\nGenerates CSV seed files, a dbt-compatible schema.yml with tests (unique,\nnot_null, relationships), and a misata.yaml for reproducibility. Auto-detects\nyour dbt project's seed-paths from dbt_project.yml.\n\n\b\nFeatures:\n  • Auto-generates _misata_seeds.yml with dbt tests\n  • Auto-detects dbt project and seed-paths\n  • Warns when seed files exceed dbt size recommendations\n  • Saves misata.yaml for one-command reproducibility\n\n\b\nInside a dbt project, --from-project generates the raw tables the project\ndeclares (seeds, and the tables under sources:) so its own tests pass.\nA source table is written as a seed configured to load where the source\nreads it, or inserted into --target-schema of --db-url.\n\n\b\nExamples:\n    misata dbt-seed --from-project\n    misata dbt-seed --from-project --target-schema raw --db-url duckdb:///dev.duckdb\n    misata dbt-seed -s \"A SaaS company with 1k users, 20% churn\"\n    misata dbt-seed --config misata.yaml --rows 5000\n    misata dbt-seed -s \"Fintech with fraud\" --locale en_US --force\n    misata dbt-seed -s \"Ecommerce\" --no-schema-yml --seeds-dir my_seeds/",
     "hidden": false,
     "params": [
       {
@@ -1533,7 +1827,7 @@
         "count": false,
         "default": false,
         "envvar": null,
-        "help": "Build the schema from the dbt project's own schema.yml (relationships/accepted_values/unique/not_null tests) so the generated seeds pass the project's dbt test suite.",
+        "help": "Generate the project's raw tables (seeds and sources) from its own contract: target/manifest.json when present, else the properties YAML. Models are never generated.",
         "hidden": false,
         "is_flag": true,
         "kind": "option",
@@ -1549,6 +1843,78 @@
         "type_info": {
           "name": "boolean",
           "param_type": "Bool"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Read the contract from this manifest.json (implies --from-project).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "from_manifest",
+        "nargs": 1,
+        "opts": [
+          "--from-manifest"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "file",
+        "type_info": {
+          "allow_dash": false,
+          "dir_okay": false,
+          "exists": true,
+          "file_okay": true,
+          "name": "file",
+          "param_type": "Path",
+          "readable": true,
+          "writable": false
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "Insert the generated source tables into this schema of --db-url instead of writing them as seeds.",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "target_schema",
+        "nargs": 1,
+        "opts": [
+          "--target-schema"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
+        }
+      },
+      {
+        "count": false,
+        "default": null,
+        "envvar": null,
+        "help": "DuckDB or Postgres URL that --target-schema writes to (duckdb:///warehouse.duckdb, postgresql://...).",
+        "hidden": false,
+        "is_flag": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "db_url",
+        "nargs": 1,
+        "opts": [
+          "--db-url"
+        ],
+        "required": false,
+        "secondary_opts": [],
+        "type": "text",
+        "type_info": {
+          "name": "text",
+          "param_type": "String"
         }
       },
       {
