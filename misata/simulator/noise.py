@@ -139,22 +139,27 @@ class NoiseMixin(SimulatorHost):
         df: pd.DataFrame,
         table_name: str,
         table: Any,
-        row_offset: int = 0,
+        row_offset: Optional[int] = None,
     ) -> pd.DataFrame:
         """Apply optional post-generation noise without contaminating context.
 
-        ``row_offset`` is the table row ``df`` starts at, which places it in
-        the table-wide split of the duplicate count.
+        ``row_offset`` is the table row a chunk ``df`` starts at, which places
+        it in the table-wide split of the duplicate count; None means ``df``
+        is the whole table.
         """
         noise_config = self._resolve_noise_config(table_name, table, df)
         if not noise_config:
             return df
+        from misata.dynamics import exact_count
+
         rate = noise_config.pop("duplicate_rate", 0.0)
         out = self.noise_injector.apply(df, noise_config)
         if rate > 0:
-            plan = self._batch_plan((table_name, "noise:duplicate_rate"), table_name, rate)
-            need = sum(n for start, n in plan.items()
-                       if row_offset <= start < row_offset + len(df))
+            if row_offset is None:
+                need = exact_count(len(df), rate)
+            else:
+                plan = self._batch_plan((table_name, "noise:duplicate_rate"), table_name, rate)
+                need = plan.get(row_offset, 0)
             out = self._duplicate_records(out, table_name, table, need,
                                           exact=noise_config.get("exact_duplicates", True))
         return out
