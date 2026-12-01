@@ -6,6 +6,7 @@ package data, and a source checkout reads them from ``spec/`` directly.
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -85,3 +86,26 @@ def test_the_wheel_built_from_the_sdist_carries_every_schema(tmp_path):
     for name in SCHEMA_FILES:
         assert f"spec/{name}" in in_sdist
         assert f"misata/_schemas/{name}" in wheel
+
+
+def _descriptions(node, where=""):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "description" and isinstance(value, str):
+                yield where, value
+            else:
+                yield from _descriptions(value, f"{where}/{key}")
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            yield from _descriptions(value, f"{where}/{index}")
+
+
+NARRATION = re.compile(r"used to|previously|before this|was refused|until now|no longer|"
+                       r"``|::|\b0\.\d+\.\d+|\bthe old\b", re.IGNORECASE)
+
+
+@pytest.mark.parametrize("name", SCHEMA_FILES)
+def test_every_description_says_what_the_field_does_now(name):
+    found = [(where, text[:80]) for where, text in _descriptions(_schemas.load(name))
+             if NARRATION.search(text) or "\n" in text]
+    assert found == []

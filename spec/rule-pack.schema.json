@@ -219,7 +219,7 @@
             "type": "string",
             "format": "regex"
           },
-          "description": "Regular expressions over names, used to suggest bindings."
+          "description": "Regular expressions over names that suggest bindings."
         },
         "description": {
           "type": [
