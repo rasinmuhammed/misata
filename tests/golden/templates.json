@@ -3,15 +3,15 @@
   "domains": {
     "crm": {
       "fingerprints": {
-        "42": "54f56052d32f00bf",
-        "7": "69be7a3fcc6ab202"
+        "42": "49dd34b27df206bf",
+        "7": "710dfdc9c4a9eed5"
       },
       "sentence": "A CRM with contacts, deals and a sales pipeline"
     },
     "crypto": {
       "fingerprints": {
-        "42": "8db225f5b10980b6",
-        "7": "97af1fe30d7ad3ed"
+        "42": "f2ec13d42cdb6044",
+        "7": "6ec7e38b7819828b"
       },
       "sentence": "A crypto exchange with wallets, tokens and on-chain trades"
     },
@@ -24,8 +24,8 @@
     },
     "edtech": {
       "fingerprints": {
-        "42": "98a22820addaa22f",
-        "7": "2e36563aad373f36"
+        "42": "df543ca1873759b1",
+        "7": "ebbbbd79275af817"
       },
       "sentence": "An edtech learning platform with courses, students and enrollments"
     },
@@ -38,8 +38,8 @@
     },
     "fooddelivery": {
       "fingerprints": {
-        "42": "826ad9a04e213b65",
-        "7": "8e29fec79f3c91b4"
+        "42": "2dd850336d365786",
+        "7": "e2212ddb6633591a"
       },
       "sentence": "A food delivery app with restaurants, menu items and couriers"
     },
@@ -59,8 +59,8 @@
     },
     "hr": {
       "fingerprints": {
-        "42": "e27977cebaf4c1b0",
-        "7": "b9f567bd0d97f1c0"
+        "42": "d5c02bef2676a744",
+        "7": "f30d2a538c03f784"
       },
       "sentence": "An HR system with employees, payroll and hiring"
     },
@@ -73,8 +73,8 @@
     },
     "logistics": {
       "fingerprints": {
-        "42": "1459196c02b83b68",
-        "7": "e822a11eb0e3f4c8"
+        "42": "ae6320ca3b46bfcc",
+        "7": "1111a081859d7f8e"
       },
       "sentence": "A logistics company with a fleet of drivers, shipping routes and warehouses"
     },
@@ -108,8 +108,8 @@
     },
     "social": {
       "fingerprints": {
-        "42": "3a5fb359801d4d1c",
-        "7": "ae238309be56b7ff"
+        "42": "adf7203ce683426f",
+        "7": "c6903d6472986748"
       },
       "sentence": "A social media network with followers, likes and a feed"
     },
@@ -122,8 +122,8 @@
     },
     "travel": {
       "fingerprints": {
-        "42": "533745a51b02b2ee",
-        "7": "0cf1acfda066c3d3"
+        "42": "1a6ea6addd53ea44",
+        "7": "666090975e53cd7d"
       },
       "sentence": "A travel site with hotel bookings, flights and reservations"
     }

@@ -423,6 +423,17 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   declared columns and what generation needs anyway. The rows are the same.
   `misata.plugins.generator_reads(name)` returns what a generator declared
   (#26).
+- Formulas take `isnull(x)` and `notnull(x)`, true where a value is, or is
+  not, missing, and `minutes(x)`, `hours(x)` and `days(x)`, which turn a
+  number into a duration to add to a time: `placed_at +
+  minutes(delivery_minutes)` is the moment a delivery arrived, missing where
+  the minutes are.
+- A self-reference whose `parent_time` and `child_time` name the same column
+  (a reply and the comment it answers, both `commented_at`) orders the
+  hierarchy by that moment: a row's parent is an earlier row of its partition
+  by that column, and the earliest row of each partition starts a tree.
+  Without the declaration a row's parent is an earlier row in the table's own
+  order, as before.
 
 ### Changed
 
@@ -862,6 +873,61 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   `child_time` and `partition_by` columns, the attributes a child carries
   across the key, a `relative_to` target and a formula's `@table.column`,
   with the columns a row rule ties to them.
+- Travel reviews read as varied text at any scale. At 2,000 rows the review
+  bodies compressed 4.1 to 4.2 times with 35% distinct trigrams and the titles
+  4.6 times, past the `text_diversity` limits of 4 and 40%; the lodging
+  grammar now draws from ten settings, more ways to describe each aspect of a
+  stay, more anecdotes, openings, closings and titles, and rewords a review
+  the way guests word a stay. Bodies compress about 3.6 times with 42%
+  distinct trigrams, titles about 3.8 times, at 2,000 and 10,000 rows and
+  seeds 1, 2, 3, 7 and 42, and a review's tone still follows its rating (#33).
+- A `text_diversity` finding states its figures on the side of the limit they
+  crossed: a gzip ratio of 4.15 reads "4.2x", not "4x", and a trigram share, a
+  length spread or a Zipf slope gets the decimals it needs.
+- HR payroll starts at the hire. Payroll declares `parent_time: hire_date` and
+  `min_children: 1` on its employee, so no record's `period_start` is before
+  its employee's `hire_date` (1,319 were at 2,000 rows and seed 42) and every
+  employee is paid (107 were not); both are certified. `tax_withheld` is the
+  amount withheld, `gross_pay * tax_rate` to the cent, where it held the rate;
+  the new `tax_rate` holds the rate, and `net_pay` is `gross_pay -
+  tax_withheld`. A derived parent time that a relationship's `parent_time`
+  reads ends by the day before its children's last day, so a parent hired on
+  the data's last day still has a child (#35).
+- A column declared `int` whose formula computes whole numbers holds integers;
+  `floor(seats_total * load_factor)` came out as floats.
+- Travel flights sell at most their seats: `seats_booked` is
+  `floor(seats_total * load_factor)`, with the certified rule `seats_booked <=
+  seats_total` (19% of flights were overbooked at 2,000 rows and seed 42). A
+  flight's `destination` is never its `origin` (8% were), a booking has a
+  `cancellation_reason` exactly when it is cancelled (refunded bookings
+  carried one, and 10% of cancelled ones had none), and only confirmed and
+  completed hotel and package bookings are reviewed (15% of reviews were of
+  cancelled bookings).
+- Social replies thread under earlier comments on their own post:
+  `parent_comment_id` is a self-reference partitioned by `post_id` and dated
+  by `commented_at`, null on a post's first comment, and `is_reply` is true
+  exactly when it is set (every comment named a parent, any comment at all,
+  and 65% of them were not replies). A comment comes within a month of its
+  post. `followee_id`, and `user_id` on reactions and comments, are keys of
+  `users`; about 0.1% named no user.
+- A delivered food order arrives `delivery_minutes` after it was placed:
+  `delivered_at` is `placed_at + minutes(delivery_minutes)`, certified after
+  `placed_at` (28% equalled `placed_at`, the rest were a whole day later).
+  Orders preparing, in transit, cancelled or refunded have no `delivered_at`,
+  `delivery_minutes` or `customer_rating`.
+- Edtech progress and certificates follow the enrollment: a completed
+  enrollment has `progress_pct` 100 and a certificate 85% of the time, any
+  other is short of 100% (a dropped one usually well short) and has no
+  certificate. Both were drawn regardless of `status`.
+- A logistics vehicle's `capacity_kg` follows its `vehicle_type`, from a
+  motorcycle's tens of kilograms to a semi's twenty-odd tonnes; a cargo bike
+  carried more than a semi before, at the median.
+- A crypto token's `name` and `category` are the ones its `symbol` stands for;
+  names and categories were shuffled across symbols (at seed 42 ETH was named
+  BNB).
+- A CRM deal's contact works at the deal's company, certified by
+  `partition_by: [company_id]`, and every company has a contact (98% of deals
+  named a contact at another company).
 
 ### Output changes
 
@@ -1363,6 +1429,24 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   times, partitions, carried attributes or formula values from copies fewer
   columns, and a `duplicates` count is measured on the rest. No template,
   golden case, conformance suite or example changes.
+- The travel, HR, social, food-delivery, edtech, logistics, crypto and CRM
+  templates' fingerprints at seeds 42 and 7 change, as the Fixed entries above
+  describe. Travel: review titles and bodies are worded anew, flights gain
+  `load_factor`, `seats_booked` and `destination` are drawn again,
+  cancellation reasons and the reviewed bookings change. HR: payroll gains
+  `tax_rate`, `tax_withheld` is an amount, `period_start` runs to the end of
+  2024, payroll keys are drawn again to start at hire and cover every
+  employee, and hire dates end a day earlier. Social: `follows.followee_id`
+  and the `user_id` of reactions and comments are drawn as keys, comments are
+  dated after their post, `commented_at` moves before `body`, and
+  `parent_comment_id` and `is_reply` change. Food delivery: `delivery_minutes`
+  moves before `delivered_at`, both and `customer_rating` are empty on
+  undelivered orders, and `delivered_at` is the placement time plus the
+  minutes. Edtech: `progress_pct` and `certificate_issued`. Logistics:
+  `capacity_kg`. Crypto: token `name` and `category`. CRM: `deals.company_id`
+  moves before `contact_id`, contacts are drawn within the deal's company, and
+  contacts' companies are drawn again so every company has one. Every other
+  template, golden case, conformance suite and example is unchanged.
 
 ## [0.9.8.1] - 2026-11-01
 
