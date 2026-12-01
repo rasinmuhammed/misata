@@ -10,7 +10,7 @@ supporting expressions like:
 
 import re
 import weakref
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Protocol, Tuple
 
 import numpy as np
 import pandas as pd
@@ -95,14 +95,22 @@ class SafeNumpy:
         raise NameNotDefined(name, f"Function 'np.{name}' is not allowed in formulas.")
 
 
-def _drawing_functions(rng: Optional[np.random.Generator], rows: int) -> Dict[str, Any]:
+class Draws(Protocol):
+    """What ``random()`` and ``randint()`` draw from: a NumPy generator or anything shaped like one."""
+
+    def random(self, size: int) -> Any: ...
+
+    def integers(self, low: int, high: int, size: int) -> Any: ...
+
+
+def _drawing_functions(rng: Optional[Draws], rows: int) -> Dict[str, Any]:
     """``random()`` and ``randint(low, high)`` drawing one value per row from ``rng``.
 
     ``randint`` follows NumPy's: ``high`` is exclusive, and ``randint(n)``
     draws from 0 to ``n - 1``. Without a generator both refuse, naming the
     remedy.
     """
-    def _generator() -> np.random.Generator:
+    def _generator() -> Draws:
         if rng is None:
             raise ValueError("random() and randint() need a seeded generator: "
                              "pass rng= to FormulaEngine")
@@ -201,7 +209,7 @@ class FormulaEngine:
     """
 
     def __init__(self, tables: Dict[str, pd.DataFrame],
-                 rng: Optional[np.random.Generator] = None):
+                 rng: Optional[Draws] = None):
         """
         Initialize with generated tables for cross-table lookups.
 

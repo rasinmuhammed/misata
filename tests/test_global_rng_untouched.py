@@ -179,3 +179,35 @@ def test_an_unseeded_evalpack_picks_its_seed_without_the_global_state(tmp_path):
         build_evalpack(schema, tmp_path / "pack")
     _assert_untouched(before)
     assert schema.seed is not None
+
+
+def test_a_recomputed_random_formula_draws_the_same_values():
+    schema = {
+        "__seed__": 6,
+        "customers": {"__rows__": 50,
+                      "customer_id": {"type": "integer", "primary_key": True},
+                      "spend": {"type": "float", "rollup": {
+                          "from_table": "orders", "fk": "customer_id", "agg": "sum",
+                          "column": "amount"}}},
+        "orders": {"__rows__": 23_000,
+                   "order_id": {"type": "integer", "primary_key": True},
+                   "customer_id": {"type": "foreign_key", "foreign_key": {
+                       "table": "customers", "column": "customer_id"}},
+                   "amount": {"type": "float", "min": 1, "max": 100},
+                   "noise": {"type": "float", "formula": "random()"},
+                   "share": {"type": "float",
+                             "formula": "amount / @customers.spend + 0 * noise + random()"}},
+    }
+    orders = _generate(schema)["orders"]
+    spend = _generate(schema)["customers"].set_index("customer_id")["spend"]
+    jitter = orders["share"] - orders["amount"] / orders["customer_id"].map(spend)
+    assert jitter.between(0, 1).all()
+    first = misata.compat.from_dict_schema(schema)
+    from misata.simulator import DataSimulator
+
+    sim = DataSimulator(first)
+    chunk = sim._apply_formula_columns(orders.iloc[10_000:20_000].reset_index(drop=True),
+                                       "orders", only={"noise"}, row_offset=10_000)
+    assert np.array_equal(chunk["noise"].to_numpy(), orders["noise"].iloc[10_000:20_000].to_numpy())
+    whole = sim._apply_formula_columns(orders.copy(), "orders", only={"noise"})
+    assert np.array_equal(whole["noise"].to_numpy(), orders["noise"].to_numpy())

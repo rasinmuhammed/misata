@@ -888,7 +888,9 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   every parent (#23).
 - A formula calling `random()` or `randint()` (or `np.random()`) draws from
   the schema's seeded stream, one value per row, so the same seed gives the
-  same rows. Both called NumPy's global generator: the values changed from
+  same rows. A row's value depends on the column and the row's place in its
+  table, so the formula computed again after constraints or after roll-ups
+  draws the same values it drew the first time. Both called NumPy's global generator: the values changed from
   run to run, depended on and advanced the caller's `np.random` state, and
   `random()` gave every row of a batch the same value. `randint(low, high)`
   keeps NumPy's exclusive `high`. A `FormulaEngine` built without `rng=`

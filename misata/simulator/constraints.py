@@ -703,16 +703,23 @@ class ConstraintsMixin(SimulatorHost):
 
     def _apply_formula_columns(self, df: pd.DataFrame, table_name: str,
                                only: Optional[set[str]] = None,
-                               tables: Optional[Dict[str, pd.DataFrame]] = None) -> pd.DataFrame:
+                               tables: Optional[Dict[str, pd.DataFrame]] = None,
+                               row_offset: int = 0) -> pd.DataFrame:
         """Apply formula-based derived columns using context for lookups.
 
         ``only`` limits the pass to those formula columns, and ``tables``
         adds whole tables the cross-table lookups read ahead of the context.
+        ``row_offset`` is the table row ``df`` starts at: ``random()`` and
+        ``randint()`` draw each row's value from a stream anchored to the
+        column and the row's chunk (:class:`~misata.anchor.RowDraws`), so
+        every run of a formula over the same rows, chunk by chunk or over the
+        whole table, draws the same values.
         """
         try:
             from misata.formulas import FormulaEngine
         except ImportError:
             return df
+        from misata.anchor import RowDraws
 
         columns = self.config.get_columns(table_name)
         formula_cols = [c for c in columns if c.distribution_params.get("formula")
@@ -726,10 +733,7 @@ class ConstraintsMixin(SimulatorHost):
         # Merge context with the live local df so same-table column references
         # in formulas (e.g. profit = revenue - cost) resolve correctly.
         tables_for_engine = {**self.context, **(tables or {}), table_name: df}
-        # random() and randint() draw from the pass's seeded stream, which is
-        # the same each time the pass runs on a chunk, so a formula is
-        # computed again to the same values.
-        engine = FormulaEngine(tables_for_engine, rng=self.rng)
+        engine = FormulaEngine(tables_for_engine)
 
         # Authoritative FK mapping from the declared relationships: parent table →
         # the exact child FK column. This lets a cross-table formula
@@ -744,6 +748,8 @@ class ConstraintsMixin(SimulatorHost):
 
         for col in formula_cols:
             formula = col.distribution_params["formula"]
+            engine.rng = RowDraws(self.config.seed, ("formula", table_name, col.name),
+                                  row_offset, len(df), self.CHUNK_ROWS)
             try:
                 result = engine.evaluate_with_lookups(df, formula, fk_mappings=fk_mappings)
                 df[col.name] = _as_declared_integer(result) if col.type in ("int", "integer") else result

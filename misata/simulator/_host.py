@@ -35,6 +35,7 @@ class SimulatorHost:
 
     # Class-level settings
     TEXT_POOL_SIZE: int
+    CHUNK_ROWS: int
 
     # Instance state, set by DataSimulator.__init__
     config: SchemaConfig
@@ -94,8 +95,8 @@ class SimulatorHost:
         def _apply_correlations(self, df: pd.DataFrame, table_name: str) -> pd.DataFrame: ...
         def _apply_formula_columns(self, df: pd.DataFrame, table_name: str,
                                    only: Optional[set[str]] = None,
-                                   tables: Optional[Dict[str, pd.DataFrame]] = None
-                                   ) -> pd.DataFrame: ...
+                                   tables: Optional[Dict[str, pd.DataFrame]] = None,
+                                   row_offset: int = 0) -> pd.DataFrame: ...
         def _apply_null_rates(
             self, df: pd.DataFrame, table_name: str, extra_protected: set[str] | None = None
         ) -> pd.DataFrame: ...

@@ -764,7 +764,8 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
 
             # Apply formulas
             df_batch = self._run_pass("formulas", table_name, rows_generated,
-                                      self._apply_formula_columns, df_batch, table_name)
+                                      self._apply_formula_columns, df_batch, table_name,
+                                      None, None, rows_generated)
 
             # Apply conditional / MAR missingness (null_when, missing_if)
             df_batch = self._run_pass("missingness", table_name, rows_generated,
@@ -832,7 +833,8 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
             # must reflect the constrained value, not the pre-constraint one. Formulas are
             # idempotent, so re-running is safe when nothing changed.
             df_batch = self._run_pass("formulas", table_name, rows_generated,
-                                      self._apply_formula_columns, df_batch, table_name)
+                                      self._apply_formula_columns, df_batch, table_name,
+                                      None, None, rows_generated)
             df_batch = self._check_formula_inequalities(df_batch, table)
 
             # Apply per-column anomaly injection
