@@ -185,9 +185,9 @@ def test_target_schema_needs_a_database(project: Path):
 def test_target_schema_writes_into_postgres(project: Path):
     import os
 
-    url = os.environ.get("MISATA_TEST_POSTGRES_URL")
+    url = os.environ.get("MISATA_TEST_PG_URL")
     if not url:
-        pytest.skip("set MISATA_TEST_POSTGRES_URL to a scratch Postgres database")
+        pytest.skip("set MISATA_TEST_PG_URL to a scratch Postgres database")
     psycopg = pytest.importorskip("psycopg")
     with psycopg.connect(url, autocommit=True) as con:
         con.execute("DROP SCHEMA IF EXISTS misata_dbt_test CASCADE")

@@ -13,7 +13,7 @@ import sqlite3
 from typing import Any, List, Optional, Sequence, Tuple
 from urllib.parse import urlparse
 
-from misata.sqlutil import quote_ident
+from misata.sqlutil import quote_ident, quote_qualified
 
 #: Dialects Misata connects to.
 DIALECTS = ("sqlite", "postgres", "duckdb")
@@ -122,25 +122,39 @@ def rollback(conn: Any, dialect: str) -> None:
         conn.rollback()
 
 
-def table_exists(conn: Any, dialect: str, table: str) -> bool:
-    """Whether a base table of that name exists where Misata reads and writes."""
+def _schema_test(dialect: str, schema: Optional[str]) -> Tuple[str, Tuple[Any, ...]]:
+    """The SQL condition naming a catalog schema, with its parameter."""
+    if schema:
+        return f"table_schema = {marker(dialect)}", (schema,)
+    if dialect == "postgres":
+        return "table_schema = 'public'", ()
+    return "table_schema = current_schema()", ()
+
+
+def table_exists(conn: Any, dialect: str, table: str, schema: Optional[str] = None) -> bool:
+    """Whether a base table of that name exists where Misata reads and writes.
+
+    ``schema`` names a Postgres or DuckDB schema; without it Postgres looks in
+    ``public`` and DuckDB in its current schema.
+    """
     if dialect == "sqlite":
-        sql = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?"
-    elif dialect == "postgres":
-        sql = ("SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' "
-               "AND table_type = 'BASE TABLE' AND table_name = %s")
-    else:
-        sql = ("SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() "
-               "AND table_type = 'BASE TABLE' AND table_name = ?")
-    return bool(rows(conn, dialect, sql, (table,)))
+        return bool(rows(conn, dialect,
+                         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                         (table,)))
+    where, params = _schema_test(dialect, schema)
+    sql = (f"SELECT 1 FROM information_schema.tables WHERE {where} "
+           f"AND table_type = 'BASE TABLE' AND table_name = {marker(dialect)}")
+    return bool(rows(conn, dialect, sql, (*params, table)))
 
 
-def count_rows(conn: Any, dialect: str, table: str) -> int:
+def count_rows(conn: Any, dialect: str, table: str, schema: Optional[str] = None) -> int:
     """Rows in ``table``, which must exist."""
-    return int(rows(conn, dialect, f"SELECT COUNT(*) FROM {quote_ident(table)}")[0][0])
+    relation = quote_qualified(schema, table)
+    return int(rows(conn, dialect, f"SELECT COUNT(*) FROM {relation}")[0][0])
 
 
-def table_columns(conn: Any, dialect: str, table: str) -> List[Tuple[str, bool]]:
+def table_columns(conn: Any, dialect: str, table: str,
+                  schema: Optional[str] = None) -> List[Tuple[str, bool]]:
     """``(name, computed)`` for each column of ``table``, in declared order.
 
     A computed column is one the database fills itself: a generated
@@ -150,16 +164,13 @@ def table_columns(conn: Any, dialect: str, table: str) -> List[Tuple[str, bool]]
         # table_xinfo lists generated columns too, with hidden 2 (virtual) or 3 (stored).
         found = rows(conn, dialect, f"PRAGMA table_xinfo({quote_ident(table)})")
         return [(r[1], r[6] in (2, 3)) for r in found]
-    if dialect == "postgres":
-        found = rows(conn, dialect, (
-            "SELECT column_name, is_generated = 'ALWAYS' OR is_identity = 'YES' "
-            "FROM information_schema.columns WHERE table_schema = 'public' AND table_name = %s "
-            "ORDER BY ordinal_position"), (table,))
-        return [(r[0], bool(r[1])) for r in found]
+    where, params = _schema_test(dialect, schema)
+    computed = ("is_generated = 'ALWAYS' OR is_identity = 'YES'" if dialect == "postgres"
+                else "is_generated = 'ALWAYS'")
     found = rows(conn, dialect, (
-        "SELECT column_name, is_generated = 'ALWAYS' FROM information_schema.columns "
-        "WHERE table_schema = current_schema() AND table_name = ? ORDER BY ordinal_position"),
-        (table,))
+        f"SELECT column_name, {computed} FROM information_schema.columns "
+        f"WHERE {where} AND table_name = {marker(dialect)} ORDER BY ordinal_position"),
+        (*params, table))
     return [(r[0], bool(r[1])) for r in found]
 
 

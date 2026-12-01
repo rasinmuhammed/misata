@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from io import StringIO
-from typing import Any, Collection, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import urlparse
 
 import pandas as pd
@@ -41,6 +41,26 @@ Batch = tuple[str, pd.DataFrame]
 Review = Callable[[Iterator[Batch]], Iterable[Batch]]
 
 
+@dataclass(frozen=True)
+class Target:
+    """Where a seed's tables live in the database.
+
+    ``schema`` is a Postgres or DuckDB schema (created when tables are
+    created); ``names`` maps a schema table to the relation it is written
+    as, for a dbt source whose identifier differs from its name.
+    """
+
+    schema: Optional[str] = None
+    names: Mapping[str, str] = field(default_factory=dict)
+
+    def ident(self, table: str) -> str:
+        return self.names.get(table, table)
+
+    def relation(self, table: str) -> str:
+        """The quoted, schema-qualified name ``table`` is written as."""
+        return quote_qualified(self.schema, self.ident(table))
+
+
 def seed_database(
     config: SchemaConfig,
     db_url: str,
@@ -53,6 +73,8 @@ def seed_database(
     append: bool = False,
     review: Review | None = None,
     allow_untranslated: bool = False,
+    db_schema: Optional[str] = None,
+    table_names: Optional[Mapping[str, str]] = None,
 ) -> SeedReport:
     """
     Seed a SQLite, Postgres or DuckDB database from a SchemaConfig.
@@ -82,6 +104,10 @@ def seed_database(
         allow_untranslated: Seed tables whose ``config.report`` lists a
             constraint generation does not honour. The database still checks
             every row, so a violating row fails the seed and nothing is written.
+        db_schema: The Postgres or DuckDB schema the tables live in, rather
+            than ``public`` (Postgres) or the current schema (DuckDB).
+        table_names: The relation each schema table is written as, where it
+            differs from the table's name.
 
     Raises:
         ConfigurationError: A table already has rows and neither ``truncate``
@@ -89,25 +115,72 @@ def seed_database(
             untranslated constraint and ``allow_untranslated`` is not set.
             Nothing is written.
     """
+    def generated(preloaded, skip):
+        simulator = DataSimulator(config, batch_size=batch_size, smart_mode=smart_mode,
+                                  use_llm=use_llm, preloaded_context=preloaded,
+                                  skip_tables=skip)
+        return _reviewed(simulator.generate_all(), review)
+
+    return _seed(config, db_url, generated, create=create, truncate=truncate, append=append,
+                 allow_untranslated=allow_untranslated,
+                 target=Target(db_schema, dict(table_names or {})), only=None)
+
+
+def insert_tables(
+    tables: Mapping[str, pd.DataFrame],
+    db_url: str,
+    config: SchemaConfig,
+    *,
+    create: bool = False,
+    truncate: bool = False,
+    append: bool = False,
+    allow_untranslated: bool = False,
+    db_schema: Optional[str] = None,
+    table_names: Optional[Mapping[str, str]] = None,
+) -> SeedReport:
+    """Insert tables already generated from ``config``, as :func:`seed_database` would.
+
+    Only the tables given are touched: created, emptied, checked for rows and
+    written, parents first, in one transaction, under the same consent rules
+    (a populated table is refused unless ``truncate`` or ``append`` says
+    otherwise). ``config`` supplies their keys, types and order; a foreign
+    key to a table not given is not created.
+
+    Raises:
+        ConfigurationError: as :func:`seed_database`. Nothing is written.
+    """
+    only = set(tables)
+
+    def given(_preloaded, skip):
+        order = [t for t in _topological_sort(config) if t in only and t not in (skip or ())]
+        return ((t, tables[t]) for t in order)
+
+    return _seed(config, db_url, given, create=create, truncate=truncate, append=append,
+                 allow_untranslated=allow_untranslated,
+                 target=Target(db_schema, dict(table_names or {})), only=only)
+
+
+def _seed(config: SchemaConfig, db_url: str, batches_for: Callable[..., Iterable[Batch]], *,
+          create: bool, truncate: bool, append: bool, allow_untranslated: bool,
+          target: "Target", only: Optional[set]) -> SeedReport:
+    """Create, empty and fill the tables in one transaction; see :func:`seed_database`."""
     start_time = time.time()
     dialect, conn = _connect(db_url)
+    if target.schema and dialect == "sqlite":
+        conn.close()
+        raise ConfigurationError("SQLite has no schemas; seed it without db_schema.")
     _dbconn.begin(conn, dialect)
     try:
-        created = create_tables(config, conn, dialect, commit=False) if create else []
-        truncated = truncate_tables(config, conn, dialect, commit=False) if truncate else []
-        preloaded_context, skip_tables = _seed_context(conn, dialect, config,
-                                                       append=append, truncate=truncate)
-        _refuse_untranslated(config, skip_tables, allow_untranslated)
-        simulator = DataSimulator(
-            config,
-            batch_size=batch_size,
-            smart_mode=smart_mode,
-            use_llm=use_llm,
-            preloaded_context=preloaded_context,
-            skip_tables=skip_tables,
-        )
-        writer = _Writer(conn, dialect, config)
-        for table_name, batch_df in _reviewed(simulator.generate_all(), review):
+        created = (create_tables(config, conn, dialect, commit=False, target=target, only=only)
+                   if create else [])
+        truncated = (truncate_tables(config, conn, dialect, commit=False, target=target,
+                                     only=only) if truncate else [])
+        preloaded_context, skip_tables = _seed_context(conn, dialect, config, append=append,
+                                                       truncate=truncate, target=target,
+                                                       only=only)
+        _refuse_untranslated(config, skip_tables, allow_untranslated, only)
+        writer = _Writer(conn, dialect, config, target)
+        for table_name, batch_df in batches_for(preloaded_context, skip_tables):
             writer.write(table_name, batch_df)
 
         # Postgres serial sequences do not advance when explicit key values
@@ -115,7 +188,7 @@ def seed_database(
         # sequence to its column's current max. (SQLite rowids advance on
         # their own; DuckDB sequences are left to the schema's defaults.)
         if dialect == "postgres" and writer.table_rows:
-            _reset_postgres_sequences(conn, list(writer.table_rows))
+            _reset_postgres_sequences(conn, [target.relation(t) for t in writer.table_rows])
 
         _dbconn.commit(conn, dialect)
         return SeedReport(
@@ -137,18 +210,20 @@ def seed_database(
         conn.close()
 
 
-def _seed_context(conn, dialect: str, config: SchemaConfig, *, append: bool,
-                  truncate: bool) -> Tuple[Optional[Dict[str, pd.DataFrame]], Optional[set]]:
+def _seed_context(conn, dialect: str, config: SchemaConfig, *, append: bool, truncate: bool,
+                  target: Optional["Target"] = None, only: Optional[set] = None,
+                  ) -> Tuple[Optional[Dict[str, pd.DataFrame]], Optional[set]]:
     """Rows the seed reads rather than writes, and the tables it must not write.
 
     Raises:
         ConfigurationError: a table to be written already has rows, and
             neither ``truncate`` nor ``append`` says what to do with them.
     """
+    target = target or Target()
     preloaded_context = None
     skip_tables = None
     if append:
-        preloaded_context, skip_tables = _load_existing_context(conn, dialect, config)
+        preloaded_context, skip_tables = _load_existing_context(conn, dialect, config, target)
 
     # Tables owned by another schema are read, never written. This is not
     # append mode; it applies always, because generating rows for
@@ -159,9 +234,10 @@ def _seed_context(conn, dialect: str, config: SchemaConfig, *, append: bool,
         skip_tables = (skip_tables or set()) | ext_skip
 
     if not (truncate or append):
-        populated = [t.name for t in config.tables
+        populated = [target.ident(t.name) for t in config.tables
                      if t.name not in (skip_tables or set())
-                     and _row_count_or_zero(conn, dialect, t.name)]
+                     and (only is None or t.name in only)
+                     and _row_count_or_zero(conn, dialect, t.name, target)]
         if populated:
             raise ConfigurationError(
                 f"{len(populated)} table(s) already have rows ({', '.join(populated)}). "
@@ -171,11 +247,12 @@ def _seed_context(conn, dialect: str, config: SchemaConfig, *, append: bool,
 
 
 def _refuse_untranslated(config: SchemaConfig, skip_tables: Optional[set],
-                         allow_untranslated: bool) -> None:
+                         allow_untranslated: bool, only: Optional[set] = None) -> None:
     """Refuse to write a table whose report lists a constraint generation does not honour."""
     if allow_untranslated:
         return
-    written = {t.name for t in config.tables} - (skip_tables or set())
+    written = ({t.name for t in config.tables} if only is None else set(only)) \
+        - (skip_tables or set())
     items = [item for item in config.report.untranslated if item.table in written]
     if not items:
         return
@@ -196,8 +273,10 @@ class _Writer:
     to each parent row replaces the generated one in the child's rows.
     """
 
-    def __init__(self, conn, dialect: str, config: SchemaConfig):
+    def __init__(self, conn, dialect: str, config: SchemaConfig,
+                 target: Optional["Target"] = None):
         self.conn, self.dialect, self.config = conn, dialect, config
+        self.target = target or Target()
         self.table_rows: Dict[str, int] = {}
         self._columns: Dict[str, List[str]] = {}
         self._dates = {t.name: frozenset(c.name for c in config.get_columns(t.name)
@@ -230,7 +309,8 @@ class _Writer:
         n = 0
         for part in _parents_first(df, self._self_refs.get(table, [])):
             n += _insert_batch(self.conn, self.dialect, table, part[columns], commit=False,
-                               date_columns=self._dates.get(table, ()))
+                               date_columns=self._dates.get(table, ()),
+                               relation=self.target.relation(table))
         for key in watched:
             self._record_assigned(table, key, df[key], before[key])
         self.table_rows[table] = self.table_rows.get(table, 0) + n
@@ -239,19 +319,21 @@ class _Writer:
         if table not in self._columns:
             schema_computed = {c.name for c in self.config.get_columns(table) if c.computed}
             self._columns[table] = _validate_table_schema(
-                self.conn, self.dialect, table, batch_columns, schema_computed)
+                self.conn, self.dialect, self.target.ident(table), batch_columns,
+                schema_computed, db_schema=self.target.schema)
         return self._columns[table]
 
     def _max(self, table: str, key: str) -> Any:
         found = _dbconn.rows(self.conn, self.dialect,
-                             f"SELECT MAX({quote_ident(key)}) FROM {quote_ident(table)}")
+                             f"SELECT MAX({quote_ident(key)}) FROM {self.target.relation(table)}")
         return found[0][0]
 
     def _record_assigned(self, table: str, key: str, generated: pd.Series, before: Any) -> None:
         where = "" if before is None else f" WHERE {quote_ident(key)} > {_dbconn.marker(self.dialect)}"
         assigned = _dbconn.rows(
             self.conn, self.dialect,
-            f"SELECT {quote_ident(key)} FROM {quote_ident(table)}{where} ORDER BY {quote_ident(key)}",
+            f"SELECT {quote_ident(key)} FROM {self.target.relation(table)}{where} "
+            f"ORDER BY {quote_ident(key)}",
             () if before is None else (before,))
         if len(assigned) != len(generated):
             raise ConfigurationError(
@@ -374,7 +456,8 @@ def _load_external_context(conn, dialect: str, config: SchemaConfig):
     return preloaded, {t.name for t in external}
 
 
-def _load_existing_context(conn, dialect: str, config: SchemaConfig):
+def _load_existing_context(conn, dialect: str, config: SchemaConfig,
+                           target: Optional["Target"] = None):
     """For append mode: load the key columns of already-populated tables so
     generated children can reference their real rows. Returns
     (preloaded_context, skip_tables)."""
@@ -388,29 +471,33 @@ def _load_existing_context(conn, dialect: str, config: SchemaConfig):
         if rel.min_children_when:
             needed.update(rel.min_children_when)
             needed.update(rel.filters or {})
+    target = target or Target()
     preloaded: Dict[str, pd.DataFrame] = {}
     skip: set = set()
     for table in config.tables:
         name = table.name
-        if table.external_schema or not _row_count_or_zero(conn, dialect, name):
+        if table.external_schema or not _row_count_or_zero(conn, dialect, name, target):
             continue
         skip.add(name)
-        present = [c for c, _ in _dbconn.table_columns(conn, dialect, name)]
+        present = [c for c, _ in _dbconn.table_columns(conn, dialect, target.ident(name),
+                                                        target.schema)]
         # The FK sampling fast path uses "id"; a key the table does not have
         # (a composite or renamed key) loads every column instead.
         wanted = keys_needed.get(name, set()) | ({"id"} & set(present))
         cols = sorted(wanted) if wanted <= set(present) else present
         col_list = ", ".join(quote_ident(c) for c in cols)
         preloaded[name] = _dbconn.frame(conn, dialect,
-                                        f"SELECT {col_list} FROM {quote_ident(name)}")
+                                        f"SELECT {col_list} FROM {target.relation(name)}")
     return preloaded, skip
 
 
-def _row_count_or_zero(conn, dialect: str, table: str) -> int:
+def _row_count_or_zero(conn, dialect: str, table: str, target: Optional["Target"] = None) -> int:
     """Rows in ``table``, or 0 when it does not exist yet."""
-    if not _dbconn.table_exists(conn, dialect, table):
+    target = target or Target()
+    ident = target.ident(table)
+    if not _dbconn.table_exists(conn, dialect, ident, target.schema):
         return 0
-    return _dbconn.count_rows(conn, dialect, table)
+    return _dbconn.count_rows(conn, dialect, ident, target.schema)
 
 
 def _count_rows(conn, dialect: str, table: str) -> int:
@@ -418,30 +505,32 @@ def _count_rows(conn, dialect: str, table: str) -> int:
     return _dbconn.count_rows(conn, dialect, table)
 
 
-def _reset_postgres_sequences(conn, tables: Sequence[str]) -> None:
-    """Advance each table's identity/serial sequence to its column max, so the
-    application's next INSERT does not collide with a seeded key."""
-    for name in tables:
+def _reset_postgres_sequences(conn, relations: Sequence[str]) -> None:
+    """Advance each relation's identity/serial sequence to its column max, so the
+    application's next INSERT does not collide with a seeded key.
+
+    Each relation is a quoted, possibly schema-qualified name.
+    """
+    for relation in relations:
         try:
             with _Savepoint(conn, "postgres", "misata_seq"), conn.cursor() as cur:
                 cur.execute(
                     """
                     SELECT a.attname
                     FROM pg_attribute a
-                    JOIN pg_class c ON c.oid = a.attrelid
-                    WHERE c.relname = %s
+                    WHERE a.attrelid = to_regclass(%s)
                       AND a.attnum > 0
                       AND NOT a.attisdropped
                       AND pg_get_serial_sequence(%s, a.attname) IS NOT NULL
                     """,
-                    (name, quote_ident(name)),
+                    (relation, relation),
                 )
                 cols = [r[0] for r in cur.fetchall()]
                 for col in cols:
                     cur.execute(
                         "SELECT setval(pg_get_serial_sequence(%s, %s), "
-                        f"COALESCE((SELECT MAX({quote_ident(col)}) FROM {quote_ident(name)}), 1))",
-                        (quote_ident(name), col),
+                        f"COALESCE((SELECT MAX({quote_ident(col)}) FROM {relation}), 1))",
+                        (relation, col),
                     )
         except Exception:  # noqa: BLE001 - realignment is best-effort
             # Sequence realignment is best-effort; never fail the seed over it.
@@ -515,42 +604,65 @@ def seed_from_sqlalchemy_models(
     )
 
 
-def create_tables(config: SchemaConfig, conn, dialect: str, commit: bool = True) -> List[str]:
+def create_tables(config: SchemaConfig, conn, dialect: str, commit: bool = True, *,
+                  target: Optional[Target] = None,
+                  only: Optional[Collection[str]] = None) -> List[str]:
     """Create the schema's tables, parents first, and return the ones created.
 
     A schema read from DDL (``config.ddl``) runs that DDL verbatim, so the
     database gets the author's keys, CHECKs, types, views and comments. It
     runs only when none of the schema's tables exists yet; when all of them
     do, nothing is run. Any other schema gets a CREATE TABLE per missing
-    table built from its declarations.
+    table built from its declarations, in ``target``'s schema (created if
+    missing) and limited to the tables in ``only`` when it is given.
 
     Raises:
         ConfigurationError: some of a DDL schema's tables exist and others do
-            not, so the DDL can neither be skipped nor run whole.
+            not, so the DDL can neither be skipped nor run whole; or a DDL
+            schema is asked for a schema, a renamed table or a subset, which
+            its DDL does not describe.
     """
-    own = [t for t in _topological_sort(config) if not _is_external(config, t)]
-    existing = {t for t in own if _dbconn.table_exists(conn, dialect, t)}
+    target = target or Target()
+    own = [t for t in _topological_sort(config) if not _is_external(config, t)
+           and (only is None or t in only)]
+    existing = {t for t in own
+                if _dbconn.table_exists(conn, dialect, target.ident(t), target.schema)}
     created = [t for t in own if t not in existing]
     if config.ddl:
-        if not created:
-            return []
-        if existing:
-            raise ConfigurationError(
-                f"create runs the schema's DDL, and {', '.join(sorted(existing))} already "
-                f"exist(s) while {', '.join(created)} do(es) not. Drop the existing tables "
-                f"or create the missing ones yourself, then seed without create.")
-        for statement in _dbconn.split_statements(config.ddl):
-            _dbconn.execute(conn, dialect, statement)
+        _run_ddl(config, conn, dialect, target, only, created, existing)
     else:
+        if target.schema and created:
+            _dbconn.execute(conn, dialect, f"CREATE SCHEMA IF NOT EXISTS {quote_ident(target.schema)}")
         for table_name in created:
-            _dbconn.execute(conn, dialect, _build_create_table_sql(config, table_name, dialect))
+            _dbconn.execute(conn, dialect, _build_create_table_sql(
+                config, table_name, dialect, target=target, only=only))
     if commit and (dialect != "sqlite" or conn.in_transaction):
         conn.commit()
     return created
 
 
-def truncate_tables(config: SchemaConfig, conn, dialect: str, commit: bool = True) -> List[str]:
-    """Empty every schema table, children first.
+def _run_ddl(config: SchemaConfig, conn, dialect: str, target: Target,
+             only: Optional[Collection[str]], created: List[str], existing: set) -> None:
+    """Run a schema's own DDL, when none of its tables exists yet."""
+    if not created:
+        return
+    if target.schema or target.names or only is not None:
+        raise ConfigurationError(
+            "create runs the schema's DDL as written, which names its own tables; it "
+            "cannot place them in another schema, rename them or create only some.")
+    if existing:
+        raise ConfigurationError(
+            f"create runs the schema's DDL, and {', '.join(sorted(existing))} already "
+            f"exist(s) while {', '.join(created)} do(es) not. Drop the existing tables "
+            f"or create the missing ones yourself, then seed without create.")
+    for statement in _dbconn.split_statements(config.ddl or ""):
+        _dbconn.execute(conn, dialect, statement)
+
+
+def truncate_tables(config: SchemaConfig, conn, dialect: str, commit: bool = True, *,
+                    target: Optional[Target] = None,
+                    only: Optional[Collection[str]] = None) -> List[str]:
+    """Empty every schema table that exists, children first, and return them.
 
     On Postgres this is one ``TRUNCATE`` naming all the tables: truncating them
     one at a time fails as soon as a parent is referenced by a foreign key,
@@ -559,16 +671,43 @@ def truncate_tables(config: SchemaConfig, conn, dialect: str, commit: bool = Tru
     deliberately not used: it would also empty tables outside the schema that
     happen to reference these, which is someone else's data.
     """
+    target = target or Target()
     order = [t for t in reversed(_topological_sort(config))
-             if not _is_external(config, t)]
+             if not _is_external(config, t) and (only is None or t in only)
+             and _dbconn.table_exists(conn, dialect, target.ident(t), target.schema)]
+    if dialect == "duckdb":
+        _refuse_duckdb_referenced(conn, order, target)
     if dialect == "postgres":
         if order:
-            names = ", ".join(quote_ident(t) for t in order)
+            names = ", ".join(target.relation(t) for t in order)
             _execute(conn, dialect, f"TRUNCATE TABLE {names}", commit=commit)
         return order
     for table_name in order:
-        _execute(conn, dialect, f"DELETE FROM {quote_ident(table_name)}", commit=commit)
+        _execute(conn, dialect, f"DELETE FROM {target.relation(table_name)}", commit=commit)
     return order
+
+
+def _refuse_duckdb_referenced(conn, tables: List[str], target: Target) -> None:
+    """Refuse to empty DuckDB tables that reference one another by foreign key.
+
+    DuckDB rejects deleting a referenced row in the transaction that deleted
+    the rows referencing it, so emptying such a pair inside one seed cannot
+    succeed; saying so before anything runs names the cause.
+    """
+    idents = {target.ident(t) for t in tables}
+    schema_test = "schema_name = ?" if target.schema else "schema_name = current_schema()"
+    found = _dbconn.rows(conn, "duckdb", (
+        "SELECT table_name, referenced_table FROM duckdb_constraints() "
+        f"WHERE constraint_type = 'FOREIGN KEY' AND {schema_test}"),
+        (target.schema,) if target.schema else ())
+    pairs = sorted({(child, parent) for child, parent in found
+                    if child in idents and parent in idents and child != parent})
+    if pairs:
+        listed = ", ".join(f"{child} -> {parent}" for child, parent in pairs)
+        raise ConfigurationError(
+            f"DuckDB cannot empty a table another table references within one transaction "
+            f"({listed}), so truncate cannot reseed these tables. Recreate the database "
+            f"file, or drop the tables and seed with create.")
 
 
 def _is_external(config: SchemaConfig, table_name: str) -> bool:
@@ -588,10 +727,13 @@ def _execute(conn, dialect: str, sql: str, params: Optional[Sequence] = None,
 
 
 def _insert_batch(conn, dialect: str, table_name: str, df: pd.DataFrame,
-                  commit: bool = True, date_columns: Collection[str] = ()) -> int:
+                  commit: bool = True, date_columns: Collection[str] = (),
+                  relation: Optional[str] = None) -> int:
+    """Insert ``df`` into ``table_name``, or into ``relation`` (quoted) when given."""
     if df.empty:
         return 0
 
+    into = relation or quote_ident(table_name)
     columns = list(df.columns)
     col_list = ", ".join(quote_ident(c) for c in columns)
 
@@ -600,8 +742,7 @@ def _insert_batch(conn, dialect: str, table_name: str, df: pd.DataFrame,
         # timestamps and a NaN in a float column is NULL.
         conn.register("misata_batch", df)
         try:
-            conn.execute(f"INSERT INTO {quote_ident(table_name)} ({col_list}) "
-                         f"SELECT {col_list} FROM misata_batch")
+            conn.execute(f"INSERT INTO {into} ({col_list}) SELECT {col_list} FROM misata_batch")
         finally:
             conn.unregister("misata_batch")
         if commit:
@@ -610,7 +751,7 @@ def _insert_batch(conn, dialect: str, table_name: str, df: pd.DataFrame,
 
     marker = _dbconn.marker(dialect)
     placeholders = ", ".join([marker] * len(columns))
-    sql = f"INSERT INTO {quote_ident(table_name)} ({col_list}) VALUES ({placeholders})"
+    sql = f"INSERT INTO {into} ({col_list}) VALUES ({placeholders})"
 
     clean_df = df.where(pd.notnull(df), None)
 
@@ -637,7 +778,7 @@ def _insert_batch(conn, dialect: str, table_name: str, df: pd.DataFrame,
             csv_buf = StringIO()
             clean_df.to_csv(csv_buf, index=False, header=False)
             with _Savepoint(conn, dialect, "misata_copy"), conn.cursor() as cur:
-                copy_sql = (f"COPY {quote_ident(table_name)} ({col_list}) "
+                copy_sql = (f"COPY {into} ({col_list}) "
                             "FROM STDIN WITH (FORMAT CSV)")
                 with cur.copy(copy_sql) as copy:
                     copy.write(csv_buf.getvalue())
@@ -702,6 +843,7 @@ def _validate_table_schema(
     table_name: str,
     batch_columns: List[str],
     computed: Collection[str] = (),
+    db_schema: Optional[str] = None,
 ) -> List[str]:
     """The batch columns to insert into ``table_name``, checked against the table.
 
@@ -711,7 +853,7 @@ def _validate_table_schema(
     Raises:
         ValueError: the table does not exist, or its columns differ from the batch's.
     """
-    found = _dbconn.table_columns(conn, dialect, table_name)
+    found = _dbconn.table_columns(conn, dialect, table_name, db_schema)
     if not found:
         raise ValueError(
             f"Table '{table_name}' not found. Use --db-create to create tables."
@@ -837,8 +979,18 @@ def _declared_check(column: Any, rewritten: Optional[set]) -> Optional[str]:
     return None
 
 
-def _build_create_table_sql(config: SchemaConfig, table_name: str, dialect: str) -> str:
-    """A CREATE TABLE for a schema with no DDL: keys, foreign keys and declared CHECKs."""
+def _build_create_table_sql(config: SchemaConfig, table_name: str, dialect: str, *,
+                            target: Optional[Target] = None,
+                            only: Optional[Collection[str]] = None) -> str:
+    """A CREATE TABLE for a schema with no DDL: keys, foreign keys and declared CHECKs.
+
+    The table and the parents it references are named as ``target`` writes
+    them; a foreign key to a table outside ``only`` is left out. DuckDB
+    tables get no foreign keys: DuckDB cannot empty a referenced table in the
+    transaction that empties its children, so a table Misata creates there
+    could never be reseeded with ``truncate``.
+    """
+    target = target or Target()
     columns = config.get_columns(table_name)
     table = config.get_table(table_name)
     key = _primary_key(config, table_name)
@@ -867,16 +1019,17 @@ def _build_create_table_sql(config: SchemaConfig, table_name: str, dialect: str)
             defs.append(f"UNIQUE ({names})")
 
     for rel in config.relationships:
-        if rel.child_table != table_name or rel.partition_by:
+        if (dialect == "duckdb" or rel.child_table != table_name or rel.partition_by
+                or (only is not None and rel.parent_table not in only)):
             continue
         partitioned = [r for r in config.relationships if r.child_table == table_name
                        and r.parent_table == rel.parent_table and rel.child_key in r.partition_by]
         child = [rel.child_key] + [r.child_key for r in partitioned]
         parent = [rel.parent_key] + [r.parent_key for r in partitioned]
         defs.append(f"FOREIGN KEY ({', '.join(quote_ident(c) for c in child)}) "
-                    f"REFERENCES {quote_ident(rel.parent_table)}"
+                    f"REFERENCES {target.relation(rel.parent_table)}"
                     f"({', '.join(quote_ident(c) for c in parent)})")
-    return f"CREATE TABLE IF NOT EXISTS {quote_ident(table_name)} ({', '.join(defs)})"
+    return f"CREATE TABLE IF NOT EXISTS {target.relation(table_name)} ({', '.join(defs)})"
 
 
 def _map_type(col_type: str, dialect: str) -> str:

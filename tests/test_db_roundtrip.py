@@ -505,3 +505,109 @@ def test_the_seeding_guides_python_runs(tmp_path, monkeypatch, capsys):
     assert namespace["report"].table_rows["orders"] > 0
     with pytest.raises(ConfigurationError):
         namespace["seed_database"](namespace["schema"], "sqlite:///shop.db")
+
+
+# --------------------------------------------------------------------------- #
+# A schema-qualified target and tables generated elsewhere
+# --------------------------------------------------------------------------- #
+
+TEAMS = """
+CREATE TABLE teams (team_id INTEGER PRIMARY KEY, tier TEXT NOT NULL CHECK (tier IN ('a', 'b')));
+CREATE TABLE players (player_id INTEGER PRIMARY KEY,
+                      team_id INTEGER NOT NULL REFERENCES teams(team_id));
+"""
+
+
+def _plain(rows: int = 12):
+    """The TEAMS schema without its DDL, so create builds the tables itself."""
+    schema = misata.from_ddl(TEAMS, default_rows=rows)
+    schema.ddl = None
+    schema.seed = 4
+    return schema
+
+
+def test_insert_tables_writes_given_rows_into_a_schema_with_renamed_relations(tmp_path):
+    import duckdb
+
+    from misata.db import insert_tables
+
+    schema = _plain()
+    tables = misata.generate_from_schema(schema)
+    url = f"duckdb:///{tmp_path / 'w.duckdb'}"
+    report = insert_tables(tables, url, schema, create=True, db_schema="raw",
+                           table_names={"teams": "raw_teams"})
+    assert report.table_rows == {"teams": 12, "players": 12}
+    assert report.created_tables == ["teams", "players"]
+    with pytest.raises(ConfigurationError, match="raw_teams"):
+        insert_tables(tables, url, schema, db_schema="raw", table_names={"teams": "raw_teams"})
+    again = insert_tables(tables, url, schema, truncate=True, db_schema="raw",
+                          table_names={"teams": "raw_teams"})
+    assert again.truncated_tables == ["players", "teams"]
+    conn = duckdb.connect(str(tmp_path / "w.duckdb"))
+    try:
+        orphans = conn.execute("SELECT count(*) FROM raw.players p LEFT JOIN raw.raw_teams t "
+                               "USING (team_id) WHERE t.team_id IS NULL").fetchone()[0]
+        fks = conn.execute("SELECT count(*) FROM duckdb_constraints() WHERE schema_name = 'raw' "
+                           "AND constraint_type = 'FOREIGN KEY'").fetchone()[0]
+        stored = conn.execute("SELECT count(*) FROM raw.players").fetchone()[0]
+    finally:
+        conn.close()
+    assert (orphans, fks, stored) == (0, 0, 12)   # DuckDB tables Misata creates carry no FKs
+
+
+def test_insert_tables_creates_only_the_tables_given(tmp_path):
+    import duckdb
+
+    from misata.db import insert_tables
+
+    schema = _plain()
+    tables = misata.generate_from_schema(schema)
+    url = f"duckdb:///{tmp_path / 'w.duckdb'}"
+    insert_tables({"players": tables["players"]}, url, schema, create=True, db_schema="raw")
+    conn = duckdb.connect(str(tmp_path / "w.duckdb"))
+    try:
+        names = conn.execute("SELECT table_name FROM duckdb_tables() WHERE schema_name = 'raw'"
+                             ).fetchall()
+    finally:
+        conn.close()
+    assert names == [("players",)]
+
+
+def test_seed_database_into_a_schema(tmp_path):
+    url = f"duckdb:///{tmp_path / 'w.duckdb'}"
+    report = seed_database(_plain(), url, create=True, db_schema="staging", use_llm=False)
+    assert report.table_rows == {"teams": 12, "players": 12}
+
+
+def test_sqlite_has_no_schemas(tmp_path):
+    with pytest.raises(ConfigurationError, match="SQLite has no schemas"):
+        seed_database(_plain(), f"sqlite:///{tmp_path / 'x.db'}", create=True, db_schema="raw")
+
+
+@requires_pg
+def test_insert_tables_into_a_postgres_schema():
+    import psycopg
+
+    from misata.db import insert_tables
+
+    schema = _plain()
+    tables = misata.generate_from_schema(schema)
+    with _postgres_database() as url:
+        insert_tables(tables, url, schema, create=True, db_schema="raw",
+                      table_names={"teams": "raw_teams"})
+        insert_tables(tables, url, schema, truncate=True, db_schema="raw",
+                      table_names={"teams": "raw_teams"})
+        with psycopg.connect(url) as conn:
+            counts = conn.execute("SELECT (SELECT count(*) FROM raw.raw_teams), "
+                                  "(SELECT count(*) FROM raw.players)").fetchone()
+    assert counts == (12, 12)
+
+
+def test_duckdb_truncate_names_the_foreign_keys_it_cannot_empty(tmp_path):
+    url = _duckdb(tmp_path, TEAMS)
+    schema = misata.from_ddl(TEAMS, default_rows=5)
+    schema.seed = 1
+    seed_database(schema, url, use_llm=False)
+    with pytest.raises(ConfigurationError, match="players -> teams"):
+        seed_database(schema, url, use_llm=False, truncate=True)
+    assert misata_rows(url, "players") == 5

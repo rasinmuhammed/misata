@@ -48,7 +48,8 @@ from misata.cli_output import EXIT_FAILED, EXIT_OK, EXIT_USAGE, emit, fail
                                  "--from-project).")
 @click.option("--target-schema", "target_schema", type=str, default=None,
               help="Insert the generated source tables into this schema of --db-url "
-                   "instead of writing them as seeds.")
+                   "instead of writing them as seeds. Populated tables are refused "
+                   "unless --force, which empties them first.")
 @click.option("--db-url", "db_url", type=str, default=None,
               help="DuckDB or Postgres URL that --target-schema writes to "
                    "(duckdb:///warehouse.duckdb, postgresql://...).")
@@ -287,7 +288,8 @@ def _seed_project(project, seeds_path: Path, *, rows: int, seed: int, force: boo
     if target_schema:
         try:
             loaded = write_tables_to_schema({t: tables[t] for t in sources}, str(db_url),
-                                            target_schema, report, replace=force)
+                                            target_schema, report, schema_config,
+                                            replace=force)
         except ConfigurationError as exc:
             fail(str(exc), EXIT_FAILED)
         for relation, count in loaded.items():

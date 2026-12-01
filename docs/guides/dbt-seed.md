@@ -106,9 +106,11 @@ dbt build
 
 Every source table is inserted into `raw.<identifier>` in one transaction;
 seeds you declare are still written as CSV for `dbt seed`. A table that
-already has rows is refused unless you pass `--force`, which replaces its
-rows. DuckDB and Postgres (`postgresql://...`, with `misata[db]`) are
-supported.
+already has rows is refused unless you pass `--force`, which empties the
+populated tables (a truncate) and refills them in the same transaction;
+nothing is ever emptied without it. Missing tables are created with the
+keys the contract declares. DuckDB and Postgres (`postgresql://...`, with
+`misata[db]`) are supported.
 
 ### What is verified
 
@@ -160,7 +162,7 @@ for the generated seeds, and `misata.yaml` is the schema they came from.
 | `--seeds-dir` | from `dbt_project.yml`, else `seeds/` | dbt seeds directory |
 | `--rows`, `-n` | `1000` | Rows per table from a contract; rows for the primary table from a story |
 | `--seed` | `42` | Random seed for reproducibility |
-| `--force` | `False` | Overwrite existing CSV files, or replace rows under `--target-schema` |
+| `--force` | `False` | Overwrite existing CSV files; under `--target-schema`, empty the populated tables (truncate) before inserting. Never implied |
 
 Run bare inside a dbt project, `misata dbt-seed` uses `misata.yaml` when the
 directory has one and the project's contract otherwise.

@@ -26,9 +26,10 @@ dbt does not know that a seed feeds a source, so ``dbt build`` on an empty
 warehouse may test a source before its seed is loaded: run ``dbt seed`` first.
 
 **Into a database schema** (``--target-schema``). The tables are inserted into
-``<schema>.<identifier>`` of a DuckDB or Postgres database in one transaction,
-and dbt reads them as it would in production. A table that already has rows
-is refused unless the caller passes ``replace=True``.
+``<schema>.<identifier>`` of a DuckDB or Postgres database by the same writer
+``misata.seed_database`` uses, in one transaction, and dbt reads them as it
+would in production. A table that already has rows is refused unless the
+caller passes ``replace=True`` (``--force``), which empties it first.
 """
 
 from __future__ import annotations
@@ -36,19 +37,18 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Tuple
-from urllib.parse import urlparse
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 import yaml
 
 from misata.exceptions import ConfigurationError
-from misata.sqlutil import quote_ident, quote_qualified
 
 if TYPE_CHECKING:
     import pandas as pd
 
     from misata.dbt import DbtProjectInfo
     from misata.dbt.contract import ContractReport
+    from misata.schema import SchemaConfig
 
 SOURCE_SEED_PROPERTIES = "_misata_sources.yml"
 SCHEMA_MACRO = "misata_source_schema.sql"
@@ -145,146 +145,48 @@ def write_source_seed_config(report: "ContractReport", tables: List[str],
 # --------------------------------------------------------------------------- #
 
 
-def _connect(db_url: str) -> Tuple[str, Any]:
-    parsed = urlparse(db_url)
-    scheme = parsed.scheme.lower()
-    if scheme == "duckdb":
-        import duckdb
-
-        path = parsed.path[1:] if not parsed.netloc else parsed.path
-        if not path:
-            raise ValueError("A DuckDB URL needs a file path, e.g. duckdb:///warehouse.duckdb")
-        return "duckdb", duckdb.connect(path)
-    if scheme in ("postgres", "postgresql"):
-        try:
-            import psycopg  # type: ignore[import-not-found]
-        except ImportError as exc:
-            raise ImportError("Postgres driver missing. Install misata[db] (psycopg).") from exc
-        return "postgres", psycopg.connect(db_url)
-    raise ValueError(f"--target-schema writes to DuckDB or Postgres, not {scheme or db_url!r}")
-
-
-def _sql_type(series: "pd.Series", date_only: bool) -> str:
-    import pandas as pd
-
-    if date_only:
-        return "DATE"
-    if pd.api.types.is_bool_dtype(series):
-        return "BOOLEAN"
-    if pd.api.types.is_integer_dtype(series):
-        return "BIGINT"
-    if pd.api.types.is_float_dtype(series):
-        return "DOUBLE PRECISION"
-    if pd.api.types.is_datetime64_any_dtype(series):
-        return "TIMESTAMP"
-    return "TEXT"
-
-
-def _rows(df: "pd.DataFrame") -> Iterator[Tuple[Any, ...]]:
-    import pandas as pd
-
-    for row in df.itertuples(index=False, name=None):
-        yield tuple(None if pd.isna(v) else
-                    (v.isoformat(sep=" ") if isinstance(v, pd.Timestamp)
-                     else v.item() if hasattr(v, "item") else v) for v in row)
-
-
-class _Warehouse:
-    """One transaction against the database the sources read from."""
-
-    def __init__(self, db_url: str) -> None:
-        self.dialect, self.conn = _connect(db_url)
-        self.mark = "?" if self.dialect == "duckdb" else "%s"
-        if self.dialect == "duckdb":
-            self.conn.execute("BEGIN TRANSACTION")
-
-    def run(self, sql: str, params: Tuple[Any, ...] = ()) -> List[Tuple[Any, ...]]:
-        if self.dialect == "duckdb":
-            return list(self.conn.execute(sql, list(params)).fetchall())
-        with self.conn.cursor() as cur:
-            cur.execute(sql, params)
-            return list(cur.fetchall()) if cur.description else []
-
-    def exists(self, schema: str, table: str) -> bool:
-        found = self.run("SELECT count(*) FROM information_schema.tables "
-                         f"WHERE table_schema = {self.mark} AND table_name = {self.mark}",
-                         (schema, table))
-        return bool(found[0][0])
-
-    def insert(self, qualified: str, df: "pd.DataFrame") -> None:
-        cols = ", ".join(quote_ident(str(c)) for c in df.columns)
-        marks = ", ".join([self.mark] * len(df.columns))
-        sql = f"INSERT INTO {qualified} ({cols}) VALUES ({marks})"
-        rows = list(_rows(df))
-        if self.dialect == "duckdb":
-            self.conn.executemany(sql, rows)
-        else:
-            with self.conn.cursor() as cur:
-                cur.executemany(sql, rows)
-
-    def finish(self, ok: bool) -> None:
-        try:
-            if self.dialect == "duckdb":
-                self.conn.execute("COMMIT" if ok else "ROLLBACK")
-            elif ok:
-                self.conn.commit()
-            else:
-                self.conn.rollback()
-        finally:
-            self.conn.close()
-
-
 def write_tables_to_schema(
     tables: Dict[str, "pd.DataFrame"],
     db_url: str,
     schema: str,
     report: "ContractReport",
+    config: "SchemaConfig",
     *,
     replace: bool = False,
 ) -> Dict[str, int]:
     """Insert each generated source table into ``<schema>.<identifier>``.
 
-    One transaction covers every table: on any error nothing is written.
-    Tables are filled in the order given, parents before children, so foreign
-    keys the database declares hold. A table that already has rows is refused
-    unless ``replace`` is true, in which case its rows are deleted first
-    (children first) and its definition kept. Missing tables are created from
-    the generated columns.
+    The tables go through :func:`misata.db.insert_tables`: one transaction
+    covers every table, so on any error nothing is written; parents are
+    filled before children; a missing table is created from ``config`` (its
+    keys and types) and the schema with it. A table that already has rows is
+    refused unless ``replace`` is true, which empties the tables first
+    (``truncate`` in :func:`misata.db.seed_database`): ``--force`` on the
+    command line, never implied.
 
     Returns:
         Rows written per relation, keyed ``schema.identifier``.
 
     Raises:
-        ConfigurationError: A table has rows and ``replace`` is false. Nothing
-            is written.
+        ConfigurationError: A table has rows and ``replace`` is false, or the
+            URL is not DuckDB or Postgres. Nothing is written.
     """
-    targets = {table: report.placements[table].identifier
-               for table in tables if table in report.placements}
-    date_only = set(report.date_only_columns)
-    db = _Warehouse(db_url)
-    written: Dict[str, int] = {}
-    ok = False
+    from misata._dbconn import url_dialect
+    from misata.db import insert_tables
+
+    if url_dialect(db_url) not in ("duckdb", "postgres"):
+        raise ConfigurationError(
+            f"--target-schema writes to DuckDB or Postgres, not {db_url.split(':', 1)[0]!r}")
+    names = {table: report.placements[table].identifier
+             for table in tables if table in report.placements}
+    given = {table: tables[table] for table in names}
     try:
-        db.run(f"CREATE SCHEMA IF NOT EXISTS {quote_ident(schema)}")
-        present = {t: db.exists(schema, ident) for t, ident in targets.items()}
-        filled = [f"{schema}.{targets[t]}" for t, here in present.items() if here and
-                  db.run(f"SELECT count(*) FROM {quote_qualified(schema, targets[t])}")[0][0]]
-        if filled and not replace:
-            raise ConfigurationError(
-                f"{len(filled)} table(s) already have rows ({', '.join(filled)}). Pass "
-                f"--force to replace their rows; nothing was written.")
-        for table in reversed([t for t in targets if present[t]]):
-            db.run(f"DELETE FROM {quote_qualified(schema, targets[table])}")
-        for table, ident in targets.items():
-            df, qualified = tables[table], quote_qualified(schema, ident)
-            if not present[table]:
-                cols = ", ".join(
-                    f"{quote_ident(str(c))} {_sql_type(df[c], (table, c) in date_only)}"
-                    for c in df.columns)
-                db.run(f"CREATE TABLE {qualified} ({cols})")
-            db.insert(qualified, df)
-            written[f"{schema}.{ident}"] = len(df)
-        ok = True
-    finally:
-        db.finish(ok)
-    return written
+        seeded = insert_tables(given, db_url, config, create=True, truncate=replace,
+                               allow_untranslated=True, db_schema=schema, table_names=names)
+    except ConfigurationError as exc:
+        if "already have rows" not in str(exc):
+            raise
+        raise ConfigurationError(
+            f"{str(exc).split('. Pass')[0]} in schema {schema!r}. Pass --force to replace "
+            f"their rows; nothing was written.") from exc
+    return {f"{schema}.{names[table]}": count for table, count in seeded.table_rows.items()}

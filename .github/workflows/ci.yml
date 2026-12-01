@@ -140,9 +140,9 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -e ".[dev,db,orm]"
-      - name: Round trip on SQLite, DuckDB and Postgres
+      - name: Round trip and dbt target schema on SQLite, DuckDB and Postgres
         run: |
-          pytest tests/test_db_roundtrip.py tests/test_sqlalchemy_schema.py tests/test_seed_command.py -q --tb=short
+          pytest tests/test_db_roundtrip.py tests/test_sqlalchemy_schema.py tests/test_seed_command.py tests/test_dbt_seed_sources.py -q --tb=short
 
   reproducible:
     # Same schema and seed, same data, on every platform: the golden

@@ -9,6 +9,12 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Added
 
+- `seed_database` and the new `misata.db.insert_tables` take `db_schema` (a
+  Postgres or DuckDB schema, created with the tables) and `table_names` (the
+  relation each table is written as). `insert_tables` writes tables already
+  generated, under the same single transaction and consent rules, touching
+  only the tables it is given. `misata dbt-seed --target-schema` writes
+  through it.
 - `seed_database`, `schema_from_db` and every CLI `--db-url` accept DuckDB
   (`duckdb:///path/to.duckdb`), with the same single transaction and the same
   consent rules: a populated table is refused unless `append=True`, and
@@ -515,6 +521,14 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Changed
 
+- Tables Misata creates in DuckDB carry no foreign keys: DuckDB cannot empty
+  a referenced table in the transaction that empties its children, so they
+  could never be reseeded with `truncate`. `truncate` on DuckDB tables that
+  reference each other is refused, naming the keys, before anything is
+  deleted. `truncate` skips tables that do not exist yet.
+- `misata dbt-seed --target-schema --force` empties the populated tables
+  (a truncate) and refills them in one transaction; without `--force` they
+  are refused. New tables get the keys and types the contract declares.
 - A computed column (an identity key, a generated expression) is never
   inserted: the database computes it. A child referencing an identity key
   gets the key the database assigned to its parent row.
