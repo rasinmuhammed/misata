@@ -233,11 +233,7 @@ def effective_rollups(config: Any) -> List[RollupSpec]:
     The roll-ups generation applies, without the warnings it gives for the
     ones it drops.
     """
-    specs = collect_declared_rollups(config)
-    try:
-        specs = specs + infer_rollups(config)
-    except Exception:  # noqa: BLE001 - inference is best-effort, as in generation
-        pass
+    specs = collect_declared_rollups(config) + infer_rollups(config)
     governed = governed_columns(config)
     return [s for s in specs if (s.parent_table, s.target_column) not in governed]
 

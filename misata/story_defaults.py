@@ -272,17 +272,12 @@ def _rollup_text(spec: Any) -> str:
 def _rollups(schema: SchemaConfig, derived: dict[Target, str]) -> None:
     """Roll-ups, declared or inferred from column names, which run after every table.
 
-    The generator drops a roll-up onto a column another declaration governs,
-    and an inference it cannot complete adds nothing.
+    The generator drops a roll-up onto a column another declaration governs.
     """
     from misata.rollups import collect_declared_rollups, governed_columns, infer_rollups
 
     curves = governed_columns(schema)
-    try:
-        inferred = infer_rollups(schema)
-    except Exception:  # noqa: BLE001 - mirrors the generator, which skips a failed inference
-        inferred = []
-    for spec in collect_declared_rollups(schema) + inferred:
+    for spec in collect_declared_rollups(schema) + infer_rollups(schema):
         if (spec.parent_table, spec.target_column) not in curves:
             derived[(spec.parent_table, spec.target_column)] = _rollup_text(spec)
 

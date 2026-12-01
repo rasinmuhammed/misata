@@ -32,11 +32,7 @@ class TablesMixin(SimulatorHost):
         """
         from misata.rollups import collect_declared_rollups, governed_columns, infer_rollups
 
-        rollup_specs = collect_declared_rollups(self.config)
-        try:
-            rollup_specs = rollup_specs + infer_rollups(self.config)
-        except Exception:  # noqa: BLE001 - inference is best-effort and never blocks generation
-            pass
+        rollup_specs = collect_declared_rollups(self.config) + infer_rollups(self.config)
 
         governed = governed_columns(self.config)
         if not (governed and rollup_specs):
