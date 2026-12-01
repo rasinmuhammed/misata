@@ -568,6 +568,69 @@ def aggregate_columns(config: Any) -> Dict[Tuple[str, str], str]:
     return out
 
 
+def _row_couplings(config: Any, table: str) -> List[set]:
+    """Groups of ``table``'s columns a row-level declaration ties together.
+
+    A constraint's columns, a time and the base it follows, a formula and
+    the columns it reads, a ``null_if`` and its trigger, and a foreign key
+    with what its parent constrains: the child time, the partition columns,
+    the times ``relative_to`` that parent and the parent attributes the row
+    carries (named for the parent, or one it owns, as the generator copies
+    them across the key).
+    """
+    from misata.formulas import formula_references
+    from misata.simulator._helpers import _PARENT_OWNED_ATTRS
+
+    columns = (getattr(config, "columns", None) or {}).get(table, [])
+    names = {c.name for c in columns}
+    groups: List[set] = []
+    for spec in getattr(config, "tables", None) or []:
+        if spec.name == table:
+            groups += [{getattr(rule, k, None) for k in ("column", "column_a", "column_b",
+                                                         "low_column", "high_column",
+                                                         "when_column", "then_column")}
+                       for rule in getattr(spec, "constraints", None) or []]
+    for column in columns:
+        params = column.distribution_params or {}
+        reads = formula_references(str(params["formula"]))[0] if params.get("formula") else set()
+        trigger = (params.get("null_if") or {}).get("column") if isinstance(
+            params.get("null_if"), dict) else None
+        groups.append({column.name, params.get("after_column"), params.get("depends_on"),
+                       trigger, *reads})
+    for rel in getattr(config, "relationships", None) or []:
+        if rel.child_table != table:
+            continue
+        parent = {c.name for c in (getattr(config, "columns", None) or {}).get(rel.parent_table, [])}
+        head = rel.parent_table.lower().rstrip("s") + "_"
+        carried = {name for name in names & parent if not name.lower().endswith("_id")
+                   and (name.lower().startswith(head) or name.lower() in _PARENT_OWNED_ATTRS)}
+        linked = {c.name for c in columns
+                  if str((c.distribution_params or {}).get("relative_to", "")).startswith(
+                      rel.parent_table + ".")}
+        groups.append({rel.child_key, *rel.partition_by, *linked, *carried,
+                       rel.child_time if not rel.child_time_table else None})
+    return [group & names for group in groups]
+
+
+def held_columns(config: Any, table: str) -> set:
+    """Columns of ``table`` a duplicated record keeps as generated, besides its keys.
+
+    Every column an exact aggregate totals (:func:`aggregate_columns`), and
+    every column a row-level declaration ties to one of those, so a copy
+    never splits a row rule between a kept value and a copied one.
+    """
+    held = {column for (name, column) in aggregate_columns(config) if name == table}
+    groups = _row_couplings(config, table)
+    grew = bool(held)
+    while grew:
+        grew = False
+        for group in groups:
+            if group & held and not group <= held:
+                held |= group
+                grew = True
+    return held
+
+
 def apply_duplicates(
     tables: Dict[str, pd.DataFrame],
     spec: Any,
@@ -583,10 +646,11 @@ def apply_duplicates(
     ``len(df) - len(df[subset].drop_duplicates())`` by exactly one.
 
     Without an explicit ``subset``, identity columns and the columns an
-    exact aggregate totals (:func:`aggregate_columns`) are kept as generated
-    and left out of the comparison, like ``keys``: a copy is the same record
-    under a fresh key, and every declared total still holds. A ``subset``
-    naming an aggregate column is refused by feasibility.
+    exact aggregate totals, with those a row rule ties to them
+    (:func:`held_columns`), are kept as generated and left out of the
+    comparison, like ``keys``: a copy is the same record under a fresh key,
+    and every declared total and row rule still holds. A ``subset`` naming
+    an aggregate column is refused by feasibility.
     """
     df = tables.get(spec.table)
     if df is None or df.empty:
@@ -596,7 +660,7 @@ def apply_duplicates(
     if config is not None and not spec.subset:
         # An explicit subset is the caller saying exactly which columns to copy,
         # and that is their call to make. Only the default is changed.
-        held = [c for (table, c) in aggregate_columns(config) if table == spec.table]
+        held = sorted(held_columns(config, spec.table))
         keys = list(dict.fromkeys(keys + identity_columns(config, spec.table, df) + held))
     subset = [c for c in (spec.subset or [c for c in df.columns if c not in keys])
               if c in df.columns]

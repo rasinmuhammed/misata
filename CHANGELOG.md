@@ -689,9 +689,13 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   rate curve's value and time column, an `exact_incidence` column and its
   group, a group share's measure and group, a roll-up's target, summed, filter
   and join columns, a waterfall's and a ledger's columns, and the key of a
-  relationship with `min_children` or `max_children`. A `duplicates` `subset`
-  naming one of them is refused as `duplicates_on_aggregate` (exit 3), with
-  the remedy of dropping the column from the subset.
+  relationship with `min_children` or `max_children`; and with them every
+  column a row rule ties to one of those (a constraint's other columns, a
+  time's `after_column` base or follower, a formula's inputs, a held foreign
+  key's child time, partition and `relative_to` columns), so no copy splits a
+  row rule. A `duplicates` `subset` naming an aggregate column is refused as
+  `duplicates_on_aggregate` (exit 3), with the remedy of dropping the column
+  from the subset.
 - `misata.load_schema` accepts `__seed__` on a mapping with `tables`, as
   `generate_from_schema` does and AGENTS.md documents, and refuses `seed`
   and `__seed__` that disagree. A `seed` passed to `load_schema` now

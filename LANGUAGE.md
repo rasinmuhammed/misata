@@ -642,8 +642,11 @@ leave out the keys and every column an exact aggregate totals: an outcome or
 rate curve's value and time column, an `exact_incidence` column and its group,
 a group share's measure and group, a roll-up's target, summed, filter and join
 columns, a waterfall's or ledger's columns, and the key of a relationship with
-`min_children` or `max_children`. Every declared total holds over the copies.
-`noise_config.duplicate_rate` copies on the same terms.
+`min_children` or `max_children`, with every column a row rule ties to one of
+those, so no copy splits a constraint, an `after_column` gap, a formula or a
+foreign key from the times and attributes it governs. Every declared total and
+row rule holds over the copies. `noise_config.duplicate_rate` copies on the same
+terms.
 
 **Refuses.** `duplicates_on_aggregate`: a `subset` naming a column an exact
 aggregate totals, since the copy would move the totals it feeds. At generation

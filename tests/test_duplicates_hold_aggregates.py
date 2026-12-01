@@ -12,6 +12,7 @@ import copy
 import warnings
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 import misata
@@ -46,6 +47,8 @@ SCHEMA = {
                         "foreign_key": {"table": "customers", "column": "customer_id"}},
         "amount": {"type": "float", "min": 0},
         "order_date": {"type": "date"},
+        "shipped_on": {"type": "date", "after_column": "order_date",
+                       "min_delta_days": 1, "max_delta_days": 5},
         "is_gift": {"type": "boolean"},
         "weight": {"type": "float", "min": 0.1, "max": 30},
         "channel": {"type": "categorical", "choices": ["web", "app"]}},
@@ -78,6 +81,9 @@ def _reconciles(tables) -> None:
     spend = tables["orders"].groupby("customer_id")["amount"].sum()
     declared = tables["customers"].set_index("customer_id")["spend"].reindex(spend.index)
     assert (declared - spend).abs().max() < 0.01
+    orders = tables["orders"]
+    gap = (pd.to_datetime(orders["shipped_on"]) - pd.to_datetime(orders["order_date"])).dt.days
+    assert gap.between(1, 5).all()
     lines = tables["lines"]
     shares = lines.groupby("cat")["price"].sum() / lines["price"].sum()
     assert shares.round(6).to_dict() == {"a": 0.6, "b": 0.4}
@@ -100,7 +106,8 @@ def test_declared_duplicates_keep_every_aggregate(tmp_path: Path, table: str):
     config, tables = _generate(schema)
     _attests(config, tables, tmp_path)
     _reconciles(tables)
-    held = {"orders": ["order_id", "customer_id", "amount", "order_date", "is_gift"],
+    held = {"orders": ["order_id", "customer_id", "amount", "order_date", "shipped_on",
+                       "is_gift"],
             "lines": ["line_id", "price", "cat"], "customers": ["customer_id", "spend"]}[table]
     df = tables[table]
     subset = [c for c in df.columns if c not in held]
