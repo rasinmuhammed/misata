@@ -196,6 +196,7 @@ nav:
     - Data Provenance: data-provenance.md
     - Stability Policy: stability.md
     - 1.0 Release Checklist: release/1.0-checklist.md
+    - Maintainer Autopilot: autopilot.md
 
 extra:
   social:
