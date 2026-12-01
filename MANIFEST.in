@@ -1,1 +1,2 @@
 recursive-include spec *.json
+include spec/README.md

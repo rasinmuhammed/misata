@@ -6,6 +6,7 @@ package data, and a source checkout reads them from ``spec/`` directly.
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -64,6 +65,24 @@ def test_a_drifted_mirror_fails_the_check(tmp_path):
 
     assert _sync("--write", "--spec", spec, "--mirror", mirror).returncode == 0
     assert _sync("--check", "--spec", spec, "--mirror", mirror).returncode == 0
+
+
+def test_the_versioned_copy_differs_from_spec_only_in_its_identity():
+    current = json.loads((SPEC / "misata.schema.json").read_text(encoding="utf-8"))
+    v1 = json.loads((SPEC / "v1" / "misata.schema.json").read_text(encoding="utf-8"))
+    assert v1.pop("$id") == JSON_SCHEMA_URL.replace("schema/misata", "spec/v1/misata")
+    current.pop("$id")
+    assert v1 == current
+
+
+def test_a_stale_versioned_copy_fails_the_check(tmp_path):
+    spec, mirror = tmp_path / "spec", tmp_path / "schema"
+    shutil.copytree(SPEC, spec)
+    shutil.copytree(MIRROR, mirror)
+    (spec / "v1" / "misata.schema.json").unlink()
+    done = _sync("--check", "--spec", spec, "--mirror", mirror)
+    assert done.returncode == 1
+    assert "v1" in done.stdout
 
 
 def test_the_package_commits_no_schema_copy():

@@ -4,6 +4,11 @@
 fetch the schemas from ``schema/`` on the main branch, so that directory holds
 byte-identical copies, and each schema keeps the ``$id`` of that URL.
 
+Each released version of the misata.yaml format is also published at
+``spec/v<N>/misata.schema.json``: the current schema with that location as its
+``$id``. While a version is current its copy follows ``spec/``; additive changes
+keep the version, so the copy grows with them.
+
     python tools/sync_spec.py --check   # exit 1 if any copy differs from spec/
     python tools/sync_spec.py --write   # rewrite the copies
 
@@ -23,10 +28,26 @@ ROOT = Path(__file__).resolve().parents[1]
 #: but has no published URL.
 MIRRORED = ("misata.schema.json", "rule-pack.schema.json")
 
+#: The version of the misata.yaml format ``spec/misata.schema.json`` describes.
+CURRENT_VERSION = 1
+
+PUBLISHED = "https://raw.githubusercontent.com/rasinmuhammed/misata/main/"
+
+
+def versioned(text: str, version: int) -> str:
+    """``text``, the current misata.yaml schema, with the ``$id`` of its versioned copy."""
+    current = f'"$id": "{PUBLISHED}schema/misata.schema.json"'
+    if text.count(current) != 1:
+        raise ValueError(f"spec/misata.schema.json must carry {current} exactly once")
+    return text.replace(current, f'"$id": "{PUBLISHED}spec/v{version}/misata.schema.json"')
+
 
 def expected_files(spec: Path, mirror: Path) -> Dict[Path, str]:
     """Every generated file, mapped to the text it must hold."""
-    return {mirror / name: (spec / name).read_text(encoding="utf-8") for name in MIRRORED}
+    files = {mirror / name: (spec / name).read_text(encoding="utf-8") for name in MIRRORED}
+    current = files[mirror / "misata.schema.json"]
+    files[spec / f"v{CURRENT_VERSION}" / "misata.schema.json"] = versioned(current, CURRENT_VERSION)
+    return files
 
 
 def stale_files(spec: Path, mirror: Path) -> list[Path]:
@@ -60,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     stale = stale_files(args.spec, args.mirror)
     for path in stale:
-        print(f"{path} differs from spec/; run python tools/sync_spec.py --write")
+        print(f"{path} differs from what spec/ gives; run python tools/sync_spec.py --write")
     return 1 if stale else 0
 
 

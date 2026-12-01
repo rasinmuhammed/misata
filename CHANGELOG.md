@@ -365,9 +365,38 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   appointments" sets `appointments` to 3000 rows and binds the label.
 - A float column declared `date_diff_to` takes an optional `as_of` ISO date
   to measure to; without it, it measures to the generation date, as before.
+- `spec_version` declares which version of the misata.yaml format a document
+  is written in. It is optional and defaults to `1`; a dict schema takes it as
+  `spec_version` or `__spec_version__`. A version this release does not
+  support is refused with `SchemaValidationError`, naming the supported
+  versions. Version 1 adds nothing to the spec digest, and
+  `save_yaml_schema` writes the key only for another version.
+- `name` is optional in the JSON Schema, as it always was for the loader: a
+  file without it takes its file name without the extension. Editors no longer
+  flag the README's and the guides' examples that leave it out.
+- `spec/` holds the canonical JSON Schemas (`misata.schema.json`,
+  `rule-pack.schema.json`, `cli-envelope.schema.json`) and `spec/README.md`, a
+  standalone specification of the format: structure, every declaration's
+  guarantee, seeds, versioning and conformance. `schema/` is generated from
+  it by `tools/sync_spec.py`, so the published URL and its `$id` are
+  unchanged, and version 1 is also published at `spec/v1/misata.schema.json`.
+  Wheels carry the schemas as package data; `misata._schemas.load(name)`
+  reads them.
+- `tools/validate_specs.py` validates every misata.yaml file in the
+  repository and every documentation YAML block with `tables` against the
+  JSON Schema, printing the file, block and JSON pointer of each problem.
+  The test suite runs it with `--check`.
+- A table block in misata.yaml honours every key the JSON Schema publishes
+  for it: `correlations`, `inline_data` (the table's rows as written) and
+  `is_reference`, and any declaration whose entries name a table, which then
+  takes the enclosing table by default.
 
 ### Changed
 
+- The JSON Schema's field descriptions say what each field does, in one or
+  two sentences, and the published schema lists every `text_type` the
+  generator maps. A table-level `noise` key is no longer accepted by the
+  schema: noise applies to the whole dataset and is declared at the top level.
 - `misata.generate` reports every word no reader understood as not honoured;
   `strict=True` refuses on it. Each run of such words is an `unrecognized`
   claim with its span ("purple elephants" in "A SaaS company with 500 users
@@ -559,6 +588,10 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- A misata.yaml table block that carries `correlations`, `inline_data`,
+  `is_reference` or a nested declaration now generates with it; these keys
+  were accepted by the JSON Schema and left out of the generated data. Files
+  without them generate the same rows.
 - A sentence stating a rate as its own clause ("A SaaS company with 1000
   users. Churn is 8%.") declares the rate exactly; the column kept its
   template distribution before. Sentences without such a clause generate the

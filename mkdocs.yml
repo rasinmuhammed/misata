@@ -169,6 +169,7 @@ nav:
   - Reference:
     - CLI: cli.md
     - YAML Schema: generation/yaml.md
+    - Specification: reference/spec.md
     - Declarations: reference/declarations.md
     - Python API: reference/python-api.md
     - API Tiers: reference/api-tiers.md
