@@ -2048,10 +2048,11 @@ class StoryParser:
     def _timestamps_for_moments(schema: "SchemaConfig") -> None:
         """A column named ``*_at`` records a moment, so it is a timestamp.
 
-        The domain builders typed ``ordered_at``, ``joined_at`` and the rest as
-        calendar dates, so every order landed at midnight and the hour-of-day
-        profile real orders have was impossible to produce. Columns named as
-        dates (``order_date``, ``signup_date``) stay dates.
+        The domain templates and the composer declare their moments as
+        ``datetime`` themselves; this keeps the rule for any other source of
+        tables a sentence reaches, so no order lands at midnight with none of
+        the hour-of-day profile real orders have. Columns named as dates
+        (``order_date``, ``signup_date``) stay dates.
         """
         for table, cols in (schema.columns or {}).items():
             for i, col in enumerate(cols):
@@ -3185,7 +3186,7 @@ class StoryParser:
                 Column(name="email", type="text", distribution_params={"text_type": "email"}),
                 Column(name="credit_score", type="int", distribution_params={"distribution": "normal", "mean": 680, "std": 80, "min": 300, "max": 850}),
                 Column(name="country", type="text", distribution_params={"text_type": "country"}),
-                Column(name="created_at", type="date", distribution_params={"start": "2015-01-01", "end": "2024-06-30"}),
+                Column(name="created_at", type="datetime", distribution_params={"start": "2015-01-01", "end": "2024-06-30"}),
             ],
             "accounts": bank.account_columns(num_accounts),
             "transactions": bank.transaction_columns(num_transactions),
@@ -3246,7 +3247,7 @@ class StoryParser:
                     "choices": ["O+", "A+", "B+", "AB+", "O-", "A-", "B-", "AB-"],
                     "probabilities": [0.38, 0.34, 0.09, 0.03, 0.07, 0.06, 0.02, 0.01],
                 }),
-                Column(name="registered_at", type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
+                Column(name="registered_at", type="datetime", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
             ],
             "appointments": [
                 Column(name="appointment_id", type="int", unique=True, distribution_params={"min": 1, "max": num_appointments + 1}),
@@ -3295,14 +3296,14 @@ class StoryParser:
                 Column(name="name", type="text", distribution_params={"text_type": "name"}),
                 Column(name="rating", type="float", distribution_params={"distribution": "beta", "a": 8.0, "b": 2.0, "min": 1.0, "max": 5.0, "decimals": 1}),
                 Column(name="total_sales", type="int", distribution_params={"distribution": "lognormal", "mu": 3.5, "sigma": 1.2, "min": 0}),
-                Column(name="joined_at", type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-31"}),
+                Column(name="joined_at", type="datetime", distribution_params={"start": "2019-01-01", "end": "2024-12-31"}),
                 Column(name="verified", type="boolean", distribution_params={"probability": 0.65}),
             ],
             "buyers": [
                 Column(name="buyer_id", type="int", unique=True, distribution_params={"min": 1, "max": num_users + 1}),
                 Column(name="name", type="text", distribution_params={"text_type": "name"}),
                 Column(name="email", type="text", distribution_params={"text_type": "email"}),
-                Column(name="joined_at", type="date", distribution_params={"start": "2020-01-01", "end": "2024-12-31"}),
+                Column(name="joined_at", type="datetime", distribution_params={"start": "2020-01-01", "end": "2024-12-31"}),
                 Column(name="country", type="text", distribution_params={"text_type": "country"}),
             ],
             "listings": [
@@ -3320,7 +3321,7 @@ class StoryParser:
                     "choices": ["active", "sold", "paused", "removed"],
                     "probabilities": [0.60, 0.25, 0.10, 0.05],
                 }),
-                Column(name="created_at", type="date", distribution_params={"start": "2021-01-01", "end": "2024-12-31"}),
+                Column(name="created_at", type="datetime", distribution_params={"start": "2021-01-01", "end": "2024-12-31"}),
             ],
             "orders": [
                 Column(name="order_id", type="int", unique=True, distribution_params={"min": 1, "max": num_orders + 1}),
@@ -3333,7 +3334,7 @@ class StoryParser:
                     "choices": ["completed", "shipped", "pending", "refunded", "cancelled"],
                     "probabilities": [0.65, 0.15, 0.10, 0.06, 0.04],
                 }),
-                Column(name="ordered_at", type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
+                Column(name="ordered_at", type="datetime", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
             ],
         }
         relationships = [
@@ -3408,8 +3409,8 @@ class StoryParser:
                     "choices": ["delivered", "in_transit", "pending", "failed", "returned"],
                     "probabilities": [0.70, 0.15, 0.08, 0.04, 0.03],
                 }),
-                Column(name="shipped_at", type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
-                Column(name="delivered_at", type="date", distribution_params={
+                Column(name="shipped_at", type="datetime", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
+                Column(name="delivered_at", type="datetime", distribution_params={
                     "after_column": "shipped_at", "min_delta_days": 1, "max_delta_days": 21,
                     "null_if": {"column": "status", "values": ["pending", "in_transit", "failed", "returned"]},
                 }),
@@ -3718,14 +3719,14 @@ class StoryParser:
                     "choices": [0, 1, 2, 3, 5, 8, 10, 15, 20, 30],
                     "probabilities": [0.10, 0.08, 0.10, 0.12, 0.15, 0.15, 0.12, 0.10, 0.05, 0.03],
                 }),
-                Column(name="posted_at",  type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
+                Column(name="posted_at",  type="datetime", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
                 Column(name="is_sponsored", type="boolean", distribution_params={"probability": 0.06}),
             ],
             "follows": [
                 Column(name="follow_id",   type="int", unique=True, distribution_params={"min": 1, "max": num_follows + 1}),
                 Column(name="follower_id", type="foreign_key"),
                 Column(name="followee_id", type="int", distribution_params={"distribution": "uniform", "min": 1, "max": num_users + 1}),
-                Column(name="followed_at", type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
+                Column(name="followed_at", type="datetime", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
                 Column(name="is_mutual",   type="boolean", distribution_params={"probability": 0.42}),
             ],
             "reactions": [
@@ -3736,7 +3737,7 @@ class StoryParser:
                     "choices": ["like", "love", "haha", "wow", "sad", "angry"],
                     "probabilities": [0.65, 0.18, 0.07, 0.05, 0.03, 0.02],
                 }),
-                Column(name="reacted_at",  type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
+                Column(name="reacted_at",  type="datetime", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
             ],
             "comments": [
                 Column(name="comment_id", type="int", unique=True, distribution_params={"min": 1, "max": num_comments + 1}),
@@ -3748,7 +3749,7 @@ class StoryParser:
                 }),
                 Column(name="is_reply",   type="boolean", distribution_params={"probability": 0.35}),
                 Column(name="parent_comment_id", type="int", distribution_params={"min": 1, "max": num_comments + 1}),
-                Column(name="commented_at", type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
+                Column(name="commented_at", type="datetime", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
             ],
         }
         relationships = [
@@ -3843,8 +3844,8 @@ class StoryParser:
                     "choices": ["credit_card", "debit_card", "paypal", "apple_pay", "google_pay", "cash"],
                     "probabilities": [0.38, 0.25, 0.14, 0.10, 0.09, 0.04],
                 }),
-                Column(name="placed_at",     type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
-                Column(name="delivered_at",  type="date", distribution_params={
+                Column(name="placed_at",     type="datetime", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
+                Column(name="delivered_at",  type="datetime", distribution_params={
                     "after_column": "placed_at", "min_delta_days": 0, "max_delta_days": 1,
                     "null_if": {"column": "status", "values": ["cancelled", "refunded"]},
                 }),
@@ -3927,7 +3928,7 @@ class StoryParser:
                 Column(name="enrolled_count", type="int", distribution_params={"distribution": "lognormal", "mu": 6.5, "sigma": 2.0, "min": 0, "max": 500_000, "decimals": 0}),
                 Column(name="is_free",        type="boolean", distribution_params={"probability": 0.12}),
                 # Ends with enrolled_at, which follows it.
-                Column(name="published_at",   type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-24"}),
+                Column(name="published_at",   type="datetime", distribution_params={"start": "2019-01-01", "end": "2024-12-24"}),
             ],
             "students": [
                 Column(name="student_id",    type="int", unique=True, distribution_params={"min": 1, "max": num_students + 1}),
@@ -3945,13 +3946,13 @@ class StoryParser:
                 Column(name="student_id",    type="foreign_key"),
                 Column(name="course_id",     type="foreign_key"),
                 # Ends completed_at's minimum gap before its latest, so no completion is cut short.
-                Column(name="enrolled_at",   type="date", distribution_params={"start": "2020-01-01", "end": "2024-12-24"}),
+                Column(name="enrolled_at",   type="datetime", distribution_params={"start": "2020-01-01", "end": "2024-12-24"}),
                 Column(name="status",        type="categorical", distribution_params={
                     "choices": ["active", "completed", "dropped", "paused"],
                     "probabilities": [0.38, 0.42, 0.12, 0.08],
                 }),
                 Column(name="progress_pct",  type="float", distribution_params={"distribution": "beta", "a": 1.5, "b": 1.2, "min": 0.0, "max": 100.0, "decimals": 1}),
-                Column(name="completed_at",  type="date", distribution_params={
+                Column(name="completed_at",  type="datetime", distribution_params={
                     "after_column": "enrolled_at", "min_delta_days": 7, "max_delta_days": 365, "latest": "2024-12-31T23:59:59",
                     "null_if": {"column": "status", "values": ["active", "dropped", "paused"]},
                 }),
@@ -3968,7 +3969,7 @@ class StoryParser:
                 Column(name="score_pct",     type="float", distribution_params={"distribution": "beta", "a": 4.0, "b": 2.0, "min": 0.0, "max": 100.0, "decimals": 1}),
                 Column(name="passed",        type="boolean", distribution_params={"probability": 0.72}),
                 Column(name="time_taken_minutes", type="int", distribution_params={"distribution": "normal", "mean": 18, "std": 8, "min": 2, "max": 90}),
-                Column(name="attempted_at",  type="date", distribution_params={"start": "2020-01-01", "end": "2024-12-31"}),
+                Column(name="attempted_at",  type="datetime", distribution_params={"start": "2020-01-01", "end": "2024-12-31"}),
             ],
         }
         relationships = [
@@ -4014,7 +4015,7 @@ class StoryParser:
                     "probabilities": [0.60, 0.30, 0.10],
                 }),
                 Column(name="is_banned",       type="boolean", distribution_params={"probability": 0.02}),
-                Column(name="registered_at",   type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
+                Column(name="registered_at",   type="datetime", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
             ],
             "matches": [
                 Column(name="match_id",     type="int", unique=True, distribution_params={"min": 1, "max": num_matches + 1}),
@@ -4033,12 +4034,12 @@ class StoryParser:
                 Column(name="assists",      type="int", distribution_params={"distribution": "lognormal", "mu": 1.5, "sigma": 1.0, "min": 0, "max": 30, "decimals": 0}),
                 Column(name="score",        type="int", distribution_params={"distribution": "lognormal", "mu": 8.0, "sigma": 1.2, "min": 0, "max": 50000, "decimals": 0}),
                 Column(name="xp_earned",    type="int", distribution_params={"distribution": "lognormal", "mu": 5.5, "sigma": 0.8, "min": 10, "max": 5000, "decimals": 0}),
-                Column(name="played_at",    type="date", distribution_params={"start": "2021-01-01", "end": "2024-12-31"}),
+                Column(name="played_at",    type="datetime", distribution_params={"start": "2021-01-01", "end": "2024-12-31"}),
             ],
             "sessions": [
                 Column(name="session_id",   type="int", unique=True, distribution_params={"min": 1, "max": num_sessions + 1}),
                 Column(name="player_id",    type="foreign_key"),
-                Column(name="started_at",   type="date", distribution_params={"start": "2021-01-01", "end": "2024-12-31"}),
+                Column(name="started_at",   type="datetime", distribution_params={"start": "2021-01-01", "end": "2024-12-31"}),
                 Column(name="duration_minutes", type="int", distribution_params={"distribution": "lognormal", "mu": 4.2, "sigma": 1.0, "min": 1, "max": 600, "decimals": 0}),
                 Column(name="device",       type="categorical", distribution_params={
                     "choices": ["pc", "console", "mobile", "cloud"],
@@ -4065,7 +4066,7 @@ class StoryParser:
                     "probabilities": [0.55, 0.28, 0.12, 0.05],
                 }),
                 Column(name="xp_reward",    type="int", distribution_params={"distribution": "lognormal", "mu": 4.5, "sigma": 1.2, "min": 10, "max": 5000, "decimals": 0}),
-                Column(name="unlocked_at",  type="date", distribution_params={"start": "2021-01-01", "end": "2024-12-31"}),
+                Column(name="unlocked_at",  type="datetime", distribution_params={"start": "2021-01-01", "end": "2024-12-31"}),
             ],
         }
         relationships = [
@@ -4108,7 +4109,7 @@ class StoryParser:
                 Column(name="annual_revenue", type="float", distribution_params={
                     "distribution": "lognormal", "mu": 13.5, "sigma": 2.0, "min": 50000, "decimals": 0,
                 }),
-                Column(name="created_at",   type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
+                Column(name="created_at",   type="datetime", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
             ],
             "contacts": [
                 Column(name="contact_id",   type="int", unique=True, distribution_params={"min": 1, "max": num_contacts + 1}),
@@ -4126,8 +4127,8 @@ class StoryParser:
                     "choices": ["subscriber", "lead", "mql", "sql", "opportunity", "customer", "evangelist"],
                     "probabilities": [0.20, 0.22, 0.18, 0.14, 0.10, 0.12, 0.04],
                 }),
-                Column(name="created_at",   type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-31"}),
-                Column(name="last_activity_at", type="date", distribution_params={
+                Column(name="created_at",   type="datetime", distribution_params={"start": "2019-01-01", "end": "2024-12-31"}),
+                Column(name="last_activity_at", type="datetime", distribution_params={
                     "after_column": "created_at", "min_delta_days": 0, "max_delta_days": 731, "delta_shape": "skewed",
                 }),
             ],
@@ -4146,7 +4147,7 @@ class StoryParser:
                 Column(name="probability",  type="float", distribution_params={
                     "distribution": "beta", "a": 2.0, "b": 2.0, "min": 0.0, "max": 1.0, "decimals": 2,
                 }),
-                Column(name="created_at",   type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
+                Column(name="created_at",   type="datetime", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
                 Column(name="close_date",   type="date", distribution_params={
                     "after_column": "created_at", "min_delta_days": 7, "max_delta_days": 181, "delta_shape": "skewed",
                 }),
@@ -4167,7 +4168,7 @@ class StoryParser:
                     "distribution": "lognormal", "mu": 3.0, "sigma": 0.8, "min": 5, "max": 180, "decimals": 0,
                 }),
                 Column(name="notes",        type="text", distribution_params={"text_type": "support_ticket"}),
-                Column(name="occurred_at",  type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
+                Column(name="occurred_at",  type="datetime", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
             ],
         }
         relationships = [
@@ -4213,7 +4214,7 @@ class StoryParser:
                     "distribution": "lognormal", "mu": 7.0, "sigma": 2.5, "min": 0.0, "max": 10_000_000.0, "decimals": 2,
                 }),
                 Column(name="is_defi_active", type="boolean", distribution_params={"probability": 0.38}),
-                Column(name="created_at",   type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
+                Column(name="created_at",   type="datetime", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
             ],
             "tokens": [
                 Column(name="token_id",     type="int", unique=True, distribution_params={"min": 1, "max": num_tokens + 1}),
@@ -4233,7 +4234,7 @@ class StoryParser:
                 Column(name="market_cap",   type="float", distribution_params={
                     "distribution": "lognormal", "mu": 20.0, "sigma": 3.0, "min": 1_000_000.0, "decimals": 0,
                 }),
-                Column(name="listed_at",    type="date", distribution_params={"start": "2015-01-01", "end": "2023-12-31"}),
+                Column(name="listed_at",    type="datetime", distribution_params={"start": "2015-01-01", "end": "2023-12-31"}),
             ],
             "transactions": [
                 Column(name="txn_id",       type="int", unique=True, distribution_params={"min": 1, "max": num_txns + 1}),
@@ -4259,7 +4260,7 @@ class StoryParser:
                 Column(name="block_number", type="int", distribution_params={
                     "distribution": "uniform", "min": 17_000_000, "max": 21_000_000,
                 }),
-                Column(name="txn_at",       type="date", distribution_params={"start": "2021-01-01", "end": "2024-12-31"}),
+                Column(name="txn_at",       type="datetime", distribution_params={"start": "2021-01-01", "end": "2024-12-31"}),
             ],
             "token_prices": [
                 Column(name="price_id",     type="int", unique=True, distribution_params={"min": 1, "max": num_prices + 1}),
@@ -4276,7 +4277,7 @@ class StoryParser:
                 Column(name="pct_change_24h", type="float", distribution_params={
                     "distribution": "normal", "mean": 0.0, "std": 5.0, "min": -50.0, "max": 100.0, "decimals": 2,
                 }),
-                Column(name="recorded_at",  type="date", distribution_params={"start": "2021-01-01", "end": "2024-12-31"}),
+                Column(name="recorded_at",  type="datetime", distribution_params={"start": "2021-01-01", "end": "2024-12-31"}),
             ],
         }
         relationships = [
@@ -4382,8 +4383,8 @@ class StoryParser:
                     "null_if": {"column": "status", "values": ["under_review", "denied", "withdrawn"]},
                 }),
                 Column(name="is_fraudulent", type="boolean", distribution_params={"probability": 0.04}),
-                Column(name="filed_at",      type="date", distribution_params={"start": "2017-01-01", "end": "2024-12-31"}),
-                Column(name="resolved_at",   type="date", distribution_params={
+                Column(name="filed_at",      type="datetime", distribution_params={"start": "2017-01-01", "end": "2024-12-31"}),
+                Column(name="resolved_at",   type="datetime", distribution_params={
                     "after_column": "filed_at", "min_delta_days": 7, "max_delta_days": 180,
                     "null_if": {"column": "status", "values": ["under_review", "withdrawn"]},
                 }),
@@ -4402,7 +4403,7 @@ class StoryParser:
                     "choices": ["paid", "failed", "pending", "refunded"],
                     "probabilities": [0.88, 0.06, 0.04, 0.02],
                 }),
-                Column(name="paid_at",       type="date", distribution_params={"start": "2015-01-01", "end": "2024-12-31"}),
+                Column(name="paid_at",       type="datetime", distribution_params={"start": "2015-01-01", "end": "2024-12-31"}),
             ],
         }
         relationships = [
@@ -4463,7 +4464,7 @@ class StoryParser:
                 Column(name="points_balance", type="int", distribution_params={
                     "distribution": "lognormal", "mu": 7.5, "sigma": 1.5, "min": 0, "decimals": 0,
                 }),
-                Column(name="signup_at",     type="date", distribution_params={"start": "2016-01-01", "end": "2024-12-31"}),
+                Column(name="signup_at",     type="datetime", distribution_params={"start": "2016-01-01", "end": "2024-12-31"}),
             ],
             "hotels": [
                 Column(name="hotel_id",        type="int",  unique=True, distribution_params={"min": 1, "max": num_hotels + 1}),
@@ -4511,7 +4512,7 @@ class StoryParser:
                 Column(name="duration_minutes", type="int", distribution_params={
                     "distribution": "lognormal", "mu": 5.0, "sigma": 0.7, "min": 60, "max": 900, "decimals": 0,
                 }),
-                Column(name="departure_at",    type="date", distribution_params={"start": "2023-01-01", "end": "2025-12-31"}),
+                Column(name="departure_at",    type="datetime", distribution_params={"start": "2023-01-01", "end": "2025-12-31"}),
                 Column(name="seats_total",     type="int", distribution_params={
                     "choices": [150, 180, 220, 300, 350, 400], "probabilities": [0.15, 0.20, 0.25, 0.20, 0.12, 0.08],
                 }),
@@ -4541,7 +4542,7 @@ class StoryParser:
                     "choices": [1, 2, 3, 4, 5, 6], "probabilities": [0.35, 0.38, 0.12, 0.08, 0.04, 0.03],
                 }),
                 # Ends travel_date's minimum gap before its latest, so every trip follows its booking.
-                Column(name="booked_at",       type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-30"}),
+                Column(name="booked_at",       type="datetime", distribution_params={"start": "2022-01-01", "end": "2024-12-30"}),
                 Column(name="travel_date",     type="date", distribution_params={
                     "after_column": "booked_at", "min_delta_days": 1, "max_delta_days": 365, "latest": "2024-12-31T23:59:59",
                 }),
@@ -4562,7 +4563,7 @@ class StoryParser:
                 Column(name="helpful_votes",   type="int", distribution_params={
                     "distribution": "lognormal", "mu": 1.5, "sigma": 1.2, "min": 0, "decimals": 0,
                 }),
-                Column(name="posted_at",       type="date", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
+                Column(name="posted_at",       type="datetime", distribution_params={"start": "2022-01-01", "end": "2024-12-31"}),
             ],
         }
         relationships = [
@@ -4604,12 +4605,12 @@ class StoryParser:
                     "probabilities": [0.30, 0.08, 0.07, 0.08, 0.07, 0.06, 0.06, 0.05, 0.05, 0.04, 0.04, 0.10],
                 }),
                 # Ends churned_at's minimum gap before its latest, so no churn comes early.
-                Column(name="signup_at",      type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-01"}),
-                Column(name="last_active_at", type="date", distribution_params={
+                Column(name="signup_at",      type="datetime", distribution_params={"start": "2018-01-01", "end": "2024-12-01"}),
+                Column(name="last_active_at", type="datetime", distribution_params={
                     "after_column": "signup_at", "min_delta_days": 0, "max_delta_days": 730, "latest": "2024-12-31T23:59:59",
                 }),
                 Column(name="is_churned",     type="boolean", distribution_params={"probability": 0.18}),
-                Column(name="churned_at",     type="date", distribution_params={
+                Column(name="churned_at",     type="datetime", distribution_params={
                     "after_column": "signup_at", "min_delta_days": 30, "max_delta_days": 1825, "latest": "2024-12-31T23:59:59",
                     "null_if": {"column": "is_churned", "values": [False]},
                 }),
@@ -4642,13 +4643,13 @@ class StoryParser:
                 Column(name="imdb_score",     type="float", distribution_params={
                     "distribution": "beta", "a": 5.0, "b": 2.0, "min": 1.0, "max": 10.0, "decimals": 1,
                 }),
-                Column(name="added_at",       type="date", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
+                Column(name="added_at",       type="datetime", distribution_params={"start": "2018-01-01", "end": "2024-12-31"}),
             ],
             "watch_history": [
                 Column(name="history_id",     type="int",  unique=True, distribution_params={"min": 1, "max": num_history + 1}),
                 Column(name="subscriber_id",  type="foreign_key"),
                 Column(name="content_id",     type="foreign_key"),
-                Column(name="started_at",     type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-31"}),
+                Column(name="started_at",     type="datetime", distribution_params={"start": "2019-01-01", "end": "2024-12-31"}),
                 Column(name="watch_duration_minutes", type="int", distribution_params={
                     "distribution": "lognormal", "mu": 3.8, "sigma": 0.9, "min": 1, "decimals": 0,
                 }),
@@ -4665,7 +4666,7 @@ class StoryParser:
                 Column(name="stars",          type="int", distribution_params={
                     "choices": [1, 2, 3, 4, 5], "probabilities": [0.05, 0.08, 0.16, 0.36, 0.35],
                 }),
-                Column(name="rated_at",       type="date", distribution_params={"start": "2019-01-01", "end": "2024-12-31"}),
+                Column(name="rated_at",       type="datetime", distribution_params={"start": "2019-01-01", "end": "2024-12-31"}),
             ],
         }
         relationships = [

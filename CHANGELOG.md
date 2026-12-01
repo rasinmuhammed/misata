@@ -418,6 +418,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Changed
 
+- The sentence templates and the composer declare every `*_at` column as
+  the `datetime` they generate; 49 were declared `date` and retyped by the
+  parser. Rows and interpretation reports are unchanged at every template's
+  seeds; the parsed schema no longer carries the default date window on an
+  `after_column` timestamp, which never bounded it (#27).
 - **The `demo` and `eval` presets end dates on the reference day.** They
   shifted every declared date range so the latest ended on the day of the
   run, so a seed gave different rows each day. The latest range now ends on

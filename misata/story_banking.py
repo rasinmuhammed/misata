@@ -72,7 +72,7 @@ def account_columns(num_accounts: int) -> list[Column]:
         Column(name="account_type", type="categorical", distribution_params={
             "choices": ACCOUNT_TYPES,
             "probabilities": [0.55, 0.22, 0.08, 0.15]}),
-        Column(name="opened_at", type="date", distribution_params={
+        Column(name="opened_at", type="datetime", distribution_params={
             "start": "2016-01-01", "end": "2024-06-30"}),
         Column(name="account_side", type="categorical", distribution_params={
             "choices": ["deposit", "credit"],
@@ -93,7 +93,7 @@ def account_columns(num_accounts: int) -> list[Column]:
         Column(name="status", type="categorical", distribution_params={
             "choices": ["active", "dormant", "closed"]}),
         Column(name="inactive_since", type="date", nullable=True),
-        Column(name="closed_at", type="date", nullable=True),
+        Column(name="closed_at", type="datetime", nullable=True),
     ]
 
 

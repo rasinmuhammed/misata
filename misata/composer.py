@@ -497,7 +497,7 @@ def _columns_for(
             Column(name="first_name", type="text", distribution_params={"text_type": "first_name"}),
             Column(name="last_name", type="text", distribution_params={"text_type": "last_name"}),
             Column(name="email", type="text", distribution_params={"text_type": "email"}),
-            Column(name="joined_at", type="date", distribution_params=dict(_DATE_RANGE)),
+            Column(name="joined_at", type="datetime", distribution_params=dict(_DATE_RANGE)),
             Column(name="status", type="categorical", distribution_params={
                 "choices": ["active", "inactive", "pending"],
             }),
@@ -543,7 +543,7 @@ def _columns_for(
     elif entity.archetype == "document":
         cols += [
             Column(name="content", type="text", distribution_params={"text_type": "sentence"}),
-            Column(name="created_at", type="date", distribution_params=dict(_DATE_RANGE)),
+            Column(name="created_at", type="datetime", distribution_params=dict(_DATE_RANGE)),
         ]
     else:  # "record": honest structure, no invented semantics
         prefix = re.sub(r"[^A-Z]", "", head.upper())[:3] or "REC"
@@ -554,7 +554,7 @@ def _columns_for(
             Column(name="status", type="categorical", distribution_params={
                 "choices": ["open", "active", "closed", "archived"],
             }),
-            Column(name="created_at", type="date", distribution_params=dict(_DATE_RANGE)),
+            Column(name="created_at", type="datetime", distribution_params=dict(_DATE_RANGE)),
             Column(name="value", type="float", distribution_params={
                 "distribution": "lognormal", "mean": 100.0, "std": 60.0,
                 "min": 0.0, "decimals": 2,
