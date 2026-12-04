@@ -5195,34 +5195,46 @@ row is generated.</p>
 exactly 50% of revenue, app 35% and marketplace 15%.</p>
 <h2 id="run-it">Run it</h2>
 <p>The folder is a small dbt project (<code>dbt_project.yml</code>, <code>profiles.yml</code> for a
-local DuckDB file, one model, one test). Generate the seeds into it:</p>
+local DuckDB file, one model and the tests below). Generate the seeds into it:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"misata[duckdb]"</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>misata<span class="w"> </span>generate<span class="w"> </span>-c<span class="w"> </span>misata.yaml<span class="w"> </span>-o<span class="w"> </span>seeds<span class="w"> </span>--attest
 </code></pre></div>
-<p>Then build:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pip<span class="w"> </span>install<span class="w"> </span>dbt-duckdb
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>dbt<span class="w"> </span>build<span class="w"> </span>--profiles-dir<span class="w"> </span>.
+<p>Then write the answer keys from the declarations: one for the monthly
+totals and one for the channel split inside each month.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>misata<span class="w"> </span>dbt-known-answer<span class="w"> </span>-c<span class="w"> </span>misata.yaml<span class="w"> </span>--declaration<span class="w"> </span>orders.amount<span class="w"> </span>--model<span class="w"> </span>fct_monthly_revenue<span class="w"> </span>--column<span class="w"> </span>revenue<span class="w"> </span>--name<span class="w"> </span>declared_revenue
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>misata<span class="w"> </span>dbt-known-answer<span class="w"> </span>-c<span class="w"> </span>misata.yaml<span class="w"> </span>--declaration<span class="w"> </span>orders.channel<span class="w"> </span>--model<span class="w"> </span>fct_monthly_revenue<span class="w"> </span>--column<span class="w"> </span>revenue<span class="w"> </span>--name<span class="w"> </span>declared_channel_revenue
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>Done. PASS=4 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=4
+<p>Each writes a seed (<code>seeds/declared_revenue.csv</code>, one row per month with
+the declared total and the tolerance it holds to) and a singular test
+(<code>tests/assert_declared_revenue.sql</code>). Then build:</p>
+<!-- stranger: skip (runs dbt, which the documentation harness does not install) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>pip<span class="w"> </span>install<span class="w"> </span>dbt-duckdb
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>dbt<span class="w"> </span>build<span class="w"> </span>--profiles-dir<span class="w"> </span>.
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>Done. PASS=7 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=7
 </code></pre></div>
 <h2 id="the-test">The test</h2>
-<p><code>tests/revenue_matches_the_declaration.sql</code> holds the declared answer key and
-returns any month where <code>fct_monthly_revenue</code> disagrees with it by more than
-half a cent. Introduce the commonest date bug, an exclusive upper bound that
+<p><code>tests/assert_declared_revenue.sql</code> returns any month where
+<code>fct_monthly_revenue</code> disagrees with the declared total by more than half a
+cent, and <code>tests/assert_declared_channel_revenue.sql</code> any month and channel
+that disagrees with its declared share. Nobody copies a number: change a
+curve point in <code>misata.yaml</code>, rerun the three commands above, and the build
+stays green. Introduce the commonest date bug, an exclusive upper bound that
 drops the last day of the period:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">where</span><span class="w"> </span><span class="n">ordered_at</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="nb">date</span><span class="w"> </span><span class="s1">'2025-06-30'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">where</span><span class="w"> </span><span class="n">ordered_at</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="nb">date</span><span class="w"> </span><span class="s1">'2025-06-30'</span>
 </code></pre></div>
-<p>and the test fails, because June now sums to 121,853.68 instead of the
+<p>and both tests fail, because June now sums to 121,853.68 instead of the
 declared 125,000. A uniqueness or row-count test passes on the same model.</p>
 <h2 id="the-check">The check</h2>
 <p>The seeds themselves are attested before dbt ever reads them: 39 invariants,
 including every monthly total and every channel share in every month.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>misata<span class="w"> </span>attest<span class="w"> </span>seeds<span class="w"> </span>-s<span class="w"> </span>misata.yaml
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>misata<span class="w"> </span>attest<span class="w"> </span>seeds<span class="w"> </span>-s<span class="w"> </span>misata.yaml
 </code></pre></div>
 <h2 id="unit-tests-too">Unit tests, too</h2>
 <p>For dbt's own <code>unit_tests:</code> blocks, <code>misata dbt-unit-test --select
 fct_monthly_revenue</code> reads your <code>target/manifest.json</code> and writes small
-fixtures for every input the model refs, with keys that join.</p>
+fixtures for every input the model refs, with keys that join and values that
+pass the project's own <code>accepted_values</code>, <code>unique</code> and <code>not_null</code> tests.</p>
 <h2 id="related">Related</h2>
 <ul>
 <li><a href="../../guides/dbt-seed/">dbt seed integration</a>: seeds, fixtures and unit tests for dbt</li>

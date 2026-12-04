@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Write synthetic CSV seeds into a dbt project with misata dbt-seed, from the project's own contract or a story, with keys that join across every seed and a CI workflow.">
+        <meta name="description" content="Generate a dbt project's raw tables from its own contract with misata dbt-seed, written where its sources read them, plus unit-test fixtures and known-answer tests.">
       
       
       
@@ -27,7 +27,7 @@
     
     
       
-        <title>dbt Test Data: Generate dbt Seeds and Unit Test Fixtures - Misata</title>
+        <title>dbt Test Data: Generate dbt Seeds, Sources and Unit Test Fixtures - Misata</title>
       
     
     
@@ -135,7 +135,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              dbt Test Data: Generate dbt Seeds and Unit Test Fixtures
+              dbt Test Data: Generate dbt Seeds, Sources and Unit Test Fixtures
             
           </span>
         </div>
@@ -1670,6 +1670,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Quick start: from your project&#39;s own contract">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-contract-translates-to" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the contract translates to
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#where-source-tables-go" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where source tables go
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-is-verified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is verified
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1699,6 +1738,28 @@
     <span class="md-ellipsis">
       
         Use a YAML schema
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#unit-test-fixtures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unit test fixtures
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-answer-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Known-answer tests
       
     </span>
   </a>
@@ -5137,6 +5198,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Quick start: from your project&#39;s own contract">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-contract-translates-to" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the contract translates to
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#where-source-tables-go" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where source tables go
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-is-verified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is verified
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -5166,6 +5266,28 @@
     <span class="md-ellipsis">
       
         Use a YAML schema
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#unit-test-fixtures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unit test fixtures
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-answer-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Known-answer tests
       
     </span>
   </a>
@@ -5287,14 +5409,32 @@
 
 
 <h1 id="dbt-seed-integration">dbt Seed Integration</h1>
-<p><code>misata dbt-seed</code> generates synthetic data and writes one CSV file per table directly into your dbt <code>seeds/</code> directory. Run <code>dbt seed</code> afterwards and your data is in the warehouse.</p>
+<p><code>misata dbt-seed</code> generates the raw tables a dbt project reads, from the
+contract the project already declares, and puts them where dbt looks for
+them. <code>misata dbt-unit-test</code> writes fixtures for dbt's <code>unit_tests:</code> from the
+same contract, and <code>misata dbt-known-answer</code> writes a test whose expected
+numbers come from a Misata declaration.</p>
+<p>The dbt commands on this page need a dbt project and, to build it, dbt
+itself (<code>pip install dbt-duckdb</code> for a local DuckDB warehouse).</p>
 <h2 id="quick-start-from-your-projects-own-contract">Quick start: from your project's own contract</h2>
-<p>Run it bare inside a dbt project and Misata builds the schema from the properties YAML you already have:</p>
+<p>Run it inside a dbt project and Misata reads the contract you already have:</p>
+<!-- stranger: skip (needs a dbt project and dbt, which the documentation harness does not install) -->
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">cd</span><span class="w"> </span>my-dbt-project
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>misata<span class="w"> </span>dbt-seed<span class="w">      </span><span class="c1"># reads models/**/*.yml and seeds/**/*.yml</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>dbt<span class="w"> </span>build<span class="w">            </span><span class="c1"># seed + run + test: your own tests, passing</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>misata<span class="w"> </span>dbt-seed<span class="w"> </span>--from-project
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>dbt<span class="w"> </span>seed<span class="w">             </span><span class="c1"># load the generated seeds first: dbt does not know they feed your sources</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>dbt<span class="w"> </span>build<span class="w">            </span><span class="c1"># run and test the models: your own tests, passing</span>
 </code></pre></div>
-<p>The translation is exact where it matters:</p>
+<p>What gets generated is the project's <strong>raw tables</strong>: the seeds it declares
+under <code>seeds:</code> and the tables it declares under <code>sources:</code>. Models are never
+generated; dbt builds them from the raw tables, which is what the tests are
+for.</p>
+<p>The contract is read from <code>target/manifest.json</code> when the project has one
+(<code>dbt parse</code> writes it), with <code>target/catalog.json</code> beside it for the
+warehouse's column types and undocumented columns, and from the properties
+YAML (<code>models/**/*.yml</code>, <code>seeds/**/*.yml</code>) otherwise. A manifest older than a
+properties file is still used, with a warning to run <code>dbt parse</code>. Pass
+<code>--from-manifest path/to/manifest.json</code> to read a particular manifest.</p>
+<h3 id="what-the-contract-translates-to">What the contract translates to</h3>
 <table>
 <thead>
 <tr>
@@ -5304,36 +5444,36 @@
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;"><code>relationships</code> test</td>
-<td style="text-align: left;">A foreign key with guaranteed integrity (zero orphans)</td>
+<td style="text-align: left;"><code>relationships</code> test, to a seed or a source</td>
+<td style="text-align: left;">A foreign key with zero orphans</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>accepted_values</code> test</td>
-<td style="text-align: left;">A categorical column restricted to exactly those values</td>
+<td style="text-align: left;">A categorical column of exactly those values</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>unique</code> test</td>
-<td style="text-align: left;">A unique column (sequential ids for keys)</td>
+<td style="text-align: left;">A unique column</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>not_null</code> test</td>
 <td style="text-align: left;">A column with no nulls</td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>data_type</code></td>
+<td style="text-align: left;"><code>data_type</code>, or the catalog's type</td>
 <td style="text-align: left;">The matching column type; <code>date</code> columns are written date-only</td>
 </tr>
 <tr>
 <td style="text-align: left;">No type declared</td>
-<td style="text-align: left;">Semantic inference from the name (<code>email</code>, <code>*_date</code>, <code>first_name</code>, <code>amount</code>, …)</td>
+<td style="text-align: left;">Inference from the name (<code>email</code>, <code>*_date</code>, <code>first_name</code>, …)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>dbt_utils.accepted_range</code></td>
-<td style="text-align: left;">Hard numeric bounds (min_value/max_value)</td>
+<td style="text-align: left;">Numeric bounds, strict when <code>inclusive: false</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>dbt_utils.expression_is_true</code></td>
-<td style="text-align: left;"><code>"&gt;= 0"</code> becomes a bound; <code>"sale_price &lt;= list_price"</code> becomes a row-level inequality constraint</td>
+<td style="text-align: left;"><code>"&gt;= 0"</code> becomes a bound, <code>"status in ('a', 'b')"</code> a list of values, <code>"sale_price &lt;= list_price"</code> a row-level rule</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>dbt_utils.unique_combination_of_columns</code></td>
@@ -5341,31 +5481,94 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>dbt_utils.not_empty_string</code></td>
-<td style="text-align: left;">Satisfied by construction (Misata never emits empty strings)</td>
+<td style="text-align: left;">Holds by construction (Misata does not emit empty strings)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>dbt_utils.relationships_where</code></td>
-<td style="text-align: left;">An FK with guaranteed integrity (a <code>to_condition</code> is reported as not enforced)</td>
+<td style="text-align: left;">A foreign key; its <code>to_condition</code> is reported as not enforced</td>
+</tr>
+<tr>
+<td style="text-align: left;">Model contract <code>constraints:</code></td>
+<td style="text-align: left;"><code>primary_key</code>, <code>unique</code>, <code>not_null</code>, single-column <code>foreign_key</code> and <code>check</code></td>
 </tr>
 </tbody>
 </table>
-<p>Both the legacy inline test syntax and the dbt 1.9+ <code>arguments:</code> nesting are parsed. Tests Misata can't translate (other <code>dbt_utils.*</code>, custom generic tests) are listed in the output rather than silently guessed at. If your project declares seeds, those are generated; otherwise the declared models are.</p>
-<p>This is verified end-to-end against dbt-duckdb and the real dbt-utils package: on a jaffle-shop-style demo project, <code>dbt build</code> passes 28/28 tests, including model-level relationship tests and dbt-utils generic tests, on data Misata generated from the schema.yml alone.</p>
+<p>Both the dbt 1.9+ <code>arguments:</code> nesting and the older inline test arguments
+are read. Expressions, from <code>check</code> constraints and <code>expression_is_true</code>, go
+through the same CHECK translator <code>misata.from_ddl</code> uses, so a rule means the
+same thing in DDL and in dbt.</p>
+<p>Anything Misata cannot translate is listed in the command's output, with the
+reason, and nothing is generated in its place: a custom generic test, an
+expression with <code>OR</code> or a function call, a composite foreign key, a
+relationship to a model. <code>--json</code> puts the same list in the envelope's
+<code>data.untranslated</code>.</p>
+<h3 id="where-source-tables-go">Where source tables go</h3>
+<p>A source table is read from <code>&lt;database&gt;.&lt;schema&gt;.&lt;identifier&gt;</code>. By default
+Misata writes it as a seed named after the identifier, and configures that
+seed in <code>seeds/_misata_sources.yml</code> to load exactly there:</p>
+<!-- stranger: skip (a dbt properties file, not a Misata schema) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># seeds/_misata_sources.yml, for source('ecom', 'orders') with schema: raw, identifier: raw_orders</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="nt">seeds</span><span class="p">:</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">raw_orders</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">    </span><span class="nt">config</span><span class="p">:</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">      </span><span class="nt">alias</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">raw_orders</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">      </span><span class="nt">schema</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">raw</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">      </span><span class="nt">meta</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">misata_source</span><span class="p">:</span><span class="w"> </span><span class="nv">ecom.orders</span><span class="p p-Indicator">}</span>
+</code></pre></div>
+<p>dbt's default <code>generate_schema_name</code> would put that seed in
+<code>&lt;target schema&gt;_raw</code>, so Misata also writes <code>macros/misata_source_schema.sql</code>.
+It keeps the schema exactly as configured for seeds whose <code>meta</code> carries
+<code>misata_source</code> and calls dbt's own default for every other node, so no
+model moves. If your project, or a package installed in <code>dbt_packages</code>,
+already defines <code>generate_schema_name</code>, Misata leaves it alone and names the
+file; that macro then decides where the seeds land.</p>
+<p>dbt does not know that a seed feeds a source, so on an empty warehouse
+<code>dbt build</code> can test a source before its seed has loaded. Run <code>dbt seed</code>
+first, then <code>dbt build</code>.</p>
+<p>To load the raw tables into the warehouse instead, as they would arrive in
+production, name the schema and the database:</p>
+<!-- stranger: skip (needs a dbt project, which the documentation harness does not create) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>misata<span class="w"> </span>dbt-seed<span class="w"> </span>--from-project<span class="w"> </span>--target-schema<span class="w"> </span>raw<span class="w"> </span>--db-url<span class="w"> </span>duckdb:///jaffle.duckdb
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>dbt<span class="w"> </span>build
+</code></pre></div>
+<p>Every source table is inserted into <code>raw.&lt;identifier&gt;</code> in one transaction;
+seeds you declare are still written as CSV for <code>dbt seed</code>. A table that
+already has rows is refused unless you pass <code>--truncate</code>, which empties the
+populated tables and refills them in the same transaction; nothing is ever
+emptied without it (<code>--force</code> only overwrites CSV files). The
+<code>_misata_sources.yml</code> and schema macro a seeds-mode run wrote are removed,
+since their seeds would load the same tables again; a file Misata did not
+write is left alone. Missing tables are created with the
+keys the contract declares. DuckDB and Postgres (<code>postgresql://...</code>, with
+<code>misata[db]</code>) are supported.</p>
+<h3 id="what-is-verified">What is verified</h3>
+<p><code>tests/test_dbt_build.py</code> builds a jaffle-shop-style project whose raw
+tables are <code>sources:</code> and whose models read them through <code>source()</code>, on dbt
+1.12 with dbt-duckdb: <code>dbt build</code> passes the project's own source and model
+tests with the raw tables written as seeds (contract read from the YAML, and
+from the manifest) and written into a schema. It also builds a project whose
+raw tables are <code>seeds:</code>. CI runs these wherever dbt is installed.</p>
 <h2 id="quick-start-from-a-story">Quick start: from a story</h2>
 <p>No dbt contract yet? Describe the data instead:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># Generate SaaS seed data into dbt's seeds directory</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>misata<span class="w"> </span>dbt-seed<span class="w"> </span>--story<span class="w"> </span><span class="s2">"A SaaS company with 1k users"</span><span class="w"> </span>--seeds-dir<span class="w"> </span>seeds/
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="c1"># Then load into your warehouse</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>dbt<span class="w"> </span>seed
+<!-- stranger: skip (writes into a dbt seeds directory; the dbt commands are not run here) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Generate SaaS seed data into dbt's seeds directory</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>misata<span class="w"> </span>dbt-seed<span class="w"> </span>--story<span class="w"> </span><span class="s2">"A SaaS company with 1k users"</span><span class="w"> </span>--seeds-dir<span class="w"> </span>seeds/
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Then load into your warehouse</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>dbt<span class="w"> </span>seed
 </code></pre></div>
 <p>Output:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>✓ users         — 1,000 rows → seeds/users.csv
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>✓ subscriptions — 1,200 rows → seeds/subscriptions.csv
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>✓ invoices      — 3,500 rows → seeds/invoices.csv
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>Run dbt seed to load 3 table(s) into your warehouse.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>✓ users — 1,000 rows (67.3 KB) → seeds/users.csv
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>✓ subscriptions — 1,200 rows (54.2 KB) → seeds/subscriptions.csv
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>✓ _misata_seeds.yml — dbt tests generated → seeds/_misata_seeds.yml
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>✓ misata.yaml — schema saved for reproducibility → seeds/misata.yaml
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>✓ Done! 2 table(s), 2,200 rows total.
 </code></pre></div>
+<p><code>_misata_seeds.yml</code> declares <code>unique</code>, <code>not_null</code> and <code>relationships</code> tests
+for the generated seeds, and <code>misata.yaml</code> is the schema they came from.</p>
 <h2 id="options">Options</h2>
 <table>
 <thead>
@@ -5379,7 +5582,22 @@
 <tr>
 <td style="text-align: left;"><code>--from-project</code></td>
 <td style="text-align: left;">auto</td>
-<td style="text-align: left;">Build the schema from the dbt project's own properties YAML</td>
+<td style="text-align: left;">Generate the project's seeds and sources from its own contract</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--from-manifest</code></td>
+<td style="text-align: left;">:</td>
+<td style="text-align: left;">Read the contract from this <code>manifest.json</code> (implies <code>--from-project</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--target-schema</code></td>
+<td style="text-align: left;">:</td>
+<td style="text-align: left;">Insert the source tables into this schema of <code>--db-url</code> instead of writing seeds</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--db-url</code></td>
+<td style="text-align: left;">:</td>
+<td style="text-align: left;">DuckDB or Postgres URL for <code>--target-schema</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--story</code>, <code>-s</code></td>
@@ -5393,13 +5611,13 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>--seeds-dir</code></td>
-<td style="text-align: left;"><code>seeds/</code></td>
+<td style="text-align: left;">from <code>dbt_project.yml</code>, else <code>seeds/</code></td>
 <td style="text-align: left;">dbt seeds directory</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--rows</code>, <code>-n</code></td>
 <td style="text-align: left;"><code>1000</code></td>
-<td style="text-align: left;">Row count for the primary table</td>
+<td style="text-align: left;">Rows per table from a contract; rows for the primary table from a story</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--seed</code></td>
@@ -5409,80 +5627,159 @@
 <tr>
 <td style="text-align: left;"><code>--force</code></td>
 <td style="text-align: left;"><code>False</code></td>
-<td style="text-align: left;">Overwrite existing CSV files</td>
+<td style="text-align: left;">Overwrite seed CSV files that already exist</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--truncate</code></td>
+<td style="text-align: left;"><code>False</code></td>
+<td style="text-align: left;">With <code>--target-schema</code>: empty the source tables that already have rows before inserting. Never implied</td>
 </tr>
 </tbody>
 </table>
+<p>Run bare inside a dbt project, <code>misata dbt-seed</code> uses <code>misata.yaml</code> when the
+directory has one and the project's contract otherwise.</p>
 <h2 id="use-a-yaml-schema">Use a YAML schema</h2>
 <p>For precise control over column types and distributions, point to a <code>misata.yaml</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>misata<span class="w"> </span>dbt-seed<span class="w"> </span>--config<span class="w"> </span>misata.yaml<span class="w"> </span>--seeds-dir<span class="w"> </span>dbt/seeds/<span class="w"> </span>--rows<span class="w"> </span><span class="m">5000</span>
+<!-- stranger: skip (the page ships no misata.yaml) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>misata<span class="w"> </span>dbt-seed<span class="w"> </span>--config<span class="w"> </span>misata.yaml<span class="w"> </span>--seeds-dir<span class="w"> </span>dbt/seeds/<span class="w"> </span>--rows<span class="w"> </span><span class="m">5000</span>
 </code></pre></div>
+<h2 id="unit-test-fixtures">Unit test fixtures</h2>
+<p><code>misata dbt-unit-test --select my_model</code> reads <code>target/manifest.json</code> and
+writes a <code>unit_tests:</code> block with a CSV fixture for every input the model
+depends on. The inputs are translated by the same contract reader, so the
+fixtures pass the project's own <code>unique</code>, <code>not_null</code>, <code>accepted_values</code> and
+<code>relationships</code> tests (relationships to seeds and sources included), and
+their keys join across fixtures. The <code>expect</code> rows are left to you.</p>
+<!-- stranger: skip (needs a dbt project with target/manifest.json) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>misata<span class="w"> </span>dbt-unit-test<span class="w"> </span>--coverage
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>misata<span class="w"> </span>dbt-unit-test<span class="w"> </span>--select<span class="w"> </span>customer_orders<span class="w"> </span>--write
+</code></pre></div>
+<h2 id="known-answer-tests">Known-answer tests</h2>
+<p>A known-answer test checks that a model computes the number the data was
+declared to produce. Declare it in <code>misata.yaml</code> (an outcome curve, a rate
+curve or a group share), generate the data, then let Misata write the
+answer key:</p>
+<!-- stranger: skip (needs a dbt project) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>misata<span class="w"> </span>dbt-known-answer<span class="w"> </span>-c<span class="w"> </span>misata.yaml<span class="w"> </span>--declaration<span class="w"> </span>orders.amount<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>--model<span class="w"> </span>fct_monthly_revenue<span class="w"> </span>--column<span class="w"> </span>revenue
+</code></pre></div>
+<p>That writes <code>seeds/known_fct_monthly_revenue_revenue.csv</code>, one row per month
+with the declared total and its tolerance, and
+<code>tests/assert_known_fct_monthly_revenue_revenue.sql</code>, a singular test that
+returns every month where the model's <code>revenue</code> disagrees. The declaration is
+named by the column it writes (<code>orders.amount</code> for the curve on <code>amount</code>,
+<code>orders.channel</code> for the shares that set <code>channel</code>).</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Declaration</th>
+<th style="text-align: left;">The seed holds, per period</th>
+<th style="text-align: left;">Tolerance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Outcome curve</td>
+<td style="text-align: left;">the declared total</td>
+<td style="text-align: left;">half a unit of the measure (half a cent)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Group shares</td>
+<td style="text-align: left;">each group's declared part of the total</td>
+<td style="text-align: left;">half a unit of the measure</td>
+</tr>
+<tr>
+<td style="text-align: left;">Rate curve</td>
+<td style="text-align: left;">the declared rate</td>
+<td style="text-align: left;">one row: 1 / the period's planned row count</td>
+</tr>
+</tbody>
+</table>
+<p><code>--grain quarter</code> (or <code>year</code>) sums whole declared periods; a grain the
+declaration only partly covers, or one finer than its periods, is refused.
+<code>--period-column</code> and <code>--group-column</code> name the model's columns when they
+are not called after the grain and the group. A rate is checked to one row
+only when an outcome curve on the same table fixes the row count; otherwise
+pass <code>--tolerance</code>. Regenerating rewrites the files the command wrote before;
+a file it did not write is kept unless you pass <code>--force</code>.</p>
+<p>Change a curve point, rerun <code>misata generate</code> and <code>misata dbt-known-answer</code>,
+and <code>dbt build</code> stays green. Break the model, and the test returns the
+months it gets wrong. <a href="../../usecases/dbt-known-answer-tests/">Known-answer tests for dbt
+models</a> runs the whole loop.</p>
 <h2 id="recommended-workflow">Recommended workflow</h2>
 <h3 id="1-generate-seeds-during-development">1. Generate seeds during development</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># In your dbt project root</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>misata<span class="w"> </span>dbt-seed<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span>--story<span class="w"> </span><span class="s2">"An ecommerce store with customers, products, and orders"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span>--seeds-dir<span class="w"> </span>seeds/<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span>--rows<span class="w"> </span><span class="m">2000</span>
+<!-- stranger: skip (writes into a dbt project) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># In your dbt project root</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>misata<span class="w"> </span>dbt-seed<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span>--story<span class="w"> </span><span class="s2">"An ecommerce store with customers, products, and orders"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span>--seeds-dir<span class="w"> </span>seeds/<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">  </span>--rows<span class="w"> </span><span class="m">2000</span>
 </code></pre></div>
 <h3 id="2-add-seeds-to-dbt_projectyml">2. Add seeds to <code>dbt_project.yml</code></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># dbt_project.yml</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nt">seeds</span><span class="p">:</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span><span class="nt">my_project</span><span class="p">:</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">    </span><span class="nt">customers</span><span class="p">:</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">      </span><span class="nt">+column_types</span><span class="p">:</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">        </span><span class="nt">customer_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bigint</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">        </span><span class="nt">created_at</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">timestamp</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">    </span><span class="nt">orders</span><span class="p">:</span>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">      </span><span class="nt">+column_types</span><span class="p">:</span>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">        </span><span class="nt">order_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bigint</span>
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">        </span><span class="nt">amount</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">numeric(10,2)</span>
+<!-- stranger: skip (a dbt project file, not a Misata schema) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="c1"># dbt_project.yml</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="nt">seeds</span><span class="p">:</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span><span class="nt">my_project</span><span class="p">:</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">    </span><span class="nt">customers</span><span class="p">:</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">      </span><span class="nt">+column_types</span><span class="p">:</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">        </span><span class="nt">customer_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bigint</span>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="w">        </span><span class="nt">created_at</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">timestamp</span>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">    </span><span class="nt">orders</span><span class="p">:</span>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="w">      </span><span class="nt">+column_types</span><span class="p">:</span>
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="w">        </span><span class="nt">order_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bigint</span>
+<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="w">        </span><span class="nt">amount</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">numeric(10,2)</span>
 </code></pre></div>
 <h3 id="3-load-into-your-warehouse">3. Load into your warehouse</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>dbt<span class="w"> </span>seed
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>dbt<span class="w"> </span>run
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>dbt<span class="w"> </span><span class="nb">test</span>
+<!-- stranger: skip (runs dbt) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>dbt<span class="w"> </span>seed
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>dbt<span class="w"> </span>run
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>dbt<span class="w"> </span><span class="nb">test</span>
 </code></pre></div>
 <h2 id="regenerating-seeds">Regenerating seeds</h2>
-<p>Seeds are reproducible, same <code>--seed</code> value produces identical data:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># Regenerate with the same data (idempotent)</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>misata<span class="w"> </span>dbt-seed<span class="w"> </span>--story<span class="w"> </span><span class="s2">"A SaaS company"</span><span class="w"> </span>--rows<span class="w"> </span><span class="m">1000</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">42</span><span class="w"> </span>--force
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="c1"># Generate a different dataset variant</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>misata<span class="w"> </span>dbt-seed<span class="w"> </span>--story<span class="w"> </span><span class="s2">"A SaaS company"</span><span class="w"> </span>--rows<span class="w"> </span><span class="m">1000</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">99</span><span class="w"> </span>--force
+<p>Seeds are reproducible: the same <code>--seed</code> value produces identical data.</p>
+<!-- stranger: skip (writes into a dbt seeds directory) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="c1"># Regenerate with the same data (idempotent)</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>misata<span class="w"> </span>dbt-seed<span class="w"> </span>--story<span class="w"> </span><span class="s2">"A SaaS company"</span><span class="w"> </span>--rows<span class="w"> </span><span class="m">1000</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">42</span><span class="w"> </span>--force
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="c1"># Generate a different dataset variant</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>misata<span class="w"> </span>dbt-seed<span class="w"> </span>--story<span class="w"> </span><span class="s2">"A SaaS company"</span><span class="w"> </span>--rows<span class="w"> </span><span class="m">1000</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">99</span><span class="w"> </span>--force
 </code></pre></div>
 <h2 id="cicd-integration">CI/CD integration</h2>
-<p>Generate seeds as part of your CI pipeline before running <code>dbt test</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># .github/workflows/dbt.yml</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Generate synthetic seed data</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">|</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">    </span><span class="no">pip install misata</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">    </span><span class="no">misata dbt-seed \</span>
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">      </span><span class="no">--story "An ecommerce store with customers and orders" \</span>
-<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">      </span><span class="no">--seeds-dir seeds/ \</span>
-<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">      </span><span class="no">--rows 500 \</span>
-<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="w">      </span><span class="no">--force</span>
-<a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>
-<a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Run dbt</span>
-<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="w">  </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">|</span>
-<a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="w">    </span><span class="no">dbt seed</span>
-<a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a><span class="w">    </span><span class="no">dbt run</span>
-<a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="w">    </span><span class="no">dbt test</span>
+<p>Generate the raw tables in CI before running <code>dbt build</code>:</p>
+<!-- stranger: skip (a GitHub Actions workflow, not a Misata schema) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="c1"># .github/workflows/dbt.yml</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Generate the raw tables from the project's contract</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">|</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">    </span><span class="no">pip install misata dbt-duckdb</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="w">    </span><span class="no">misata dbt-seed --from-project --force</span>
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Run dbt</span>
+<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="w">  </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">|</span>
+<a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="w">    </span><span class="no">dbt seed</span>
+<a id="__codelineno-12-10" name="__codelineno-12-10" href="#__codelineno-12-10"></a><span class="w">    </span><span class="no">dbt build</span>
 </code></pre></div>
 <h2 id="python-api-alternative">Python API alternative</h2>
-<p>If you need more control, use the Python API directly:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"An ecommerce store with 2k customers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="n">seeds_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"seeds/"</span><span class="p">)</span>
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="n">seeds_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>
-<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="k">for</span> <span class="n">table_name</span><span class="p">,</span> <span class="n">df</span> <span class="ow">in</span> <span class="n">tables</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>    <span class="n">df</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="n">seeds_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">table_name</span><span class="si">}</span><span class="s2">.csv"</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Written: </span><span class="si">{</span><span class="n">table_name</span><span class="si">}</span><span class="s2">.csv (</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">df</span><span class="p">)</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> rows)"</span><span class="p">)</span>
+<p>The same reader is available from Python:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata</span><span class="w"> </span><span class="kn">import</span> <span class="n">generate_from_schema</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata.dbt.contract</span><span class="w"> </span><span class="kn">import</span> <span class="n">apply_date_only_columns</span><span class="p">,</span> <span class="n">read_project</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="n">schema</span><span class="p">,</span> <span class="n">report</span> <span class="o">=</span> <span class="n">read_project</span><span class="p">(</span><span class="s2">"."</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>                     <span class="c1"># what was read, translated and not</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">generate_from_schema</span><span class="p">(</span><span class="n">schema</span><span class="p">)</span>
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="n">apply_date_only_columns</span><span class="p">(</span><span class="n">tables</span><span class="p">,</span> <span class="n">report</span><span class="p">)</span>     <span class="c1"># dates dbt declares as date, without a time</span>
+</code></pre></div>
+<p>From a story instead of a contract, write the tables yourself:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"An ecommerce store with 2k customers"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">2000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="n">seeds_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"seeds/"</span><span class="p">)</span>
+<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="n">seeds_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a>
+<a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a><span class="k">for</span> <span class="n">table_name</span><span class="p">,</span> <span class="n">df</span> <span class="ow">in</span> <span class="n">tables</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+<a id="__codelineno-14-10" name="__codelineno-14-10" href="#__codelineno-14-10"></a>    <span class="n">df</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="n">seeds_dir</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">table_name</span><span class="si">}</span><span class="s2">.csv"</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<a id="__codelineno-14-11" name="__codelineno-14-11" href="#__codelineno-14-11"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Written: </span><span class="si">{</span><span class="n">table_name</span><span class="si">}</span><span class="s2">.csv (</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">df</span><span class="p">)</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> rows)"</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="related">Related</h2>
 <ul>

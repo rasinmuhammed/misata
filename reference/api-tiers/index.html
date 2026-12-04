@@ -5317,11 +5317,11 @@ process emits a <code>MisataDeprecationWarning</code> that names its home on thi
 <tbody>
 <tr>
 <td><code>seed_database</code></td>
-<td>Seed a database from a SchemaConfig.</td>
+<td>Seed a SQLite, Postgres or DuckDB database from a SchemaConfig.</td>
 </tr>
 <tr>
 <td><code>schema_from_db</code></td>
-<td>A schema read from a live SQLite or PostgreSQL database: its tables, columns, keys and constraints.</td>
+<td>A schema read from a live SQLite, Postgres or DuckDB database.</td>
 </tr>
 </tbody>
 </table>
@@ -5753,7 +5753,7 @@ process emits a <code>MisataDeprecationWarning</code> that names its home on thi
 <tr>
 <td><code>seed_database_sqlalchemy</code></td>
 <td><code>misata.db</code></td>
-<td>Seed a database using a SQLAlchemy engine.</td>
+<td>Seed the database a SQLAlchemy engine points at; see <code>seed_database</code>.</td>
 </tr>
 <tr>
 <td><code>seed_from_sqlalchemy_models</code></td>
@@ -5784,6 +5784,26 @@ process emits a <code>MisataDeprecationWarning</code> that names its home on thi
 <td><code>spark</code></td>
 <td><code>misata.spark</code></td>
 <td>Apache Spark and Delta Lake integration for Misata.</td>
+</tr>
+<tr>
+<td><code>insert_tables</code></td>
+<td><code>misata.db</code></td>
+<td>Insert tables already generated from <code>config</code>, as <code>seed_database</code> would.</td>
+</tr>
+<tr>
+<td><code>SchemaReport</code></td>
+<td><code>misata.sqlcheck</code></td>
+<td>What a schema read from DDL or a database could not translate.</td>
+</tr>
+<tr>
+<td><code>read_project</code></td>
+<td><code>misata.dbt.contract</code></td>
+<td>Detect a dbt project, read its contract and translate it into a schema.</td>
+</tr>
+<tr>
+<td><code>ContractReport</code></td>
+<td><code>misata.dbt.contract</code></td>
+<td>What the reader read, what it translated, and what it could not.</td>
 </tr>
 </tbody>
 </table>

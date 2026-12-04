@@ -5285,7 +5285,7 @@ description: Generate realistic SaaS synthetic datasets in Python: users, subscr
 <li><strong>BI dashboard development</strong>: build Looker or Metabase dashboards on realistic MRR time series before your product has enough real data</li>
 <li><strong>Load testing a subscription API</strong>: generate 100k users and subscriptions with valid FK relationships to test pagination and filter endpoints</li>
 <li><strong>Demos without customer data</strong>: generate a believable SaaS account base from a schema, so no real customer appears in a sales demo</li>
-<li><strong>Pytest fixtures</strong>: use <code>misata.testing.misata_fixture</code> to get fresh SaaS tables in each test run without database setup</li>
+<li><strong>Pytest fixtures</strong>: mark a test <code>@pytest.mark.misata(story="A SaaS company with 500 users", rows=500)</code> and take the <code>misata_tables</code> fixture for SaaS tables without database setup</li>
 </ul>
 <h2 id="advanced-narrative-growth-curves">Advanced: narrative growth curves</h2>
 <p>The most powerful SaaS feature is outcome curves, you describe a revenue narrative and Misata generates row-level data that rolls up to your specified monthly totals. The <code>subscriptions.mrr</code> column supports monthly anchors, quarterly patterns, multipliers, and named events.</p>

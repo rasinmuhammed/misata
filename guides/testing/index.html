@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Use Misata in pytest: fixtures that generate related tables with valid keys, reproducible seeds and fingerprints you can commit with the test.">
+        <meta name="description" content="Use Misata in pytest: one marker gives related tables, a seeded SQLite, DuckDB or your own database rolled back per test, and a fingerprint snapshot to commit.">
       
       
       
@@ -1763,10 +1763,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#install" class="md-nav__link">
+  <a href="#the-marker" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Install
+        The marker
       
     </span>
   </a>
@@ -1774,10 +1774,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#zero-setup-the-plugin" class="md-nav__link">
+  <a href="#fixtures" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Zero setup: the plugin
+        Fixtures
       
     </span>
   </a>
@@ -1785,10 +1785,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#quick-start-fixture-factories" class="md-nav__link">
+  <a href="#your-own-database-rolled-back-per-test" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Quick start (fixture factories)
+        Your own database, rolled back per test
       
     </span>
   </a>
@@ -1796,10 +1796,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#misata_fixturestory-rows-seed" class="md-nav__link">
+  <a href="#a-fingerprint-snapshot-to-commit" class="md-nav__link">
     <span class="md-ellipsis">
       
-        misata_fixture(story, rows, seed, ...)
+        A fingerprint snapshot to commit
       
     </span>
   </a>
@@ -1807,82 +1807,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#misata_schema_fixturestory-rows" class="md-nav__link">
+  <a href="#the-older-factories" class="md-nav__link">
     <span class="md-ellipsis">
       
-        misata_schema_fixture(story, rows)
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#built-in-fixtures" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Built-in fixtures
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Built-in fixtures">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#misata_generate" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        misata_generate
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#misata_parse" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        misata_parse
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#misata_preview" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        misata_preview
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#reproducibility" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Reproducibility
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#scope" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Scope
+        The older factories
       
     </span>
   </a>
@@ -5129,10 +5057,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#install" class="md-nav__link">
+  <a href="#the-marker" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Install
+        The marker
       
     </span>
   </a>
@@ -5140,10 +5068,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#zero-setup-the-plugin" class="md-nav__link">
+  <a href="#fixtures" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Zero setup: the plugin
+        Fixtures
       
     </span>
   </a>
@@ -5151,10 +5079,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#quick-start-fixture-factories" class="md-nav__link">
+  <a href="#your-own-database-rolled-back-per-test" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Quick start (fixture factories)
+        Your own database, rolled back per test
       
     </span>
   </a>
@@ -5162,10 +5090,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#misata_fixturestory-rows-seed" class="md-nav__link">
+  <a href="#a-fingerprint-snapshot-to-commit" class="md-nav__link">
     <span class="md-ellipsis">
       
-        misata_fixture(story, rows, seed, ...)
+        A fingerprint snapshot to commit
       
     </span>
   </a>
@@ -5173,82 +5101,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#misata_schema_fixturestory-rows" class="md-nav__link">
+  <a href="#the-older-factories" class="md-nav__link">
     <span class="md-ellipsis">
       
-        misata_schema_fixture(story, rows)
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#built-in-fixtures" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Built-in fixtures
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Built-in fixtures">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#misata_generate" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        misata_generate
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#misata_parse" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        misata_parse
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#misata_preview" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        misata_preview
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#reproducibility" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Reproducibility
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#scope" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Scope
+        The older factories
       
     </span>
   </a>
@@ -5286,165 +5142,213 @@
   
 
 
-<h1 id="pytest-fixtures-with-misata">Pytest Fixtures with Misata</h1>
-<p><code>misata.testing</code> provides pytest fixture factories and built-in fixtures so your tests get realistic synthetic data without database setup, migrations, or fixture files.</p>
-<h2 id="install">Install</h2>
+<h1 id="pytest-fixtures-with-misata">Pytest fixtures with Misata</h1>
+<p>Installing misata registers a pytest plugin. Mark a test (or a module) with
+the data it needs and ask for a fixture: no <code>conftest.py</code>, no fixture files,
+no database setup.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span>misata<span class="w"> </span>pytest
 </code></pre></div>
-<h2 id="zero-setup-the-plugin">Zero setup: the plugin</h2>
-<p>Installing misata registers a pytest plugin, so these fixtures exist in every
-test without touching <code>conftest.py</code>. Point a marker at your schema:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">pytestmark</span> <span class="o">=</span> <span class="n">pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">misata</span><span class="p">(</span><span class="n">schema</span><span class="o">=</span><span class="s2">"misata.yaml"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_orders_reference_customers</span><span class="p">(</span><span class="n">misata_tables</span><span class="p">):</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">orders</span><span class="p">,</span> <span class="n">customers</span> <span class="o">=</span> <span class="n">misata_tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">],</span> <span class="n">misata_tables</span><span class="p">[</span><span class="s2">"customers"</span><span class="p">]</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="k">assert</span> <span class="n">orders</span><span class="p">[</span><span class="s2">"customer_id"</span><span class="p">]</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span><span class="n">customers</span><span class="p">[</span><span class="s2">"customer_id"</span><span class="p">])</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_repository_layer</span><span class="p">(</span><span class="n">misata_sqlite</span><span class="p">):</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>    <span class="c1"># misata_sqlite is a sqlite:/// URL to a fresh, seeded database file</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>    <span class="n">repo</span> <span class="o">=</span> <span class="n">OrderRepository</span><span class="p">(</span><span class="n">misata_sqlite</span><span class="p">)</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>    <span class="k">assert</span> <span class="n">repo</span><span class="o">.</span><span class="n">count</span><span class="p">()</span> <span class="o">==</span> <span class="mi">2000</span>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">misata</span><span class="p">(</span><span class="n">story</span><span class="o">=</span><span class="s2">"A SaaS company with 500 users"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_churn_report</span><span class="p">(</span><span class="n">misata_tables</span><span class="p">):</span>
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>    <span class="o">...</span>
+<p>The examples below use this schema, saved as <code>misata.yaml</code> beside the tests:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># misata.yaml</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nt">seed</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">7</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="nt">tables</span><span class="p">:</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="nt">customers</span><span class="p">:</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">    </span><span class="nt">rows</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">50</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">    </span><span class="nt">columns</span><span class="p">:</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">      </span><span class="nt">customer_id</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">int</span><span class="p p-Indicator">,</span><span class="nt"> primary_key</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">}</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">      </span><span class="nt">tier</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">categorical</span><span class="p p-Indicator">,</span><span class="nt"> choices</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">free</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">pro</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">enterprise</span><span class="p p-Indicator">]}</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">  </span><span class="nt">orders</span><span class="p">:</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">    </span><span class="nt">rows</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">200</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="w">    </span><span class="nt">columns</span><span class="p">:</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="w">      </span><span class="nt">order_id</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">int</span><span class="p p-Indicator">,</span><span class="nt"> primary_key</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">}</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="w">      </span><span class="nt">customer_id</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">foreign_key</span><span class="p p-Indicator">}</span>
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="w">      </span><span class="nt">amount</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">float</span><span class="p p-Indicator">,</span><span class="nt"> distribution</span><span class="p">:</span><span class="w"> </span><span class="nv">uniform</span><span class="p p-Indicator">,</span><span class="nt"> min</span><span class="p">:</span><span class="w"> </span><span class="nv">5</span><span class="p p-Indicator">,</span><span class="nt"> max</span><span class="p">:</span><span class="w"> </span><span class="nv">500</span><span class="p p-Indicator">}</span>
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="nt">relationships</span><span class="p">:</span>
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">customers.customer_id -&gt; orders.customer_id</span>
 </code></pre></div>
-<ul>
-<li><code>schema=</code> takes a path, a dict schema or a <code>SchemaConfig</code>; <code>story=</code> takes
-  a sentence. <code>seed=</code> and <code>rows=</code> are optional. A relative path is looked up
-  beside the test file first, then from the pytest root, and may point at
-  YAML, JSON or SQL DDL (<code>.sql</code>).</li>
-<li>Tests with the same marker arguments share one generation per session, and
-  each test gets its own copies, so mutating a frame never leaks.</li>
-<li><code>misata_generate</code>, <code>misata_parse</code> and <code>misata_preview</code> are also available.</li>
-<li>The plugin imports misata only when a fixture is used; disable it with
-  <code>-p no:misata</code>.</li>
-</ul>
-<h2 id="quick-start-fixture-factories">Quick start (fixture factories)</h2>
-<p>Define fixtures in <code>conftest.py</code> using <code>misata_fixture</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># conftest.py</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">misata_fixture</span>
+<h2 id="the-marker">The marker</h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># test_marker.py</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">saas_tables</span>   <span class="o">=</span> <span class="n">misata_fixture</span><span class="p">(</span><span class="s2">"A SaaS company with 500 users"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">fintech_tables</span> <span class="o">=</span> <span class="n">misata_fixture</span><span class="p">(</span><span class="s2">"A fintech with 200 customers and 2</span><span class="si">% f</span><span class="s2">raud rate"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">hr_tables</span>     <span class="o">=</span> <span class="n">misata_fixture</span><span class="p">(</span><span class="s2">"An HR company with 300 employees"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">300</span><span class="p">)</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">pytestmark</span> <span class="o">=</span> <span class="n">pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">misata</span><span class="p">(</span><span class="n">schema</span><span class="o">=</span><span class="s2">"misata.yaml"</span><span class="p">)</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_orders_reference_customers</span><span class="p">(</span><span class="n">misata_tables</span><span class="p">):</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">orders</span><span class="p">,</span> <span class="n">customers</span> <span class="o">=</span> <span class="n">misata_tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">],</span> <span class="n">misata_tables</span><span class="p">[</span><span class="s2">"customers"</span><span class="p">]</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="k">assert</span> <span class="n">orders</span><span class="p">[</span><span class="s2">"customer_id"</span><span class="p">]</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span><span class="n">customers</span><span class="p">[</span><span class="s2">"customer_id"</span><span class="p">])</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">misata</span><span class="p">(</span><span class="n">schema</span><span class="o">=</span><span class="s2">"misata.yaml"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_small</span><span class="p">(</span><span class="n">misata_tables</span><span class="p">):</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>    <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">misata_tables</span><span class="p">[</span><span class="s2">"orders"</span><span class="p">])</span> <span class="o">==</span> <span class="mi">10</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">misata</span><span class="p">(</span><span class="n">schema</span><span class="o">=</span><span class="s2">"misata.yaml"</span><span class="p">,</span> <span class="n">overrides</span><span class="o">=</span><span class="p">{</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>    <span class="s2">"customers"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"rows"</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">"columns"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"tier"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"choices"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"enterprise"</span><span class="p">]}}}})</span>
+<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_only_enterprise</span><span class="p">(</span><span class="n">misata_tables</span><span class="p">):</span>
+<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a>    <span class="k">assert</span> <span class="nb">set</span><span class="p">(</span><span class="n">misata_tables</span><span class="p">[</span><span class="s2">"customers"</span><span class="p">][</span><span class="s2">"tier"</span><span class="p">])</span> <span class="o">==</span> <span class="p">{</span><span class="s2">"enterprise"</span><span class="p">}</span>
 </code></pre></div>
-<p>Use them in any test file, no imports needed:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># test_billing.py</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_invoice_fk_integrity</span><span class="p">(</span><span class="n">saas_tables</span><span class="p">):</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">invoices</span> <span class="o">=</span> <span class="n">saas_tables</span><span class="p">[</span><span class="s2">"invoices"</span><span class="p">]</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">subs</span>     <span class="o">=</span> <span class="n">saas_tables</span><span class="p">[</span><span class="s2">"subscriptions"</span><span class="p">]</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="k">assert</span> <span class="n">invoices</span><span class="p">[</span><span class="s2">"subscription_id"</span><span class="p">]</span><span class="o">.</span><span class="n">isin</span><span class="p">(</span><span class="n">subs</span><span class="p">[</span><span class="s2">"subscription_id"</span><span class="p">])</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_churn_rate</span><span class="p">(</span><span class="n">saas_tables</span><span class="p">):</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">users</span> <span class="o">=</span> <span class="n">saas_tables</span><span class="p">[</span><span class="s2">"users"</span><span class="p">]</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    <span class="k">assert</span> <span class="mf">0.10</span> <span class="o">&lt;=</span> <span class="n">users</span><span class="p">[</span><span class="s2">"is_active"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span> <span class="o">&lt;=</span> <span class="mf">0.90</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="c1"># test_fraud.py</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_fraud_flag_rate</span><span class="p">(</span><span class="n">fintech_tables</span><span class="p">):</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>    <span class="n">txns</span> <span class="o">=</span> <span class="n">fintech_tables</span><span class="p">[</span><span class="s2">"transactions"</span><span class="p">]</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>    <span class="c1"># ~2% fraud rate from the story description</span>
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>    <span class="k">assert</span> <span class="mf">0.01</span> <span class="o">&lt;=</span> <span class="n">txns</span><span class="p">[</span><span class="s2">"is_fraud"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span> <span class="o">&lt;=</span> <span class="mf">0.05</span>
-</code></pre></div>
-<h2 id="misata_fixturestory-rows-seed"><code>misata_fixture(story, rows, seed, ...)</code></h2>
+<p><code>@pytest.mark.misata(...)</code> takes:</p>
 <table>
 <thead>
 <tr>
-<th style="text-align: left;">Parameter</th>
-<th style="text-align: left;">Default</th>
-<th style="text-align: left;">Description</th>
+<th style="text-align: left;">Argument</th>
+<th style="text-align: left;">Meaning</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;"><code>story</code></td>
-<td style="text-align: left;">required</td>
-<td style="text-align: left;">Plain-English dataset description</td>
+<td style="text-align: left;"><code>schema=</code> (or the first positional argument)</td>
+<td style="text-align: left;">A path to <code>misata.yaml</code>, JSON or <code>.sql</code> DDL (looked up beside the test file, then at the pytest root), a dict schema, or a <code>SchemaConfig</code>, which is copied and never changed</td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>rows</code></td>
-<td style="text-align: left;"><code>1000</code></td>
-<td style="text-align: left;">Row count for the primary table</td>
+<td style="text-align: left;"><code>story=</code></td>
+<td style="text-align: left;">A sentence, read as <code>misata.generate</code> reads it</td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>seed</code></td>
-<td style="text-align: left;"><code>42</code></td>
-<td style="text-align: left;">Random seed: same seed = identical data every run</td>
+<td style="text-align: left;"><code>seed=</code></td>
+<td style="text-align: left;">The random seed: the schema's own when omitted, else 42</td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>smart_correlations</code></td>
-<td style="text-align: left;"><code>False</code></td>
-<td style="text-align: left;">Auto-add Pearson correlations between related numeric columns</td>
+<td style="text-align: left;"><code>rows=</code></td>
+<td style="text-align: left;">Every table's row count for a schema; the primary table's for a story</td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>min_quality_score</code></td>
-<td style="text-align: left;"><code>None</code></td>
-<td style="text-align: left;">Retry generation until FidelityChecker score meets threshold</td>
+<td style="text-align: left;"><code>overrides=</code></td>
+<td style="text-align: left;"><code>{table: {"rows": n, "columns": {column: {field: value}}}}</code> merged into the schema. A field the column model has (<code>type</code>, <code>nullable</code>, <code>unique</code>) is set on it; anything else (<code>choices</code>, <code>min</code>, <code>null_rate</code>, ...) is a generation parameter. A table or column the schema lacks is an error</td>
 </tr>
 </tbody>
 </table>
-<h2 id="misata_schema_fixturestory-rows"><code>misata_schema_fixture(story, rows)</code></h2>
-<p>Returns a <code>SchemaConfig</code> (no data generated), useful for testing schema parsing and domain detection:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># conftest.py</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">misata_schema_fixture</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">saas_schema</span> <span class="o">=</span> <span class="n">misata_schema_fixture</span><span class="p">(</span><span class="s2">"A SaaS company with users and subscriptions"</span><span class="p">)</span>
+<p>Tests with the same marker arguments share one generation per process, and
+each test gets its own copies of the frames, so mutating one never leaks
+into the next.</p>
+<h2 id="fixtures">Fixtures</h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># test_fixtures.py</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">sqlite3</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">pytestmark</span> <span class="o">=</span> <span class="n">pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">misata</span><span class="p">(</span><span class="n">schema</span><span class="o">=</span><span class="s2">"misata.yaml"</span><span class="p">)</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_tables</span><span class="p">(</span><span class="n">misata_tables</span><span class="p">):</span>            <span class="c1"># dict of DataFrames</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">misata_tables</span><span class="p">[</span><span class="s2">"customers"</span><span class="p">])</span> <span class="o">==</span> <span class="mi">50</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_sqlite</span><span class="p">(</span><span class="n">misata_sqlite</span><span class="p">):</span>            <span class="c1"># sqlite:/// URL to a fresh copy</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>    <span class="k">with</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">misata_sqlite</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"sqlite:///"</span><span class="p">))</span> <span class="k">as</span> <span class="n">conn</span><span class="p">:</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>        <span class="k">assert</span> <span class="n">conn</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"SELECT COUNT(*) FROM orders"</span><span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="mi">200</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>
+<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_duckdb</span><span class="p">(</span><span class="n">misata_duckdb</span><span class="p">):</span>            <span class="c1"># in-process DuckDB, tables loaded</span>
+<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>    <span class="k">assert</span> <span class="n">misata_duckdb</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"SELECT COUNT(*) FROM orders"</span><span class="p">)</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="mi">200</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># test_schema.py</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_domain_detection</span><span class="p">(</span><span class="n">saas_schema</span><span class="p">):</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    <span class="k">assert</span> <span class="n">saas_schema</span><span class="o">.</span><span class="n">domain</span> <span class="o">==</span> <span class="s2">"saas"</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_table_names</span><span class="p">(</span><span class="n">saas_schema</span><span class="p">):</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">saas_schema</span><span class="o">.</span><span class="n">tables</span><span class="p">]</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="k">assert</span> <span class="s2">"users"</span> <span class="ow">in</span> <span class="n">names</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="k">assert</span> <span class="s2">"subscriptions"</span> <span class="ow">in</span> <span class="n">names</span>
+<ul>
+<li><code>misata_tables</code>: the tables as a dict of DataFrames.</li>
+<li><code>misata_sqlite</code>: a <code>sqlite:///</code> URL. The database is built once per marker
+  from the shared tables, and every test gets its own copy of the file.</li>
+<li><code>misata_duckdb</code>: an in-memory DuckDB connection with every table loaded
+  (needs <code>pip install duckdb</code>).</li>
+<li><code>misata_db</code>: your own database, below.</li>
+<li><code>misata_snapshot</code>: a committed fingerprint, below.</li>
+<li><code>misata_generate</code>, <code>misata_parse</code> and <code>misata_preview</code>: the library
+  functions, for tests that build several datasets.</li>
+</ul>
+<p><code>misata_generate</code> builds datasets inside one test:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># test_generate.py</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_two_datasets</span><span class="p">(</span><span class="n">misata_generate</span><span class="p">):</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="n">shop</span> <span class="o">=</span> <span class="n">misata_generate</span><span class="p">(</span><span class="s2">"An ecommerce store"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="n">fintech</span> <span class="o">=</span> <span class="n">misata_generate</span><span class="p">(</span><span class="s2">"A fintech company"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="k">assert</span> <span class="s2">"orders"</span> <span class="ow">in</span> <span class="n">shop</span> <span class="ow">and</span> <span class="s2">"transactions"</span> <span class="ow">in</span> <span class="n">fintech</span>
 </code></pre></div>
-<h2 id="built-in-fixtures">Built-in fixtures</h2>
-<p>Three fixtures are available to import directly without <code>conftest.py</code> setup:</p>
-<h3 id="misata_generate"><code>misata_generate</code></h3>
-<p>Injects <code>misata.generate</code>, use when you want to generate different datasets within a single test:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata.testing</span><span class="w"> </span><span class="kn">import</span> <span class="n">misata_generate</span>   <span class="c1"># imported for type hints only</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_multi_domain</span><span class="p">(</span><span class="n">misata_generate</span><span class="p">):</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    <span class="n">saas</span>    <span class="o">=</span> <span class="n">misata_generate</span><span class="p">(</span><span class="s2">"A SaaS company"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="n">fintech</span> <span class="o">=</span> <span class="n">misata_generate</span><span class="p">(</span><span class="s2">"A fintech company"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    <span class="k">assert</span> <span class="s2">"users"</span> <span class="ow">in</span> <span class="n">saas</span>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>    <span class="k">assert</span> <span class="s2">"customers"</span> <span class="ow">in</span> <span class="n">fintech</span>
+<p>The plugin imports misata only when a fixture is used; disable it with
+<code>-p no:misata</code>.</p>
+<h2 id="your-own-database-rolled-back-per-test">Your own database, rolled back per test</h2>
+<p><code>misata_db</code> seeds the database named by <code>--misata-db-url</code> (or the
+<code>MISATA_DB_URL</code> environment variable) once per session, from the first
+marker that asks for it, and hands each test a connection inside a
+transaction (with a SAVEPOINT on SQLite and Postgres) that is rolled back
+when the test ends. A row one test inserts is gone before the next test runs.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># test_repository.py</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">pytestmark</span> <span class="o">=</span> <span class="n">pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">misata</span><span class="p">(</span><span class="n">schema</span><span class="o">=</span><span class="s2">"misata.yaml"</span><span class="p">)</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_insert_is_rolled_back</span><span class="p">(</span><span class="n">misata_db</span><span class="p">):</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="n">misata_db</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"INSERT INTO orders (order_id, customer_id, amount) VALUES (9999, 1, 10)"</span><span class="p">)</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>    <span class="k">assert</span> <span class="n">misata_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"SELECT COUNT(*) FROM orders"</span><span class="p">)[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="mi">201</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_the_next_test_sees_the_seed</span><span class="p">(</span><span class="n">misata_db</span><span class="p">):</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a>    <span class="k">assert</span> <span class="n">misata_db</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="s2">"SELECT COUNT(*) FROM orders"</span><span class="p">)[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="mi">200</span>
 </code></pre></div>
-<h3 id="misata_parse"><code>misata_parse</code></h3>
-<p>Injects <code>misata.parse</code> for schema inspection tests:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_saas_domain</span><span class="p">(</span><span class="n">misata_parse</span><span class="p">):</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>    <span class="n">schema</span> <span class="o">=</span> <span class="n">misata_parse</span><span class="p">(</span><span class="s2">"A SaaS company with 5k users"</span><span class="p">)</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>    <span class="k">assert</span> <span class="n">schema</span><span class="o">.</span><span class="n">domain</span> <span class="o">==</span> <span class="s2">"saas"</span>
+<!-- stranger: skip (runs the test files above, which tests/test_pytest_plugin.py writes and runs) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>pytest<span class="w"> </span>--misata-db-url<span class="w"> </span>sqlite:///test.db
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>pytest<span class="w"> </span>--misata-db-url<span class="w"> </span>duckdb:///test.duckdb
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>pytest<span class="w"> </span>--misata-db-url<span class="w"> </span>postgresql://localhost/app_test
 </code></pre></div>
-<h3 id="misata_preview"><code>misata_preview</code></h3>
-<p>Injects <code>misata.experimental.preview</code> for DetectionReport tests:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_detection_confidence</span><span class="p">(</span><span class="n">misata_preview</span><span class="p">):</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>    <span class="n">report</span> <span class="o">=</span> <span class="n">misata_preview</span><span class="p">(</span><span class="s2">"A fintech with fraud detection and 2</span><span class="si">% f</span><span class="s2">raud rate"</span><span class="p">)</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>    <span class="k">assert</span> <span class="n">report</span><span class="o">.</span><span class="n">domain</span> <span class="o">==</span> <span class="s2">"fintech"</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>    <span class="k">assert</span> <span class="n">report</span><span class="o">.</span><span class="n">domain_confidence</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"high"</span><span class="p">,</span> <span class="s2">"low"</span><span class="p">)</span>
+<p>The session leaves the database as it found it:</p>
+<ul>
+<li><strong>Postgres</strong>: the seed runs inside one transaction held for the whole
+  session and rolled back at its end, so nothing is committed and the next
+  run starts from the same database. Sequences are not transactional: a key a
+  sequence hands out advances between tests and between runs.</li>
+<li><strong>SQLite and DuckDB files</strong>: the session works on a copy of the file (an
+  empty one when the file does not exist), seeds the copy and deletes it at
+  the end; the file the URL names is never written. <code>misata_db.url</code> names the
+  copy, so code that opens its own connection sees the seeded rows.</li>
+<li><strong><code>sqlite:///:memory:</code> and <code>duckdb:///:memory:</code></strong>: the database lives on the
+  session's one connection.</li>
+</ul>
+<p>And:</p>
+<ul>
+<li>The handle has <code>url</code>, <code>dialect</code>, <code>conn</code> (the DB-API connection the
+  transaction is open on), <code>tables</code>, <code>query(sql, params)</code> and
+  <code>execute(sql, params)</code>. Run the code under test on <code>misata_db.conn</code>, and do
+  not commit it: committed work is not rolled back after the test.</li>
+<li>Missing tables are created; a schema read from DDL runs that DDL.</li>
+<li>A database that already has rows in the marker's tables is refused, and it
+  is never emptied. <code>--misata-db-append</code> keeps those rows and generates the
+  rest to reference them.</li>
+<li>One schema per session: a test whose marker names a different schema is
+  an error; give it its own run, or use <code>misata_sqlite</code> or <code>misata_duckdb</code>.</li>
+<li>Without a URL, tests that use <code>misata_db</code> are skipped.</li>
+<li>Under pytest-xdist (<code>pytest -n 4</code>) each worker works on its own copy of a
+  file database, and on Postgres in its own schema (<code>misata_gw0_</code> and a
+  run-unique suffix), created inside the session's transaction and set as the
+  connection's <code>search_path</code>, so it is rolled back with everything else.</li>
+</ul>
+<h2 id="a-fingerprint-snapshot-to-commit">A fingerprint snapshot to commit</h2>
+<p><code>misata_snapshot</code> checks <code>misata.fingerprint(tables)["__all__"]</code> against
+<code>__snapshots__/&lt;module&gt;/&lt;test&gt;.misata</code> beside the test file, with the test's
+class as a folder between when it has one. A test id that is not a valid
+file name (a parametrize id such as <code>a/b</code>) is cleaned and given a short hash,
+so two ids never share a file. Called with no argument it checks the test's
+marker tables.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># test_snapshot.py</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="nd">@pytest</span><span class="o">.</span><span class="n">mark</span><span class="o">.</span><span class="n">misata</span><span class="p">(</span><span class="n">schema</span><span class="o">=</span><span class="s2">"misata.yaml"</span><span class="p">)</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_data_is_pinned</span><span class="p">(</span><span class="n">misata_tables</span><span class="p">,</span> <span class="n">misata_snapshot</span><span class="p">):</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>    <span class="n">misata_snapshot</span><span class="p">(</span><span class="n">misata_tables</span><span class="p">)</span>
 </code></pre></div>
-<h2 id="reproducibility">Reproducibility</h2>
-<p>Every <code>misata_fixture</code> call with the same <code>seed</code> produces identical data. Tests are fully deterministic:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">saas_a</span> <span class="o">=</span> <span class="n">misata_fixture</span><span class="p">(</span><span class="s2">"A SaaS company"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="n">saas_b</span> <span class="o">=</span> <span class="n">misata_fixture</span><span class="p">(</span><span class="s2">"A SaaS company"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_determinism</span><span class="p">(</span><span class="n">saas_a</span><span class="p">,</span> <span class="n">saas_b</span><span class="p">):</span>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    <span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>    <span class="n">pd</span><span class="o">.</span><span class="n">testing</span><span class="o">.</span><span class="n">assert_frame_equal</span><span class="p">(</span><span class="n">saas_a</span><span class="p">[</span><span class="s2">"users"</span><span class="p">],</span> <span class="n">saas_b</span><span class="p">[</span><span class="s2">"users"</span><span class="p">])</span>
+<!-- stranger: skip (runs the test files above, which tests/test_pytest_plugin.py writes and runs) -->
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>pytest<span class="w"> </span>--misata-update<span class="w">     </span><span class="c1"># record, or refresh after an intended change</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>pytest<span class="w">                     </span><span class="c1"># compare; commit the __snapshots__ folder</span>
 </code></pre></div>
-<h2 id="scope">Scope</h2>
-<p>By default fixtures have <code>scope="function"</code>, fresh data for each test. If you want shared data across a test module (faster), define the fixture manually:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="c1"># conftest.py</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pytest</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">misata</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="nd">@pytest</span><span class="o">.</span><span class="n">fixture</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"module"</span><span class="p">)</span>
-<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">shared_ecommerce</span><span class="p">():</span>
-<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>    <span class="k">return</span> <span class="n">misata</span><span class="o">.</span><span class="n">generate</span><span class="p">(</span><span class="s2">"An ecommerce store"</span><span class="p">,</span> <span class="n">rows</span><span class="o">=</span><span class="mi">5000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
-</code></pre></div>
+<p>A missing snapshot, or one that no longer matches, fails the test with the
+recorded and current fingerprints and the command that accepts the change.
+The same schema, seed and Misata version give the same fingerprint on Linux,
+macOS and Windows; a new Misata version may change it (see STABILITY.md), and
+<code>--misata-update</code> records the new one.</p>
+<h2 id="the-older-factories">The older factories</h2>
+<p><code>misata.testing.misata_fixture(story, rows=..., seed=...)</code> and
+<code>misata_schema_fixture(story)</code> still work, built on the same code, and emit
+a <code>MisataDeprecationWarning</code> once per process. Replace them with
+<code>@pytest.mark.misata(story=..., rows=..., seed=...)</code> and <code>misata_tables</code>,
+and with the <code>misata_parse</code> fixture.</p>
 <h2 id="related">Related</h2>
 <ul>
 <li><a href="../../usecases/seed-a-dev-database/">Seed a dev database from its DDL</a>: a CI database seeded and attested from its own DDL</li>

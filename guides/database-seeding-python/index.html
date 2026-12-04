@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Generate related rows and insert them into PostgreSQL, SQLite or MySQL from Python with seed_database, parents first, in one transaction, including from pytest.">
+        <meta name="description" content="Generate related rows and insert them into PostgreSQL, SQLite or DuckDB from Python with seed_database, parents first, in one transaction, including from pytest.">
       
       
       
@@ -27,7 +27,7 @@
     
     
       
-        <title>Seed a Database in Python: Postgres, SQLite and MySQL - Misata</title>
+        <title>Seed a Database in Python: Postgres, SQLite and DuckDB - Misata</title>
       
     
     
@@ -135,7 +135,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Seed a Database in Python: Postgres, SQLite and MySQL
+              Seed a Database in Python: Postgres, SQLite and DuckDB
             
           </span>
         </div>
@@ -5246,22 +5246,28 @@ No migration scripts. No manual INSERT loops. No orphan rows.</p>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">table_rows</span><span class="p">)</span>   <span class="c1"># {'users': 1000, 'subscriptions': 1200}</span>
 </code></pre></div>
 <h2 id="supported-databases">Supported databases</h2>
-<p>Misata uses SQLAlchemy under the hood, any SQLAlchemy-compatible database works:</p>
+<p>Misata connects to three databases with their own drivers: SQLite (the
+standard library), PostgreSQL (<code>pip install "misata[db]"</code>, psycopg 3) and
+DuckDB (<code>pip install "misata[duckdb]"</code>). MySQL is not supported.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># SQLite (local dev)</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">seed_database</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="s2">"sqlite:///./local.db"</span><span class="p">,</span> <span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="c1"># PostgreSQL</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">seed_database</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="s2">"postgresql://user:pass@localhost/mydb"</span><span class="p">,</span> <span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="c1"># MySQL / MariaDB</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="n">seed_database</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="s2">"mysql+pymysql://user:pass@localhost/mydb"</span><span class="p">,</span> <span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="c1"># DuckDB</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="n">seed_database</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="s2">"duckdb:///./local.duckdb"</span><span class="p">,</span> <span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
+<p><code>create=True</code> runs the schema's DDL verbatim when the schema was read from
+DDL (<code>misata.from_ddl</code>, a <code>.sql</code> file, or a <code>misata.yaml</code> with <code>ddl:</code>);
+any other schema gets a <code>CREATE TABLE IF NOT EXISTS</code> per missing table, with
+its keys, foreign keys and CHECKs from declared choices and ranges.</p>
 <h2 id="truncate-before-seeding-ci-staging">Truncate before seeding (CI / staging)</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">report</span> <span class="o">=</span> <span class="n">seed_database</span><span class="p">(</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="n">schema</span><span class="p">,</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="s2">"postgresql://user:pass@staging-db/app"</span><span class="p">,</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>    <span class="c1"># CREATE TABLE IF NOT EXISTS</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">truncate</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># TRUNCATE before INSERT</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>    <span class="c1"># create missing tables</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">truncate</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># empty the tables before inserting</span>
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="p">)</span>
 </code></pre></div>
 <p>Use <code>truncate=True</code> in CI pipelines to reset the database to a known state before
@@ -5280,24 +5286,22 @@ seed against the existing schema:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata.experimental</span><span class="w"> </span><span class="kn">import</span> <span class="n">seed_from_sqlalchemy_models</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">myapp.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Base</span><span class="p">,</span> <span class="n">engine</span>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">report</span> <span class="o">=</span> <span class="n">seed_from_sqlalchemy_models</span><span class="p">(</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">Base</span><span class="p">,</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="n">engine</span><span class="p">,</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>    <span class="n">story</span><span class="o">=</span><span class="s2">"A SaaS company with 500 users"</span><span class="p">,</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>    <span class="n">truncate</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="p">)</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">total_rows</span><span class="p">)</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">report</span> <span class="o">=</span> <span class="n">seed_from_sqlalchemy_models</span><span class="p">(</span><span class="n">engine</span><span class="p">,</span> <span class="n">Base</span><span class="p">,</span> <span class="n">default_rows</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">truncate</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">total_rows</span><span class="p">)</span>
 </code></pre></div>
+<p>The models are read through the same translator as DDL, so composite keys,
+CHECK constraints, <code>Identity</code> and <code>Computed</code> columns carry over.</p>
 <h2 id="introspect-an-existing-database">Introspect an existing database</h2>
 <p>Misata can read a live database and generate a matching SchemaConfig, then generate
 data that fits your existing table structure:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata</span><span class="w"> </span><span class="kn">import</span> <span class="n">schema_from_db</span><span class="p">,</span> <span class="n">generate_from_schema</span>
 <a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">schema</span> <span class="o">=</span> <span class="n">schema_from_db</span><span class="p">(</span><span class="s2">"postgresql://user:pass@localhost/mydb"</span><span class="p">)</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="nb">print</span><span class="p">(</span><span class="n">schema</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>  <span class="c1"># shows your real table structure</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="c1"># Generate data that matches your actual schema</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">generate_from_schema</span><span class="p">(</span><span class="n">schema</span><span class="p">)</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="nb">print</span><span class="p">(</span><span class="n">schema</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>         <span class="c1"># shows your real table structure</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">schema</span><span class="o">.</span><span class="n">report</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>  <span class="c1"># any constraint that could not be translated</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="c1"># Generate data that matches your actual schema</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="n">tables</span> <span class="o">=</span> <span class="n">generate_from_schema</span><span class="p">(</span><span class="n">schema</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="why-misata-works-well-for-seeding">Why Misata works well for seeding</h2>
 <p>Database seeding breaks in predictable ways:</p>

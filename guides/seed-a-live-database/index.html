@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="misata seed reads tables and foreign keys from a live Postgres or SQLite database, inserts connected rows parents first in one transaction, and checks every foreign key against the database.">
+        <meta name="description" content="misata seed reads keys, foreign keys and CHECK constraints from a live Postgres, SQLite or DuckDB database, inserts rows parents first in one transaction, and checks every foreign key against the database.">
       
       
       
@@ -27,7 +27,7 @@
     
     
       
-        <title>Seed a Postgres or SQLite Database From Its Live Schema - Misata</title>
+        <title>Seed a Postgres, SQLite or DuckDB Database From Its Live Schema - Misata</title>
       
     
     
@@ -135,7 +135,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Seed a Postgres or SQLite Database From Its Live Schema
+              Seed a Postgres, SQLite or DuckDB Database From Its Live Schema
             
           </span>
         </div>
@@ -1589,6 +1589,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#constraints-misata-cannot-translate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Constraints Misata cannot translate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#safe-by-default" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1610,6 +1621,17 @@
   
     <nav class="md-nav" aria-label="Common flags">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#seed-from-your-ddl" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Seed from your DDL
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#skipping-app-managed-tables" class="md-nav__link">
@@ -1635,6 +1657,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#from-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From Python
+      
+    </span>
+  </a>
   
 </li>
       
@@ -5107,6 +5140,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#constraints-misata-cannot-translate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Constraints Misata cannot translate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#safe-by-default" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5128,6 +5172,17 @@
   
     <nav class="md-nav" aria-label="Common flags">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#seed-from-your-ddl" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Seed from your DDL
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#skipping-app-managed-tables" class="md-nav__link">
@@ -5153,6 +5208,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#from-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From Python
+      
+    </span>
+  </a>
   
 </li>
       
@@ -5221,46 +5287,78 @@
 
 
 <h1 id="seed-a-live-database">Seed a live database</h1>
-<p><code>misata seed</code> fills a real Postgres or SQLite database with realistic,
-referentially-intact data. It reads your schema straight from the database
-(tables, columns and foreign keys), generates data that respects it, inserts
-parents before children, and then verifies against the database itself that
-every foreign key resolves. No schema file, no codegen step, no ORM.</p>
+<p><code>misata seed</code> fills a real Postgres, SQLite or DuckDB database with
+realistic, connected data. It reads your schema straight from the database,
+generates data that satisfies every constraint it could translate, inserts
+parents before children in one transaction, and then asks the database
+whether every foreign key resolves. No schema file, no codegen step, no ORM.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"misata[db]"</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>misata<span class="w"> </span>seed<span class="w"> </span>postgresql://localhost/myapp_dev
 </code></pre></div>
-<p>That's the whole thing. Point it at a connection string and it does the rest.</p>
+<p>SQLite needs nothing extra; DuckDB needs <code>pip install "misata[duckdb]"</code> and
+a URL such as <code>duckdb:///dev.duckdb</code>.</p>
 <h2 id="what-it-does-in-order">What it does, in order</h2>
 <ol>
-<li><strong>Reads the schema</strong> from the live database, including every foreign-key
-   constraint.</li>
+<li><strong>Reads the schema</strong> from the database's own catalog: columns and types,
+   NOT NULL, primary keys (composite ones too), UNIQUE constraints and unique
+   indexes, foreign keys (composite ones too), CHECK constraints,
+   <code>NUMERIC(p,s)</code> precision, <code>varchar(n)</code> length, enum types, Postgres
+   domains (their base type and CHECKs), identity and generated columns, and
+   column comments. Views are not tables and are not read. A column of a type
+   Misata cannot generate (an array, a range, an interval, a composite or
+   network type) is reported, like an untranslated CHECK.</li>
+<li><strong>Translates each constraint</strong> with the parser <code>misata.from_ddl</code> uses, so
+   a CHECK means the same thing whichever database declared it. A range, an
+   <code>IN</code> list (or an <code>OR</code> of them on one column), a <code>length(col) &lt;= n</code>,
+   <code>IS NOT NULL</code>, <code>col = true</code> and <code>a &gt;= b</code> between two columns become
+   declarations the generator holds, and several rules on one column combine
+   by intersection. A constraint it cannot read, a rule that names something
+   other than a column (<code>d &lt;= CURRENT_DATE</code>), rules no value satisfies, and a
+   rule on a foreign-key column are reported, never guessed at (see below).</li>
 <li><strong>Plans the run</strong>: sorts tables so parents are inserted before children,
    and assigns proportional row counts (reference tables small, transaction
-   and line-item tables larger).</li>
+   and line-item tables larger). Column-name heuristics (an <code>email</code> column
+   gets addresses, a <code>status</code> column a few states) fill only what the
+   database leaves open: a declared choice list or bound always wins.</li>
 <li><strong>Generates and inserts</strong> deterministically from a fixed seed, so the same
-   command produces the same data every time.</li>
+   command produces the same data every time. Identity and generated columns
+   are left to the database; a child referencing an identity key gets the
+   key the database assigned.</li>
 <li><strong>Verifies integrity against the database</strong>: for every relationship it
    counts child rows whose foreign key has no matching parent, and reports
    zero orphans when the data holds up.</li>
 </ol>
+<h2 id="constraints-misata-cannot-translate">Constraints Misata cannot translate</h2>
+<p>A CHECK such as <code>code LIKE 'AC%'</code>, an exclusion constraint or a partial
+unique index has no declaration Misata can hold. The schema's <code>report</code>
+names each one with the reason, <code>misata seed</code> prints them in its plan, and
+seeding refuses the tables that carry one:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>1 constraint(s) not translated (the database enforces them; their tables are refused unless --allow-untranslated):
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>  ? codes: CHECK (code LIKE 'AC%'): cannot translate `code LIKE 'AC%'`
+</code></pre></div>
+<p>Declare the rule yourself (a <code>pattern</code>, a choice list) and pass
+<code>--allow-untranslated</code>, or pass it to let the database judge the rows as
+they arrive. Either way the database checks every row inside the seed's
+transaction, so a violation writes nothing.</p>
 <h2 id="safe-by-default">Safe by default</h2>
 <p>Seeding a database you can see is destructive if you are careless, so the
 defaults are conservative.</p>
 <ul>
 <li>If a target table <strong>already has rows</strong>, <code>misata seed</code> refuses rather than
   double-seeding or silently skipping. It tells you which tables and offers
-  the two ways forward, <code>--truncate</code> or <code>--append</code>.</li>
+  the two ways forward, <code>--truncate</code> or <code>--append</code>. Neither is ever implied.</li>
 <li><code>--dry-run</code> prints the full plan (tables, insert order, existing row
-  counts and what would be inserted) and writes nothing.</li>
+  counts, what would be inserted and any untranslated constraint) and writes
+  nothing.</li>
 </ul>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>misata<span class="w"> </span>seed<span class="w"> </span>postgresql://localhost/myapp_dev<span class="w"> </span>--dry-run
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>misata<span class="w"> </span>seed<span class="w"> </span>postgresql://localhost/myapp_dev<span class="w"> </span>--dry-run
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a> #  table      existing  will insert
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a> 1  customers         0          500
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a> 2  products          0          500
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a> 3  orders            0        1,250
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>3 table(s), 2 foreign key(s), inserted parents-first.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a> #  table      existing  will insert
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a> 1  customers         0          500
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a> 2  products          0          500
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a> 3  orders            0        1,250
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>3 table(s), 2 foreign key(s), inserted parents-first.
 </code></pre></div>
 <h2 id="common-flags">Common flags</h2>
 <table>
@@ -5272,6 +5370,14 @@ defaults are conservative.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>-c FILE</code></td>
+<td>Seed from a schema file (<code>misata.yaml</code>, JSON or SQL DDL) instead of the database's own.</td>
+</tr>
+<tr>
+<td><code>--create</code></td>
+<td>With <code>-c</code>: create missing tables first. A DDL file runs verbatim.</td>
+</tr>
+<tr>
 <td><code>--rows N</code></td>
 <td>Base row count; reference and transaction tables scale from it.</td>
 </tr>
@@ -5282,6 +5388,10 @@ defaults are conservative.</p>
 <tr>
 <td><code>--append</code></td>
 <td>Keep tables that already have rows; seed only the empty ones, drawing foreign keys from the existing rows.</td>
+</tr>
+<tr>
+<td><code>--allow-untranslated</code></td>
+<td>Seed tables with a constraint Misata could not translate; the database still checks every row.</td>
 </tr>
 <tr>
 <td><code>--skip a,b</code></td>
@@ -5297,14 +5407,29 @@ defaults are conservative.</p>
 </tr>
 <tr>
 <td><code>--seed N</code></td>
-<td>Random seed for reproducibility (default 42).</td>
+<td>Random seed for reproducibility (default: the schema file's, else 42).</td>
 </tr>
 <tr>
 <td><code>--yes</code></td>
 <td>Skip the confirmation prompt (for scripts and CI).</td>
 </tr>
+<tr>
+<td><code>--json</code></td>
+<td>Print one JSON envelope: <code>table_rows</code>, <code>created_tables</code>, <code>integrity</code>, <code>untranslated</code>.</td>
+</tr>
 </tbody>
 </table>
+<h3 id="seed-from-your-ddl">Seed from your DDL</h3>
+<p>When the schema lives in a <code>.sql</code> file, <code>-c</code> seeds from it and <code>--create</code>
+runs that file against the database verbatim, so the tables get exactly
+your keys, CHECKs, types, views and comments:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>misata<span class="w"> </span>seed<span class="w"> </span>-c<span class="w"> </span>schema.sql<span class="w"> </span>duckdb:///dev.duckdb<span class="w"> </span>--create<span class="w"> </span>--rows<span class="w"> </span><span class="m">500</span><span class="w"> </span>--yes
+</code></pre></div>
+<p><code>--create</code> runs the DDL only when none of its tables exists yet, and refuses
+when some exist and some do not. A <code>misata.yaml</code> written from DDL keeps it
+under <code>ddl:</code> and behaves the same way; a schema with no DDL gets a CREATE
+TABLE built from its declarations, with its keys, foreign keys typed like the
+key they reference, and CHECKs from declared choices and uniform ranges.</p>
 <h3 id="skipping-app-managed-tables">Skipping app-managed tables</h3>
 <p><code>--skip</code> is for tables your application owns, like <code>schema_migrations</code> or an
 auth table. If you skip a table that is the <strong>parent</strong> of a table you are
@@ -5312,28 +5437,65 @@ seeding, <code>misata seed</code> will also skip that child and tell you why: it
 keys would point at rows that do not exist, which would break the zero-orphan
 guarantee. To seed children against rows a parent already holds, use
 <code>--append</code> instead of <code>--skip</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>misata<span class="w"> </span>seed<span class="w"> </span>postgresql://localhost/myapp_dev<span class="w"> </span>--skip<span class="w"> </span>schema_migrations,ar_internal_metadata
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>misata<span class="w"> </span>seed<span class="w"> </span>postgresql://localhost/myapp_dev<span class="w"> </span>--skip<span class="w"> </span>schema_migrations,ar_internal_metadata
 </code></pre></div>
+<p>A foreign key into a table in another Postgres schema, such as Supabase's
+<code>auth.users</code>, is read rather than written: children draw from the rows that
+table already has.</p>
 <h3 id="reset-and-reseed">Reset and reseed</h3>
 <p>The usual development loop is wipe-then-fill:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>misata<span class="w"> </span>seed<span class="w"> </span>postgresql://localhost/myapp_dev<span class="w"> </span>--truncate<span class="w"> </span>--rows<span class="w"> </span><span class="m">500</span><span class="w"> </span>--yes
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>misata<span class="w"> </span>seed<span class="w"> </span>postgresql://localhost/myapp_dev<span class="w"> </span>--truncate<span class="w"> </span>--rows<span class="w"> </span><span class="m">500</span><span class="w"> </span>--yes
 </code></pre></div>
+<h2 id="from-python">From Python</h2>
+<p><code>schema_from_db</code> returns the schema and its report; <code>seed_database</code> seeds it
+in one transaction.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">sqlite3</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">misata</span><span class="w"> </span><span class="kn">import</span> <span class="n">schema_from_db</span><span class="p">,</span> <span class="n">seed_database</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="k">with</span> <span class="n">sqlite3</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="s2">"shop.db"</span><span class="p">)</span> <span class="k">as</span> <span class="n">conn</span><span class="p">:</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="n">conn</span><span class="o">.</span><span class="n">executescript</span><span class="p">(</span><span class="s2">"""</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="s2">        CREATE TABLE customers (</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="s2">          customer_id INTEGER PRIMARY KEY,</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="s2">          email VARCHAR(60) NOT NULL UNIQUE,</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="s2">          tier TEXT NOT NULL CHECK (tier IN ('free', 'pro')),</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="s2">          credit NUMERIC(8,2) NOT NULL CHECK (credit BETWEEN 0 AND 5000)</span>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="s2">        );</span>
+<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="s2">        CREATE TABLE orders (</span>
+<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a><span class="s2">          order_id INTEGER PRIMARY KEY,</span>
+<a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a><span class="s2">          customer_id INTEGER NOT NULL REFERENCES customers(customer_id),</span>
+<a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a><span class="s2">          quantity INTEGER NOT NULL CHECK (quantity &gt; 0),</span>
+<a id="__codelineno-7-17" name="__codelineno-7-17" href="#__codelineno-7-17"></a><span class="s2">          total REAL GENERATED ALWAYS AS (quantity * 9.5) VIRTUAL</span>
+<a id="__codelineno-7-18" name="__codelineno-7-18" href="#__codelineno-7-18"></a><span class="s2">        );</span>
+<a id="__codelineno-7-19" name="__codelineno-7-19" href="#__codelineno-7-19"></a><span class="s2">    """</span><span class="p">)</span>
+<a id="__codelineno-7-20" name="__codelineno-7-20" href="#__codelineno-7-20"></a>
+<a id="__codelineno-7-21" name="__codelineno-7-21" href="#__codelineno-7-21"></a><span class="n">schema</span> <span class="o">=</span> <span class="n">schema_from_db</span><span class="p">(</span><span class="s2">"sqlite:///shop.db"</span><span class="p">,</span> <span class="n">default_rows</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
+<a id="__codelineno-7-22" name="__codelineno-7-22" href="#__codelineno-7-22"></a><span class="n">schema</span><span class="o">.</span><span class="n">seed</span> <span class="o">=</span> <span class="mi">42</span>
+<a id="__codelineno-7-23" name="__codelineno-7-23" href="#__codelineno-7-23"></a><span class="nb">print</span><span class="p">(</span><span class="n">schema</span><span class="o">.</span><span class="n">report</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>          <span class="c1"># Every constraint was translated.</span>
+<a id="__codelineno-7-24" name="__codelineno-7-24" href="#__codelineno-7-24"></a>
+<a id="__codelineno-7-25" name="__codelineno-7-25" href="#__codelineno-7-25"></a><span class="n">report</span> <span class="o">=</span> <span class="n">seed_database</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="s2">"sqlite:///shop.db"</span><span class="p">)</span>
+<a id="__codelineno-7-26" name="__codelineno-7-26" href="#__codelineno-7-26"></a><span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">table_rows</span><span class="p">)</span>
+</code></pre></div>
+<p><code>orders.total</code> is a generated column, so it is not inserted: SQLite computes
+it. A second <code>seed_database</code> on the same tables raises <code>ConfigurationError</code>
+until you pass <code>truncate=True</code> or <code>append=True</code>.</p>
 <h2 id="why-the-verification-step-matters">Why the verification step matters</h2>
 <p>Most seeding tools stop at "it inserted". The failure that actually costs you
 an afternoon is the one where a child row points at a parent that was never
 inserted, and you only find out when a JOIN in your app returns nothing.
 <code>misata seed</code> closes that gap by asking the database, after the fact, whether
 every foreign key resolves, and printing the answer:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>🔎 Verifying foreign keys against the database…
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>  ✓ orders.customer_id → customers.id — 0 orphan(s)
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>  ✓ orders.product_id  → products.id  — 0 orphan(s)
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>✓ Seeded 2,250 rows in 0.5s. Every foreign key resolves in the database.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>🔎 Verifying foreign keys against the database…
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>  ✓ orders.customer_id → customers.id — 0 orphan(s)
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>  ✓ orders.product_id → products.id — 0 orphan(s)
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>✓ Seeded 2,250 rows in 0.5s. All 2 foreign key(s) resolve in the database.
 </code></pre></div>
 <h2 id="how-this-differs-from-anonymization-tools">How this differs from anonymization tools</h2>
 <p>A common question: how does <code>misata seed</code> prevent production PII from landing
-on a developer's machine? The answer is that it never reads production, so
-there is no PII to leak.</p>
+on a developer's machine? It reads the schema, not the rows. The one
+exception is <code>--append</code>, which reads the key columns of the tables it keeps so
+that new children can reference them.</p>
 <p>There are two different jobs here, and it helps to keep them separate:</p>
 <ul>
 <li><strong>Anonymization / cloning</strong> (Snaplet's snapshot feature, Tonic, Greenmask):
@@ -5341,13 +5503,11 @@ there is no PII to leak.</p>
   PII, so you get a realistic copy locally. Production data is genuinely in
   the pipeline, and the whole job is scrubbing it safely on the way out.</li>
 <li><strong>Generation</strong> (<code>misata seed</code>): invent data from scratch that fits your
-  schema and constraints. Production is never in the loop. The names, emails,
-  and amounts are generated to satisfy the column types and foreign keys, not
-  derived from anything real.</li>
+  schema and constraints. The names, emails, and amounts are generated to
+  satisfy the column types and constraints, not derived from anything real.</li>
 </ul>
 <p>Because <code>misata seed</code> generates rather than copies, the PII exposure question
-does not apply: no production row is ever read, so none can reach a dev
-machine. The tradeoff is the honest flip side: generated data will not
+does not apply. The tradeoff is the honest flip side: generated data will not
 reproduce your real distributions, cardinalities, or the edge cases that only
 exist in production. If your test specifically needs production shape, an
 anonymized copy is the right tool. If you need realistic, connected data with

@@ -5854,12 +5854,12 @@ config it cannot use, and 3 when the schema cannot generate.</p>
 <tr>
 <td style="text-align: left;"><code>--db-url</code></td>
 <td style="text-align: left;">none</td>
-<td style="text-align: left;">Database URL for direct seeding</td>
+<td style="text-align: left;">Database URL for direct seeding: <code>sqlite:///</code>, <code>postgresql://</code> or <code>duckdb:///</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--db-create</code></td>
 <td style="text-align: left;">false</td>
-<td style="text-align: left;">Create tables if they don't exist</td>
+<td style="text-align: left;">Create tables first: a schema read from DDL runs that DDL verbatim; any other gets a CREATE TABLE per missing table</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--attest</code></td>
@@ -5875,18 +5875,100 @@ config it cannot use, and 3 when the schema cannot generate.</p>
 </table>
 <hr />
 <h2 id="misata-seed"><code>misata seed</code></h2>
-<p>Fill a live Postgres or SQLite database from its own schema: tables and
-foreign keys are read from the database, rows are inserted parents first in
-one transaction, and every foreign key is checked against the database
-afterwards. See <a href="../guides/seed-a-live-database/">Seed a live database</a>.</p>
+<p>Fill a live Postgres, SQLite or DuckDB database: the schema is read from the
+database's own catalog (keys, composite keys, foreign keys, UNIQUE and CHECK
+constraints, identity and generated columns), or from a schema file with
+<code>-c</code>. Rows are inserted parents first in one transaction, and every foreign
+key is checked against the database afterwards. See
+<a href="../guides/seed-a-live-database/">Seed a live database</a>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>misata<span class="w"> </span>seed<span class="w"> </span>postgresql://localhost/myapp_dev<span class="w"> </span>--dry-run<span class="w">      </span><span class="c1"># the plan, nothing written</span>
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>misata<span class="w"> </span>seed<span class="w"> </span>postgresql://localhost/myapp_dev<span class="w"> </span>--rows<span class="w"> </span><span class="m">500</span>
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>misata<span class="w"> </span>seed<span class="w"> </span>sqlite:///dev.db<span class="w"> </span>--skip<span class="w"> </span>schema_migrations
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>misata<span class="w"> </span>seed<span class="w"> </span>postgresql://localhost/myapp_dev<span class="w"> </span>--append<span class="w">       </span><span class="c1"># keep populated tables</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>misata<span class="w"> </span>seed<span class="w"> </span>postgresql://localhost/myapp_dev<span class="w"> </span>--truncate<span class="w"> </span>--yes
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>misata<span class="w"> </span>seed<span class="w"> </span>duckdb:///dev.duckdb<span class="w"> </span>--rows<span class="w"> </span><span class="m">200</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>misata<span class="w"> </span>seed<span class="w"> </span>postgresql://localhost/myapp_dev<span class="w"> </span>--append<span class="w">       </span><span class="c1"># keep populated tables</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>misata<span class="w"> </span>seed<span class="w"> </span>postgresql://localhost/myapp_dev<span class="w"> </span>--truncate<span class="w"> </span>--yes
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>misata<span class="w"> </span>seed<span class="w"> </span>-c<span class="w"> </span>schema.sql<span class="w"> </span>sqlite:///dev.db<span class="w"> </span>--create<span class="w"> </span>--yes<span class="w">   </span><span class="c1"># run the DDL, then seed</span>
 </code></pre></div>
 <p>A table that already has rows is refused unless you pass <code>--truncate</code>
-(wipe it first) or <code>--append</code> (leave it and fill only the empty tables).</p>
+(wipe it first) or <code>--append</code> (leave it and fill only the empty tables).
+A table with a constraint Misata could not translate is refused unless you
+pass <code>--allow-untranslated</code>; the database still checks every row.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Option</th>
+<th style="text-align: left;">Default</th>
+<th style="text-align: left;">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>-c</code>, <code>--config</code></td>
+<td style="text-align: left;">none</td>
+<td style="text-align: left;">Seed from this schema (<code>misata.yaml</code>, JSON or SQL DDL) instead of the database's own</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--create</code></td>
+<td style="text-align: left;">false</td>
+<td style="text-align: left;">With <code>-c</code>: create missing tables. A schema read from DDL runs that DDL verbatim, and only when none of its tables exists yet</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--rows</code>, <code>-n</code></td>
+<td style="text-align: left;">1000</td>
+<td style="text-align: left;">Base row count; reference and transaction tables scale from it</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--tables</code></td>
+<td style="text-align: left;">all</td>
+<td style="text-align: left;">Comma-separated tables to seed</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--skip</code></td>
+<td style="text-align: left;">none</td>
+<td style="text-align: left;">Comma-separated tables to leave untouched; their dependants are skipped too</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--truncate</code></td>
+<td style="text-align: left;">false</td>
+<td style="text-align: left;">Empty the tables, children first, before seeding</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--append</code></td>
+<td style="text-align: left;">false</td>
+<td style="text-align: left;">Keep populated tables; seed only the empty ones, drawing foreign keys from existing rows</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--allow-untranslated</code></td>
+<td style="text-align: left;">false</td>
+<td style="text-align: left;">Seed tables whose report lists an untranslated constraint</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--seed</code></td>
+<td style="text-align: left;">the schema's, else 42</td>
+<td style="text-align: left;">Random seed</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--dry-run</code></td>
+<td style="text-align: left;">false</td>
+<td style="text-align: left;">Print the plan and exit; with <code>--sql-out</code>, write the seed script instead</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--sql-out</code></td>
+<td style="text-align: left;">none</td>
+<td style="text-align: left;">Also write the rows as a topologically ordered <code>seed.sql</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--yes</code>, <code>-y</code></td>
+<td style="text-align: left;">false</td>
+<td style="text-align: left;">Skip the confirmation prompt</td>
+</tr>
+</tbody>
+</table>
+<p>With <code>--json</code> the envelope's <code>data</code> holds <code>table_rows</code>, <code>total_rows</code>,
+<code>created_tables</code>, <code>truncated_tables</code>, <code>duration_seconds</code>, <code>integrity</code>
+(<code>verified</code>, <code>complete</code>, <code>orphans</code>, <code>skipped</code>) and, when there are any,
+<code>untranslated</code> (<code>table</code>, <code>kind</code>, <code>expression</code>, <code>reason</code>). A refusal exits 1
+with the reason as the envelope's <code>message</code>.</p>
 <hr />
 <h2 id="misata-attest"><code>misata attest</code></h2>
 <p>Check written files against the schema that generated them and record the
@@ -6270,12 +6352,17 @@ it afterwards is offline and deterministic.</p>
 <tbody>
 <tr>
 <td><code>misata dbt-seed</code></td>
-<td>generate into a dbt <code>seeds/</code> directory</td>
+<td>generate a dbt project's seeds and sources from its own contract, or a story into <code>seeds/</code></td>
 <td><a href="../guides/dbt-seed/">dbt seed integration</a></td>
 </tr>
 <tr>
 <td><code>misata dbt-unit-test</code></td>
-<td>fixtures for dbt <code>unit_tests:</code> from your project's <code>target/manifest.json</code></td>
+<td>fixtures for dbt <code>unit_tests:</code> from your project's <code>target/manifest.json</code> that pass its own tests</td>
+<td><a href="../guides/dbt-seed/#unit-test-fixtures">dbt seed integration</a></td>
+</tr>
+<tr>
+<td><code>misata dbt-known-answer</code></td>
+<td>an answer-key seed and singular test from a declared curve, rate or share</td>
 <td><a href="../usecases/dbt-known-answer-tests/">Known-answer tests for dbt</a></td>
 </tr>
 <tr>

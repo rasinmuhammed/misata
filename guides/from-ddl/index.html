@@ -5292,7 +5292,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>TIMESTAMP</code>, <code>DATETIME</code> (any variant)</td>
-<td style="text-align: left;"><code>date</code></td>
+<td style="text-align: left;"><code>datetime</code> (a date and a time of day)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>BOOLEAN</code>, <code>BOOL</code></td>
@@ -5411,32 +5411,63 @@ so the constraints a database would reject them for are part of the import:</p>
 </tr>
 <tr>
 <td><code>NUMERIC(p, s)</code> / <code>DECIMAL(p, s)</code></td>
-<td><code>decimals: s</code></td>
+<td><code>decimals: s</code>, and bounds cut to what the column stores; with no bound of its own and fewer than three integer digits, a uniform draw from zero to that magnitude</td>
 </tr>
 <tr>
-<td><code>CHECK (col IN ('a', 'b'))</code></td>
+<td><code>CHECK (col IN ('a', 'b'))</code>, <code>CHECK (col = 'a')</code></td>
 <td>categorical <code>choices</code></td>
 </tr>
 <tr>
-<td><code>CHECK (col BETWEEN x AND y)</code>, <code>CHECK (col &gt;= x AND col &lt; y)</code></td>
+<td><code>CREATE TYPE t AS ENUM (...)</code>, inline <code>ENUM(...)</code></td>
+<td>categorical <code>choices</code></td>
+</tr>
+<tr>
+<td><code>CHECK (col BETWEEN x AND y)</code>, <code>CHECK (col &gt;= x AND col &lt; y)</code>, <code>CHECK (0 &lt; col)</code></td>
 <td><code>min</code> / <code>max</code> (strict bounds step inward)</td>
 </tr>
 <tr>
 <td><code>CHECK (length(col) &lt;= n)</code></td>
 <td><code>max_length</code></td>
 </tr>
+<tr>
+<td><code>CHECK (col IS NOT NULL)</code></td>
+<td><code>nullable: false</code></td>
+</tr>
+<tr>
+<td><code>CHECK (b &gt; a)</code>, <code>CHECK (b IS NULL OR b &gt;= a)</code></td>
+<td>an <code>inequality</code> constraint between the two columns</td>
+</tr>
+<tr>
+<td><code>PRIMARY KEY (a, b)</code>, <code>UNIQUE (a, b)</code></td>
+<td>a <code>unique_combination</code> constraint</td>
+</tr>
+<tr>
+<td><code>FOREIGN KEY (a, b) REFERENCES p (a, b)</code></td>
+<td>one relationship per column, each later column drawn from the parent rows that match the earlier ones, so the pair exists in <code>p</code></td>
+</tr>
+<tr>
+<td><code>GENERATED ... AS IDENTITY</code>, <code>GENERATED ALWAYS AS (expr)</code></td>
+<td><code>computed: identity</code> / <code>computed: generated</code>: the column is never inserted, and the database computes it</td>
+</tr>
 </tbody>
 </table>
-<p>A <code>CHECK</code> the importer cannot translate (an <code>OR</code>, two columns, a function
-call) is counted in a warning: the database still enforces it, so seeding can
-fail on it, and because <code>seed_database</code> runs in one transaction a failure
-leaves the database exactly as it was.</p>
+<p>A <code>CHECK</code> the importer cannot translate (an <code>OR</code> other than an <code>IS NULL</code>
+guard, a <code>LIKE</code>, a function call other than <code>length</code>, a comparison with
+something that is not a column of the table such as <code>CURRENT_DATE</code>) is listed
+in the schema's <code>report</code> with the
+reason, and warned about. The parts of a CHECK it did read still apply.
+<code>seed_database</code> refuses a table carrying one unless you pass
+<code>allow_untranslated=True</code>; the database then checks every row, and because
+the seed runs in one transaction a failure leaves the database exactly as
+it was.</p>
+<p>The schema keeps the DDL it was read from as <code>schema.ddl</code> (and <code>ddl:</code> in a
+saved <code>misata.yaml</code>), and <code>seed_database(schema, url, create=True)</code> runs it
+verbatim, so the database gets your exact keys, CHECKs and types.</p>
 <h2 id="limitations">Limitations</h2>
 <ul>
-<li><strong>Computed / generated columns</strong>: <code>GENERATED ALWAYS AS</code> expressions are not evaluated; the column is treated as its base type</li>
+<li><strong>Generated columns</strong>: an expression made of arithmetic, <code>||</code>, comparisons, <code>CASE</code>, <code>COALESCE</code>, <code>ABS</code>, <code>ROUND</code>, <code>UPPER</code>, <code>LOWER</code>, <code>LENGTH</code> or a non-integer <code>CAST</code> becomes a <code>formula</code>, so files carry the value the database would compute (this needs <code>pip install "misata[formulas]"</code>). Any other expression, and a division where no operand is a float, leaves the column NULL in files and is listed in the report (kind <code>GENERATED</code>); seeding is not refused over it, because the database computes the column itself</li>
 <li><strong>Untranslatable <code>CHECK</code> constraints</strong>: see above; declare the rule in <code>misata.yaml</code> instead</li>
-<li><strong>Composite <code>UNIQUE (a, b)</code></strong>: not enforced during generation</li>
-<li><strong>Enum types</strong>: <code>CREATE TYPE ... AS ENUM</code> is not parsed; use <code>misata.yaml</code> to define categorical choices</li>
+<li><strong>A multi-column foreign key whose columns are named differently from the parent's</strong>: reported, not drawn</li>
 <li><strong>Complex DEFAULT expressions</strong>: <code>DEFAULT NOW()</code>, <code>DEFAULT uuid_generate_v4()</code> are ignored; Misata generates values from type-appropriate distributions</li>
 </ul>
 <h2 id="related">Related</h2>

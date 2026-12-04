@@ -5847,7 +5847,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>seed_database</code></td>
-<td style="text-align: left;">Insert generated rows into a real Postgres or SQLite database. Plans by default; writes only on <code>apply=true</code></td>
+<td style="text-align: left;">Insert generated rows into a real Postgres, SQLite or DuckDB database. Plans by default; writes only on <code>apply=true</code></td>
 </tr>
 </tbody>
 </table>
@@ -6339,7 +6339,7 @@ an unknown domain is refused, not silently passed.</p>
 discount 0-1, rate -1 to 100.</p>
 <hr />
 <h3 id="seed_database"><code>seed_database</code></h3>
-<p>Fills a live Postgres or SQLite database with data read from its own schema.
+<p>Fills a live Postgres, SQLite or DuckDB database with data read from its own schema.
 <strong>Plans by default</strong>: nothing is written until a second call with <code>apply=true</code>.</p>
 <p><strong>Input (plan):</strong>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"db_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"postgresql://localhost/myapp_dev"</span><span class="p">,</span><span class="w"> </span><span class="nt">"rows"</span><span class="p">:</span><span class="w"> </span><span class="mi">500</span><span class="w"> </span><span class="p">}</span>
@@ -6355,9 +6355,14 @@ discount 0-1, rate -1 to 100.</p>
 <a id="__codelineno-30-8" name="__codelineno-30-8" href="#__codelineno-30-8"></a><span class="w">    </span><span class="p">{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"users"</span><span class="p">,</span><span class="w">    </span><span class="nt">"existing_rows"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"will_insert"</span><span class="p">:</span><span class="w"> </span><span class="mi">1240</span><span class="p">},</span>
 <a id="__codelineno-30-9" name="__codelineno-30-9" href="#__codelineno-30-9"></a><span class="w">    </span><span class="p">{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"invoices"</span><span class="p">,</span><span class="w"> </span><span class="nt">"existing_rows"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"will_insert"</span><span class="p">:</span><span class="w"> </span><span class="mi">4800</span><span class="p">}</span>
 <a id="__codelineno-30-10" name="__codelineno-30-10" href="#__codelineno-30-10"></a><span class="w">  </span><span class="p">],</span>
-<a id="__codelineno-30-11" name="__codelineno-30-11" href="#__codelineno-30-11"></a><span class="w">  </span><span class="nt">"note"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Plan only, nothing was written. To write, call again with apply=true."</span>
-<a id="__codelineno-30-12" name="__codelineno-30-12" href="#__codelineno-30-12"></a><span class="p">}</span>
+<a id="__codelineno-30-11" name="__codelineno-30-11" href="#__codelineno-30-11"></a><span class="w">  </span><span class="nt">"untranslated"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+<a id="__codelineno-30-12" name="__codelineno-30-12" href="#__codelineno-30-12"></a><span class="w">  </span><span class="nt">"note"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Plan only, nothing was written. To write, call again with apply=true."</span>
+<a id="__codelineno-30-13" name="__codelineno-30-13" href="#__codelineno-30-13"></a><span class="p">}</span>
 </code></pre></div></p>
+<p><code>untranslated</code> lists each CHECK or key the database declares that Misata
+could not translate (<code>table</code>, <code>kind</code>, <code>expression</code>, <code>reason</code>). A table with
+one is refused unless the user agrees to <code>allow_untranslated=true</code>; the
+database still checks every row, and a violation writes nothing.</p>
 <p>Then <code>{ "db_url": "...", "apply": true }</code> performs the insert (parents before
 children) and queries the database back to confirm every foreign key resolves.
 If a target table already has rows, the write is refused unless you pass
