@@ -14,7 +14,7 @@ recipes with measured results.
 - [SQL DDL to schema](from-ddl.md): generate from `CREATE TABLE`
   statements, honouring keys, CHECK rules, UNIQUE and NOT NULL.
 - [Seed a live database](seed-a-live-database.md): `misata seed` reads a
-  Postgres or SQLite schema and fills it, parents first.
+  Postgres, SQLite or DuckDB schema and fills it, parents first.
 - [Database seeding in Python](database-seeding-python.md):
   `seed_database(schema, url)` from code and from pytest.
 - [From a database](../generation/database.md): introspect, edit, regenerate.

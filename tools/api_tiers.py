@@ -204,7 +204,7 @@ def _wrapped(prefix: str, names: List[str], indent: str, width: int = 88) -> Lis
 def deprecations() -> str:
     """The changelog's list of moved names, markers included."""
     experimental = [f"`{name}`" for name, (module, _) in _tiers.EXPERIMENTAL.items()
-                    if module != "misata"]
+                    if module != "misata" and name not in _tiers.NOT_AT_ROOT]
     by_module: Dict[str, List[str]] = {}
     for name, (module, attribute) in _tiers.INTERNAL.items():
         listed = f"`{name}`" if name == attribute else f"`{name}` (as `{attribute}`)"

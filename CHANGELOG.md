@@ -9,6 +9,118 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Added
 
+- `from_ddl` reads `ALTER TABLE ... ADD [CONSTRAINT] PRIMARY KEY | UNIQUE |
+  FOREIGN KEY | CHECK` and `CREATE UNIQUE INDEX` on plain columns, as pg_dump
+  writes them, and `CREATE DOMAIN` (its base type and CHECKs on `VALUE`).
+  Postgres introspection resolves a domain the same way. A partial or
+  expression unique index, a trigger, rule or policy, any other constraining
+  ALTER TABLE action, and a column of a type Misata cannot generate (arrays,
+  ranges, intervals, composite and network types) are reported, and seeding
+  refuses their tables unless `allow_untranslated=True`.
+- `seed_database` and `insert_tables` take `connection=(dialect, conn)` to
+  write inside a transaction the caller holds, without committing it.
+- `from_ddl(..., dialect=)`: a generated column whose value depends on the
+  database is evaluated only when the dialect is known; introspection passes it.
+- `misata dbt-seed --truncate` empties populated source tables under
+  `--target-schema`; `--force` only overwrites CSV files.
+- `misata.experimental` lists `insert_tables`, `SchemaReport`, `read_project`
+  and `ContractReport`.
+- The pytest plugin (`misata_pytest`) honours `rows=` for schema markers
+  (every table's row count) and takes `overrides=`, a mapping of table rows
+  and column fields merged into the schema. A `SchemaConfig` passed to the
+  marker is copied, never changed. New fixtures:
+  - `misata_snapshot(tables)` compares `misata.fingerprint(tables)["__all__"]`
+    with `__snapshots__/<module>/<test>.misata` beside the test;
+    `pytest --misata-update` records or refreshes it, and a missing or
+    different snapshot fails with both fingerprints and that command.
+  - `misata_db` seeds the database named by `--misata-db-url` (or
+    `MISATA_DB_URL`; SQLite, DuckDB or Postgres) once per session and runs
+    each test in a transaction, with a SAVEPOINT on SQLite and Postgres,
+    that is rolled back. A populated database is refused and never emptied;
+    `--misata-db-append` keeps its rows. Under pytest-xdist each worker gets
+    its own database file, or its own Postgres schema.
+  - `misata_duckdb`, an in-process DuckDB with the tables loaded.
+  `misata_sqlite` now copies one database built per marker from the shared
+  tables instead of generating again for every test.
+- `seed_database` and the new `misata.db.insert_tables` take `db_schema` (a
+  Postgres or DuckDB schema, created with the tables) and `table_names` (the
+  relation each table is written as). `insert_tables` writes tables already
+  generated, under the same single transaction and consent rules, touching
+  only the tables it is given. `misata dbt-seed --target-schema` writes
+  through it.
+- `seed_database`, `schema_from_db` and every CLI `--db-url` accept DuckDB
+  (`duckdb:///path/to.duckdb`), with the same single transaction and the same
+  consent rules: a populated table is refused unless `append=True`, and
+  `truncate=True` is never implied.
+- `misata seed -c schema.(yaml|sql) URL` seeds from a declared schema instead
+  of the database's own; `--create` creates missing tables first, and
+  `--json` prints the envelope with `table_rows`, `created_tables`,
+  `integrity` and `untranslated`.
+- `schema_from_db` reads every constraint through the CHECK translator
+  `misata.from_ddl` uses (`misata.sqlcheck`): SQLite hands its stored
+  `CREATE TABLE` text to the parser, Postgres reads `pg_constraint` with
+  `pg_get_constraintdef`, `attidentity`, `attgenerated`, precision, length,
+  defaults and comments, and DuckDB reads `duckdb_constraints()` and
+  `duckdb_columns()`. Composite primary and foreign keys, UNIQUE and range,
+  IN and column-to-column CHECKs come through on all three; views are not
+  read as tables.
+- A schema read from DDL or a database carries a `report`
+  (`misata.sqlcheck.SchemaReport`) listing each constraint that could not be
+  translated and why. `seed_database` refuses a table with one unless
+  `allow_untranslated=True` (`--allow-untranslated` on `misata seed`); the
+  database still checks every row, so a violation writes nothing.
+- `from_ddl` marks `GENERATED ... AS IDENTITY` and generated-expression
+  columns `computed: identity|generated`, reads `CREATE TYPE ... AS ENUM`
+  and inline `ENUM(...)` columns as choices, draws a multi-column foreign key
+  as one parent row, and keeps the DDL it read as `SchemaConfig.ddl` (the
+  `ddl:` key of `misata.yaml`), which round-trips through `save_yaml_schema`.
+- `seed_database(create=True)` on a schema read from DDL runs that DDL
+  verbatim, so the database gets the author's keys, CHECKs, types, views and
+  comments. A schema without DDL gets a CREATE TABLE with its primary key,
+  composite keys, foreign keys typed like the key they reference, and CHECKs
+  from declared choices and uniform ranges on columns no other declaration
+  (an event, a curve, a lifecycle, a dirt declaration) rewrites.
+- `seed_database_sqlalchemy` takes `append`, `review` and
+  `allow_untranslated`, and `schema_from_sqlalchemy` reads composite keys,
+  CHECK constraints, `Identity` and `Computed` columns through the same
+  translator.
+- `misata.dbt.contract` reads a dbt project's declared contract into a schema,
+  from `target/manifest.json` when the project has one (with
+  `target/catalog.json` for warehouse types and undocumented columns) and from
+  the properties YAML otherwise. It reads `sources:`, `relationships` to
+  models, seeds and sources, `accepted_values`, `unique`, `not_null`, the
+  dbt_utils `accepted_range` (including `inclusive: false`),
+  `expression_is_true`, `unique_combination_of_columns`, `not_empty_string`
+  and `relationships_where`, in both the dbt 1.9+ `arguments:` form and the
+  inline form, and model contracts (`data_type` and `constraints:`:
+  `primary_key`, `unique`, `not_null`, single-column `foreign_key`, `check`).
+  Expressions go through the CHECK translator `from_ddl` uses. Anything it
+  cannot translate is listed in `ContractReport.untranslated` with the reason;
+  a rule never turns a foreign key into a list of values. Seeds shipped by
+  installed packages are left to dbt.
+- `misata dbt-seed --from-project` generates the tables a project declares
+  under `sources:` and writes each where its source reads it: as a seed named
+  after the source's identifier, configured in `seeds/_misata_sources.yml`
+  with the source's schema and alias, plus `macros/misata_source_schema.sql`
+  so dbt loads it into exactly that schema (a project's own
+  `generate_schema_name` is left in place and named in the output). With
+  `--target-schema SCHEMA --db-url URL` it inserts them into a DuckDB or
+  Postgres schema in one transaction instead, refusing tables that already
+  have rows unless `--force` is passed. `--from-manifest PATH` reads a
+  particular manifest. `tests/test_dbt_build.py` runs `dbt build` on a
+  jaffle-shop-style project whose models read their raw tables through
+  `source()`, green in each mode.
+- `misata dbt-known-answer -c misata.yaml --declaration <table.column> --model
+  <model> --column <col>` writes an answer-key seed and a singular test from a
+  declared outcome curve (period totals), group share (each group's part of
+  them) or rate curve (rates, held to one row). `--grain` sums whole periods
+  into a coarser grain and refuses one the declaration only partly covers.
+  `examples/dbt` and the dbt known-answer recipe now generate their answer
+  keys with it, and `dbt build` stays green when a curve point changes and
+  fails when the model's month boundary breaks.
+- `misata dbt-unit-test` fixtures satisfy the project's own `accepted_values`,
+  `unique`, `not_null`, `relationships` (to seeds and sources too) and
+  dbt_utils tests: the inputs are translated by the same contract reader.
 - The certificate checks every `after_column` gap
   (`<table>.<column>.after_column`, kind `after_column_gap`): a `date`
   follower lies `min_delta_days` to `max_delta_days` calendar days after its
@@ -442,6 +554,67 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Changed
 
+- Several rules on one column combine by intersection everywhere rules are
+  read (`from_ddl`, introspection, the dbt contract reader): the larger
+  minimum, the smaller maximum, the stricter of two equal bounds, the
+  intersection of choice lists. Rules no value satisfies are reported, not
+  applied. An integer column takes the first whole number inside a
+  fractional bound; a float steps one unit of its last decimal inside a
+  strict bound, or to the next representable number.
+- A CHECK's names resolve to the table's columns, an unquoted name ignoring
+  case; a rule or comparison naming anything else (`CURRENT_DATE`) is
+  reported. A rule on a foreign-key column is reported rather than dropped.
+- An ordering between two numeric columns narrows their bounds so each
+  stays inside its own range; bounds that leave no ordered pair are reported.
+- `create=True` refuses DDL that holds DROP, TRUNCATE, DELETE, UPDATE,
+  INSERT, CREATE OR REPLACE TABLE or an ALTER that drops or renames, naming
+  each statement, before anything runs; existence is checked in the schema a
+  CREATE names, and the tables are seeded there.
+- A constraint a schema says it cannot honour is refused before any table
+  is created.
+- `misata_db` keeps nothing: on Postgres the seed runs in one transaction
+  rolled back at the end of the session; a SQLite or DuckDB file is copied
+  and the copy seeded and deleted. Under xdist each Postgres worker uses a
+  schema unique to the worker and the run. `misata_snapshot` puts a test's
+  class in its path, and a cleaned test id carries a hash of the original.
+- Generated expressions follow SQL: `%` takes the dividend's sign, `ROUND`
+  rounds half away from zero (half to even on a Postgres float), a cast to
+  an integer truncates on SQLite and rounds elsewhere, a cast to
+  `numeric(p, s)` rounds to `s` places except on SQLite. Where the result
+  depends on the database and the dialect is unknown, the column is reported.
+- Timestamps are written with their microseconds in one vectorised pass; a
+  database and the frames it was seeded from agree to the microsecond.
+- A CREATE TABLE Misata builds for a schema without DDL puts no range CHECK
+  on a key column: a key's range is how generation numbers the rows, and the
+  application inserts keys past it.
+- Tables Misata creates in DuckDB carry no foreign keys: DuckDB cannot empty
+  a referenced table in the transaction that empties its children, so they
+  could never be reseeded with `truncate`. `truncate` on DuckDB tables that
+  reference each other is refused, naming the keys, before anything is
+  deleted. `truncate` skips tables that do not exist yet.
+- `misata dbt-seed --target-schema --force` empties the populated tables
+  (a truncate) and refills them in one transaction; without `--force` they
+  are refused. New tables get the keys and types the contract declares.
+- A computed column (an identity key, a generated expression) is never
+  inserted: the database computes it. A child referencing an identity key
+  gets the key the database assigned to its parent row.
+- Name heuristics in `schema_from_db` only fill what the database leaves open:
+  a declared choice list, pattern or bound wins, a heuristic range is cut to
+  the declared bounds, and a pool wider than the column's length is not used.
+- `from_ddl` bounds a `NUMERIC(p, s)` column to what it stores; a column with
+  no bound of its own and a storable range under 1,000 is drawn uniformly from
+  zero to that magnitude.
+- An untranslated CHECK in `from_ddl` warns with a pointer to the schema's
+  `report`; a CHECK that is only partly understood keeps what was read and
+  reports the rest.
+- `misata dbt-seed --from-project` never generates models. A project that
+  declares only models is refused with the reason, and
+  `build_schema_from_dbt(target="models")` is refused. It reads
+  `target/manifest.json` when the project has one, and warns when the
+  manifest is older than a properties file.
+- `misata.dbt` is a package. `misata.dbt_import` keeps its names as
+  re-exports of `misata.dbt.contract`, and `misata.dbt_unit` takes its
+  manifest readers and type mapping from it.
 - The sentence templates and the composer declare every `*_at` column as
   the `datetime` they generate; 49 were declared `date` and retyped by the
   parser. Rows and interpretation reports are unchanged at every template's
@@ -666,6 +839,11 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Deprecated
 
+- `misata.testing.misata_fixture` and `misata.testing.misata_schema_fixture`.
+  They still work, built on the pytest plugin's own code, and emit one
+  `MisataDeprecationWarning` per process naming the replacement:
+  `@pytest.mark.misata(story=..., rows=..., seed=...)` with `misata_tables`,
+  and the `misata_parse` fixture.
 - Reading an experimental or internal name from the top-level `misata`
   package. Each still resolves there, and the first read in a process emits a
   `MisataDeprecationWarning` naming its new home. They are removed no earlier
@@ -741,6 +919,52 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Fixed
 
+- A rule on one column no longer lets a later, looser rule replace an
+  earlier one; `CHECK ((a IN (1) OR a IN (2)) AND b > 0)` reads `a`'s list
+  whole; `CURRENT_DATE` is no longer read as a column; a quoted column name
+  with spaces or hyphens survives introspection; a negative bound Postgres
+  renders as `'-5'::integer` or DuckDB as `CAST('-5' AS INTEGER)` is read; a
+  numeric bound on a column that is not a number is reported, not dropped.
+- A unique foreign key is one-to-one: more children than parents is refused
+  with a remedy.
+- A failed DuckDB insert raises its own constraint error, not a
+  "transaction is aborted" error from cleaning up after it.
+- A generated column (`GENERATED ALWAYS AS (expr)`) no longer carries drawn
+  values in generated files. Its expression becomes a `formula` (arithmetic,
+  `||`, comparisons, `AND`/`OR`/`NOT`, `IS NULL`, `CASE`, `COALESCE`, `ABS`,
+  `ROUND`, `UPPER`, `LOWER`, `LENGTH`, a non-integer `CAST`; a division only
+  where an operand is a float), evaluated after nulls are placed; any other
+  expression leaves the column NULL and is listed in `schema.report` with
+  kind `GENERATED`. The formula engine gains `concat`, `coalesce`, `upper`,
+  `lower` and `length`.
+- Introspection no longer invents values that break the database's own
+  CHECKs, turns a composite primary key into per-column uniques, crosses a
+  composite foreign key into single-column relationships, lists Postgres
+  views as tables, or inserts into identity and generated columns.
+- `from_ddl` no longer reads `FOREIGN KEY (a, b) REFERENCES ...` as a column
+  named `FOREIGN`, and reads a bare `DOUBLE` as a float.
+- The seeding guides (`seed-a-live-database`, `database-seeding-python`)
+  name the databases Misata connects to (SQLite, Postgres, DuckDB); MySQL and
+  "any SQLAlchemy database" were never supported.
+- `seed_database_sqlalchemy` opens the engine's URL with its password and
+  without the driver suffix; it used `str(engine.url)`, which masks the
+  password.
+- Every table is yielded after the tables it references. A table held back
+  for a whole-table pass (a CHECK between two columns, a composite key, a
+  roll-up, an identity, a lifecycle, a dynamics declaration) now holds back
+  its descendants too, so `seed_database` no longer inserts a child before
+  its parent and fails its foreign key. Only the order changes; the rows are
+  the same. `generate_all(bounded_memory=True)`, which writes files, still
+  streams each table as it is generated.
+- `misata dbt-seed --from-project` ignored `sources:` and generated the
+  project's models as seeds, so `dbt build` failed on any project that reads
+  its raw tables through `source()`.
+- `misata dbt-unit-test` fixtures ignored the project's tests: values outside
+  `accepted_values`, and keys that did not resolve to a seed the model joins.
+- The two dbt translators disagreed: the unit-test one typed `interval` as an
+  integer and read relationships only to models. A conjunct of an
+  `expression_is_true` the translator could not read dropped silently; it is
+  now reported on its own while the rest of the expression holds.
 - A time declared `after_column` keeps its gap when a `time_grids` slot or a
   `no_overlap` timeline moves its base. The grid carried only the row's
   times that sat between the old and new slot, so a `date` follower one day
@@ -989,6 +1213,14 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
 
 ### Output changes
 
+- **A `TIMESTAMP` column holds a time of day.** `from_ddl`, and every schema
+  read from a database, typed `TIMESTAMP`, `TIMESTAMPTZ` and `DATETIME` as
+  `date`, so their values all fell at midnight; they are now `datetime`. A
+  CHECK ordering two timestamps keeps its gap in elapsed time. The rows of a
+  DDL schema with a timestamp column change: of the shipped specs, only the
+  golden case `ddl_saas_seed7` (`accounts.created_at`, and `invoices`, which
+  draws after it) moves, from `14cfe57fab0f` to `9d33c49db1d4`. The validity
+  benchmark still finds zero violations on all five schemas.
 - **A date range includes its end day.** A `date` column declared from
   `start` to `end` (or `min_date` to `max_date`) draws whole days from the
   first to the last, both included; it never produced its declared end day

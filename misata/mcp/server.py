@@ -1003,8 +1003,9 @@ def seed_database(
     tables: Optional[List[str]] = None,
     skip_tables: Optional[List[str]] = None,
     seed: int = 42,
+    allow_untranslated: bool = False,
 ) -> Dict[str, Any]:
-    """Fill a live Postgres or SQLite database with realistic, connected data,
+    """Fill a live Postgres, SQLite or DuckDB database with realistic, connected data,
     read from the database's own schema.
 
     Reads the tables, columns, and foreign keys directly from the target
@@ -1027,8 +1028,8 @@ def seed_database(
         development database and only when the user explicitly asks.
 
     Args:
-        db_url: Connection string, e.g. ``postgresql://localhost/myapp_dev``
-            or ``sqlite:///dev.db``.
+        db_url: Connection string, e.g. ``postgresql://localhost/myapp_dev``,
+            ``sqlite:///dev.db`` or ``duckdb:///dev.duckdb``.
         rows: Base row count; reference and transaction tables scale from it.
         apply: False (default) plans only. True performs the write.
         truncate: Wipe target tables (children first) before seeding.
@@ -1036,6 +1037,9 @@ def seed_database(
         tables: Optional allow-list of table names to seed.
         skip_tables: Tables to leave untouched (migrations, auth, etc.).
         seed: Random seed; the same seed reproduces the same data.
+        allow_untranslated: Seed tables whose CHECK or key the plan lists under
+            ``untranslated``. The database still checks every row, and a
+            violation writes nothing. Only with the user's agreement.
 
     Returns:
         A plan (``applied: false``) or a result with per-table row counts and
@@ -1106,6 +1110,8 @@ def seed_database(
         ],
         "tables_with_existing_data": nonempty,
         "also_skipped_because_their_parent_was_skipped": cascaded,
+        "untranslated": [{"table": i.table, "kind": i.kind, "expression": i.expression,
+                          "reason": i.reason} for i in config.report.untranslated],
     }
 
     if not apply:
@@ -1141,7 +1147,7 @@ def seed_database(
     try:
         report = _seed_db(
             config, db_url, create=False, truncate=truncate, append=append,
-            smart_mode=False, use_llm=False,
+            smart_mode=False, use_llm=False, allow_untranslated=allow_untranslated,
         )
         integrity = verify_referential_integrity(config, db_url)
     except Exception as exc:  # noqa: BLE001 - a tool returns every failure as a structured error

@@ -78,7 +78,14 @@ EXPERIMENTAL: Dict[str, Tuple[str, str]] = {
     **_at("misata.introspect", "schema_from_sqlalchemy"),
     **_at("misata.publish", "HubRelease", "prepare_hub_release", "publish_to_hub"),
     **_at("misata", "spark"),
+    **_at("misata.db", "insert_tables"),
+    **_at("misata.sqlcheck", "SchemaReport"),
+    **_at("misata.dbt.contract", "read_project", "ContractReport"),
 }
+
+#: Experimental names that never lived at the package root, so the root does
+#: not resolve them and the changelog does not list them as moved.
+NOT_AT_ROOT = frozenset({"insert_tables", "SchemaReport", "read_project", "ContractReport"})
 
 #: Former top-level names now read from their defining modules.
 INTERNAL: Dict[str, Tuple[str, str]] = {

@@ -60,7 +60,7 @@ print(tables["subscriptions"].groupby("plan")["mrr"].describe())
 - **BI dashboard development**: build Looker or Metabase dashboards on realistic MRR time series before your product has enough real data
 - **Load testing a subscription API**: generate 100k users and subscriptions with valid FK relationships to test pagination and filter endpoints
 - **Demos without customer data**: generate a believable SaaS account base from a schema, so no real customer appears in a sales demo
-- **Pytest fixtures**: use `misata.testing.misata_fixture` to get fresh SaaS tables in each test run without database setup
+- **Pytest fixtures**: mark a test `@pytest.mark.misata(story="A SaaS company with 500 users", rows=500)` and take the `misata_tables` fixture for SaaS tables without database setup
 
 ## Advanced: narrative growth curves
 

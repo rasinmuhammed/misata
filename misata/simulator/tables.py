@@ -178,6 +178,28 @@ class TablesMixin(SimulatorHost):
             scd2_tables=scd2_tables, posted_tables=posted,
         )
 
+    def _held_descendants(self, sorted_tables: List[str], plan: "_BufferPlan",
+                          degraded: Dict[str, pd.DataFrame]) -> set:
+        """Streaming tables that reference, at any depth, a table held whole.
+
+        A held table is yielded once its passes have run, after every table
+        that streams; its descendants are held with it so that no table is
+        yielded before a table it references.
+        """
+        roots = (plan.tables | set(degraded) | plan.posted_tables) & set(sorted_tables)
+        children: Dict[str, List[str]] = {}
+        for rel in self.config.relationships:
+            if rel.parent_table != rel.child_table:
+                children.setdefault(rel.parent_table, []).append(rel.child_table)
+        reached: set = set()
+        frontier = list(roots)
+        while frontier:
+            for child in children.get(frontier.pop(), ()):
+                if child not in reached:
+                    reached.add(child)
+                    frontier.append(child)
+        return reached - roots
+
     def _degraded_table(self, table_name: str, trajectory: pd.DataFrame) -> pd.DataFrame:
         """A degradation trajectory with the table's other declared columns.
 

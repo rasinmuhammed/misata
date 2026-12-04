@@ -114,7 +114,7 @@ The server exposes seventeen tools:
 | `check_realism` | Find the statistical shapes that make a dataset look generated (money spread evenly, flat weekday or hour rhythms, balanced categories), with no real data to compare against |
 | `validate_domain` | Flag physiologically or financially impossible values in a folder of CSVs (`clinical`, `financial`) |
 | `validate_yaml` | Two-layer validation (structural JSON Schema + semantic coherence checks) of a `misata.yaml` |
-| `seed_database` | Insert generated rows into a real Postgres or SQLite database. Plans by default; writes only on `apply=true` |
+| `seed_database` | Insert generated rows into a real Postgres, SQLite or DuckDB database. Plans by default; writes only on `apply=true` |
 
 The division of labour is deliberate: agents are good at deciding that a veterinary clinic needs a `species` column; Misata is good at guaranteeing the math, FK integrity, exact aggregates, declared distributions, byte-identical reruns under a seed. `generate_from_schema`'s tool description teaches the agent the full schema-dict language: per-table `__rows__`, the distribution set, formulas with `@parent.column` references, exact roll-ups, pattern codes, correlations, ICC cluster effects, state machines, time-series autocorrelation, plus the schema-level declarations (`__outcome_curves__`, `__group_shares__`, `__waterfalls__`, `__stock_flows__`, `__lifecycles__`, and the `__duplicates__` / `__typos__` / `__outliers__` trio), so any MCP-capable model can drive most of what the engine supports without reading these docs first.
 
@@ -700,7 +700,7 @@ discount 0-1, rate -1 to 100.
 
 ### `seed_database`
 
-Fills a live Postgres or SQLite database with data read from its own schema.
+Fills a live Postgres, SQLite or DuckDB database with data read from its own schema.
 **Plans by default**: nothing is written until a second call with `apply=true`.
 
 **Input (plan):**
@@ -720,9 +720,15 @@ Fills a live Postgres or SQLite database with data read from its own schema.
     {"name": "users",    "existing_rows": 0, "will_insert": 1240},
     {"name": "invoices", "existing_rows": 0, "will_insert": 4800}
   ],
+  "untranslated": [],
   "note": "Plan only, nothing was written. To write, call again with apply=true."
 }
 ```
+
+`untranslated` lists each CHECK or key the database declares that Misata
+could not translate (`table`, `kind`, `expression`, `reason`). A table with
+one is refused unless the user agrees to `allow_untranslated=true`; the
+database still checks every row, and a violation writes nothing.
 
 Then `{ "db_url": "...", "apply": true }` performs the insert (parents before
 children) and queries the database back to confirm every foreign key resolves.

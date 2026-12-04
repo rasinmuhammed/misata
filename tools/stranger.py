@@ -42,7 +42,7 @@ ALLOWED = {"misata", "python", "python3", "pytest"}
 # a long-running server, or they deliberately destroy data.
 NEEDS_WORLD = re.compile(
     r"postgres|postgresql|mysql|sqlite:/|--db-url|(?<![-\w])seed\b|--truncate|serve|studio|"
-    r"--use-llm|--provider|groq|openai|ollama|bedrock|kaggle|wikidata|prisma|dbt|"
+    r"--use-llm|--provider|groq|openai|ollama|bedrock|kaggle|wikidata|prisma|dbt(?!-known-answer)|"
     r"spark|delta|--sqlalchemy|localhost|127\.0\.0\.1|<|\$\{|YOUR_|xxx",
     re.I,
 )

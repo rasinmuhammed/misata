@@ -1,25 +1,12 @@
 """
 Pytest integration for Misata.
 
-Provides fixture factories that make synthetic data available to test functions
-without any database setup or file I/O.
-
-Usage::
-
-    # conftest.py
-    from misata.testing import misata_fixture
-
-    saas_tables = misata_fixture("A SaaS company with 500 users", rows=500)
-    ecommerce_tables = misata_fixture("An ecommerce store with 200 orders", rows=200)
-
-    # test_my_feature.py
-    def test_user_count(saas_tables):
-        assert len(saas_tables["users"]) == 500
-
-    def test_order_fk_integrity(ecommerce_tables):
-        orders = ecommerce_tables["orders"]
-        customers = ecommerce_tables["customers"]
-        assert orders["customer_id"].isin(customers["customer_id"]).all()
+The pytest plugin (``misata_pytest``, registered when misata is installed)
+is the way to get data in tests: ``@pytest.mark.misata(...)`` with the
+``misata_tables``, ``misata_sqlite``, ``misata_duckdb``, ``misata_db`` and
+``misata_snapshot`` fixtures. The factories here, ``misata_fixture`` and
+``misata_schema_fixture``, are deprecated wrappers over the same code, kept
+for suites written against them.
 
 Built-in fixtures (import directly)::
 
@@ -30,13 +17,35 @@ Built-in fixtures (import directly)::
         assert schema.domain == "fintech"
 """
 
-from typing import Any, Callable, Dict, Optional, cast
+from typing import Any, Callable, Dict, Optional, Set, cast
 
 try:
     import pytest
     _PYTEST_AVAILABLE = True
 except ImportError:
     _PYTEST_AVAILABLE = False
+
+#: Deprecated factories already warned about in this process.
+_WARNED: Set[str] = set()
+
+
+def _deprecated(name: str, replacement: str) -> None:
+    """Warn once per process that ``name`` is deprecated in favour of ``replacement``."""
+    if name in _WARNED:
+        return
+    from misata.errors import MisataDeprecationWarning
+    from misata.exceptions import warn
+
+    warn(f"misata.testing.{name} is deprecated; {replacement}", MisataDeprecationWarning)
+    _WARNED.add(name)
+
+
+def _require_pytest() -> None:
+    if not _PYTEST_AVAILABLE:
+        raise ImportError(
+            "pytest is required to use misata.testing. "
+            "Install it with: pip install pytest"
+        )
 
 
 def misata_fixture(
@@ -49,8 +58,11 @@ def misata_fixture(
 ) -> Callable:
     """Create a pytest fixture that generates Misata synthetic tables.
 
-    Call this at module level in ``conftest.py`` to define fixtures usable
-    across your test suite.
+    Deprecated: mark the test with ``@pytest.mark.misata(story=..., rows=...,
+    seed=...)`` and use the ``misata_tables`` fixture, which the plugin
+    registers in every suite. This factory builds its tables through the same
+    plugin code, shared once per process; ``smart_correlations`` and
+    ``min_quality_score`` generate separately, as before.
 
     Args:
         story:             Plain-English description of the dataset.
@@ -59,42 +71,28 @@ def misata_fixture(
         smart_correlations: Auto-infer Pearson correlations between related
                            numeric columns (default False).
         min_quality_score: Retry generation until FidelityChecker score meets
-                           this threshold (0–100). None = no retry (default).
+                           this threshold (0-100). None = no retry (default).
         max_retries:       Maximum retry attempts if min_quality_score is set.
 
     Returns:
-        A pytest fixture function — assign it to a module-level variable.
-
-    Example::
-
-        # conftest.py
-        from misata.testing import misata_fixture
-
-        saas_tables = misata_fixture("A SaaS company with 500 users", rows=500)
-
-        # test_billing.py
-        def test_invoice_fk(saas_tables):
-            invoices = saas_tables["invoices"]
-            subs = saas_tables["subscriptions"]
-            assert invoices["subscription_id"].isin(subs["subscription_id"]).all()
+        A pytest fixture function; assign it to a module-level variable.
     """
-    if not _PYTEST_AVAILABLE:
-        raise ImportError(
-            "pytest is required to use misata.testing. "
-            "Install it with: pip install pytest"
-        )
+    _require_pytest()
+    _deprecated("misata_fixture", "mark the test with @pytest.mark.misata(story=..., rows=..., "
+                                  "seed=...) and use the misata_tables fixture")
 
     @pytest.fixture(name=None, scope="function")
     def _fixture() -> Dict[str, Any]:
-        import misata
-        return misata.generate(
-            story,
-            rows=rows,
-            seed=seed,
-            smart_correlations=smart_correlations,
-            min_quality_score=min_quality_score,
-            max_retries=max_retries,
-        )
+        if smart_correlations or min_quality_score is not None:
+            import misata
+            return misata.generate(story, rows=rows, seed=seed,
+                                   smart_correlations=smart_correlations,
+                                   min_quality_score=min_quality_score,
+                                   max_retries=max_retries)
+        from misata_pytest._data import generated
+
+        _, tables = generated({"story": story, "rows": rows, "seed": seed})
+        return {name: df.copy() for name, df in tables.items()}
 
     return cast(Callable[..., Any], _fixture)
 
@@ -105,33 +103,18 @@ def misata_schema_fixture(
 ) -> Callable:
     """Create a pytest fixture that returns a SchemaConfig (no data generated).
 
-    Useful for testing schema parsing, validation, and introspection.
-
-    Example::
-
-        # conftest.py
-        from misata.testing import misata_schema_fixture
-
-        hr_schema = misata_schema_fixture("An HR company with employees and payroll")
-
-        # test_schema.py
-        def test_domain_detection(hr_schema):
-            assert hr_schema.domain == "hr"
-
-        def test_tables_present(hr_schema):
-            table_names = [t.name for t in hr_schema.tables]
-            assert "employees" in table_names
+    Deprecated: use the ``misata_parse`` fixture (``misata_parse(story,
+    rows=...)``). The schema is built by the plugin's own story reader.
     """
-    if not _PYTEST_AVAILABLE:
-        raise ImportError(
-            "pytest is required to use misata.testing. "
-            "Install it with: pip install pytest"
-        )
+    _require_pytest()
+    _deprecated("misata_schema_fixture", "use the misata_parse fixture: "
+                                         "misata_parse(story, rows=...)")
 
     @pytest.fixture(name=None, scope="function")
-    def _fixture():
-        import misata
-        return misata.parse(story, rows=rows)
+    def _fixture() -> Any:
+        from misata_pytest._data import schema_for
+
+        return schema_for({"story": story, "rows": rows})
 
     return cast(Callable[..., Any], _fixture)
 

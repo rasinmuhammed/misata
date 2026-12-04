@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Optional
 
 import click
-import pandas as pd
 from rich.table import Table as RichTable
 
 from misata._shared import collect_batches
@@ -195,19 +194,29 @@ def prisma_seed_cmd(
 
 @main.command("seed")
 @click.argument("db_url", required=False, default=None)
+@click.option("--config", "-c", "config_path", type=click.Path(exists=True, dir_okay=False),
+              default=None,
+              help="Seed from this schema (misata.yaml, JSON or SQL DDL) instead of reading "
+                   "the database's own.")
 @click.option("--rows", "-n", type=int, default=1000,
               help="Base row count; reference/transaction tables scale from it.")
 @click.option("--tables", "table_filter", type=str, default=None,
               help="Comma-separated tables to seed (default: every table).")
 @click.option("--skip", "skip_tables", type=str, default=None,
               help="Comma-separated tables to leave untouched (e.g. schema_migrations).")
+@click.option("--create", is_flag=True, default=False,
+              help="With --config: create missing tables first. A DDL schema runs its DDL "
+                   "verbatim.")
 @click.option("--truncate", is_flag=True, default=False,
               help="Wipe target tables (children first) before seeding.")
 @click.option("--append", is_flag=True, default=False,
               help="Leave populated tables as-is; seed only empty tables, "
                    "drawing foreign keys from the existing rows.")
-@click.option("--seed", "seed_value", type=int, default=42,
-              help="Random seed for reproducibility (default: 42).")
+@click.option("--allow-untranslated", is_flag=True, default=False,
+              help="Seed tables with a constraint Misata could not translate; the database "
+                   "still checks every row.")
+@click.option("--seed", "seed_value", type=int, default=None,
+              help="Random seed for reproducibility (default: the schema's, else 42).")
 @click.option("--dry-run", is_flag=True, default=False,
               help="Print the plan (tables, insert order, row counts) and exit.")
 @click.option("--sql-out", type=click.Path(), default=None,
@@ -216,12 +225,15 @@ def prisma_seed_cmd(
               help="Skip the confirmation prompt.")
 def seed_cmd(
     db_url: Optional[str],
+    config_path: Optional[str],
     rows: int,
     table_filter: Optional[str],
     skip_tables: Optional[str],
+    create: bool,
     truncate: bool,
     append: bool,
-    seed_value: int,
+    allow_untranslated: bool,
+    seed_value: Optional[int],
     dry_run: bool,
     sql_out: Optional[str],
     yes: bool,
@@ -229,11 +241,14 @@ def seed_cmd(
     """Fill a live database with realistic, referentially-intact data.
 
     \b
-    Reads the tables, columns, and foreign keys straight from your database,
-    generates data that respects them, inserts parents before children, then
-    verifies against the database itself that every foreign key resolves. No
-    schema file, no codegen, no ORM: point it at a connection string, or let it
-    auto-detect from your .env or local database files.
+    Reads the tables, columns, keys and CHECK constraints straight from your
+    database (or from the schema file given with --config), generates data
+    that respects them, inserts parents before children in one transaction,
+    then verifies against the database itself that every foreign key
+    resolves. A constraint Misata cannot translate is named, and its table is
+    refused unless --allow-untranslated is given. Works with SQLite,
+    Postgres and DuckDB URLs, or auto-detects from your .env or local
+    database files.
 
     \b
     Examples:
@@ -242,123 +257,40 @@ def seed_cmd(
         misata seed postgresql://localhost/myapp_dev --truncate --rows 500
         misata seed postgresql://localhost/myapp_dev --append   # keep existing rows
         misata seed sqlite:///dev.db --skip schema_migrations --dry-run
+        misata seed -c schema.sql duckdb:///dev.duckdb --create
     """
     print_banner()
 
-    from misata.db import (
-        _topological_sort,
-        find_database_url,
-        mask_db_url,
-        seed_database,
-        table_row_counts,
-        verify_referential_integrity,
-    )
-    from misata.introspect import schema_from_db
-
-    include = [t.strip() for t in table_filter.split(",")] if table_filter else None
-    skip = {t.strip() for t in (skip_tables.split(",") if skip_tables else [])}
-
-    if not db_url:
-        detected = find_database_url()
-        if detected:
-            db_url, source = detected
-            console.print(f"[dim]🔌 Auto-detected database from {source}:[/dim] [cyan]{mask_db_url(db_url)}[/cyan]")
-        else:
-            console.print(
-                "[red]Error:[/red] No database URL provided or auto-detected.\n\n"
-                "Pass a connection string directly:\n"
-                "    misata seed postgresql://localhost/myapp_dev\n"
-                "    misata seed sqlite:///dev.db\n\n"
-                "Or set DATABASE_URL in your .env file or project environment."
-            )
-            raise SystemExit(1)
-    else:
-        console.print(f"[dim]🔌 Reading schema from:[/dim] [cyan]{mask_db_url(db_url)}[/cyan]")
-    try:
-        config = schema_from_db(db_url, default_rows=rows, include_tables=include)
-    except ImportError as exc:
-        console.print(f"[red]Error:[/red] {exc}")
-        raise SystemExit(1) from None
-    except Exception as exc:
-        console.print(f"[red]Could not read the database schema:[/red] {exc}")
-        raise SystemExit(1) from None
-
-    if not config.tables:
-        console.print("[yellow]No tables found to seed.[/yellow]")
-        raise SystemExit(1)
-
-    if skip:
-        config, effective_skip = _prune_config_for_skip(config, skip)
-        cascaded = effective_skip - skip
-        for name in sorted(cascaded):
-            console.print(
-                f"  [yellow]⚠[/yellow] skipping [bold]{name}[/bold] too — it "
-                f"references a table you skipped, so its foreign keys could not "
-                f"resolve. (Use [bold]--append[/bold] instead of --skip to keep "
-                f"existing rows and reference them.)"
-            )
-        if not config.tables:
-            console.print("[yellow]Nothing left to seed after --skip.[/yellow]")
-            raise SystemExit(1)
+    from misata.db import _topological_sort, table_row_counts
 
     if truncate and append:
         console.print("[red]Error:[/red] --truncate and --append are mutually exclusive.")
         raise SystemExit(1)
+    if create and not config_path:
+        console.print("[red]Error:[/red] --create needs --config: the tables of an "
+                      "introspected database exist already.")
+        raise SystemExit(2)
+
+    db_url = _seed_target(db_url)
+    include = [t.strip() for t in table_filter.split(",")] if table_filter else None
+    skip = {t.strip() for t in (skip_tables.split(",") if skip_tables else [])}
+    config = _seed_schema(db_url, config_path, rows, include)
+    if config_path and include:
+        skip |= {t.name for t in config.tables if t.name not in include}
+    if skip:
+        config = _skip_tables(config, skip)
+    seed_value = seed_value if seed_value is not None else (
+        config.seed if config.seed is not None else 42)
 
     order = _topological_sort(config)
     row_plan = {t.name: t.row_count for t in config.tables}
     existing = table_row_counts(db_url, order)
     nonempty = [n for n in order if existing.get(n, 0) > 0]
-
-    # In append mode, already-populated tables are kept as-is and only empty
-    # tables are seeded (their children draw FKs from the existing rows).
-    def _insert_label(name: str) -> str:
-        if append and name in nonempty:
-            return "keep"
-        return f"{row_plan.get(name, 0):,}"
-
-    plan = RichTable(show_header=True, header_style="bold", box=None)
-    plan.add_column("#", style="dim", justify="right")
-    plan.add_column("table")
-    plan.add_column("existing", justify="right", style="dim")
-    plan.add_column("will insert", justify="right")
-    for i, name in enumerate(order, 1):
-        plan.add_row(str(i), name, f"{existing.get(name, 0):,}", _insert_label(name))
-    console.print()
-    console.print(plan)
-    console.print(
-        f"\n[dim]{len(config.tables)} table(s), {len(config.relationships)} "
-        f"foreign key(s), inserted parents-first.[/dim]"
-    )
+    _print_seed_plan(config, order, row_plan, existing, nonempty, append)
+    _print_untranslated(config)
 
     if dry_run:
-        if sql_out:
-            console.print(f"\n⚙️  Generating data and writing SQL seed script to [cyan]{sql_out}[/cyan]...")
-            from misata.export import to_seed_sql
-            from misata.simulator import DataSimulator
-            config.seed = seed_value
-            sim = DataSimulator(config, smart_mode=False, use_llm=False)
-            tables_dict: dict = {}
-            for t_name, batch in sim.generate_all():
-                if t_name in tables_dict:
-                    tables_dict[t_name] = pd.concat([tables_dict[t_name], batch], ignore_index=True)
-                else:
-                    tables_dict[t_name] = batch
-            dialect_name = "postgresql" if ("postgres" in db_url.lower()) else "sqlite"
-            out_path = to_seed_sql(tables_dict, sql_out, dialect=dialect_name, config=config, truncate=truncate)
-            total_rows = sum(len(df) for df in tables_dict.values())
-            console.print(f"\n[bold green]✓ Wrote {total_rows:,} rows across {len(tables_dict)} tables to [cyan]{out_path}[/cyan].[/bold green]")
-            console.print("[dim]Dry run: nothing was written to the live database.[/dim]")
-            return
-
-        if nonempty and not (truncate or append):
-            console.print(
-                f"\n[yellow]Note:[/yellow] {len(nonempty)} table(s) already have "
-                f"rows; a real run needs --truncate (wipe & reseed) or --append "
-                f"(keep them, seed only empty tables). "
-                f"({', '.join(nonempty[:6])}{'…' if len(nonempty) > 6 else ''})"
-            )
-        console.print("\n[dim]Dry run: nothing was written.[/dim]")
+        _seed_dry_run(config, db_url, seed_value, sql_out, truncate, append, nonempty)
         return
 
     if append and not [n for n in order if existing.get(n, 0) == 0]:
@@ -378,37 +310,13 @@ def seed_cmd(
         )
         raise SystemExit(1)
 
-    empty_tables = [n for n in order if existing.get(n, 0) == 0]
-    total_planned = (
-        sum(row_plan.get(n, 0) for n in empty_tables) if append
-        else sum(row_plan.values())
-    )
-    if not yes:
-        if append:
-            action = f"insert into {len(empty_tables)} empty table(s), keeping existing rows"
-        elif truncate:
-            action = f"TRUNCATE then insert across {len(config.tables)} table(s)"
-        else:
-            action = f"insert across {len(config.tables)} table(s)"
-        if not click.confirm(
-            f"\nAbout to {action} (~{total_planned:,} rows) in this database. Continue?"
-        ):
-            console.print("[dim]Aborted.[/dim]")
-            return
+    if not yes and not _confirm_seed(config, order, row_plan, existing, truncate, append):
+        console.print("[dim]Aborted.[/dim]")
+        return
 
     config.seed = seed_value
-    console.print("\n⚙️  Generating and inserting…")
-    try:
-        # Introspection already supplied the full schema, so generation is
-        # purely deterministic — no story to parse, no model to call.
-        report = seed_database(
-            config, db_url, create=False, truncate=truncate, append=append,
-            smart_mode=False, use_llm=False,
-        )
-    except Exception as exc:
-        console.print(f"[red]Seeding failed:[/red] {exc}")
-        raise SystemExit(1) from None
-
+    report = _run_seed(config, db_url, create=create, truncate=truncate, append=append,
+                       allow_untranslated=allow_untranslated)
     for name in order:
         if append and name in nonempty:
             console.print(f"  [dim]•[/dim] [bold]{name}[/bold] — kept ({existing.get(name, 0):,} existing)")
@@ -420,11 +328,183 @@ def seed_cmd(
         from misata.db import load_tables_from_db
         from misata.export import to_seed_sql
         tables_df = load_tables_from_db(db_url, tables=order)
-        dialect_name = "postgresql" if ("postgres" in db_url.lower()) else "sqlite"
-        out_path = to_seed_sql(tables_df, sql_out, dialect=dialect_name, config=config, truncate=truncate)
+        out_path = to_seed_sql(tables_df, sql_out, dialect=_sql_dialect(db_url), config=config,
+                               truncate=truncate)
         console.print(f"\n  [green]✓[/green] [bold]seed.sql[/bold] — exported to [cyan]{out_path}[/cyan]")
 
-    # The trust step: confirm integrity against the live database, not memory.
+    _verify_seed(config, db_url, report)
+
+
+def _seed_target(db_url: Optional[str]) -> str:
+    """The database URL given, or the one found in the project."""
+    from misata.db import find_database_url, mask_db_url
+
+    if db_url:
+        console.print(f"[dim]🔌 Database:[/dim] [cyan]{mask_db_url(db_url)}[/cyan]")
+        return db_url
+    detected = find_database_url()
+    if not detected:
+        console.print(
+            "[red]Error:[/red] No database URL provided or auto-detected.\n\n"
+            "Pass a connection string directly:\n"
+            "    misata seed postgresql://localhost/myapp_dev\n"
+            "    misata seed sqlite:///dev.db\n"
+            "    misata seed duckdb:///dev.duckdb\n\n"
+            "Or set DATABASE_URL in your .env file or project environment."
+        )
+        raise SystemExit(1)
+    url, source = detected
+    console.print(f"[dim]🔌 Auto-detected database from {source}:[/dim] [cyan]{mask_db_url(url)}[/cyan]")
+    return url
+
+
+def _seed_schema(db_url: str, config_path: Optional[str], rows: int,
+                 include: Optional[list]):
+    """The schema to seed: the file given, or the one the database declares."""
+    from misata.introspect import schema_from_db
+
+    try:
+        if config_path:
+            from misata.yaml_schema import load_schema
+
+            console.print(f"[dim]📄 Schema:[/dim] [cyan]{config_path}[/cyan]")
+            config = load_schema(config_path, rows=rows)
+        else:
+            config = schema_from_db(db_url, default_rows=rows, include_tables=include)
+    except ImportError as exc:
+        console.print(f"[red]Error:[/red] {exc}")
+        raise SystemExit(1) from None
+    except Exception as exc:
+        console.print(f"[red]Could not read the schema:[/red] {exc}")
+        raise SystemExit(1) from None
+    if not config.tables:
+        console.print("[yellow]No tables found to seed.[/yellow]")
+        raise SystemExit(1)
+    return config
+
+
+def _skip_tables(config, skip: set):
+    """``config`` without the skipped tables and everything that depends on them."""
+    config, effective_skip = _prune_config_for_skip(config, skip)
+    for name in sorted(effective_skip - skip):
+        console.print(
+            f"  [yellow]⚠[/yellow] skipping [bold]{name}[/bold] too — it "
+            f"references a table you skipped, so its foreign keys could not "
+            f"resolve. (Use [bold]--append[/bold] instead of --skip to keep "
+            f"existing rows and reference them.)"
+        )
+    if not config.tables:
+        console.print("[yellow]Nothing left to seed after --skip.[/yellow]")
+        raise SystemExit(1)
+    return config
+
+
+def _print_seed_plan(config, order, row_plan, existing, nonempty, append: bool) -> None:
+    # In append mode, already-populated tables are kept as-is and only empty
+    # tables are seeded (their children draw FKs from the existing rows).
+    plan = RichTable(show_header=True, header_style="bold", box=None)
+    plan.add_column("#", style="dim", justify="right")
+    plan.add_column("table")
+    plan.add_column("existing", justify="right", style="dim")
+    plan.add_column("will insert", justify="right")
+    for i, name in enumerate(order, 1):
+        label = "keep" if append and name in nonempty else f"{row_plan.get(name, 0):,}"
+        plan.add_row(str(i), name, f"{existing.get(name, 0):,}", label)
+    console.print()
+    console.print(plan)
+    console.print(
+        f"\n[dim]{len(config.tables)} table(s), {len(config.relationships)} "
+        f"foreign key(s), inserted parents-first.[/dim]"
+    )
+
+
+def _print_untranslated(config) -> None:
+    """Name each constraint generation does not honour, and put them in the envelope."""
+    from misata.cli_output import emit
+
+    items = config.report.untranslated
+    if not items:
+        return
+    emit(untranslated=[{"table": i.table, "kind": i.kind, "expression": i.expression,
+                        "reason": i.reason} for i in items])
+    console.print(f"\n[yellow]{len(items)} constraint(s) not translated[/yellow] "
+                  f"(the database enforces them; their tables are refused unless "
+                  f"--allow-untranslated):")
+    for item in items:
+        console.print(f"  [yellow]?[/yellow] {item}")
+
+
+def _seed_dry_run(config, db_url: str, seed_value: int, sql_out: Optional[str],
+                  truncate: bool, append: bool, nonempty: list) -> None:
+    if sql_out:
+        console.print(f"\n⚙️  Generating data and writing SQL seed script to [cyan]{sql_out}[/cyan]...")
+        from misata.export import to_seed_sql
+        from misata.simulator import DataSimulator
+        config.seed = seed_value
+        sim = DataSimulator(config, smart_mode=False, use_llm=False)
+        tables_dict: dict = collect_batches(sim.generate_all())
+        out_path = to_seed_sql(tables_dict, sql_out, dialect=_sql_dialect(db_url), config=config,
+                               truncate=truncate)
+        total_rows = sum(len(df) for df in tables_dict.values())
+        console.print(f"\n[bold green]✓ Wrote {total_rows:,} rows across {len(tables_dict)} tables to [cyan]{out_path}[/cyan].[/bold green]")
+        console.print("[dim]Dry run: nothing was written to the live database.[/dim]")
+        return
+    if nonempty and not (truncate or append):
+        console.print(
+            f"\n[yellow]Note:[/yellow] {len(nonempty)} table(s) already have "
+            f"rows; a real run needs --truncate (wipe & reseed) or --append "
+            f"(keep them, seed only empty tables). "
+            f"({', '.join(nonempty[:6])}{'…' if len(nonempty) > 6 else ''})"
+        )
+    console.print("\n[dim]Dry run: nothing was written.[/dim]")
+
+
+def _sql_dialect(db_url: str) -> str:
+    """The seed.sql dialect for a database URL."""
+    from misata._dbconn import url_dialect
+
+    return "postgresql" if url_dialect(db_url) == "postgres" else "sqlite"
+
+
+def _confirm_seed(config, order, row_plan, existing, truncate: bool, append: bool) -> bool:
+    empty_tables = [n for n in order if existing.get(n, 0) == 0]
+    total_planned = (
+        sum(row_plan.get(n, 0) for n in empty_tables) if append
+        else sum(row_plan.values())
+    )
+    if append:
+        action = f"insert into {len(empty_tables)} empty table(s), keeping existing rows"
+    elif truncate:
+        action = f"TRUNCATE then insert across {len(config.tables)} table(s)"
+    else:
+        action = f"insert across {len(config.tables)} table(s)"
+    return bool(click.confirm(
+        f"\nAbout to {action} (~{total_planned:,} rows) in this database. Continue?"))
+
+
+def _run_seed(config, db_url: str, **options):
+    """Seed, or stop the command saying why it could not."""
+    from misata.cli_output import emit, fail
+    from misata.db import seed_database
+
+    console.print("\n⚙️  Generating and inserting…")
+    try:
+        # The schema is fully declared, so generation is purely
+        # deterministic: no story to parse, no model to call.
+        report = seed_database(config, db_url, smart_mode=False, use_llm=False, **options)
+    except Exception as exc:  # noqa: BLE001 - every seeding failure ends the command with its reason
+        fail(f"Seeding failed: {exc}")
+    emit(table_rows=report.table_rows, total_rows=report.total_rows,
+         created_tables=report.created_tables, truncated_tables=report.truncated_tables,
+         duration_seconds=round(report.duration_seconds, 3))
+    return report
+
+
+def _verify_seed(config, db_url: str, report) -> None:
+    """Confirm integrity against the live database, not memory."""
+    from misata.cli_output import emit
+    from misata.db import verify_referential_integrity
+
     console.print("\n🔎 Verifying foreign keys against the database…")
     integrity = verify_referential_integrity(config, db_url)
     for r in integrity.relationships:
@@ -432,6 +512,8 @@ def seed_cmd(
         console.print(f"  {mark} {r.label} — {r.orphans} orphan(s)")
     for note in integrity.skipped:
         console.print(f"  [yellow]?[/yellow] {note}")
+    emit(integrity={"verified": integrity.verified, "complete": integrity.complete,
+                    "orphans": integrity.total_orphans, "skipped": integrity.skipped})
 
     console.print()
     if integrity.verified and integrity.complete:

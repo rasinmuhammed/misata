@@ -51,12 +51,24 @@ misata generate -c schema.sql -o out -n 2000 --seed 7 --format duckdb --attest
 ```
 
 `out/data.duckdb` holds all three tables. To seed a real database instead,
-point the same command at it. Tables are created in dependency order and
-loaded in one transaction:
+hand the DDL to `misata seed`. With `--create` it runs `schema.sql` against
+the database verbatim, so the tables carry exactly your keys and CHECKs,
+then loads every table, parents first, in one transaction:
 
 ```bash
-misata generate -c schema.sql -n 2000 --seed 7 --db-url postgresql://localhost/dev --db-create
+misata seed -c schema.sql postgresql://localhost/dev --create --rows 2000 --seed 7 --yes
+misata seed -c schema.sql sqlite:///dev.db --create --rows 2000 --seed 7 --yes
 ```
+
+Because the DDL runs as written, it has to be DDL the target accepts:
+`SERIAL` is Postgres's, which SQLite takes as a plain integer type and
+DuckDB rejects.
+
+`id SERIAL` is an ordinary key the generator fills, so it is inserted and
+Postgres's sequence is moved past it. A column declared
+`GENERATED ... AS IDENTITY` or `GENERATED ALWAYS AS (...)` is left to the
+database. If the tables already hold rows, the seed refuses until you say
+`--truncate` or `--append`; it never picks one for you.
 
 ## The check
 
@@ -95,4 +107,8 @@ import misata
 schema = misata.from_ddl(open("schema.sql").read(), default_rows=2000)
 schema.seed = 7
 tables = misata.generate_from_schema(schema)
+
+# Or straight into a database, creating the tables from the DDL itself:
+report = misata.seed_database(schema, "sqlite:///dev.db", create=True)
+print(report.created_tables, schema.report.summary())
 ```

@@ -27,20 +27,21 @@ examples/dbt/
 ├── dbt_project.yml                # Minimal dbt project config
 ├── generate_seeds.sh              # One-command seed regeneration
 ├── seeds/
-│   └── expected_mrr.csv           # The answer key (declared monthly targets)
+│   └── expected_mrr.csv           # The answer key, written from the declared curve
 ├── models/
 │   ├── staging/
 │   │   └── stg_subscriptions.sql  # Staging model
 │   └── marts/
 │       └── monthly_mrr.sql        # MRR aggregation mart
 └── tests/
-    └── assert_mrr_curve.sql       # Known-answer test (fails if MRR deviates)
+    └── assert_expected_mrr.sql    # Known-answer test (fails if MRR deviates)
 ```
 
-After `./generate_seeds.sh`, `seeds/` also contains the generated `users.csv`,
-`subscriptions.csv`, and `_misata_seeds.yml`. Those are gitignored because they
-are regenerated; only `expected_mrr.csv`, the hand-declared answer key, is
-tracked.
+`seeds/expected_mrr.csv` and `tests/assert_expected_mrr.sql` are written by
+`misata dbt-known-answer` from the curve in `misata.yaml`; nobody edits them
+by hand. After `./generate_seeds.sh`, `seeds/` also contains the generated
+`users.csv`, `subscriptions.csv`, and `_misata_seeds.yml`. Those are
+gitignored because they are regenerated.
 
 ## The Known-Answer Testing Pattern
 
@@ -48,14 +49,19 @@ This is the workflow that makes Misata + dbt powerful, and it is fully wired in
 this example:
 
 1. **Declare** the target in `misata.yaml`: monthly MRR from $50k to $200k, as
-   an exact `outcome_curves` spec. `seeds/expected_mrr.csv` mirrors those same
-   targets as the answer key.
+   an exact `outcome_curves` spec.
 2. **Generate** seed data where row-level `amount` values sum to those targets
-   to the cent (`./generate_seeds.sh`).
+   to the cent, and the answer key from the same declaration
+   (`./generate_seeds.sh`, which runs `misata dbt-seed` and then
+   `misata dbt-known-answer`).
 3. **Run** the dbt model (`monthly_mrr.sql`) on the generated data (`dbt run`).
-4. **Assert** the model reproduces the answer key: `tests/assert_mrr_curve.sql`
-   joins `monthly_mrr` against `expected_mrr` and returns any month off by more
-   than a cent (`dbt test`).
+4. **Assert** the model reproduces the answer key:
+   `tests/assert_expected_mrr.sql` compares each month of `monthly_mrr`
+   with `expected_mrr` and returns any month off by more than half a cent
+   (`dbt test`).
+
+Change a curve point and rerun `./generate_seeds.sh`: the data and the answer
+key move together, and `dbt test` stays green.
 
 If `dbt test` passes, your model's `SUM(amount) GROUP BY month` is provably
 correct. If it fails, you found the bug before any production data existed.
@@ -114,4 +120,4 @@ This generates:
 - **Seed size limit**: dbt seeds work best under 1 MB (~10K rows). For larger datasets, use `misata generate --db-url postgresql://...` and declare a dbt source instead.
 - **Reproducibility**: The generated `misata.yaml` lets anyone on your team regenerate identical seeds with `misata dbt-seed --config seeds/misata.yaml`.
 - **CI/CD**: Add `pip install misata && misata dbt-seed --config seeds/misata.yaml --force` before `dbt seed` in your CI pipeline.
-- **dbt version**: the generated `_misata_seeds.yml` uses the dbt 1.9+ `arguments:` test format. This example is verified end to end on dbt 1.11 with `dbt-duckdb` (`dbt seed && dbt run && dbt test` all green).
+- **dbt version**: the generated `_misata_seeds.yml` uses the dbt 1.9+ `arguments:` test format. `tests/test_dbt_build.py` runs this example end to end on dbt 1.12 with `dbt-duckdb` (`./generate_seeds.sh`, then `dbt build`, all green).

@@ -74,7 +74,13 @@ from misata.cli.database import (
     seed_cmd,
     synth_import_cmd,
 )
-from misata.cli.dbt import dbt_fixture_cmd, dbt_mutate_cmd, dbt_seed_cmd, dbt_unit_test_cmd
+from misata.cli.dbt import (
+    dbt_fixture_cmd,
+    dbt_known_answer_cmd,
+    dbt_mutate_cmd,
+    dbt_seed_cmd,
+    dbt_unit_test_cmd,
+)
 from misata.cli.generation import (
     _require_sentence_for_strict as _require_sentence_for_strict,
 )
@@ -165,7 +171,8 @@ __all__ = [
     "StoryParser", "TYPE_CHECKING", "TextColumn", "Tuple", "attest_cmd", "audit_cmd",
     "build_oracle_report", "capsule_create", "capsule_group", "capsule_install",
     "capsule_registry_list", "capsule_show", "check_cmd", "check_quality", "click", "console",
-    "dbt_fixture_cmd", "dbt_mutate_cmd", "dbt_seed_cmd", "dbt_unit_test_cmd", "emit",
+    "dbt_fixture_cmd", "dbt_known_answer_cmd", "dbt_mutate_cmd", "dbt_seed_cmd",
+    "dbt_unit_test_cmd", "emit",
     "evalpack_cmd", "examples", "explain_cmd", "fail", "generate", "graph", "init", "json",
     "json_mode", "lint_cmd", "load_recipe", "load_tables_from_db", "load_yaml_schema", "main",
     "mcp_group", "mcp_install", "mcp_run", "mcp_status", "mimic", "np", "os", "parse",

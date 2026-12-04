@@ -864,6 +864,14 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
             df_batch = self._run_pass("null_rates", table_name, rows_generated,
                                       self._apply_null_rates, df_batch, table_name)
 
+            # A column the DDL declares as an expression is computed once more
+            # from the final values, nulls included, as the database computes it.
+            generated = self._generated_columns(table_name)
+            if generated:
+                df_batch = self._run_pass("generated", table_name, rows_generated,
+                                          self._apply_formula_columns, df_batch, table_name,
+                                          generated, None, rows_generated)
+
             # Update context for future batches/tables
             self._update_context(table_name, df_batch)
             output_df = self._run_pass("noise", table_name, rows_generated,
@@ -983,6 +991,11 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         plan = self._plan_buffers(sorted_tables, cascade_events, bounded_memory)
         rollup_acc = plan.rollup_acc
         buffered: Dict[str, pd.DataFrame] = {}
+        # A table that streams but descends from a held table waits with it,
+        # so every table is yielded after the tables it references. Bounded
+        # memory streams instead: its callers write files, not foreign keys.
+        held = set() if bounded_memory else self._held_descendants(sorted_tables, plan, degraded)
+        held_batches: Dict[str, List[pd.DataFrame]] = {}
 
         # Phase 1: generate in dependency order.
         for table_name in sorted_tables:
@@ -1002,11 +1015,7 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
                 if df is not None:
                     buffered[table_name] = df
             else:
-                chunks = self._generate_chunks(table_name)
-                if rollup_acc is not None and table_name in rollup_acc.tables():
-                    chunks = rollup_acc.feed(table_name, chunks)
-                for batch in self._batched(chunks):
-                    yield table_name, self._normalise_float_zeros(batch)
+                yield from self._stream_table(table_name, rollup_acc, held, held_batches)
 
         # Phase 2: cascades, then identities, then roll-ups, over the buffered
         # tables. Group shares run before roll-ups so parent summary columns
@@ -1019,12 +1028,32 @@ class DataSimulator(ColumnsMixin, ForeignKeysMixin, CurvesMixin, TemporalMixin,
         process_tables = self._apply_structure_passes(buffered, plan.dyn_tables)
         self._apply_window_labels(buffered)
 
-        # Phase 3: yield buffered tables in original dependency order.
+        # Phase 3: yield the held tables in dependency order.
         for table_name in sorted_tables:
             if table_name in buffered:
                 yield table_name, self._normalise_float_zeros(buffered[table_name])
+            for batch in held_batches.pop(table_name, ()):
+                yield table_name, batch
         for table_name in process_tables:
             yield table_name, self._normalise_float_zeros(buffered[table_name])
+
+    def _generated_columns(self, table_name: str) -> set:
+        """Columns of ``table_name`` declared as a database expression with a formula."""
+        return {c.name for c in self.config.get_columns(table_name)
+                if c.computed == "generated" and (c.distribution_params or {}).get("formula")}
+
+    def _stream_table(self, table_name: str, rollup_acc: Any, held: set,
+                      held_batches: Dict[str, List[pd.DataFrame]]):
+        """Yield a streaming table's batches, or keep them in ``held_batches`` when it is held."""
+        chunks = self._generate_chunks(table_name)
+        if rollup_acc is not None and table_name in rollup_acc.tables():
+            chunks = rollup_acc.feed(table_name, chunks)
+        batches = (self._normalise_float_zeros(b) for b in self._batched(chunks))
+        if table_name in held:
+            held_batches[table_name] = list(batches)
+            return
+        for batch in batches:
+            yield table_name, batch
 
     def generate_with_reports(
         self,

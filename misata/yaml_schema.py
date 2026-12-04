@@ -711,6 +711,7 @@ def _schema_from_yaml(
         realism=realism,
         seed=file_seed,
         spec_version=spec_version,
+        ddl=raw.get("ddl") or None,
     )
 
 
@@ -919,6 +920,10 @@ def save_yaml_schema(
     # Schema-embedded vocabularies
     if schema.vocabularies:
         doc["vocabularies"] = schema.vocabularies
+
+    # The DDL the schema was read from, which seeding with create runs verbatim
+    if schema.ddl:
+        doc["ddl"] = schema.ddl
 
     # Realism settings
     if schema.realism is not None:

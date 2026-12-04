@@ -34,7 +34,7 @@ import sys
 import types
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
 
-from misata._tiers import EXPERIMENTAL, INTERNAL
+from misata._tiers import EXPERIMENTAL, INTERNAL, NOT_AT_ROOT
 
 
 # ---------------------------------------------------------------------------
@@ -476,7 +476,8 @@ _LAZY: Dict[str, Tuple[str, str]] = {
 #: Experimental submodules such as ``spark`` stay attributes of the package.
 _MOVED: Dict[str, Tuple[str, str, str]] = {
     **{name: (module, attribute, f"use misata.experimental.{name}")
-       for name, (module, attribute) in EXPERIMENTAL.items() if module != __name__},
+       for name, (module, attribute) in EXPERIMENTAL.items()
+       if module != __name__ and name not in NOT_AT_ROOT},
     **{name: (module, attribute,
               f"import {'it' if attribute == name else attribute} from {module}")
        for name, (module, attribute) in INTERNAL.items()},

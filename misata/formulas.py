@@ -31,6 +31,77 @@ def _duration(values: Any, unit: str) -> np.ndarray:
     return pd.to_timedelta(amounts.ravel(), unit=unit).to_numpy().reshape(amounts.shape)
 
 
+def _size(*values: Any) -> int:
+    """The row count of the array arguments; 1 when every argument is a scalar."""
+    return max((len(v) for v in values if np.ndim(v)), default=1)
+
+
+def _series(value: Any, rows: int) -> pd.Series:
+    """``value`` as a Series of ``rows`` rows, a scalar repeated."""
+    if np.ndim(value):
+        return pd.Series(np.asarray(value))
+    return pd.Series([value] * rows, dtype=object)
+
+
+def _sql_text(value: Any) -> Any:
+    if value is None or (isinstance(value, float) and np.isnan(value)):
+        return None
+    if isinstance(value, (float, np.floating)) and float(value).is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _concat(*parts: Any) -> np.ndarray:
+    """SQL ``a || b``: text joined row by row, NULL when any part is NULL."""
+    rows = _size(*parts)
+    cols = [_series(p, rows).map(_sql_text) for p in parts]
+    joined = cols[0].astype(object)
+    missing = cols[0].isna()
+    for col in cols[1:]:
+        missing |= col.isna()
+        joined = joined.fillna("") + col.fillna("")
+    return joined.where(~missing, None).to_numpy(dtype=object)
+
+
+def _coalesce(*values: Any) -> np.ndarray:
+    """SQL ``COALESCE``: the first argument that is not NULL, row by row."""
+    rows = _size(*values)
+    out = _series(values[0], rows)
+    for value in values[1:]:
+        out = out.where(out.notna(), _series(value, rows))
+    return out.to_numpy()
+
+
+def _text_function(method: str) -> Any:
+    def apply(values: Any) -> np.ndarray:
+        text = _series(values, _size(values)).map(_sql_text).astype(object)
+        out = getattr(text.str, method)()
+        return out.where(text.notna(), None).to_numpy(dtype=object)
+    return apply
+
+
+def _round_half_away(values: Any, places: Any = 0, decimal: Any = True) -> Any:
+    """SQL ``ROUND``: to ``places`` decimals, a tie away from zero.
+
+    With ``decimal``, each value rounds as the decimal it prints as, so 2.675
+    rounds to 2.68 as a Postgres or DuckDB numeric does. Without it, the
+    value rounds as the binary double it is, so 2.675 (stored as
+    2.67499999...) rounds to 2.67 as SQLite's does.
+    """
+    from decimal import ROUND_HALF_UP, Decimal
+
+    quantum = Decimal(1).scaleb(-int(places))
+
+    def one(value: float) -> float:
+        if value != value:
+            return value
+        exact = Decimal(repr(float(value))) if decimal else Decimal(float(value))
+        return float(exact.quantize(quantum, rounding=ROUND_HALF_UP))
+
+    amounts = np.asarray(values, dtype="float64")
+    return np.vectorize(one, otypes=[float])(amounts) if amounts.ndim else one(float(amounts))
+
+
 # Whitelist of safe functions
 SAFE_FUNCTIONS = {
     'where': np.where,
@@ -53,6 +124,18 @@ SAFE_FUNCTIONS = {
     'minutes': lambda values: _duration(values, "m"),
     'hours': lambda values: _duration(values, "h"),
     'days': lambda values: _duration(values, "D"),
+    # SQL text and NULL handling, for columns a DDL declares as expressions.
+    'concat': _concat,
+    'coalesce': _coalesce,
+    'upper': _text_function("upper"),
+    'lower': _text_function("lower"),
+    'length': _text_function("len"),
+    # SQL arithmetic: a remainder with the dividend's sign, truncation, and
+    # the two rounding rules databases use.
+    'sql_mod': np.fmod,
+    'trunc': np.trunc,
+    'rint': np.rint,
+    'round_half_away': _round_half_away,
 }
 
 #: Functions that draw: bound per evaluation to the engine's seeded generator,

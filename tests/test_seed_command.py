@@ -9,6 +9,8 @@ import sqlite3
 
 import pandas as pd
 
+import misata
+
 import pytest
 from click.testing import CliRunner
 
@@ -808,3 +810,80 @@ class TestSeedModernEcosystemAndTypes:
         content = sql_out.read_text(encoding="utf-8")
         assert 'INSERT INTO "products"' in content
 
+
+
+# --------------------------------------------------------------------------- #
+# misata seed -c: seed from a declared schema
+# --------------------------------------------------------------------------- #
+
+DECLARED = """
+CREATE TABLE teams (team_id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+                    tier TEXT NOT NULL CHECK (tier IN ('a', 'b')));
+CREATE TABLE players (player_id INTEGER PRIMARY KEY,
+                      team_id INTEGER NOT NULL REFERENCES teams(team_id),
+                      rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 10));
+"""
+
+
+def _envelope(result):
+    import json
+
+    return json.loads(result.output)
+
+
+def test_seed_from_a_ddl_file_creates_and_seeds(tmp_path):
+    ddl = tmp_path / "schema.sql"
+    ddl.write_text(DECLARED)
+    url = f"sqlite:///{tmp_path / 'app.db'}"
+    result = CliRunner().invoke(main, ["seed", "-c", str(ddl), url, "--create", "--rows", "30",
+                                       "--yes", "--json"])
+    env = _envelope(result)
+    assert result.exit_code == 0 and env["ok"], env
+    assert env["data"]["table_rows"] == {"teams": 30, "players": 30}
+    assert env["data"]["created_tables"] == ["teams", "players"]
+    assert env["data"]["integrity"]["verified"] is True
+    with sqlite3.connect(tmp_path / "app.db") as conn:
+        stored = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'players'").fetchone()[0]
+    assert "CHECK (rating BETWEEN 1 AND 10)" in stored
+
+
+def test_seed_from_a_yaml_file_into_duckdb(tmp_path):
+    pytest.importorskip("duckdb")
+    from misata.yaml_schema import save_yaml_schema
+
+    schema = misata.from_ddl(DECLARED, default_rows=25)
+    path = save_yaml_schema(schema, tmp_path / "misata.yaml")
+    url = f"duckdb:///{tmp_path / 'app.duckdb'}"
+    result = CliRunner().invoke(main, ["seed", "-c", str(path), url, "--create", "--yes"])
+    assert result.exit_code == 0, result.output
+    assert table_row_counts(url, ["teams", "players"]) == {"teams": 25, "players": 25}
+
+
+def test_seed_introspects_duckdb(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    path = tmp_path / "app.duckdb"
+    conn = duckdb.connect(str(path))
+    conn.execute(DECLARED)
+    conn.close()
+    url = f"duckdb:///{path}"
+    result = CliRunner().invoke(main, ["seed", url, "--rows", "20", "--yes"])
+    assert result.exit_code == 0, result.output
+    assert table_row_counts(url, ["teams"])["teams"] > 0
+
+
+def test_seed_refuses_an_untranslated_check_unless_allowed(tmp_path):
+    path = tmp_path / "app.db"
+    with sqlite3.connect(path) as conn:
+        conn.executescript("CREATE TABLE codes (code_id INTEGER PRIMARY KEY, "
+                           "code TEXT CHECK (code LIKE 'C%'));")
+    url = f"sqlite:///{path}"
+    refused = CliRunner().invoke(main, ["seed", url, "--rows", "5", "--yes", "--json"])
+    env = _envelope(refused)
+    assert refused.exit_code == 1 and not env["ok"]
+    assert "code LIKE 'C%'" in env["message"]
+    assert env["data"]["untranslated"][0]["table"] == "codes"
+    allowed = CliRunner().invoke(main, ["seed", url, "--rows", "5", "--yes",
+                                        "--allow-untranslated"])
+    # The database still checks each row; random text fails the CHECK and nothing is written.
+    assert allowed.exit_code == 1
+    assert table_row_counts(url, ["codes"])["codes"] == 0

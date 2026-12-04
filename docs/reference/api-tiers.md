@@ -58,8 +58,8 @@ mx.to_parquet(tables, "out/")
 
 | Name | Purpose |
 |---|---|
-| `seed_database` | Seed a database from a SchemaConfig. |
-| `schema_from_db` | A schema read from a live SQLite or PostgreSQL database: its tables, columns, keys and constraints. |
+| `seed_database` | Seed a SQLite, Postgres or DuckDB database from a SchemaConfig. |
+| `schema_from_db` | A schema read from a live SQLite, Postgres or DuckDB database. |
 
 ### Verify
 
@@ -165,13 +165,17 @@ mx.to_parquet(tables, "out/")
 | `to_seed_sql` | `misata.export` | Export all tables into a single, topologically sorted SQL seed file. |
 | `to_arrow` | `misata.export` | Write each table as an Apache Arrow IPC file (.arrow). |
 | `decode_json_columns` | `misata.export` | A copy of `df` with JSON text columns parsed into dicts and lists. |
-| `seed_database_sqlalchemy` | `misata.db` | Seed a database using a SQLAlchemy engine. |
+| `seed_database_sqlalchemy` | `misata.db` | Seed the database a SQLAlchemy engine points at; see `seed_database`. |
 | `seed_from_sqlalchemy_models` | `misata.db` | Build a schema from SQLAlchemy models/metadata and seed the database. |
 | `schema_from_sqlalchemy` | `misata.introspect` | A schema built from SQLAlchemy models, a declarative base or a `MetaData`. |
 | `HubRelease` | `misata.publish` | Everything one publish uploads, checked and ready to send. |
 | `prepare_hub_release` | `misata.publish` | Verify a dataset directory and assemble what publishing it uploads. |
 | `publish_to_hub` | `misata.publish` | Create the dataset repository if needed and upload the release in one commit. |
 | `spark` | `misata.spark` | Apache Spark and Delta Lake integration for Misata. |
+| `insert_tables` | `misata.db` | Insert tables already generated from `config`, as `seed_database` would. |
+| `SchemaReport` | `misata.sqlcheck` | What a schema read from DDL or a database could not translate. |
+| `read_project` | `misata.dbt.contract` | Detect a dbt project, read its contract and translate it into a schema. |
+| `ContractReport` | `misata.dbt.contract` | What the reader read, what it translated, and what it could not. |
 
 ## Internal
 

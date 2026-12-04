@@ -282,7 +282,7 @@ each with its tables, keys and calibrated distributions.
 | YAML or a dict | `misata.load_schema(path_or_dict)`, then `misata.generate_from_schema(schema)` | every declaration holds, or it refuses |
 | SQL DDL | `misata.from_ddl(ddl)` or `misata generate -c schema.sql` | NOT NULL, UNIQUE, composite keys, CHECK ranges and enums, self-references |
 | A live database | `misata seed postgresql://...` | introspects, inserts in one transaction, never truncates unless you pass `--truncate` |
-| A dbt project | `misata dbt-unit-test --select my_model` | fixtures from `manifest.json` whose keys agree |
+| A dbt project | `misata dbt-seed --from-project`, `misata dbt-unit-test --select my_model` | the project's seeds and sources from its own tests and contracts, where its sources read them; unit-test fixtures that pass those tests; `misata dbt-known-answer` writes answer keys from declarations |
 | Prisma or Django | `misata prisma-seed`, `misata.experimental.from_django(app_labels=[...])` | |
 | More rows than memory | `misata.generate_stream(schema)` | yields `(table, batch)`; partitioned Parquet, one file per partition |
 | A pipeline whose output must hit a number | `misata solve -c solve.yaml` | drives inputs through your real dbt or Python pipeline to a declared outcome, within a stated tolerance |

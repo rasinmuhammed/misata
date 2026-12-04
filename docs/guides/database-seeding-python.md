@@ -1,6 +1,6 @@
 ---
-title: "Seed a Database in Python: Postgres, SQLite and MySQL"
-description: "Generate related rows and insert them into PostgreSQL, SQLite or MySQL from Python with seed_database, parents first, in one transaction, including from pytest."
+title: "Seed a Database in Python: Postgres, SQLite and DuckDB"
+description: "Generate related rows and insert them into PostgreSQL, SQLite or DuckDB from Python with seed_database, parents first, in one transaction, including from pytest."
 ---
 
 # Database Seeding in Python
@@ -25,7 +25,9 @@ print(report.table_rows)   # {'users': 1000, 'subscriptions': 1200}
 
 ## Supported databases
 
-Misata uses SQLAlchemy under the hood, any SQLAlchemy-compatible database works:
+Misata connects to three databases with their own drivers: SQLite (the
+standard library), PostgreSQL (`pip install "misata[db]"`, psycopg 3) and
+DuckDB (`pip install "misata[duckdb]"`). MySQL is not supported.
 
 ```python
 # SQLite (local dev)
@@ -34,9 +36,14 @@ seed_database(schema, "sqlite:///./local.db", create=True)
 # PostgreSQL
 seed_database(schema, "postgresql://user:pass@localhost/mydb", create=True)
 
-# MySQL / MariaDB
-seed_database(schema, "mysql+pymysql://user:pass@localhost/mydb", create=True)
+# DuckDB
+seed_database(schema, "duckdb:///./local.duckdb", create=True)
 ```
+
+`create=True` runs the schema's DDL verbatim when the schema was read from
+DDL (`misata.from_ddl`, a `.sql` file, or a `misata.yaml` with `ddl:`);
+any other schema gets a `CREATE TABLE IF NOT EXISTS` per missing table, with
+its keys, foreign keys and CHECKs from declared choices and ranges.
 
 ## Truncate before seeding (CI / staging)
 
@@ -44,8 +51,8 @@ seed_database(schema, "mysql+pymysql://user:pass@localhost/mydb", create=True)
 report = seed_database(
     schema,
     "postgresql://user:pass@staging-db/app",
-    create=True,    # CREATE TABLE IF NOT EXISTS
-    truncate=True,  # TRUNCATE before INSERT
+    create=True,    # create missing tables
+    truncate=True,  # empty the tables before inserting
 )
 ```
 
@@ -72,14 +79,12 @@ seed against the existing schema:
 from misata.experimental import seed_from_sqlalchemy_models
 from myapp.models import Base, engine
 
-report = seed_from_sqlalchemy_models(
-    Base,
-    engine,
-    story="A SaaS company with 500 users",
-    truncate=True,
-)
+report = seed_from_sqlalchemy_models(engine, Base, default_rows=500, truncate=True)
 print(report.total_rows)
 ```
+
+The models are read through the same translator as DDL, so composite keys,
+CHECK constraints, `Identity` and `Computed` columns carry over.
 
 ## Introspect an existing database
 
@@ -90,7 +95,8 @@ data that fits your existing table structure:
 from misata import schema_from_db, generate_from_schema
 
 schema = schema_from_db("postgresql://user:pass@localhost/mydb")
-print(schema.summary())  # shows your real table structure
+print(schema.summary())         # shows your real table structure
+print(schema.report.summary())  # any constraint that could not be translated
 
 # Generate data that matches your actual schema
 tables = generate_from_schema(schema)

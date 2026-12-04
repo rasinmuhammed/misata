@@ -51,6 +51,10 @@
       "type": "integer",
       "description": "Random seed for reproducibility. The same seed produces the same data."
     },
+    "ddl": {
+      "type": "string",
+      "description": "The SQL DDL the schema was read from. Seeding with create runs it verbatim, so the database gets the author's keys, CHECKs and types."
+    },
     "preset": {
       "enum": [
         "demo",
@@ -2426,6 +2430,13 @@
         "primary_key": {
           "type": "boolean",
           "description": "The column is the table's key: unique, never NULL and, unless a distribution is declared, drawn from 1 to the table's row count."
+        },
+        "computed": {
+          "enum": [
+            "identity",
+            "generated"
+          ],
+          "description": "The database computes the value: an identity key it assigns, or a generated expression it evaluates. The column is never inserted."
         },
         "min": {
           "type": "number",

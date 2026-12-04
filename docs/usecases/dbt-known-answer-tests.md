@@ -62,36 +62,50 @@ exactly 50% of revenue, app 35% and marketplace 15%.
 ## Run it
 
 The folder is a small dbt project (`dbt_project.yml`, `profiles.yml` for a
-local DuckDB file, one model, one test). Generate the seeds into it:
+local DuckDB file, one model and the tests below). Generate the seeds into it:
 
 ```bash
 pip install "misata[duckdb]"
 misata generate -c misata.yaml -o seeds --attest
 ```
 
-Then build:
+Then write the answer keys from the declarations: one for the monthly
+totals and one for the channel split inside each month.
 
+```bash
+misata dbt-known-answer -c misata.yaml --declaration orders.amount --model fct_monthly_revenue --column revenue --name declared_revenue
+misata dbt-known-answer -c misata.yaml --declaration orders.channel --model fct_monthly_revenue --column revenue --name declared_channel_revenue
+```
+
+Each writes a seed (`seeds/declared_revenue.csv`, one row per month with
+the declared total and the tolerance it holds to) and a singular test
+(`tests/assert_declared_revenue.sql`). Then build:
+
+<!-- stranger: skip (runs dbt, which the documentation harness does not install) -->
 ```bash
 pip install dbt-duckdb
 dbt build --profiles-dir .
 ```
 
 ```text
-Done. PASS=4 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=4
+Done. PASS=7 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=7
 ```
 
 ## The test
 
-`tests/revenue_matches_the_declaration.sql` holds the declared answer key and
-returns any month where `fct_monthly_revenue` disagrees with it by more than
-half a cent. Introduce the commonest date bug, an exclusive upper bound that
+`tests/assert_declared_revenue.sql` returns any month where
+`fct_monthly_revenue` disagrees with the declared total by more than half a
+cent, and `tests/assert_declared_channel_revenue.sql` any month and channel
+that disagrees with its declared share. Nobody copies a number: change a
+curve point in `misata.yaml`, rerun the three commands above, and the build
+stays green. Introduce the commonest date bug, an exclusive upper bound that
 drops the last day of the period:
 
 ```sql
 where ordered_at < date '2025-06-30'
 ```
 
-and the test fails, because June now sums to 121,853.68 instead of the
+and both tests fail, because June now sums to 121,853.68 instead of the
 declared 125,000. A uniqueness or row-count test passes on the same model.
 
 ## The check
@@ -107,7 +121,8 @@ misata attest seeds -s misata.yaml
 
 For dbt's own `unit_tests:` blocks, `misata dbt-unit-test --select
 fct_monthly_revenue` reads your `target/manifest.json` and writes small
-fixtures for every input the model refs, with keys that join.
+fixtures for every input the model refs, with keys that join and values that
+pass the project's own `accepted_values`, `unique` and `not_null` tests.
 
 ## Related
 
