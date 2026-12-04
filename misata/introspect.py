@@ -416,6 +416,34 @@ _DUCKDB_ENUM = re.compile(r"^ENUM\((.*)\)$", re.I | re.S)
 _DUCKDB_UNSUPPORTED = re.compile(r"\[\]|\b(?:STRUCT|MAP|UNION|INTERVAL|BLOB|BIT|LIST)\b", re.I)
 
 
+#: The leading column name of a column definition, quoted or bare.
+_DEFINITION_NAME = re.compile(r'\s*("(?:[^"]|"")*"|[^\s(]+)')
+#: How DuckDB renders a generated column in the CREATE TABLE text it stores.
+_DUCKDB_GENERATED = re.compile(r"\bGENERATED\s+ALWAYS\s+AS\s*\(", re.I)
+
+
+def _duckdb_generated(conn, tables: Dict[str, "_CatalogTable"]) -> Dict[Tuple[str, str], str]:
+    """Each generated column's expression, keyed by ``(table, column)``.
+
+    Read from the CREATE TABLE text DuckDB stores for every table, which names
+    generated columns the same way in every release; the information schema
+    reports them only from DuckDB 2.0.
+    """
+    from misata.ddl import _generated_expression, _split_column_defs, _unquote
+
+    found: Dict[Tuple[str, str], str] = {}
+    for table, sql in _dbconn.rows(conn, "duckdb", (
+            "SELECT table_name, sql FROM duckdb_tables() WHERE schema_name = current_schema()")):
+        opening = (sql or "").find("(")
+        body = sqlcheck.balanced(sql, opening) if table in tables and opening >= 0 else None
+        for definition in _split_column_defs(body or ""):
+            expr = _generated_expression(definition) if _DUCKDB_GENERATED.search(definition) else None
+            name = _DEFINITION_NAME.match(definition)
+            if expr is not None and name:
+                found[(table, _unquote(name.group(1)))] = expr
+    return found
+
+
 def _duckdb_schema(conn, include_tables: Optional[List[str]], default_rows: int):
     reports: List[Untranslated] = []
     names = list_tables(conn, "duckdb", include_tables)
@@ -424,9 +452,7 @@ def _duckdb_schema(conn, include_tables: Optional[List[str]], default_rows: int)
             "SELECT table_name, comment FROM duckdb_tables() WHERE schema_name = current_schema()")):
         if name in tables:
             tables[name].comment = comment
-    generated = {(t, c): expr for t, c, expr in _dbconn.rows(conn, "duckdb", (
-        "SELECT table_name, column_name, generation_expression FROM information_schema.columns "
-        "WHERE table_schema = current_schema() AND is_generated = 'ALWAYS'"))}
+    generated = _duckdb_generated(conn, tables)
     for table, name, data_type, nullable, comment in _dbconn.rows(conn, "duckdb", (
             "SELECT table_name, column_name, data_type, is_nullable, comment FROM duckdb_columns() "
             "WHERE schema_name = current_schema() AND NOT internal ORDER BY table_name, column_index")):
@@ -445,13 +471,23 @@ def _duckdb_schema(conn, include_tables: Optional[List[str]], default_rows: int)
             expression=expr,
             choices=sqlcheck.list_literals(enum.group(1)) if enum else None,
             comment=comment))
-    for table, kind, text, referenced in _dbconn.rows(conn, "duckdb", (
-            "SELECT table_name, constraint_type, constraint_text, referenced_table "
+    for table, kind, text, columns, referenced, referenced_columns in _dbconn.rows(conn, "duckdb", (
+            "SELECT table_name, constraint_type, constraint_text, constraint_column_names, "
+            "referenced_table, referenced_column_names "
             "FROM duckdb_constraints() WHERE schema_name = current_schema() "
             "AND constraint_type IN ('PRIMARY KEY', 'UNIQUE', 'FOREIGN KEY', 'CHECK') "
             "ORDER BY table_name, constraint_index")):
-        if table in tables and (kind != "FOREIGN KEY" or referenced in tables):
-            tables[table].constraints.append(text)
+        if table not in tables:
+            continue
+        if kind == "FOREIGN KEY":
+            # Built from the column lists: the stored text is empty for a
+            # self-reference before DuckDB 2.0.
+            if referenced not in tables:
+                continue
+            text = (f"FOREIGN KEY ({', '.join(map(quote_ident, columns))}) "
+                    f"REFERENCES {quote_ident(referenced)}"
+                    f"({', '.join(map(quote_ident, referenced_columns))})")
+        tables[table].constraints.append(text)
     # A CREATE UNIQUE INDEX is read the way from_ddl reads one in DDL.
     from misata.ddl import _attached_constraints
 
