@@ -56,6 +56,10 @@ _QUOTED_NUMBER = re.compile(
     r"'(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)'\s*::\s*(?:integer|int[248]?|bigint|smallint|numeric"
     r"|decimal|real|double\s+precision|float[48]?)(?:\s*\(\s*\d+(?:\s*,\s*\d+)?\s*\))?",
     re.I)
+#: ``x >= '-5'``: a quoted number in a range comparison, as DuckDB's
+#: ``CAST('-5' AS INTEGER)`` reads once the cast is removed. The database casts it to the column's type, so it is a number.
+_RANGE_QUOTED_NUMBER = re.compile(
+    r"(>=|<=|>|<)\s*'" + _NUM + r"'|'" + _NUM + r"'(\s*)(?=>=|<=|>|<)")
 _FLIP = {">": "<", ">=": "<=", "<": ">", "<=": ">="}
 
 
@@ -265,6 +269,10 @@ def _unwrap_atom(m: "re.Match[str]") -> str:
     return m.group(1)
 
 
+def _unquote_number(m: "re.Match[str]") -> str:
+    return f"{m.group(1)} {m.group(2)}" if m.group(1) else m.group(3) + m.group(4)
+
+
 def normalise(expression: str) -> str:
     """One spelling for a CHECK expression, whichever database rendered it."""
     text = expression.strip()
@@ -276,6 +284,7 @@ def normalise(expression: str) -> str:
         previous = text
         text = _CAST.sub("", text)
         text = _CAST_CALL.sub(r"\1", text)
+        text = _RANGE_QUOTED_NUMBER.sub(_unquote_number, text)
         text = _WRAPPED_ATOM.sub(_unwrap_atom, text)
         text = _ANY_ARRAY.sub(lambda m: f" IN ({m.group(1) or m.group(2)})", text)
         text = _NOT_ALL_ARRAY.sub(lambda m: f" NOT IN ({m.group(1) or m.group(2)})", text)
@@ -530,12 +539,13 @@ def apply_rules(col: "Column", rule: Dict[str, Any]) -> "Column":
 
     A choice list makes the column categorical (a boolean keeps its type and
     holds the one value allowed); bounds become ``min`` and ``max``, the
-    first value inside each (see :func:`_bound`); a length limit tightens
-    ``max_length``. Bounds on a column whose distribution the engine chose
+    first value inside each (see :func:`_bound`), and are refused on a
+    column that is not numeric; a length limit tightens ``max_length``. Bounds on a column whose distribution the engine chose
     make the draw uniform between them.
 
     Raises:
-        EmptyRule: the bounds leave no value of the column's type.
+        EmptyRule: the bounds leave no value of the column's type, or the
+            column's type takes no numeric bound.
     """
     from misata.schema import Column as _Column
 
@@ -558,6 +568,9 @@ def apply_rules(col: "Column", rule: Dict[str, Any]) -> "Column":
         params["choices"] = choices
     if "max_length" in rule:
         params["max_length"] = min(rule["max_length"], params.get("max_length", 10**9))
+    if ("min" in rule or "max" in rule) and col_type not in ("int", "float"):
+        raise EmptyRule(f"a numeric bound on {col.name}, a {col_type} column, "
+                        f"admits no value Misata can generate")
     if col_type in ("int", "float"):
         decimals = params.get("decimals")
         for side in ("min", "max"):

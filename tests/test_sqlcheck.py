@@ -2,7 +2,8 @@
 
 import pytest
 
-from misata.sqlcheck import normalise, translate_check
+from misata.schema import Column
+from misata.sqlcheck import EmptyRule, apply_rules, normalise, translate_check
 
 SAME_RULE = [
     # As written, as Postgres's pg_get_constraintdef renders it, as DuckDB does.
@@ -20,6 +21,9 @@ SAME_RULE = [
      "((closed_at IS NULL) OR (closed_at >= created_at))"),
     ("age BETWEEN 18 AND 99", "CHECK (((age >= 18) AND (age <= 99)))", "(age BETWEEN 18 AND 99)"),
     ("length(email) <= 40", "CHECK ((length((email)::text) <= 40))", "(length(email) <= 40)"),
+    ("x >= -5 AND -2 >= x",
+     "CHECK (((x >= '-5'::integer) AND ('-2'::integer >= x)))",
+     "((x >= CAST('-5' AS INTEGER)) AND (CAST('-2' AS INTEGER) >= x))"),
 ]
 
 
@@ -85,3 +89,13 @@ def test_a_one_item_list_keeps_its_parentheses(expression):
     t = translate_check(expression)
     assert t.complete, t.unread
     assert len(next(iter(t.columns.values()))["choices"]) == 1
+
+
+def test_a_quoted_number_outside_a_range_comparison_stays_a_string():
+    assert translate_check("code = '-5'").columns == {"code": {"choices": ["-5"]}}
+
+
+@pytest.mark.parametrize("col_type", ["text", "date", "boolean"])
+def test_a_numeric_bound_on_a_column_of_another_type_is_refused(col_type):
+    with pytest.raises(EmptyRule, match="numeric bound"):
+        apply_rules(Column(name="code", type=col_type), {"min": -5.0})

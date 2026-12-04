@@ -923,7 +923,8 @@ and versions follow [STABILITY.md](STABILITY.md): batched releases with Output c
   earlier one; `CHECK ((a IN (1) OR a IN (2)) AND b > 0)` reads `a`'s list
   whole; `CURRENT_DATE` is no longer read as a column; a quoted column name
   with spaces or hyphens survives introspection; a negative bound Postgres
-  renders as `'-5'::integer` is read.
+  renders as `'-5'::integer` or DuckDB as `CAST('-5' AS INTEGER)` is read; a
+  numeric bound on a column that is not a number is reported, not dropped.
 - A unique foreign key is one-to-one: more children than parents is refused
   with a remedy.
 - A failed DuckDB insert raises its own constraint error, not a

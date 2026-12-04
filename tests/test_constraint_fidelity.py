@@ -282,6 +282,16 @@ def test_negative_and_fractional_bounds_are_exact(path, dialect, tmp_path):
 
 @both
 @every
+def test_quoted_negative_literals_with_casts_are_exact(path, dialect, tmp_path):
+    honoured(path, dialect, tmp_path,
+             "CREATE TABLE t (id INTEGER PRIMARY KEY, "
+             "x INTEGER NOT NULL CHECK (x >= '-5'::integer AND x <= '-2'::integer), "
+             "y NUMERIC(6, 2) NOT NULL CHECK (y > '-1.5'::numeric AND y < 0));",
+             "SELECT COUNT(*) FROM t WHERE x < -5 OR x > -2 OR y <= -1.5 OR y >= 0")
+
+
+@both
+@every
 def test_a_boolean_equal_to_true_holds(path, dialect, tmp_path):
     honoured(path, dialect, tmp_path,
              "CREATE TABLE t (id INTEGER PRIMARY KEY, flag BOOLEAN NOT NULL CHECK (flag = true));",
